@@ -172,7 +172,15 @@ export function GenresSection(props: { stats: WatchStats }) {
         <RankedBars
           rows={props.stats.genres.map((genre) => ({
             key: genre.name,
-            label: genre.name,
+            label: (
+              <Link
+                to="/genres/$genre"
+                params={{ genre: genre.name }}
+                class="inline-flex max-w-full items-center underline-offset-2 hover:underline"
+              >
+                <span class="truncate">{genre.name}</span>
+              </Link>
+            ),
             value: genre.watchSeconds,
             detail: formatWatchTime(genre.watchSeconds),
           }))}

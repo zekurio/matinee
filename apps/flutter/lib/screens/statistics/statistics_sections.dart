@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart' show NumberFormat;
 
@@ -10,6 +11,7 @@ import '../../l10n/app_localizations.dart';
 import '../../media/avatar.dart';
 import '../../media/format.dart';
 import '../../router.dart';
+import '../library/list_choices.dart';
 import '../profile/profile_data.dart';
 import '../profile/stats.dart';
 import '../settings/playback_page.dart' show audioFormatName, videoCodecName;
@@ -259,6 +261,10 @@ List<Widget> librarySections(BuildContext context, LibraryStats stats) {
     if (libraries.isNotEmpty)
       _RankedStats(
         title: l.webStatsLibraryLibraries,
+        // Each opens its library's titles in Media, as the web's library
+        // row opens the library's page.
+        onRow: (ref, context, index) =>
+            _openLibrary(ref, context, libraries[index].id),
         rows: [
           for (final library in libraries)
             (
@@ -360,6 +366,18 @@ String _emptyBoard(String metric, AppLocalizations l) => switch (metric) {
   _ => l.webStatsLeaderboardNoneWatchTime,
 };
 
+/// Opens [libraryId]'s titles in Media, as the web's library row opens the
+/// library's page: the list is narrowed to it and its kind let go, so a
+/// kind picked before doesn't empty it.
+void _openLibrary(WidgetRef ref, BuildContext context, String libraryId) {
+  const ListKey media = (kind: null, genre: null, studio: null);
+  final choices = ref.read(choicesProvider(media).notifier);
+  choices
+    ..kind(null)
+    ..library(libraryId);
+  context.go(Routes.media);
+}
+
 typedef _RankedRow = ({
   String label,
   double amount,
@@ -367,28 +385,49 @@ typedef _RankedRow = ({
   String? note,
 });
 
-class _RankedStats extends StatelessWidget {
-  const _RankedStats({required this.title, required this.rows, this.total});
+class _RankedStats extends ConsumerWidget {
+  const _RankedStats({
+    required this.title,
+    required this.rows,
+    this.total,
+    this.onRow,
+  });
 
   final String title;
   final List<_RankedRow> rows;
   final double? total;
 
+  /// A row's tap, by its index, for rows that open something.
+  final void Function(WidgetRef ref, BuildContext context, int index)? onRow;
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final scale =
         total ?? rows.fold<double>(0, (top, row) => math.max(top, row.amount));
+    Widget row(int index, _RankedRow entry) {
+      final stat = _StatRow(
+        label: entry.label,
+        note: entry.note,
+        value: entry.value,
+        fraction: scale == 0 ? 0 : entry.amount / scale,
+      );
+      final onPressed = onRow;
+      if (onPressed == null) return stat;
+      final colors = MatineeTheme.of(context);
+      return PressIndication(
+        onPressed: () => onPressed(ref, context, index),
+        builder: (context, state) => PressFill(
+          color: colors.foreground.withValues(
+            alpha: state == PressState.idle ? 0 : .06,
+          ),
+          child: stat,
+        ),
+      );
+    }
+
     return StatsCard(
       label: title,
-      children: [
-        for (final row in rows)
-          _StatRow(
-            label: row.label,
-            note: row.note,
-            value: row.value,
-            fraction: scale == 0 ? 0 : row.amount / scale,
-          ),
-      ],
+      children: [for (final (index, entry) in rows.indexed) row(index, entry)],
     );
   }
 }
