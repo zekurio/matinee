@@ -1,4 +1,7 @@
-import { PlaybackQuality as PlaybackQualitySchema } from "@matinee/contracts"
+import {
+  PLAYBACK_SPEEDS,
+  PlaybackQuality as PlaybackQualitySchema,
+} from "@matinee/contracts"
 import { AudioLines, Captions, Gauge, Settings } from "lucide"
 import { createMemo, Show } from "solid-js"
 
@@ -28,7 +31,6 @@ import {
 import type { Playback } from "./use-playback"
 import type { Subtitles } from "./use-subtitles"
 
-const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2]
 const OFF = "off"
 
 /**
@@ -82,10 +84,7 @@ export function PlayerMenus(props: {
       id: track.id,
       label: subtitleLabel(track, tracks),
       detail: trackDetail(track),
-      // Burning in takes an encode, and an encode takes an audio track.
-      disabled:
-        track.delivery === null ||
-        (track.delivery === "burn-in" && playback.tracks().length === 0),
+      disabled: track.delivery === null,
     }))
     return {
       title: tr("player.menu.subtitles"),
@@ -130,7 +129,6 @@ export function PlayerMenus(props: {
   const qualitySection = createMemo<MenuSection>(() => {
     const plan = playback.plan()
     const video = plan.item.probe?.video
-    const noAudio = playback.tracks().length === 0
     const qualities: MenuChoice[] = [
       ...(plan.original
         ? [
@@ -145,8 +143,6 @@ export function PlayerMenus(props: {
         id: quality.id,
         label: `${quality.height}p`,
         detail: formatBitrate(quality.bitrate),
-        // A stream carries one audio track, and needs one to pick.
-        disabled: noAudio,
       })),
     ]
     return {
@@ -162,7 +158,7 @@ export function PlayerMenus(props: {
   const speedSection = createMemo<MenuSection>(() => ({
     title: tr("player.speed"),
     value: String(speed()),
-    choices: SPEEDS.map((rate) => ({
+    choices: PLAYBACK_SPEEDS.map((rate) => ({
       id: String(rate),
       label:
         rate === 1

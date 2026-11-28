@@ -128,7 +128,7 @@ export function VideoPlayer(props: VideoPlayerProps) {
   // so the player holds one open for as long as it shows the session.
   usePresence(sessionId)
   // What the server does for the first answer, said once it plays.
-  onSettled(() => playbackNotice(plan, null))
+  onSettled(() => playbackNotice(plan))
   return (
     <PlayerStoreContext value={store}>
       <Player {...props} store={store} />

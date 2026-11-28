@@ -58,30 +58,19 @@ export function formatDelay(ms: number): string {
   })
 }
 
-// Other ways a track title may say a layout.
-const LAYOUT_ALIASES = new Map([
-  ["Mono", ["1.0"]],
-  ["Stereo", ["2.0"]],
-])
-
 /**
- * `E-AC-3 5.1`, `AAC Stereo`, without what the label already says: a track
- * titled `German FLAC Stereo` gets nothing. Jellyfin does the same.
+ * `E-AC-3 · 5.1`, `AAC · Stereo`, from the server's detail, which leaves
+ * out what the track's title says, with a count no layout fits in the
+ * viewer's words.
  */
 export function audioDetail(track: AudioTrack): string | undefined {
-  const label = track.label.toLowerCase()
-  const says = (names: string[]) =>
-    names.some((name) => label.includes(name.toLowerCase()))
-  // The server writes "6 channels" for a count no layout fits.
-  const layout =
-    track.channels !== null && track.layout === `${track.channels} channels`
-      ? tr("media.channels", { count: track.channels })
-      : track.layout
+  const { format, layout, channels } = track.detail
   const parts = [
-    !says([track.format, track.codec]) && track.format,
-    layout && !says([layout, ...(LAYOUT_ALIASES.get(layout) ?? [])]) && layout,
+    format,
+    layout ??
+      (channels === null ? null : tr("media.channels", { count: channels })),
   ].filter(Boolean)
-  return parts.length > 0 ? parts.join(" ") : undefined
+  return parts.length > 0 ? parts.join(" · ") : undefined
 }
 
 export function formatBitrate(bits: number): string {

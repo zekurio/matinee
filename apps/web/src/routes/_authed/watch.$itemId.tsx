@@ -283,12 +283,21 @@ function WatchItem(props: { itemId: string; start: number | undefined }) {
   const nowPlaying = createMemo(() => {
     const current = label()
     const file = playing()
-    // The poster reads at the size of a lock screen; a still is the fallback.
-    const art = file?.title?.images.poster ?? file?.episode?.still ?? null
+    // The episode's still, else the title's backdrop, else its poster, as
+    // the app shows them.
+    const art =
+      file?.episode?.still ??
+      file?.title?.images.backdrop ??
+      file?.title?.images.poster ??
+      null
     return {
       title: current?.title ?? "",
-      artist: current?.code ? current.showName : (current?.year ?? ""),
-      album: current?.code ? (current.groupLabel.at(-1) ?? "") : "",
+      // The show and the episode's code, or the movie's year.
+      artist:
+        file?.title?.kind === "show"
+          ? [current?.showName, current?.code].filter(Boolean).join(" · ")
+          : (current?.year ?? ""),
+      album: "",
       art: art && {
         id: art.id,
         aspectRatio: art.placeholder?.aspectRatio ?? null,
