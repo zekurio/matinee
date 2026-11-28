@@ -37,6 +37,10 @@ export default defineMessages("filters", {
   "filters.studios": "Studios",
   "filters.findStudio": "Find a studio",
   "filters.noStudio": "No studio by that name",
+  "filters.findGenre": "Find a genre",
+  "filters.noGenre": "No genre by that name",
+  "filters.findLanguage": "Find a language",
+  "filters.noLanguage": "No language by that name",
   "filters.scoreHint": "Out of 10",
   // With movies and shows, each kind's ratings get a row: "Movies · United States".
   "filters.ratingHintBoth": "Up to the rating you pick",

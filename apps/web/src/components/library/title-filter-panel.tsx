@@ -114,6 +114,11 @@ export function TitleFilterPanel(props: {
               }))}
               value={props.filters.genres}
               onChange={(genres) => props.change({ genres })}
+              find={{
+                limit: 10,
+                placeholder: tr("filters.findGenre"),
+                empty: tr("filters.noGenre"),
+              }}
             />
           )}
         </Section>
@@ -190,6 +195,10 @@ export function TitleFilterPanel(props: {
               }))}
               value={props.filters.language}
               onChange={(language) => props.change({ language })}
+              find={{
+                placeholder: tr("filters.findLanguage"),
+                empty: tr("filters.noLanguage"),
+              }}
             />
           )}
         </Section>
