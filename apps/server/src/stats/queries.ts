@@ -25,6 +25,7 @@ import {
 } from "../media/items"
 import { liveSessions } from "./live"
 import { activityOf, bucketsOf, dated, knownZone, scopeOf } from "./range"
+import { watchScaleTop } from "./scale"
 import { methodsOf, namedCounts, transcodingOf, usersOf } from "./server"
 import { runningStreams } from "./sessions"
 import { isPlay, playCount, watchedSum } from "./sql"
@@ -131,6 +132,9 @@ async function collectWatchStats(
     unit,
     totals: watchTotals,
     buckets,
+    scaleTop: watchScaleTop(
+      Math.max(0, ...buckets.map((bucket) => bucket.watchSeconds)),
+    ),
     activity,
     genres: genresOf(titles),
     titles: top.map((entry): TitleStat => ({

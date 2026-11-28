@@ -5104,6 +5104,15 @@ final class ProfileSharing {
   JsonMap toJson() => {'favorites': favorites, 'stats': stats};
 }
 
+abstract final class Presence {
+  static const now = 'now';
+  static const recent = 'recent';
+  static const since = 'since';
+  static const signedOut = 'signedOut';
+
+  static const all = <String>[now, recent, since, signedOut];
+}
+
 final class AdminUser {
   const AdminUser({
     required this.id,
@@ -5118,6 +5127,7 @@ final class AdminUser {
     required this.sharing,
     required this.createdAt,
     required this.lastSeenAt,
+    required this.presence,
     required this.passkeys,
     required this.oidcLinked,
     required this.sessions,
@@ -5141,6 +5151,7 @@ final class AdminUser {
       sharing: ProfileSharing.fromJson(fields['sharing']),
       createdAt: fields['createdAt'] as String,
       lastSeenAt: fields['lastSeenAt'] as String?,
+      presence: fields['presence'] as String,
       passkeys: fields['passkeys'] as int,
       oidcLinked: fields['oidcLinked'] as bool,
       sessions: fields['sessions'] as int,
@@ -5162,6 +5173,7 @@ final class AdminUser {
   final ProfileSharing sharing;
   final String createdAt;
   final String? lastSeenAt;
+  final String presence;
   final int passkeys;
   final bool oidcLinked;
   final int sessions;
@@ -5182,6 +5194,7 @@ final class AdminUser {
     'sharing': sharing.toJson(),
     'createdAt': createdAt,
     'lastSeenAt': lastSeenAt,
+    'presence': presence,
     'passkeys': passkeys,
     'oidcLinked': oidcLinked,
     'sessions': sessions,
@@ -6979,6 +6992,7 @@ final class ScheduledTask {
     required this.intervalSeconds,
     required this.startedAt,
     required this.progress,
+    required this.percent,
     required this.lastRun,
     required this.nextRunAt,
   });
@@ -6994,6 +7008,7 @@ final class ScheduledTask {
       intervalSeconds: (fields['intervalSeconds'] as num?)?.toDouble(),
       startedAt: fields['startedAt'] as String?,
       progress: (fields['progress'] as num?)?.toDouble(),
+      percent: fields['percent'] as int?,
       lastRun: readNullable(fields['lastRun'], TaskRun.fromJson),
       nextRunAt: fields['nextRunAt'] as String?,
     );
@@ -7007,6 +7022,7 @@ final class ScheduledTask {
   final double? intervalSeconds;
   final String? startedAt;
   final double? progress;
+  final int? percent;
   final TaskRun? lastRun;
   final String? nextRunAt;
 
@@ -7019,6 +7035,7 @@ final class ScheduledTask {
     'intervalSeconds': intervalSeconds,
     'startedAt': startedAt,
     'progress': progress,
+    'percent': percent,
     'lastRun': lastRun?.toJson(),
     'nextRunAt': nextRunAt,
   };
@@ -7131,6 +7148,33 @@ final class Library {
   };
 }
 
+final class LibraryArrivals {
+  const LibraryArrivals({
+    required this.movies,
+    required this.episodes,
+    required this.sizeBytes,
+  });
+
+  factory LibraryArrivals.fromJson(Object? json) {
+    final fields = json as JsonMap;
+    return LibraryArrivals(
+      movies: fields['movies'] as int,
+      episodes: fields['episodes'] as int,
+      sizeBytes: (fields['sizeBytes'] as num).toDouble(),
+    );
+  }
+
+  final int movies;
+  final int episodes;
+  final double sizeBytes;
+
+  JsonMap toJson() => {
+    'movies': movies,
+    'episodes': episodes,
+    'sizeBytes': sizeBytes,
+  };
+}
+
 final class LibraryGrowthBucket {
   const LibraryGrowthBucket({
     required this.start,
@@ -7168,6 +7212,23 @@ final class LibraryGrowthBucket {
     'totalFiles': totalFiles,
     'totalSizeBytes': totalSizeBytes,
   };
+}
+
+final class GrowthScale {
+  const GrowthScale({required this.bottom, required this.top});
+
+  factory GrowthScale.fromJson(Object? json) {
+    final fields = json as JsonMap;
+    return GrowthScale(
+      bottom: fields['bottom'] as int,
+      top: fields['top'] as int,
+    );
+  }
+
+  final int bottom;
+  final int top;
+
+  JsonMap toJson() => {'bottom': bottom, 'top': top};
 }
 
 final class LibraryShare {
@@ -7273,6 +7334,7 @@ final class LibraryTotals {
 final class QualityStat {
   const QualityStat({
     required this.name,
+    required this.label,
     required this.files,
     required this.sizeBytes,
   });
@@ -7281,16 +7343,23 @@ final class QualityStat {
     final fields = json as JsonMap;
     return QualityStat(
       name: fields['name'] as String,
+      label: fields['label'] as String?,
       files: fields['files'] as int,
       sizeBytes: (fields['sizeBytes'] as num).toDouble(),
     );
   }
 
   final String name;
+  final String? label;
   final int files;
   final double sizeBytes;
 
-  JsonMap toJson() => {'name': name, 'files': files, 'sizeBytes': sizeBytes};
+  JsonMap toJson() => {
+    'name': name,
+    'label': label,
+    'files': files,
+    'sizeBytes': sizeBytes,
+  };
 }
 
 final class LibraryStats {
@@ -7299,6 +7368,8 @@ final class LibraryStats {
     required this.unit,
     required this.totals,
     required this.growth,
+    required this.growthScale,
+    required this.arrived,
     required this.resolutions,
     required this.videoCodecs,
     required this.dynamicRange,
@@ -7313,6 +7384,8 @@ final class LibraryStats {
       unit: fields['unit'] as String,
       totals: LibraryTotals.fromJson(fields['totals']),
       growth: readList(fields['growth'], LibraryGrowthBucket.fromJson),
+      growthScale: GrowthScale.fromJson(fields['growthScale']),
+      arrived: LibraryArrivals.fromJson(fields['arrived']),
       resolutions: readList(fields['resolutions'], QualityStat.fromJson),
       videoCodecs: readList(fields['videoCodecs'], QualityStat.fromJson),
       dynamicRange: readList(fields['dynamicRange'], QualityStat.fromJson),
@@ -7325,6 +7398,8 @@ final class LibraryStats {
   final String unit;
   final LibraryTotals totals;
   final List<LibraryGrowthBucket> growth;
+  final GrowthScale growthScale;
+  final LibraryArrivals arrived;
   final List<QualityStat> resolutions;
   final List<QualityStat> videoCodecs;
   final List<QualityStat> dynamicRange;
@@ -7336,6 +7411,8 @@ final class LibraryStats {
     'unit': unit,
     'totals': totals.toJson(),
     'growth': growth.map((item) => item.toJson()).toList(),
+    'growthScale': growthScale.toJson(),
+    'arrived': arrived.toJson(),
     'resolutions': resolutions.map((item) => item.toJson()).toList(),
     'videoCodecs': videoCodecs.map((item) => item.toJson()).toList(),
     'dynamicRange': dynamicRange.map((item) => item.toJson()).toList(),
@@ -8073,6 +8150,7 @@ final class MethodStat {
     required this.method,
     required this.plays,
     required this.watchSeconds,
+    required this.share,
   });
 
   factory MethodStat.fromJson(Object? json) {
@@ -8081,17 +8159,20 @@ final class MethodStat {
       method: fields['method'] as String,
       plays: fields['plays'] as int,
       watchSeconds: (fields['watchSeconds'] as num).toDouble(),
+      share: (fields['share'] as num).toDouble(),
     );
   }
 
   final String method;
   final int plays;
   final double watchSeconds;
+  final double share;
 
   JsonMap toJson() => {
     'method': method,
     'plays': plays,
     'watchSeconds': watchSeconds,
+    'share': share,
   };
 }
 
@@ -8110,6 +8191,37 @@ final class NamedCount {
   final int plays;
 
   JsonMap toJson() => {'name': name, 'plays': plays};
+}
+
+final class EncoderCount {
+  const EncoderCount({
+    required this.name,
+    required this.plays,
+    required this.label,
+    required this.cpu,
+  });
+
+  factory EncoderCount.fromJson(Object? json) {
+    final fields = json as JsonMap;
+    return EncoderCount(
+      name: fields['name'] as String,
+      plays: fields['plays'] as int,
+      label: fields['label'] as String,
+      cpu: fields['cpu'] as bool,
+    );
+  }
+
+  final String name;
+  final int plays;
+  final String label;
+  final bool cpu;
+
+  JsonMap toJson() => {
+    'name': name,
+    'plays': plays,
+    'label': label,
+    'cpu': cpu,
+  };
 }
 
 final class NextUpEntry {
@@ -9040,7 +9152,7 @@ final class TranscodingStats {
       audioConversions: fields['audioConversions'] as int,
       toneMapped: fields['toneMapped'] as int,
       encodeSeconds: (fields['encodeSeconds'] as num).toDouble(),
-      encoders: readList(fields['encoders'], NamedCount.fromJson),
+      encoders: readList(fields['encoders'], EncoderCount.fromJson),
       videoCodecs: readList(fields['videoCodecs'], NamedCount.fromJson),
       audioCodecs: readList(fields['audioCodecs'], NamedCount.fromJson),
     );
@@ -9051,7 +9163,7 @@ final class TranscodingStats {
   final int audioConversions;
   final int toneMapped;
   final double encodeSeconds;
-  final List<NamedCount> encoders;
+  final List<EncoderCount> encoders;
   final List<NamedCount> videoCodecs;
   final List<NamedCount> audioCodecs;
 
@@ -9100,6 +9212,7 @@ final class ServerStats {
     required this.unit,
     required this.totals,
     required this.buckets,
+    required this.scaleTop,
     required this.activity,
     required this.genres,
     required this.titles,
@@ -9117,6 +9230,7 @@ final class ServerStats {
       unit: fields['unit'] as String,
       totals: WatchTotals.fromJson(fields['totals']),
       buckets: readList(fields['buckets'], StatsBucket.fromJson),
+      scaleTop: (fields['scaleTop'] as num).toDouble(),
       activity: readList(fields['activity'], ActivityCell.fromJson),
       genres: readList(fields['genres'], GenreStat.fromJson),
       titles: readList(fields['titles'], TitleStat.fromJson),
@@ -9132,6 +9246,7 @@ final class ServerStats {
   final String unit;
   final WatchTotals totals;
   final List<StatsBucket> buckets;
+  final double scaleTop;
   final List<ActivityCell> activity;
   final List<GenreStat> genres;
   final List<TitleStat> titles;
@@ -9146,6 +9261,7 @@ final class ServerStats {
     'unit': unit,
     'totals': totals.toJson(),
     'buckets': buckets.map((item) => item.toJson()).toList(),
+    'scaleTop': scaleTop,
     'activity': activity.map((item) => item.toJson()).toList(),
     'genres': genres.map((item) => item.toJson()).toList(),
     'titles': titles.map((item) => item.toJson()).toList(),
@@ -9174,6 +9290,7 @@ final class Session {
     required this.browser,
     required this.createdAt,
     required this.lastSeenAt,
+    required this.presence,
     required this.expiresAt,
   });
 
@@ -9188,6 +9305,7 @@ final class Session {
       browser: fields['browser'] as String?,
       createdAt: fields['createdAt'] as String,
       lastSeenAt: fields['lastSeenAt'] as String,
+      presence: fields['presence'] as String,
       expiresAt: fields['expiresAt'] as String,
     );
   }
@@ -9200,6 +9318,7 @@ final class Session {
   final String? browser;
   final String createdAt;
   final String lastSeenAt;
+  final String presence;
   final String expiresAt;
 
   JsonMap toJson() => {
@@ -9211,6 +9330,7 @@ final class Session {
     'browser': browser,
     'createdAt': createdAt,
     'lastSeenAt': lastSeenAt,
+    'presence': presence,
     'expiresAt': expiresAt,
   };
 }
@@ -9941,6 +10061,7 @@ final class WatchStats {
     required this.unit,
     required this.totals,
     required this.buckets,
+    required this.scaleTop,
     required this.activity,
     required this.genres,
     required this.titles,
@@ -9953,6 +10074,7 @@ final class WatchStats {
       unit: fields['unit'] as String,
       totals: WatchTotals.fromJson(fields['totals']),
       buckets: readList(fields['buckets'], StatsBucket.fromJson),
+      scaleTop: (fields['scaleTop'] as num).toDouble(),
       activity: readList(fields['activity'], ActivityCell.fromJson),
       genres: readList(fields['genres'], GenreStat.fromJson),
       titles: readList(fields['titles'], TitleStat.fromJson),
@@ -9963,6 +10085,7 @@ final class WatchStats {
   final String unit;
   final WatchTotals totals;
   final List<StatsBucket> buckets;
+  final double scaleTop;
   final List<ActivityCell> activity;
   final List<GenreStat> genres;
   final List<TitleStat> titles;
@@ -9972,6 +10095,7 @@ final class WatchStats {
     'unit': unit,
     'totals': totals.toJson(),
     'buckets': buckets.map((item) => item.toJson()).toList(),
+    'scaleTop': scaleTop,
     'activity': activity.map((item) => item.toJson()).toList(),
     'genres': genres.map((item) => item.toJson()).toList(),
     'titles': titles.map((item) => item.toJson()).toList(),

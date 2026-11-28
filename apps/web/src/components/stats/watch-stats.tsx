@@ -93,6 +93,7 @@ export function WatchOverview(props: {
         <WatchChart
           buckets={props.stats.buckets}
           unit={props.stats.unit}
+          scaleTop={props.stats.scaleTop}
           active={active()}
           onActive={setActive}
           class="min-h-36 flex-1 xl:min-h-20"

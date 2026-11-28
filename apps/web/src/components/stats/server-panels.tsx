@@ -1,5 +1,6 @@
 import {
   audioFormatName,
+  type EncoderCount,
   type MethodStat,
   type NamedCount,
   type PlaybackMethod,
@@ -7,12 +8,12 @@ import {
   videoCodecName,
 } from "@matinee/contracts"
 import { Link } from "@tanstack/solid-router"
-import { createMemo, For, Show } from "solid-js"
+import { For, Show } from "solid-js"
 
 import { UserAvatar } from "@/components/user-avatar"
 import { tr } from "@/i18n"
 import { formatWatchTime } from "@/lib/format"
-import { encoderName, methodName } from "@/lib/stats"
+import { methodName } from "@/lib/stats"
 
 import { percent, RankedBars, StatsSection } from "./stat-blocks"
 
@@ -24,9 +25,6 @@ const METHOD_TONES = new Map<PlaybackMethod, string>([
 
 /** Each method's share of the watch time, as one bar and a legend. */
 export function Methods(props: { methods: MethodStat[] }) {
-  const total = createMemo(() =>
-    props.methods.reduce((sum, entry) => sum + entry.watchSeconds, 0),
-  )
   return (
     <StatsSection title={tr("stats.server.methods")}>
       <div
@@ -39,7 +37,7 @@ export function Methods(props: { methods: MethodStat[] }) {
         >
           {(entry) => (
             <span
-              style={{ width: `${(entry().watchSeconds / total()) * 100}%` }}
+              style={{ width: `${entry().share * 100}%` }}
               class={METHOD_TONES.get(entry().method)}
             />
           )}
@@ -62,7 +60,7 @@ export function Methods(props: { methods: MethodStat[] }) {
               <span class="text-muted-foreground shrink-0">
                 {`${formatWatchTime(entry().watchSeconds)} · `}
                 <span class="text-foreground font-medium">
-                  {percent(entry().watchSeconds, total())}
+                  {percent(entry().share)}
                 </span>
               </span>
             </li>
@@ -74,10 +72,10 @@ export function Methods(props: { methods: MethodStat[] }) {
 }
 
 /** Transcoded plays per name. */
-function CodecSection(props: {
+function CodecSection<Row extends NamedCount>(props: {
   title: string
-  rows: NamedCount[]
-  name: (value: string) => string
+  rows: Row[]
+  name: (row: Row) => string
 }) {
   return (
     <Show when={props.rows.length > 0}>
@@ -85,7 +83,7 @@ function CodecSection(props: {
         <RankedBars
           rows={props.rows.map((row) => ({
             key: row.name,
-            label: props.name(row.name),
+            label: props.name(row),
             value: row.plays,
             detail: tr("stats.plays", { count: row.plays }),
           }))}
@@ -95,6 +93,13 @@ function CodecSection(props: {
   )
 }
 
+/** The server's name for an encoder, saying when it runs on the CPU. */
+function encoderLabel(encoder: EncoderCount): string {
+  return encoder.cpu
+    ? tr("stats.encoder.onCpu", { name: encoder.label })
+    : encoder.label
+}
+
 /** What transcoding needed: its encoders, and the codecs it converted. */
 export function TranscodingSections(props: { stats: ServerStats }) {
   return (
@@ -102,17 +107,17 @@ export function TranscodingSections(props: { stats: ServerStats }) {
       <CodecSection
         title={tr("stats.server.encoders")}
         rows={props.stats.transcoding.encoders}
-        name={encoderName}
+        name={encoderLabel}
       />
       <CodecSection
         title={tr("stats.server.videoFrom")}
         rows={props.stats.transcoding.videoCodecs}
-        name={videoCodecName}
+        name={(row) => videoCodecName(row.name)}
       />
       <CodecSection
         title={tr("stats.server.audioFrom")}
         rows={props.stats.transcoding.audioCodecs}
-        name={(codec) => audioFormatName(codec)}
+        name={(row) => audioFormatName(row.name)}
       />
     </>
   )

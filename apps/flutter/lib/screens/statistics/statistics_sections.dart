@@ -23,6 +23,7 @@ List<Widget> activitySections(BuildContext context, ServerStats stats) {
       unit: stats.unit,
       watchSeconds: stats.totals.watchSeconds,
       buckets: stats.buckets,
+      scaleTop: stats.scaleTop,
     ),
     StatList(totals: stats.totals, people: stats.viewers),
     if (stats.titles.isNotEmpty) TopTitles(titles: stats.titles),
@@ -51,12 +52,19 @@ String _methodName(String method, AppLocalizations l) => switch (method) {
   _ => method,
 };
 
+/// A share as a whole percent, with "<1%" so a small one doesn't read as
+/// none, as the web words it.
+String _percent(double share, NumberFormat percent) {
+  if (share <= 0) return percent.format(0);
+  return share < .01 ? '<${percent.format(.01)}' : percent.format(share);
+}
+
+/// The server's name for an encoder, saying when it runs on the CPU.
+String _encoderName(EncoderCount encoder, AppLocalizations l) =>
+    encoder.cpu ? l.webStatsEncoderOnCpu(encoder.label) : encoder.label;
+
 List<Widget> playbackSections(BuildContext context, ServerStats stats) {
   final l = AppLocalizations.of(context);
-  final seconds = stats.methods.fold<double>(
-    0,
-    (sum, row) => sum + row.watchSeconds,
-  );
   final percent = NumberFormat.percentPattern(l.localeName);
   final converted = stats.transcoding;
   return [
@@ -66,20 +74,31 @@ List<Widget> playbackSections(BuildContext context, ServerStats stats) {
         for (final method in stats.methods)
           (
             label: _methodName(method.method, l),
-            amount: method.watchSeconds,
+            amount: method.share,
             value: formatWatchTime(method.watchSeconds, l),
-            note: null,
+            note: _percent(method.share, percent),
           ),
       ],
-      total: seconds,
-      formatShare: percent.format,
+      // The shares are of the whole already.
+      total: 1,
     ),
     if (stats.clients.isNotEmpty)
       _plays(l.webStatsServerClients, stats.clients, l),
     if (converted.videoTranscodes == 0 && converted.audioConversions == 0)
       Note(l.webStatsServerNothingTranscoded),
     if (converted.encoders.isNotEmpty)
-      _plays(l.webStatsServerEncoders, converted.encoders, l),
+      _RankedStats(
+        title: l.webStatsServerEncoders,
+        rows: [
+          for (final row in converted.encoders)
+            (
+              label: _encoderName(row, l),
+              amount: row.plays.toDouble(),
+              value: l.webStatsPlays(row.plays),
+              note: null,
+            ),
+        ],
+      ),
     if (converted.videoCodecs.isNotEmpty)
       _plays(
         l.webStatsServerVideoFrom,
@@ -179,14 +198,7 @@ List<Widget> librarySections(BuildContext context, LibraryStats stats) {
   final totals = stats.totals;
   final libraries = [...stats.libraries]
     ..sort((a, b) => b.sizeBytes.compareTo(a.sizeBytes));
-  final additions = stats.growth.fold(
-    (movies: 0, episodes: 0, bytes: 0.0),
-    (sum, bucket) => (
-      movies: sum.movies + bucket.movies,
-      episodes: sum.episodes + bucket.episodes,
-      bytes: sum.bytes + bucket.sizeBytes,
-    ),
-  );
+  final arrived = stats.arrived;
   final added = switch (stats.range) {
     StatsRange.value7d => l.webStatsLibraryAdded7d,
     StatsRange.value30d => l.webStatsLibraryAdded30d,
@@ -224,11 +236,16 @@ List<Widget> librarySections(BuildContext context, LibraryStats stats) {
         label: added,
         total: l.webStatsFiles(totals.files),
         totalNote: _arrivals(
-          additions.movies,
-          additions.episodes,
-          additions.bytes,
+          arrived.movies,
+          arrived.episodes,
+          arrived.sizeBytes,
           l,
         ),
+        // Counts of files on the server's scale, as a line: from zero, a
+        // library that grew by little would sit flat along the top.
+        line: true,
+        bottom: stats.growthScale.bottom.toDouble(),
+        top: stats.growthScale.top.toDouble(),
         points: [
           for (final bucket in stats.growth)
             (
@@ -254,34 +271,15 @@ List<Widget> librarySections(BuildContext context, LibraryStats stats) {
             ),
         ],
       ),
+    // In the server's order, under its names.
     if (stats.resolutions.isNotEmpty)
-      _quality(
-        l.webStatsLibraryResolution,
-        stats.resolutions,
-        l,
-        (name) => name,
-      ),
+      _quality(l.webStatsLibraryResolution, stats.resolutions, l),
     if (stats.dynamicRange.isNotEmpty)
-      _quality(
-        l.webStatsLibraryDynamicRange,
-        stats.dynamicRange,
-        l,
-        (name) => name == 'dolby-vision' ? 'Dolby Vision' : name.toUpperCase(),
-      ),
+      _quality(l.webStatsLibraryDynamicRange, stats.dynamicRange, l),
     if (stats.videoCodecs.isNotEmpty)
-      _quality(
-        l.webStatsLibraryVideoCodecs,
-        stats.videoCodecs,
-        l,
-        videoCodecName,
-      ),
+      _quality(l.webStatsLibraryVideoCodecs, stats.videoCodecs, l),
     if (stats.audioCodecs.isNotEmpty)
-      _quality(
-        l.webStatsLibraryAudioCodecs,
-        stats.audioCodecs,
-        l,
-        audioFormatName,
-      ),
+      _quality(l.webStatsLibraryAudioCodecs, stats.audioCodecs, l),
   ];
 }
 
@@ -311,13 +309,12 @@ _RankedStats _quality(
   String title,
   List<QualityStat> rows,
   AppLocalizations l,
-  String Function(String) name,
 ) => _RankedStats(
   title: title,
   rows: [
     for (final row in rows)
       (
-        label: row.name == 'unknown' ? l.webStatsNotRead : name(row.name),
+        label: row.label ?? l.webStatsNotRead,
         amount: row.files.toDouble(),
         value: formatBytes(row.sizeBytes.round(), l),
         note: l.webStatsFiles(row.files),
@@ -371,17 +368,11 @@ typedef _RankedRow = ({
 });
 
 class _RankedStats extends StatelessWidget {
-  const _RankedStats({
-    required this.title,
-    required this.rows,
-    this.total,
-    this.formatShare,
-  });
+  const _RankedStats({required this.title, required this.rows, this.total});
 
   final String title;
   final List<_RankedRow> rows;
   final double? total;
-  final String Function(double)? formatShare;
 
   @override
   Widget build(BuildContext context) {
@@ -393,9 +384,7 @@ class _RankedStats extends StatelessWidget {
         for (final row in rows)
           _StatRow(
             label: row.label,
-            note:
-                row.note ??
-                formatShare?.call(scale == 0 ? 0 : row.amount / scale),
+            note: row.note,
             value: row.value,
             fraction: scale == 0 ? 0 : row.amount / scale,
           ),

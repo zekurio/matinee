@@ -55,6 +55,16 @@ export const ClientName = t
 export const ClientIdentity = t.object({ name: ClientName })
 export type ClientIdentity = t.infer<typeof ClientIdentity>
 
+/**
+ * How recently someone was around, for a client to word: `now` for the
+ * session asking, or the account it belongs to; `recent` within the hour,
+ * as close as the server tracks it; `since` before that, from
+ * `lastSeenAt`; `signedOut` for an account without a session.
+ */
+export const PRESENCES = ["now", "recent", "since", "signedOut"] as const
+export const Presence = t.enum(PRESENCES)
+export type Presence = t.infer<typeof Presence>
+
 /** A place the user is signed in, as their settings list it. */
 export const Session = t.object({
   id: t.uuid(),
@@ -73,6 +83,8 @@ export const Session = t.object({
   createdAt: t.date(),
   /** The server moves it at most once an hour. */
   lastSeenAt: t.date(),
+  /** Never `signedOut`. */
+  presence: Presence,
   /** 30 days after the session was last used. */
   expiresAt: t.date(),
 })

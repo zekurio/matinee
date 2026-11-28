@@ -1,22 +1,15 @@
 import type { StatsBucket, StatsUnit } from "@matinee/contracts"
-import { createMemo, Show } from "solid-js"
+import { Show } from "solid-js"
 
 import { tr } from "@/i18n"
 import { formatWatchTime } from "@/lib/format"
 import { bucketName } from "@/lib/stats"
 
-import { BucketBars, niceCeiling } from "./bucket-bars"
+import { BucketBars } from "./bucket-bars"
 
 /** The chart's heading: "Watch time per day". */
 function watchChartTitle(unit: StatsUnit): string {
   return tr(`stats.chart.title.${unit}`)
-}
-
-/** The top of the scale: whole minutes up to an hour, then hours. */
-function scaleTop(seconds: number): number {
-  const minutes = Math.ceil(seconds / 60)
-  if (minutes <= 60) return niceCeiling(Math.max(minutes, 1)) * 60
-  return niceCeiling(minutes / 60) * 3600
 }
 
 /**
@@ -27,15 +20,13 @@ function scaleTop(seconds: number): number {
 export function WatchChart(props: {
   buckets: StatsBucket[]
   unit: StatsUnit
+  /** The top of the scale in seconds, `WatchStats.scaleTop`. */
+  scaleTop: number
   active: number | null
   onActive: (index: number | null) => void
   class?: string
 }) {
-  const top = createMemo(() =>
-    scaleTop(
-      Math.max(0, ...props.buckets.map((bucket) => bucket.watchSeconds)),
-    ),
-  )
+  const top = () => props.scaleTop
   return (
     <BucketBars
       label={watchChartTitle(props.unit)}

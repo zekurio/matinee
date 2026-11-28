@@ -1,7 +1,6 @@
 import {
   audioFormatName,
   ORIGINAL_LANGUAGE,
-  PLAYBACK_QUALITIES,
   PLAYBACK_QUALITY_IDS,
   type PlaybackOptions,
   type PlaybackQuality,
@@ -23,6 +22,7 @@ import {
   usePlaybackPreferences,
 } from "@/lib/playback-sync"
 import { client, errorMessage, orpc } from "@/lib/rpc"
+import { qualityName } from "@/lib/stats"
 import { browserVideoCodecs } from "@/lib/video-support"
 import {
   type AudioCodecChoice,
@@ -229,16 +229,6 @@ function ShowsSection() {
   )
 }
 
-function qualityLabel(id: PlaybackQuality): string {
-  const preset = PLAYBACK_QUALITIES.find((entry) => entry.id === id)
-  return preset
-    ? tr("playback.quality.preset", {
-        height: String(preset.height),
-        bitrate: formatBitrate(preset.bitrate),
-      })
-    : tr("playback.quality.original")
-}
-
 /** A row whose setting has a single possible value here, shown as text. */
 function FixedRow(props: {
   title: string
@@ -303,7 +293,7 @@ function DeviceSection(props: { options: PlaybackOptions | undefined }) {
             <FixedRow
               title={tr("playback.quality.title")}
               footer={limitNote()}
-              value={qualityLabel("original")}
+              value={qualityName("original")}
             />
           }
         >
@@ -316,7 +306,7 @@ function DeviceSection(props: { options: PlaybackOptions | undefined }) {
                 : "original"
             }
             options={qualities()}
-            labelOf={qualityLabel}
+            labelOf={qualityName}
             onChange={(quality) => setDevicePlayback({ quality })}
           />
         </Show>

@@ -89,11 +89,7 @@ class _TvWatchTimeChartState extends State<TvWatchTimeChart> {
     final locale = l.localeName;
     final stats = widget.stats;
     final buckets = stats.buckets;
-    var top = 0.0;
-    for (final bucket in buckets) {
-      if (bucket.watchSeconds > top) top = bucket.watchSeconds;
-    }
-    top = scaleTop(top);
+    final top = stats.scaleTop;
     return TvFocusable(
       focusNode: widget.focusNode,
       label: l.statsWatchTime,

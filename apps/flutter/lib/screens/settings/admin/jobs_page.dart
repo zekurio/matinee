@@ -272,10 +272,10 @@ String everyText(AppLocalizations l, double seconds) {
 /// The task's last run and its schedule, or how far the run is now.
 String taskStatus(AppLocalizations l, ScheduledTask task) {
   if (task.startedAt != null) {
-    final progress = task.progress;
-    return progress == null
+    final percent = task.percent;
+    return percent == null
         ? l.webJobsTaskRunning
-        : l.webJobsTaskPercent('${(progress * 100).floor()}');
+        : l.webJobsTaskPercent('$percent');
   }
   final last = switch (task.lastRun) {
     null => l.webJobsTaskNeverRan,

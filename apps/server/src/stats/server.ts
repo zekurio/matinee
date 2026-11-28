@@ -11,6 +11,8 @@ import type { AnyPgColumn } from "drizzle-orm/pg-core"
 
 import { profileUser } from "../auth/session"
 import { db } from "../db"
+import { encoderCounts } from "./names"
+import { shareOf } from "./scale"
 import { isPlay, playCount, watchedSum } from "./sql"
 
 const TOP_USERS = 10
@@ -27,14 +29,16 @@ export async function methodsOf(where: SQL | undefined): Promise<MethodStat[]> {
     // Files marked watched by hand didn't play here.
     .where(and(where, eq(playbackSession.marked, false)))
     .groupBy(playbackSession.method)
-  return PLAYBACK_METHODS.map(
-    (method) =>
-      rows.find((row) => row.method === method) ?? {
-        method,
-        plays: 0,
-        watchSeconds: 0,
-      },
-  )
+  const total = rows.reduce((sum, row) => sum + row.watchSeconds, 0)
+  return PLAYBACK_METHODS.map((method) => {
+    const row = rows.find((entry) => entry.method === method)
+    return {
+      method,
+      plays: row?.plays ?? 0,
+      watchSeconds: row?.watchSeconds ?? 0,
+      share: shareOf(row?.watchSeconds ?? 0, total),
+    }
+  })
 }
 
 /** Plays per value of a text column, most first, leaving out nulls. */
@@ -88,7 +92,7 @@ export async function transcodingOf(
     audioConversions: row?.audioConversions ?? 0,
     toneMapped: row?.toneMapped ?? 0,
     encodeSeconds: row?.encodeSeconds ?? 0,
-    encoders,
+    encoders: encoderCounts(encoders),
     videoCodecs,
     audioCodecs,
   }

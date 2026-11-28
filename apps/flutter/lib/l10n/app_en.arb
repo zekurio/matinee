@@ -10204,5 +10204,14 @@
   "webStatsPrivateHint": "Only you can see this. Share it under Account in Settings.",
   "@webStatsPrivateHint": {
     "description": "stats.private.hint"
+  },
+  "webStatsEncoderOnCpu": "{p1} (CPU)",
+  "@webStatsEncoderOnCpu": {
+    "description": "stats.encoder.onCpu",
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
   }
 }

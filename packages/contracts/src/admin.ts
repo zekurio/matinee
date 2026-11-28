@@ -1,6 +1,7 @@
 import { UserAccess } from "./access"
 import { t } from "./schema"
 import { User } from "./schemas"
+import { Presence } from "./sessions"
 
 /**
  * The OpenID Connect provider as sign-in uses it. Text fields are "" when
@@ -160,6 +161,8 @@ export const AdminUser = User.extend({
   createdAt: t.date(),
   /** Latest activity across the user's sessions, to the hour. */
   lastSeenAt: t.date().nullable(),
+  /** `now` for the account asking, `signedOut` without `lastSeenAt`. */
+  presence: Presence,
   passkeys: t.number().int(),
   /** Has a linked OIDC account. It only signs in while single sign-on is on. */
   oidcLinked: t.boolean(),

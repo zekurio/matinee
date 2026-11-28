@@ -27,9 +27,6 @@ export default defineMessages("stats", {
   "stats.method.direct": "Original file",
   "stats.method.remux": "Converted, video unchanged",
   "stats.method.transcode": "Converted, video re-encoded",
-  "stats.quality.original": "Original",
-  // A transcode preset: "1080p 10 Mbps".
-  "stats.quality.preset": "{height}p {bitrate} Mbps",
   "stats.notRead": "Not read yet",
   // An encoder's name for software, and where it runs.
   "stats.encoder.onCpu": "{name} (CPU)",

@@ -356,21 +356,20 @@ class _UserRow extends StatelessWidget {
 
   List<String> _signInFacts(AppLocalizations l) {
     if (user.passkeys == 0 && !user.oidcLinked) return [l.webUsersNoSignIn];
+    // The server decides how recent the account was; this only words it.
     final seen = DateTime.tryParse(user.lastSeenAt ?? '');
     return [
-      if (self)
-        l.webUsersActiveNow
-      else if (seen == null) ...[
-        l.webUsersSignedOut,
-        // When it came, which the web shows on hover, for an account that was
-        // never seen.
-        ?_joined(l),
-      ]
-      // The server moves a session's last-seen time at most hourly.
-      else if (DateTime.now().difference(seen) < const Duration(hours: 1))
-        l.webUsersActiveRecently
-      else
-        l.webUsersLastSeen(relativeTime(l, seen)),
+      switch (user.presence) {
+        Presence.now => l.webUsersActiveNow,
+        Presence.recent => l.webUsersActiveRecently,
+        Presence.since when seen != null => l.webUsersLastSeen(
+          relativeTime(l, seen),
+        ),
+        _ => l.webUsersSignedOut,
+      },
+      // When it came, which the web shows on hover, for an account that was
+      // never seen.
+      if (user.presence == Presence.signedOut) ?_joined(l),
       if (user.passkeys > 0)
         signIn.passkeys
             ? l.webUsersPasskeys(user.passkeys)

@@ -7,6 +7,7 @@ import {
   videoCodecName,
 } from "@matinee/contracts"
 
+import { formatBitrate } from "@/components/player-format"
 import { perLocale, tr } from "@/i18n"
 
 import { formatMonth } from "./format"
@@ -102,13 +103,17 @@ export function toneMapperName(mapper: string): string {
   return TONE_MAPPERS.get(mapper) ?? mapper
 }
 
-/** `1080p 10 Mbps` for `1080p-10`; `Original` copies the video. */
+/**
+ * `1080p, 10 Mbps` for `1080p-10`; `Original` copies the video. The one
+ * name a quality has, in settings, statistics, and a party's health, as
+ * the app's `playbackQualityPreset` words it.
+ */
 export function qualityName(quality: PlaybackQuality): string {
   const preset = PLAYBACK_QUALITIES.find((entry) => entry.id === quality)
-  if (!preset) return tr("stats.quality.original")
-  return tr("stats.quality.preset", {
+  if (!preset) return tr("playback.quality.original")
+  return tr("playback.quality.preset", {
     height: String(preset.height),
-    bitrate: preset.bitrate / 1_000_000,
+    bitrate: formatBitrate(preset.bitrate),
   })
 }
 
@@ -184,33 +189,4 @@ const hours = perLocale(
 /** "9 PM" for 21. */
 export function hourName(hour: number): string {
   return hours().format(new Date(2000, 0, 1, hour))
-}
-
-const DYNAMIC_RANGES = new Map([
-  ["sdr", "SDR"],
-  ["hdr10", "HDR10"],
-  ["hlg", "HLG"],
-  ["dolby-vision", "Dolby Vision"],
-])
-
-/** `Dolby Vision` for `dolby-vision`. */
-export function dynamicRangeName(name: string): string {
-  if (name === "unknown") return tr("stats.notRead")
-  return DYNAMIC_RANGES.get(name) ?? name
-}
-
-/** Resolutions best first, the way people read them. */
-export const RESOLUTION_ORDER = [
-  "4K",
-  "1440p",
-  "1080p",
-  "720p",
-  "480p",
-  "SD",
-  "unknown",
-]
-
-/** `Not read yet` for the files ffprobe hasn't read or couldn't. */
-export function resolutionName(name: string): string {
-  return name === "unknown" ? tr("stats.notRead") : name
 }

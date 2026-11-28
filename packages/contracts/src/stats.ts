@@ -116,6 +116,13 @@ export const WatchStats = t.object({
   totals: WatchTotals,
   /** Oldest first, with empty buckets included, through the current one. */
   buckets: t.array(StatsBucket),
+  /**
+   * The top of the buckets' chart, in seconds, at or above the fullest
+   * bucket: whole minutes up to an hour, then hours, rounded up to 1, 1.5,
+   * 2, 2.5, 3, 4, 5, 6, or 8 times a power of ten. A bar is its bucket's
+   * `watchSeconds` over this.
+   */
+  scaleTop: t.number().positive(),
   /** Only the hours with watch time. */
   activity: t.array(ActivityCell),
   /** Most watched first, at most 8, from titles with at least one play. */
@@ -132,6 +139,8 @@ export const MethodStat = t.object({
   method: PlaybackMethod,
   plays: t.number().int(),
   watchSeconds: t.number(),
+  /** Its part of the methods' watch time, 0 to 1. 0 when nothing played. */
+  share: t.number().min(0).max(1),
 })
 export type MethodStat = t.infer<typeof MethodStat>
 
@@ -141,6 +150,18 @@ export const NamedCount = t.object({
   plays: t.number().int(),
 })
 export type NamedCount = t.infer<typeof NamedCount>
+
+/** Plays per video encoder, named for people. */
+export const EncoderCount = NamedCount.extend({
+  /**
+   * What to call it: `VAAPI H.264` for `h264_vaapi`, `x264` for
+   * `libx264`, or ffmpeg's name for one the server doesn't know.
+   */
+  label: t.string(),
+  /** It encodes in software, so a client adds that it runs on the CPU. */
+  cpu: t.boolean(),
+})
+export type EncoderCount = t.infer<typeof EncoderCount>
 
 export const TranscodingStats = t.object({
   /** Plays that encoded the video. */
@@ -154,7 +175,7 @@ export const TranscodingStats = t.object({
   /** How long ffmpeg ran encoding, summed over every stream. */
   encodeSeconds: t.number(),
   /** ffmpeg's video encoders, like `libx264` or `h264_vaapi`. */
-  encoders: t.array(NamedCount),
+  encoders: t.array(EncoderCount),
   /** ffmpeg's names for the video codecs that needed encoding. */
   videoCodecs: t.array(NamedCount),
   /** ffmpeg's names for the audio codecs that needed converting. */
@@ -209,6 +230,11 @@ export const QualityStat = t.object({
    * `unknown` for files ffprobe hasn't read or couldn't.
    */
   name: t.string(),
+  /**
+   * What to call it: `4K`, `Dolby Vision`, `H.264`, `TrueHD`. Null for
+   * `unknown`, which a client words as files not read yet.
+   */
+  label: t.string().nullable(),
   files: t.number().int(),
   sizeBytes: t.number(),
 })
@@ -225,6 +251,26 @@ export const LibraryShare = t.object({
 })
 export type LibraryShare = t.infer<typeof LibraryShare>
 
+/**
+ * The growth chart's scale, in files. From zero the line would run flat
+ * along the top, since the libraries grow by little of what they hold in
+ * most ranges, so it starts a round step under the lowest count, unless
+ * that is near zero anyway.
+ */
+export const GrowthScale = t.object({
+  bottom: t.number().int().min(0),
+  top: t.number().int().positive(),
+})
+export type GrowthScale = t.infer<typeof GrowthScale>
+
+/** What arrived over a whole range: `growth`'s buckets summed. */
+export const LibraryArrivals = t.object({
+  movies: t.number().int(),
+  episodes: t.number().int(),
+  sizeBytes: t.number(),
+})
+export type LibraryArrivals = t.infer<typeof LibraryArrivals>
+
 /** What the libraries hold, how they grew, and in what quality. */
 export const LibraryStats = t.object({
   range: StatsRange,
@@ -232,9 +278,15 @@ export const LibraryStats = t.object({
   totals: LibraryTotals,
   /** Oldest first, with empty buckets, through the current one. */
   growth: t.array(LibraryGrowthBucket),
-  /** Most files first, as are the lists after it. */
+  /** The scale to draw `growth`'s `totalFiles` on. */
+  growthScale: GrowthScale,
+  /** What arrived in the range. */
+  arrived: LibraryArrivals,
+  /** Best first, ending with `unknown`. */
   resolutions: t.array(QualityStat),
+  /** Most files first, as are the audio codecs. */
   videoCodecs: t.array(QualityStat),
+  /** Dolby Vision, HDR10, HLG, SDR, then `unknown`. */
   dynamicRange: t.array(QualityStat),
   /** The codec of each file's default audio track. */
   audioCodecs: t.array(QualityStat),

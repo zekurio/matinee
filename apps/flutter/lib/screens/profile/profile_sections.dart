@@ -378,6 +378,7 @@ class _ProfileStatisticsState extends ConsumerState<ProfileStatistics> {
               unit: stats.unit,
               watchSeconds: stats.totals.watchSeconds,
               buckets: stats.buckets,
+              scaleTop: stats.scaleTop,
             ),
             const SizedBox(height: 28),
             StatList(totals: stats.totals),
