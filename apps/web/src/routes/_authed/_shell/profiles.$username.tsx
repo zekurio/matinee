@@ -18,13 +18,15 @@ import {
   Settings,
   Share2,
   Shield,
+  UsersRound,
 } from "lucide"
-import { For, Match, Show, Switch } from "solid-js"
+import { createSignal, For, Match, Show, Switch } from "solid-js"
 
 import { pageGutter } from "@/components/app-shell"
 import { FavoriteCard, favoriteKey } from "@/components/favorites"
 import { EpisodeCard } from "@/components/media-item"
 import { useDocumentTitle } from "@/components/page-header"
+import { PartyDialog } from "@/components/party/party-panel"
 import { phoneBarButton, PhoneTopBar } from "@/components/phone-nav"
 import { Rail, RailItem } from "@/components/rail"
 import { RangePicker } from "@/components/stats/range-picker"
@@ -48,16 +50,18 @@ import { tr } from "@/i18n"
 import { Button, buttonVariants } from "@/kit/button"
 import { FeedbackButton } from "@/kit/feedback-button"
 import { Icon } from "@/kit/icon"
+import { List, ListItemButton } from "@/kit/list"
 import { Skeleton } from "@/kit/skeleton"
 import { toast } from "@/kit/toast"
 import { formatMonth } from "@/lib/format"
+import { usePartyRole } from "@/lib/party"
 import { canAny } from "@/lib/permissions"
 import { reloadOnEnter } from "@/lib/route-loading"
 import { errorMessage, orpc } from "@/lib/rpc"
 import { useOpenSettings } from "@/lib/settings"
 import { browserTimeZone, rangePhrase } from "@/lib/stats"
 import { useActionFeedback } from "@/lib/use-action-feedback"
-import { mediaQuery } from "@/lib/viewport"
+import { isPhone, mediaQuery } from "@/lib/viewport"
 
 /** All time is the default, so the URL leaves it out. */
 const ProfileSearch = t.object({
@@ -222,10 +226,54 @@ function ProfileContent(props: { username: string }) {
                 )}
               </Show>
             </Show>
+            <Show when={data().self && isPhone()}>
+              <PhoneParty />
+            </Show>
           </div>
         )}
       </Match>
     </Switch>
+  )
+}
+
+/**
+ * The watch party on a phone's own profile. A phone has no account menu,
+ * which holds it on a desktop, so this is its only way in. Signing out is
+ * in Settings.
+ */
+function PhoneParty() {
+  const partyRole = usePartyRole()
+  const [partyOpen, setPartyOpen] = createSignal(false)
+  return (
+    <>
+      <List>
+        <ListItemButton
+          aria-haspopup="dialog"
+          trailing={
+            <span class="flex shrink-0 items-center gap-2">
+              <Show when={partyRole()}>
+                <span
+                  aria-hidden="true"
+                  class="bg-primary size-2 rounded-full"
+                />
+                <span class="sr-only">{tr("party.inParty")}</span>
+              </Show>
+              <Icon
+                icon={ChevronRight}
+                class="text-muted-foreground size-4 shrink-0"
+              />
+            </span>
+          }
+          onClick={() => setPartyOpen(true)}
+        >
+          <Icon icon={UsersRound} class="size-5 shrink-0" />
+          <span class="min-w-0 flex-1 truncate font-medium">
+            {tr("party.title")}
+          </span>
+        </ListItemButton>
+      </List>
+      <PartyDialog open={partyOpen()} onOpenChange={setPartyOpen} />
+    </>
   )
 }
 
