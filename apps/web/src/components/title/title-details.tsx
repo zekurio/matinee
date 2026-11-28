@@ -65,11 +65,11 @@ export function TitleDetails(props: {
     (props.crew ?? crewKinds)
       .map((kind) => ({
         kind,
-        names: props.credits
+        people: props.credits
           .filter((person) => person.kind === kind)
-          .map((person) => person.name),
+          .map((person) => ({ name: person.name, tmdbId: person.tmdbId })),
       }))
-      .filter((group) => group.names.length > 0),
+      .filter((group) => group.people.length > 0),
   )
   const genres = createMemo(() => unitList().formatToParts(props.genres))
   const any = () =>
@@ -103,10 +103,10 @@ export function TitleDetails(props: {
           {(group) => (
             <Row
               label={tr(`people.credit.${group().kind}`, {
-                count: group().names.length,
+                count: group().people.length,
               })}
             >
-              <CrewNames names={group().names} />
+              <CrewNames people={group().people} />
             </Row>
           )}
         </For>
