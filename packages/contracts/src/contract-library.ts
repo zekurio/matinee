@@ -251,13 +251,14 @@ export const mediaContract = oc.tag("Media").router({
     .output(eventIterator(TrickplayStatus)),
   /**
    * The newest titles in a library, with how many files each has and
-   * when it last grew.
+   * when it last grew. The default is Home's shelf, more than fit side by
+   * side on a wide monitor.
    */
   shelf: get("/libraries/{libraryId}/shelf", "media.read")
     .input(
       t.object({
         libraryId: t.uuid(),
-        limit: t.number().int().min(1).max(24).$default(8),
+        limit: t.number().int().min(1).max(24).$default(24),
       }),
     )
     .output(t.array(ShelfEntry)),

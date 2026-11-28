@@ -216,16 +216,20 @@ export const playbackContract = oc.tag("Playback").router({
 })
 
 export const homeContract = oc.tag("Home").router({
-  /** Files the user started and didn't finish, most recent first. */
+  /**
+   * Files the user started and didn't finish, most recent first. The
+   * default is Home's row.
+   */
   continueWatching: get("/home/continue-watching", "watchState.read")
-    .input(t.object({ limit: t.number().int().min(1).max(50).$default(12) }))
+    .input(t.object({ limit: t.number().int().min(1).max(50).$default(20) }))
     .output(t.array(MediaItem)),
   /**
    * For each show the user is watching, the episode after the last one
-   * finished, ordered by lastWatchedAt, most recent first.
+   * finished, ordered by lastWatchedAt, most recent first. The default is
+   * Home's row.
    */
   nextUp: get("/home/next-up", "watchState.read")
-    .input(t.object({ limit: t.number().int().min(1).max(50).$default(12) }))
+    .input(t.object({ limit: t.number().int().min(1).max(50).$default(20) }))
     .output(t.array(NextUpEntry)),
   /**
    * Titles for the banner across every library: the newest, alternating

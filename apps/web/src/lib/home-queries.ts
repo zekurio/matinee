@@ -3,25 +3,21 @@ import { createEffect } from "solid-js"
 
 import { orpc } from "./rpc"
 
-// The contract's cap. Twelve posters fit side by side on a wide monitor,
-// which left nothing to scroll.
-const SHELF = 24
-const HERO_SLIDES = 6
-
-/** Home's queries for what to watch, shared by the page and its prefetch. */
+/**
+ * Home's queries for what to watch, shared by the page and its prefetch.
+ * Each row takes the contract's default size, as the app's Home does.
+ */
 export const homeQueries = {
-  resume: () =>
-    orpc.home.continueWatching.queryOptions({ input: { limit: 12 } }),
-  nextUp: () => orpc.home.nextUp.queryOptions({ input: { limit: 12 } }),
+  resume: () => orpc.home.continueWatching.queryOptions({ input: {} }),
+  nextUp: () => orpc.home.nextUp.queryOptions({ input: {} }),
   // New and well-rated titles the user hasn't started, plus shows with a
   // new next episode. What the user is watching has its own rows.
-  featured: () =>
-    orpc.home.featured.queryOptions({ input: { limit: HERO_SLIDES } }),
+  featured: () => orpc.home.featured.queryOptions({ input: {} }),
   /** What the viewer would likely watch next, worked out on the server. */
   recommendations: () => orpc.recommendations.home.queryOptions(),
   /** A library's latest, for its shelf. */
   shelf: (libraryId: string) =>
-    orpc.media.shelf.queryOptions({ input: { libraryId, limit: SHELF } }),
+    orpc.media.shelf.queryOptions({ input: { libraryId } }),
 }
 
 /**
