@@ -48,7 +48,7 @@ export function ActivityHeatmap(props: {
       <div
         role="img"
         aria-label={summary()}
-        class="grid max-w-md grid-cols-[1.75rem_minmax(0,1fr)] gap-y-[3px]"
+        class="grid grid-cols-[2rem_minmax(0,1fr)] gap-y-1"
       >
         <For each={WEEKDAYS}>
           {(weekday) => {
@@ -57,13 +57,13 @@ export function ActivityHeatmap(props: {
               <>
                 <span
                   aria-hidden="true"
-                  class="text-muted-foreground text-10px self-center leading-none"
+                  class="text-muted-foreground self-center text-xs leading-none"
                 >
                   {day}
                 </span>
                 <div
                   aria-hidden="true"
-                  class="grid grid-cols-[repeat(24,minmax(0,1fr))] gap-[3px]"
+                  class="grid grid-cols-[repeat(24,minmax(0,1fr))] gap-1"
                 >
                   <For each={HOURS}>
                     {(hour) => {
@@ -81,7 +81,7 @@ export function ActivityHeatmap(props: {
                               value() > 0 ? 0.3 + 0.7 * (value() / max()) : 1,
                           }}
                           class={[
-                            "aspect-square rounded-[2px]",
+                            "aspect-square rounded-[3px]",
                             value() > 0 ? "bg-primary" : "bg-foreground/[0.06]",
                           ]}
                         />
@@ -96,7 +96,7 @@ export function ActivityHeatmap(props: {
         <span />
         <div
           aria-hidden="true"
-          class="text-muted-foreground text-10px mt-1 grid grid-cols-[repeat(24,minmax(0,1fr))] gap-[3px]"
+          class="text-muted-foreground mt-1.5 grid grid-cols-[repeat(24,minmax(0,1fr))] gap-1 text-xs"
         >
           <For each={AXIS_HOURS}>
             {(hour) => (
