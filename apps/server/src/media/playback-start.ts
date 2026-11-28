@@ -3,6 +3,7 @@ import {
   type Keyframes,
   type MediaProbe,
   type PlaybackDevice,
+  type PlaybackNotice,
   type PlaybackPreferences,
   type PlaybackQuality,
   type PlaybackQualityPreset,
@@ -13,10 +14,12 @@ import {
   type TrackPicks,
   type VideoStream,
   PLAYBACK_QUALITIES,
+  audioFormatName,
   mediaHlsPath,
   mediaPlaybackPath,
   mediaStreamPath,
   subtitlePath,
+  videoCodecName,
 } from "@matinee/contracts"
 
 import {
@@ -211,6 +214,8 @@ function playbackDecision(
   input: PlaybackStartInput,
   facts: StartFacts,
 ): PlaybackDecision | null {
+  // An encode takes an audio track, so a file without any burns nothing in.
+  const encodes = facts.audio.length > 0
   facts = {
     ...facts,
     subtitles: facts.subtitles.map((track) =>
@@ -219,7 +224,9 @@ function playbackDecision(
         (track.source === "sidecar" &&
           input.device.sidecarSubtitles.includes("ass")))
         ? { ...track, delivery: "ass" }
-        : track,
+        : !encodes && track.delivery === "burn-in"
+          ? { ...track, delivery: null }
+          : track,
     ),
   }
   const audio = playbackAudio(input, facts)
@@ -251,7 +258,10 @@ function playbackFile(
   // one failed the original plays, without such a subtitle.
   const encodeFailed = input.failed.includes("transcode")
   const original = originalAllowed(facts.access, facts)
-  const qualities = allowedQualities(facts.access, offeredQualities(video))
+  // An encode takes an audio track, so a file without any offers none.
+  const qualities = facts.audio.length
+    ? allowedQualities(facts.access, offeredQualities(video))
+    : []
   const asked = encodeFailed
     ? "original"
     : offeredQuality(input.quality ?? "original", qualities)
@@ -424,6 +434,55 @@ function playbackMethod(
   return { method, quality, reasons, encodeVideo, hls }
 }
 
+/**
+ * What to tell the viewer about an answer: a subtitle burned in, a
+ * stand-in audio track, an encode the device needs, or audio converted.
+ * An encode at a quality the viewer picked says so in the menu, so it gets
+ * none.
+ */
+export function playbackNotice(
+  plan: Pick<
+    PlaybackDecision,
+    | "method"
+    | "reasons"
+    | "quality"
+    | "audio"
+    | "standIn"
+    | "convertedAudio"
+    | "convertedVideo"
+    | "subtitleMode"
+  >,
+  video: VideoStream | null,
+): PlaybackNotice | null {
+  const audio =
+    plan.audio && plan.convertedAudio !== null
+      ? {
+          from: plan.audio.format,
+          codec: audioFormatName(plan.convertedAudio),
+          stereo: plan.audio.channels !== 1,
+        }
+      : null
+  const encode =
+    plan.method === "transcode" && plan.convertedVideo
+      ? {
+          from: video ? videoCodecName(video.codec) : null,
+          codec: videoCodecName(plan.convertedVideo),
+          height:
+            PLAYBACK_QUALITIES.find((preset) => preset.id === plan.quality)
+              ?.height ?? null,
+        }
+      : null
+  if (plan.subtitleMode === "burn-in" && encode)
+    return { kind: "burn-in", video: encode, audio }
+  if (plan.standIn && plan.audio)
+    return { kind: "stand-in", video: null, audio: null }
+  if (encode && !plan.reasons.includes("quality"))
+    return { kind: "transcode", video: encode, audio }
+  if (plan.method === "remux" && audio)
+    return { kind: "audio", video: null, audio }
+  return null
+}
+
 /** The source and tracks the player loads. */
 function playbackAnswer(
   input: PlaybackStartInput,
@@ -473,6 +532,10 @@ function playbackAnswer(
       !facts.audioCodecs.includes(convertedAudio))
   )
     return null
+  const convertedVideo =
+    method === "transcode"
+      ? playbackVideoCodec(encodeVideo, facts.videoCodecs)
+      : null
   return {
     method,
     url:
@@ -489,10 +552,7 @@ function playbackAnswer(
     start: method === "direct" || hls ? position : 0,
     position,
     audio,
-    convertedVideo:
-      method === "transcode"
-        ? playbackVideoCodec(encodeVideo, facts.videoCodecs)
-        : null,
+    convertedVideo,
     convertedAudio,
     standIn,
     subtitle,
@@ -511,6 +571,19 @@ function playbackAnswer(
     qualities: file.qualities,
     original: file.original,
     reasons,
+    notice: playbackNotice(
+      {
+        method,
+        reasons,
+        quality,
+        audio,
+        standIn,
+        convertedAudio,
+        convertedVideo,
+        subtitleMode,
+      },
+      facts.probe.video,
+    ),
     previous: null,
     next: null,
     upNextAt: null,

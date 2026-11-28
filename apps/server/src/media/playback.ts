@@ -8,6 +8,7 @@ import {
   audioFormatName,
   channelLayoutName,
   type Keyframes,
+  knownChannelLayout,
   type MediaProbe,
   PLAYBACK_QUALITIES,
   type PlaybackAudioCodec,
@@ -33,6 +34,7 @@ import {
 } from "../transcode/pipeline"
 import { softwareEncoderName } from "../transcode/video/encoders"
 import type { VideoPipeline } from "../transcode/video/types"
+import { audioDetail } from "./audio-detail"
 import { languageTag, trackLabel } from "./language"
 import { currentProbe } from "./probe"
 import { runProcess } from "./process"
@@ -97,15 +99,24 @@ export async function listAudio(item: MediaItemRow): Promise<AudioTrack[]> {
   const primary = primaryAudio(probe)
   return probe.audio.map((stream, position) => {
     const language = languageTag(stream.language ?? "")
+    const title = stream.title ?? null
+    const format = audioFormatName(stream.codec, stream.profile)
     return {
       index: stream.index,
       label: trackLabel(language, stream.title, `Track ${position + 1}`),
       language,
-      title: stream.title ?? null,
+      title,
       codec: stream.codec,
-      format: audioFormatName(stream.codec, stream.profile),
+      format,
       channels: stream.channels,
       layout: channelLayoutName(stream.channelLayout, stream.channels),
+      detail: audioDetail({
+        title,
+        codec: stream.codec,
+        format,
+        channels: stream.channels,
+        layout: knownChannelLayout(stream.channelLayout, stream.channels),
+      }),
       primary: stream === primary,
     }
   })

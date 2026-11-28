@@ -1,6 +1,7 @@
 import {
   DOWNLOAD_VIDEO_PRESETS,
   PLAYBACK_QUALITIES,
+  PLAYBACK_SPEEDS,
   SKIP_STEPS,
   type PlaybackOptions,
 } from "@matinee/contracts"
@@ -87,6 +88,7 @@ export async function playbackOptions(
     downloadVideoPresets:
       downloads && viewer.access.transcode ? [...DOWNLOAD_VIDEO_PRESETS] : [],
     skipSteps: [...SKIP_STEPS],
+    speeds: [...PLAYBACK_SPEEDS],
     videoCodecs: viewer.access.transcode
       ? encodableVideoCodecs(settings, capabilities)
       : [],

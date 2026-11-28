@@ -3461,6 +3461,33 @@ abstract final class PlaybackMethod {
   static const all = <String>[direct, remux, transcode];
 }
 
+final class AudioTrackDetail {
+  const AudioTrackDetail({
+    required this.format,
+    required this.layout,
+    required this.channels,
+  });
+
+  factory AudioTrackDetail.fromJson(Object? json) {
+    final fields = json as JsonMap;
+    return AudioTrackDetail(
+      format: fields['format'] as String?,
+      layout: fields['layout'] as String?,
+      channels: fields['channels'] as int?,
+    );
+  }
+
+  final String? format;
+  final String? layout;
+  final int? channels;
+
+  JsonMap toJson() => {
+    'format': format,
+    'layout': layout,
+    'channels': channels,
+  };
+}
+
 final class AudioTrack {
   const AudioTrack({
     required this.index,
@@ -3471,6 +3498,7 @@ final class AudioTrack {
     required this.format,
     required this.channels,
     required this.layout,
+    required this.detail,
     required this.primary,
   });
 
@@ -3485,6 +3513,7 @@ final class AudioTrack {
       format: fields['format'] as String,
       channels: fields['channels'] as int?,
       layout: fields['layout'] as String?,
+      detail: AudioTrackDetail.fromJson(fields['detail']),
       primary: fields['primary'] as bool,
     );
   }
@@ -3497,6 +3526,7 @@ final class AudioTrack {
   final String format;
   final int? channels;
   final String? layout;
+  final AudioTrackDetail detail;
   final bool primary;
 
   JsonMap toJson() => {
@@ -3508,6 +3538,7 @@ final class AudioTrack {
     'format': format,
     'channels': channels,
     'layout': layout,
+    'detail': detail.toJson(),
     'primary': primary,
   };
 }
@@ -3666,6 +3697,88 @@ abstract final class PlaybackReason {
   ];
 }
 
+abstract final class PlaybackNoticeKind {
+  static const burnIn = 'burn-in';
+  static const standIn = 'stand-in';
+  static const transcode = 'transcode';
+  static const audio = 'audio';
+
+  static const all = <String>[burnIn, standIn, transcode, audio];
+}
+
+final class PlaybackNoticeVideo {
+  const PlaybackNoticeVideo({
+    required this.from,
+    required this.codec,
+    required this.height,
+  });
+
+  factory PlaybackNoticeVideo.fromJson(Object? json) {
+    final fields = json as JsonMap;
+    return PlaybackNoticeVideo(
+      from: fields['from'] as String?,
+      codec: fields['codec'] as String,
+      height: fields['height'] as int?,
+    );
+  }
+
+  final String? from;
+  final String codec;
+  final int? height;
+
+  JsonMap toJson() => {'from': from, 'codec': codec, 'height': height};
+}
+
+final class PlaybackNoticeAudio {
+  const PlaybackNoticeAudio({
+    required this.from,
+    required this.codec,
+    required this.stereo,
+  });
+
+  factory PlaybackNoticeAudio.fromJson(Object? json) {
+    final fields = json as JsonMap;
+    return PlaybackNoticeAudio(
+      from: fields['from'] as String,
+      codec: fields['codec'] as String,
+      stereo: fields['stereo'] as bool,
+    );
+  }
+
+  final String from;
+  final String codec;
+  final bool stereo;
+
+  JsonMap toJson() => {'from': from, 'codec': codec, 'stereo': stereo};
+}
+
+final class PlaybackNotice {
+  const PlaybackNotice({
+    required this.kind,
+    required this.video,
+    required this.audio,
+  });
+
+  factory PlaybackNotice.fromJson(Object? json) {
+    final fields = json as JsonMap;
+    return PlaybackNotice(
+      kind: fields['kind'] as String,
+      video: readNullable(fields['video'], PlaybackNoticeVideo.fromJson),
+      audio: readNullable(fields['audio'], PlaybackNoticeAudio.fromJson),
+    );
+  }
+
+  final String kind;
+  final PlaybackNoticeVideo? video;
+  final PlaybackNoticeAudio? audio;
+
+  JsonMap toJson() => {
+    'kind': kind,
+    'video': video?.toJson(),
+    'audio': audio?.toJson(),
+  };
+}
+
 abstract final class MediaSegmentKind {
   static const recap = 'recap';
   static const intro = 'intro';
@@ -3720,6 +3833,7 @@ final class PlaybackStart {
     required this.qualities,
     required this.original,
     required this.reasons,
+    required this.notice,
     required this.previous,
     required this.next,
     required this.upNextAt,
@@ -3752,6 +3866,7 @@ final class PlaybackStart {
       qualities: readList(fields['qualities'], PlaybackQualityPreset.fromJson),
       original: fields['original'] as bool,
       reasons: readList(fields['reasons'], (value) => value as String),
+      notice: readNullable(fields['notice'], PlaybackNotice.fromJson),
       previous: readNullable(fields['previous'], MediaItem.fromJson),
       next: readNullable(fields['next'], MediaItem.fromJson),
       upNextAt: (fields['upNextAt'] as num?)?.toDouble(),
@@ -3779,6 +3894,7 @@ final class PlaybackStart {
   final List<PlaybackQualityPreset> qualities;
   final bool original;
   final List<String> reasons;
+  final PlaybackNotice? notice;
   final MediaItem? previous;
   final MediaItem? next;
   final double? upNextAt;
@@ -3805,6 +3921,7 @@ final class PlaybackStart {
     'qualities': qualities.map((item) => item.toJson()).toList(),
     'original': original,
     'reasons': reasons,
+    'notice': notice?.toJson(),
     'previous': previous?.toJson(),
     'next': next?.toJson(),
     'upNextAt': upNextAt,
@@ -8852,6 +8969,7 @@ final class PlaybackOptions {
     required this.downloads,
     required this.downloadVideoPresets,
     required this.skipSteps,
+    required this.speeds,
     required this.videoCodecs,
     required this.audioCodecs,
     required this.audioLanguages,
@@ -8869,6 +8987,7 @@ final class PlaybackOptions {
         DownloadVideoPreset.fromJson,
       ),
       skipSteps: readList(fields['skipSteps'], (value) => value as int),
+      speeds: readList(fields['speeds'], (value) => (value as num).toDouble()),
       videoCodecs: readList(fields['videoCodecs'], (value) => value as String),
       audioCodecs: readList(fields['audioCodecs'], (value) => value as String),
       audioLanguages: readList(
@@ -8887,6 +9006,7 @@ final class PlaybackOptions {
   final bool downloads;
   final List<DownloadVideoPreset> downloadVideoPresets;
   final List<int> skipSteps;
+  final List<double> speeds;
   final List<String> videoCodecs;
   final List<String> audioCodecs;
   final List<String> audioLanguages;
@@ -8898,6 +9018,7 @@ final class PlaybackOptions {
     'downloads': downloads,
     'downloadVideoPresets': downloadVideoPresets.map((item) => item.toJson()).toList(),
     'skipSteps': skipSteps,
+    'speeds': speeds,
     'videoCodecs': videoCodecs,
     'audioCodecs': audioCodecs,
     'audioLanguages': audioLanguages,
