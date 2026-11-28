@@ -151,6 +151,9 @@ export function PosterActionButton(props: PosterActionProps) {
       <Icon
         icon={icons.get(current()) ?? Plus}
         stroke-width={page() ? 2 : 2.5}
+        // The kit trims the button's padding on this side: the glyph has
+        // room of its own in its box, which made the words sit off center.
+        data-icon="inline-start"
       />
       <Show when={current()} keyed>
         {(shown) => (
