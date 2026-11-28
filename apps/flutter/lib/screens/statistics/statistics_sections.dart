@@ -196,8 +196,6 @@ List<Widget> librarySections(BuildContext context, LibraryStats stats) {
   final l = AppLocalizations.of(context);
   final count = NumberFormat.decimalPattern(l.localeName);
   final totals = stats.totals;
-  final libraries = [...stats.libraries]
-    ..sort((a, b) => b.sizeBytes.compareTo(a.sizeBytes));
   final arrived = stats.arrived;
   final added = switch (stats.range) {
     StatsRange.value7d => l.webStatsLibraryAdded7d,
@@ -256,11 +254,12 @@ List<Widget> librarySections(BuildContext context, LibraryStats stats) {
             ),
         ],
       ),
-    if (libraries.isNotEmpty)
+    if (stats.libraries.isNotEmpty)
       _RankedStats(
         title: l.webStatsLibraryLibraries,
         rows: [
-          for (final library in libraries)
+          // Largest first, as the server orders them.
+          for (final library in stats.libraries)
             (
               label: library.name,
               amount: library.sizeBytes,
@@ -338,10 +337,15 @@ List<Widget> leaderboardSections(BuildContext context, Leaderboard data) {
               child: Column(
                 spacing: 4,
                 children: [
+                  // The person's own neighbourhood, set off when it
+                  // doesn't carry straight on from the top places.
                   for (final entry in board.entries)
-                    LeaderboardPlace(
-                      place: entry,
-                      value: metricValue(board.metric, entry.value, l),
+                    Padding(
+                      padding: EdgeInsets.only(top: entry.apart ? 6 : 0),
+                      child: LeaderboardPlace(
+                        place: entry,
+                        value: metricValue(board.metric, entry.value, l),
+                      ),
                     ),
                 ],
               ),

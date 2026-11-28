@@ -24,8 +24,6 @@ import { StatsEmpty, StatsSection, StatsGrid } from "./stat-blocks"
 import { WatchStatsSkeleton } from "./watch-stats"
 
 const TIME_ZONE = browserTimeZone()
-// Places the server sends per board before the viewer's own.
-const TOP = 10
 
 /** A metric's value as its board shows it: "4h 10m", "12 plays". */
 export function formatMetric(metric: LeaderboardMetric, value: number): string {
@@ -178,14 +176,11 @@ export function BoardPlaces(props: { board: LeaderboardBoard }) {
   return (
     <ol class="-mx-2 flex flex-col">
       <For each={props.board.entries} keyed={(entry) => entry.user.id}>
-        {(entry, index) => (
+        {(entry) => (
           <Place
             entry={entry()}
             format={(value) => formatMetric(props.board.metric, value)}
-            apart={
-              index() === TOP &&
-              entry().rank > (props.board.entries[TOP - 1]?.rank ?? 0) + 1
-            }
+            apart={entry().apart}
           />
         )}
       </For>

@@ -7484,6 +7484,8 @@ final class LeaderboardEntry {
     required this.user,
     required this.value,
     required this.self,
+    required this.standing,
+    required this.apart,
   });
 
   factory LeaderboardEntry.fromJson(Object? json) {
@@ -7493,6 +7495,8 @@ final class LeaderboardEntry {
       user: ProfileUser.fromJson(fields['user']),
       value: (fields['value'] as num).toDouble(),
       self: fields['self'] as bool,
+      standing: fields['standing'] as bool,
+      apart: fields['apart'] as bool,
     );
   }
 
@@ -7500,12 +7504,16 @@ final class LeaderboardEntry {
   final ProfileUser user;
   final double value;
   final bool self;
+  final bool standing;
+  final bool apart;
 
   JsonMap toJson() => {
     'rank': rank,
     'user': user.toJson(),
     'value': value,
     'self': self,
+    'standing': standing,
+    'apart': apart,
   };
 }
 

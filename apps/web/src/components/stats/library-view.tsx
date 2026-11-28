@@ -111,8 +111,6 @@ function addedTitle(range: StatsRange): string {
 }
 
 function LibrarySections(props: { stats: LibraryStats }) {
-  const libraries = () =>
-    [...props.stats.libraries].sort((a, b) => b.sizeBytes - a.sizeBytes)
   return (
     <div class="flex flex-col gap-4">
       {/* The growth chart beside the figures, as the activity view has
@@ -164,7 +162,7 @@ function LibrarySections(props: { stats: LibraryStats }) {
       <StatsGrid>
         <StatsSection title={tr("stats.library.libraries")}>
           <RankedBars
-            rows={libraries().map((library) => ({
+            rows={props.stats.libraries.map((library) => ({
               key: library.id,
               label: (
                 <Link

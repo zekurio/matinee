@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:intl/intl.dart';
 
 import '../../api/matinee_api.dart';
@@ -145,16 +143,16 @@ typedef BoardStanding = ({
   List<LeaderboardEntry> places,
 });
 
-/// The person's standing on each board they're on, in the server's order.
+/// The person's standing on each board they're on, in the server's order:
+/// the places it marks as theirs and their neighbours'.
 List<BoardStanding> standings(Leaderboard? leaderboard) => [
   for (final board in leaderboard?.boards ?? const <LeaderboardBoard>[])
-    if (board.entries.indexWhere((entry) => entry.self) case final at
-        when at >= 0)
+    if (board.entries.any((entry) => entry.standing))
       (
         board: board,
-        places: board.entries.sublist(
-          math.max(0, at - 1),
-          math.min(board.entries.length, at + 2),
-        ),
+        places: [
+          for (final entry in board.entries)
+            if (entry.standing) entry,
+        ],
       ),
 ];

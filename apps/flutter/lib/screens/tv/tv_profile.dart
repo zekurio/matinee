@@ -46,10 +46,6 @@ class _LoadingRow extends StatelessWidget {
   );
 }
 
-/// The places a board lists at its top, before the person's own
-/// neighbourhood, as the server sends them.
-const _topPlaces = 10;
-
 /// A board's card in the leaderboard row, and a place's line on it.
 const _boardWidth = 300.0;
 const _placeHeight = 40.0;
@@ -373,11 +369,10 @@ class _TvProfileScreenState extends ConsumerState<TvProfileScreen> {
       title: metricName(board.metric, l),
       description: rangeName(_range, l),
       builder: (panel) => [
-        for (final (index, place) in board.entries.indexed)
+        // The server marks where the person's own neighbourhood starts.
+        for (final place in board.entries)
           Padding(
-            padding: EdgeInsets.only(
-              top: _startsNeighbourhood(board, index) ? 16 : 0,
-            ),
+            padding: EdgeInsets.only(top: place.apart ? 16 : 0),
             child: TvFocusable(
               autofocus: place.self,
               label: place.user.name,
@@ -410,12 +405,6 @@ class _TvProfileScreenState extends ConsumerState<TvProfileScreen> {
     );
   }
 }
-
-/// The first place after the top ones that isn't next to them, where the
-/// person's own neighbourhood starts on a board.
-bool _startsNeighbourhood(LeaderboardBoard board, int index) =>
-    index == _topPlaces &&
-    board.entries[index].rank > board.entries[_topPlaces - 1].rank + 1;
 
 /// The picture, the name and the username, when they joined, and whether
 /// they're an admin.
