@@ -3113,6 +3113,198 @@
       }
     }
   },
+  "playerStats": "Playback stats",
+  "@playerStats": {
+    "description": "The quality menu's entry that shows the playback stats over the picture, as the web names it."
+  },
+  "playerStatsClose": "Close playback stats",
+  "@playerStatsClose": {
+    "description": "The stats panel's close button."
+  },
+  "playerStatsEngine": "Player",
+  "@playerStatsEngine": {
+    "description": "The stats row naming the engine that plays, mpv or Media3."
+  },
+  "playerStatsMethod": "Playback",
+  "@playerStatsMethod": {
+    "description": "The stats row saying how the file plays."
+  },
+  "playerStatsReason": "Reason",
+  "@playerStatsReason": {
+    "description": "The stats row saying why the file doesn't play as it is."
+  },
+  "playerStatsReasonContainer": "This device can't play {container} files",
+  "@playerStatsReasonContainer": {
+    "description": "{container} is a file format, like MKV.",
+    "placeholders": {
+      "container": {
+        "type": "String"
+      }
+    }
+  },
+  "playerStatsReasonVideo": "This device can't play {codec}",
+  "@playerStatsReasonVideo": {
+    "description": "{codec} is a video codec, like HEVC.",
+    "placeholders": {
+      "codec": {
+        "type": "String"
+      }
+    }
+  },
+  "playerStatsReasonAudioCodec": "This device can't play {format} audio",
+  "@playerStatsReasonAudioCodec": {
+    "description": "{format} is an audio format, like TrueHD Atmos.",
+    "placeholders": {
+      "format": {
+        "type": "String"
+      }
+    }
+  },
+  "playerStatsReasonAudioTrack": "Not the file's default audio track",
+  "@playerStatsReasonAudioTrack": {
+    "description": "A stats reason."
+  },
+  "playerStatsReasonQuality": "{quality} picked",
+  "@playerStatsReasonQuality": {
+    "description": "{quality} is a resolution, like 720p.",
+    "placeholders": {
+      "quality": {
+        "type": "String"
+      }
+    }
+  },
+  "playerStatsReasonBurnIn": "Subtitles burned in",
+  "@playerStatsReasonBurnIn": {
+    "description": "A stats reason."
+  },
+  "playerStatsReasonLimit": "Over your account's bit rate limit",
+  "@playerStatsReasonLimit": {
+    "description": "A stats reason."
+  },
+  "playerStatsReasonDirectFailed": "The original file didn't play",
+  "@playerStatsReasonDirectFailed": {
+    "description": "A stats reason."
+  },
+  "playerStatsReasonRemuxFailed": "Converting without re-encoding failed",
+  "@playerStatsReasonRemuxFailed": {
+    "description": "A stats reason."
+  },
+  "playerStatsDelivery": "Delivery",
+  "@playerStatsDelivery": {
+    "description": "The stats row saying how a converted file arrives."
+  },
+  "playerStatsDeliveryStream": "MP4 stream",
+  "@playerStatsDeliveryStream": {
+    "description": "A stats delivery."
+  },
+  "playerStatsDeliveryHls": "HLS",
+  "@playerStatsDeliveryHls": {
+    "description": "A stats delivery."
+  },
+  "playerStatsBitrate": "Stream bitrate",
+  "@playerStatsBitrate": {
+    "description": "A stats row."
+  },
+  "playerStatsBuffer": "Buffered",
+  "@playerStatsBuffer": {
+    "description": "The stats row with the seconds loaded ahead."
+  },
+  "playerStatsSeconds": "{seconds} s",
+  "@playerStatsSeconds": {
+    "description": "Seconds, like 12.5 s.",
+    "placeholders": {
+      "seconds": {
+        "type": "String"
+      }
+    }
+  },
+  "playerStatsVideo": "Video",
+  "@playerStatsVideo": {
+    "description": "A stats row."
+  },
+  "playerStatsVideoBitrate": "Video bitrate",
+  "@playerStatsVideoBitrate": {
+    "description": "A stats row."
+  },
+  "playerStatsRange": "Dynamic range",
+  "@playerStatsRange": {
+    "description": "A stats row."
+  },
+  "playerStatsToneMapped": "{from}, tone mapped to SDR",
+  "@playerStatsToneMapped": {
+    "description": "An encode's dynamic range. {from} is the file's, like HDR10.",
+    "placeholders": {
+      "from": {
+        "type": "String"
+      }
+    }
+  },
+  "playerStatsOutput": "Video output",
+  "@playerStatsOutput": {
+    "description": "A stats row: what an encode makes."
+  },
+  "playerStatsDecoder": "Decoder",
+  "@playerStatsDecoder": {
+    "description": "A stats row: how the server decodes for an encode."
+  },
+  "playerStatsHardware": "Hardware",
+  "@playerStatsHardware": {
+    "description": "A stats decoder."
+  },
+  "playerStatsSoftware": "Software (CPU)",
+  "@playerStatsSoftware": {
+    "description": "A stats decoder."
+  },
+  "playerStatsEncoder": "Encoder",
+  "@playerStatsEncoder": {
+    "description": "A stats row: what the server encodes with."
+  },
+  "playerStatsDecoded": "Stream resolution",
+  "@playerStatsDecoded": {
+    "description": "A stats row: the picture the player decodes."
+  },
+  "playerStatsFps": "{fps} fps",
+  "@playerStatsFps": {
+    "description": "A frame rate.",
+    "placeholders": {
+      "fps": {
+        "type": "String"
+      }
+    }
+  },
+  "playerStatsAudio": "Audio",
+  "@playerStatsAudio": {
+    "description": "A stats row."
+  },
+  "playerStatsAudioOutput": "Audio output",
+  "@playerStatsAudioOutput": {
+    "description": "A stats row."
+  },
+  "playerStatsUnchanged": "Unchanged",
+  "@playerStatsUnchanged": {
+    "description": "The audio output when the audio isn't converted."
+  },
+  "playerStatsStereo": "{codec} stereo",
+  "@playerStatsStereo": {
+    "description": "Converted audio, like AAC stereo.",
+    "placeholders": {
+      "codec": {
+        "type": "String"
+      }
+    }
+  },
+  "playerStatsContainer": "Container",
+  "@playerStatsContainer": {
+    "description": "A stats row."
+  },
+  "playerStatsSize": "Size",
+  "@playerStatsSize": {
+    "description": "A stats row."
+  },
+  "playerStatsOverallBitrate": "Overall bitrate",
+  "@playerStatsOverallBitrate": {
+    "description": "A stats row."
+  },
   "playerSubtitlesBurnedIn": "Burned in",
   "@playerSubtitlesBurnedIn": {
     "description": "strings.xml"
@@ -3124,6 +3316,48 @@
   "playerSubtitlesOff": "Off",
   "@playerSubtitlesOff": {
     "description": "strings.xml"
+  },
+  "playerSubtitleDelay": "Offset",
+  "@playerSubtitleDelay": {
+    "description": "The subtitles menu's timing control, as the web names it."
+  },
+  "playerSubtitleDelayValue": "{seconds} s",
+  "@playerSubtitleDelayValue": {
+    "description": "The subtitle delay. {seconds} is a signed number, like +0.3.",
+    "placeholders": {
+      "seconds": {
+        "type": "String"
+      }
+    }
+  },
+  "playerSubtitlesEarlier": "Show subtitles earlier",
+  "@playerSubtitlesEarlier": {
+    "description": "The button that moves the subtitles 0.1 s earlier."
+  },
+  "playerSubtitlesLater": "Show subtitles later",
+  "@playerSubtitlesLater": {
+    "description": "The button that moves the subtitles 0.1 s later."
+  },
+  "playerSubtitleDelayReset": "Reset",
+  "@playerSubtitleDelayReset": {
+    "description": "Puts the subtitle delay back to zero."
+  },
+  "playerSubtitleDelayNote": "Subtitles {delay}",
+  "@playerSubtitleDelayNote": {
+    "description": "The note after G or H, like \"Subtitles +0.3 s\".",
+    "placeholders": {
+      "delay": {
+        "type": "String"
+      }
+    }
+  },
+  "playerSubtitlesBurnedInFixed": "Burned-in subtitles can't move",
+  "@playerSubtitlesBurnedInFixed": {
+    "description": "Why the subtitle delay is off for a burned-in track."
+  },
+  "playerSubtitlesPlayerFixed": "Media3 can't move these subtitles",
+  "@playerSubtitlesPlayerFixed": {
+    "description": "Why the subtitle delay is off where the Media3 player draws the subtitles."
   },
   "playerTrackUnknownLanguage": "Unknown language",
   "@playerTrackUnknownLanguage": {

@@ -598,24 +598,29 @@ html[data-theme-inspecting] *:not([data-theme-editor], [data-theme-editor] *) {
 }
 
 /*
- * Subtitles in the player: white with no band behind them. A thin dark
- * outline and a soft shadow keep them readable over bright frames. `::cue`
- * doesn't take -webkit-text-stroke, so the outline is stacked shadows.
- * The size stays the browser's, which scales with the video.
+ * Subtitles in the player, in the look Settings picks: the player sets
+ * the --cue-* variables on the video (lib/subtitle-look.ts). Without them,
+ * white with no band behind them, and a thin dark outline and a soft
+ * shadow keep them readable over bright frames. `::cue` doesn't take
+ * -webkit-text-stroke, so the outline is stacked shadows. The size is the
+ * browser's, which scales with the video, times --cue-scale.
  */
 video::cue {
-  color: #fff;
-  background-color: transparent;
+  color: var(--cue-color, #fff);
+  background-color: var(--cue-background, transparent);
   font-family:
     "Red Hat Text Variable", ui-sans-serif, system-ui, "Hiragino Sans",
     "Noto Sans CJK JP", sans-serif;
+  font-size: calc(var(--cue-scale, 1) * 100%);
   line-height: 1.35;
-  text-shadow:
+  text-shadow: var(
+    --cue-shadow,
     -1px -1px 0 rgb(0 0 0 / 0.85),
     1px -1px 0 rgb(0 0 0 / 0.85),
     -1px 1px 0 rgb(0 0 0 / 0.85),
     1px 1px 0 rgb(0 0 0 / 0.85),
-    0 2px 6px rgb(0 0 0 / 0.8);
+    0 2px 6px rgb(0 0 0 / 0.8)
+  );
 }
 
 /*

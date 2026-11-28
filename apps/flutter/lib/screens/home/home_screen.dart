@@ -13,6 +13,7 @@ import '../../media/layout.dart';
 import '../../query/failure_view.dart';
 import '../../query/refresh.dart';
 import '../../router.dart';
+import '../library/list_choices.dart' show choicesProvider, mediaList;
 import 'featured_carousel.dart';
 import 'home_data.dart';
 import 'home_layout.dart';
@@ -261,7 +262,8 @@ class _RecommendationRail extends StatelessWidget {
 }
 
 /// A library's newest titles: its heading over blank cards while they
-/// load, "Nothing here yet" when it has none.
+/// load, "Nothing here yet" when it has none. The heading opens Media on
+/// that library, newest first.
 class _LibraryShelf extends ConsumerWidget {
   const _LibraryShelf({required this.library});
 
@@ -299,6 +301,11 @@ class _LibraryShelf extends ConsumerWidget {
     return Rail(
       title: title,
       action: action,
+      onSeeAll: () {
+        ref.read(choicesProvider(mediaList).notifier).newestIn(library.id);
+        context.go(Routes.media);
+      },
+      seeAllLabel: l.commonSeeAll,
       itemWidth: size.width,
       itemHeight: size.height,
       itemCount: entries.length,

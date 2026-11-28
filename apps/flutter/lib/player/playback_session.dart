@@ -15,7 +15,8 @@ import 'player.dart';
 import 'player_sitting.dart';
 import 'web_vtt.dart';
 
-export 'player_sitting.dart' show PlayerNotice, PlayerSitting;
+export 'player_sitting.dart'
+    show PlayerNotice, PlayerSitting, SubtitleDelayLock;
 
 typedef _Picks = ({int? audio, SubtitlePick? subtitle, String? quality});
 
@@ -81,6 +82,9 @@ class PlaybackSession extends ChangeNotifier implements PlayerSitting {
   StreamSubscription<TrickplayStatus>? _trickplay;
 
   final _failed = <String>{};
+
+  /// The methods that failed in this sitting, which the server skips.
+  Iterable<String> get failedMethods => _failed;
   _Picks _picks;
   StreamSubscription<PlaybackState>? _listener;
   StreamSubscription<wire.DiagnosticsMessage>? _diagnosed;
@@ -206,6 +210,26 @@ class PlaybackSession extends ChangeNotifier implements PlayerSitting {
   @override
   bool burnsIn(SubtitleTrack track) =>
       track.delivery == SubtitleDelivery.burnIn;
+
+  @override
+  int subtitleDelay = 0;
+
+  /// Media3 takes no delay, so only the captions the app draws move there.
+  bool get _mpv => playback.engine != PlayerEngine.media3;
+
+  @override
+  SubtitleDelayLock? get subtitleDelayLock =>
+      subtitleDelayLockOf(this, moves: _mpv || _captionUrl != null);
+
+  @override
+  Future<void> setSubtitleDelay(int ms) async {
+    if (_closed || ms == subtitleDelay) return;
+    subtitleDelay = ms;
+    notifyListeners();
+    final answer = plan;
+    if (answer == null || !_opened || !_mpv) return;
+    await _command(() => player.setSourceTracks(_tracks(answer, _offset)));
+  }
 
   @override
   Uri? artworkUrl(String id) => api.paths.artwork(id);
@@ -498,7 +522,8 @@ class PlaybackSession extends ChangeNotifier implements PlayerSitting {
       audioOrdinal: ordinal >= 0 ? ordinal : null,
       subtitleIndex: subtitleIndex,
       subtitleUrl: subtitleUrl?.toString(),
-      subtitleOffset: offset,
+      // mpv shows a cue at its time less this, so a delay adds to it.
+      subtitleOffset: offset - subtitleDelay / 1000,
     );
   }
 

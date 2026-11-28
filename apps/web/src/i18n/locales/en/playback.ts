@@ -51,4 +51,25 @@ export default defineMessages("playback", {
 
   // Audio passthrough.
   "playback.passthrough.title": "Audio passthrough",
+
+  // How subtitles look on this device, as the phone app words it.
+  "playback.subtitleLook.title": "Subtitles",
+  "playback.subtitleLook.size": "Size",
+  "playback.subtitleLook.color": "Text color",
+  "playback.subtitleLook.color.white": "White",
+  "playback.subtitleLook.color.yellow": "Yellow",
+  "playback.subtitleLook.color.cyan": "Cyan",
+  "playback.subtitleLook.color.green": "Green",
+  "playback.subtitleLook.background": "Background",
+  "playback.subtitleLook.background.none": "None",
+  "playback.subtitleLook.background.shaded": "Translucent",
+  "playback.subtitleLook.background.black": "Black",
+  "playback.subtitleLook.edge": "Edge",
+  "playback.subtitleLook.edge.shadow": "Drop shadow",
+  "playback.subtitleLook.edge.outline": "Outline",
+  "playback.subtitleLook.edge.none": "None",
+  "playback.subtitleLook.preview": "This is how subtitles look.",
+  // Burned-in and ASS subtitles keep the file's own look.
+  "playback.subtitleLook.note":
+    "Subtitles burned into the picture and ASS subtitles keep their own style.",
 })

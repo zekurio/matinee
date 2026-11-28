@@ -53,7 +53,7 @@ class _MediaScreenState extends ConsumerState<MediaScreen> {
   /// that kind rather than every title.
   String? _presetKind;
 
-  ListKey get _list => (kind: null, genre: null, studio: null);
+  ListKey get _list => mediaList;
 
   @override
   void initState() {

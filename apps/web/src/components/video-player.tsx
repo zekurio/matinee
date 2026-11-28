@@ -16,6 +16,7 @@ import { tr } from "@/i18n"
 import { Icon } from "@/kit/icon"
 import type { FirstStart } from "@/lib/playback-start"
 import { usePlaybackPreferences } from "@/lib/playback-sync"
+import { cueStyle } from "@/lib/subtitle-look"
 import { subtitleLabel } from "@/lib/subtitles"
 import { mediaQuery } from "@/lib/viewport"
 import {
@@ -407,11 +408,20 @@ function Player(props: VideoPlayerProps & { store: PlayerStore }) {
   })
 
   const fades = "transition-opacity duration-300 motion-reduce:transition-none"
+  // How subtitles look, from Settings, as the player mounts.
+  const saved = usePlayerPreferencesStore.getState()
+  const look = cueStyle({
+    scale: saved.subtitleScale,
+    color: saved.subtitleColor,
+    background: saved.subtitleBackground,
+    edge: saved.subtitleEdge,
+  })
 
   return (
     <div
       ref={(el) => (container = el)}
       class={["fixed inset-0 bg-black text-white", { "cursor-none": hidden() }]}
+      style={look}
     >
       {/* Clicks on the picture play and pause; keyboard users have Space.
           On touch screens a tap shows the controls instead. The store
@@ -515,10 +525,12 @@ function Player(props: VideoPlayerProps & { store: PlayerStore }) {
           )}
         </Show>
       </video>
-      {/* PGS subtitles draw here, over the picture. */}
+      {/* PGS subtitles draw here, over the picture, at the size Settings
+          picks, grown from the bottom where they mostly sit. */}
       <div
         ref={(el) => (pgsLayer = el)}
-        class="pointer-events-none absolute inset-0"
+        class="pointer-events-none absolute inset-0 origin-bottom"
+        style={{ scale: String(saved.subtitleScale) }}
       />
 
       <Show when={view.statsOpen}>

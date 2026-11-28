@@ -40,6 +40,33 @@ class PanelChoice extends PanelEntry {
   final VoidCallback pick;
 }
 
+/// One of a [PanelAdjust]'s buttons: what a screen reader hears, and what
+/// it does.
+typedef PanelStep = ({String label, VoidCallback onPressed});
+
+/// A value set in steps: [title], then a button down, [value], and a button
+/// up. A tap on [value] puts it back with [reset], unless it's [atStart]. With a [note], it says why it can't change and takes no
+/// taps. Unlike a choice, it keeps the panel open.
+class PanelAdjust extends PanelEntry {
+  const PanelAdjust(
+    this.title, {
+    required this.value,
+    required this.decrease,
+    required this.increase,
+    required this.reset,
+    required this.atStart,
+    this.note,
+  });
+
+  final String title;
+  final String value;
+  final PanelStep decrease;
+  final PanelStep increase;
+  final PanelStep reset;
+  final bool atStart;
+  final String? note;
+}
+
 /// A menu's panel at the side, drawn in the player's own window: it slides in
 /// from the end over a shade, [entries] in a column the screen's height. A tap
 /// on the shade or Back closes it, and so does a pick. The entries that were
@@ -210,7 +237,96 @@ class _PlayerPanelState extends State<PlayerPanel>
             }
           : null,
     ),
+    PanelAdjust() => _PanelAdjustRow(entry),
   };
+}
+
+class _PanelAdjustRow extends StatelessWidget {
+  const _PanelAdjustRow(this.adjust);
+
+  final PanelAdjust adjust;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = MatineeTheme.of(context);
+    final enabled = adjust.note == null;
+    final reset = enabled && !adjust.atStart;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 6),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  adjust.title,
+                  style: KitText.base.style(
+                    color: enabled ? colors.foreground : colors.textFaint,
+                  ),
+                ),
+              ),
+              RoundIconButton(
+                icon: Lucide.minus,
+                label: adjust.decrease.label,
+                size: 40,
+                onPressed: enabled ? adjust.decrease.onPressed : null,
+              ),
+              PressIndication(
+                onPressed: reset ? adjust.reset.onPressed : null,
+                label: adjust.reset.label,
+                value: adjust.value,
+                shape: BorderRadius.circular(8),
+                builder: (context, state) => PressFill(
+                  color: colors.foreground.withValues(
+                    alpha: switch (state) {
+                      PressState.pressed => .12,
+                      PressState.idle => 0.0,
+                      _ => .08,
+                    },
+                  ),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(
+                      minWidth: 72,
+                      minHeight: 48,
+                    ),
+                    child: Center(
+                      child: ExcludeSemantics(
+                        child: Text(
+                          adjust.value,
+                          textAlign: TextAlign.center,
+                          style: KitText.base.style(
+                            color: enabled
+                                ? colors.foreground
+                                : colors.textFaint,
+                            weight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              RoundIconButton(
+                icon: Lucide.plus,
+                label: adjust.increase.label,
+                size: 40,
+                onPressed: enabled ? adjust.increase.onPressed : null,
+              ),
+            ],
+          ),
+          if (adjust.note case final note?)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: Text(
+                note,
+                style: KitText.px13.style(color: colors.mutedForeground),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
 }
 
 /// One choice in a menu, heard as a radio button that's checked when picked.

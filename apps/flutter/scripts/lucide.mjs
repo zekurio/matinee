@@ -63,6 +63,7 @@ const resources = {
   lockOpen: "lock-open",
   logIn: "log-in",
   logOut: "log-out",
+  minus: "minus",
   monitor: "monitor",
   network: "network",
   pause: "pause:filled",

@@ -13,7 +13,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/solid-query"
 import { For, Show } from "solid-js"
 
 import { formatBitrate } from "@/components/player-format"
-import { tr } from "@/i18n"
+import { perLocale, tr } from "@/i18n"
 import { toast } from "@/kit/toast"
 import { browserAudioCodecs, OPTIONAL_PASSTHROUGH } from "@/lib/audio-support"
 import { deviceLanguage, languageName } from "@/lib/languages"
@@ -23,9 +23,14 @@ import {
 } from "@/lib/playback-sync"
 import { client, errorMessage, orpc } from "@/lib/rpc"
 import { qualityName } from "@/lib/stats"
+import { cueStyle } from "@/lib/subtitle-look"
 import { browserVideoCodecs } from "@/lib/video-support"
 import {
   type AudioCodecChoice,
+  SUBTITLE_BACKGROUNDS,
+  SUBTITLE_COLORS,
+  SUBTITLE_EDGES,
+  SUBTITLE_SCALES,
   usePlayerPreferencesStore,
   type VideoCodecChoice,
 } from "@/stores/player-preferences"
@@ -56,6 +61,7 @@ export function PlaybackPanel() {
       <SkipsSection />
       <ShowsSection />
       <DeviceSection options={options.data} />
+      <SubtitleLookSection />
       <PassthroughSection />
     </SettingsSections>
   )
@@ -362,6 +368,87 @@ function DeviceSection(props: { options: PlaybackOptions | undefined }) {
           title={tr("playback.autoplay.title")}
           checked={device().autoplayNext}
           onChange={(autoplayNext) => setDevicePlayback({ autoplayNext })}
+        />
+      </SettingRows>
+    </SettingsSubsection>
+  )
+}
+
+const percents = perLocale(
+  (locale) => new Intl.NumberFormat(locale, { style: "percent" }),
+)
+
+/**
+ * How subtitles look in this browser's player, with a line drawn in that
+ * look: the phone app's size, color, background, and edge.
+ */
+function SubtitleLookSection() {
+  const device = usePlayerPreferencesStore((state) => state)
+  const setDevicePlayback =
+    usePlayerPreferencesStore.getState().setDevicePlayback
+  const look = () => ({
+    scale: device().subtitleScale,
+    color: device().subtitleColor,
+    background: device().subtitleBackground,
+    edge: device().subtitleEdge,
+  })
+  return (
+    <SettingsSubsection
+      id="subtitle-look"
+      title={tr("playback.subtitleLook.title")}
+    >
+      <SettingRows>
+        <div
+          aria-hidden="true"
+          class="grid min-h-24 place-items-center rounded-lg bg-[linear-gradient(135deg,#3a4a5c,#1b2430_55%,#5c4a3a)] px-4 py-6 text-center"
+          style={cueStyle(look())}
+        >
+          <span
+            class="leading-snug font-medium"
+            style={{
+              "font-size": "calc(var(--cue-scale) * 1.125rem)",
+              color: "var(--cue-color)",
+              "background-color": "var(--cue-background)",
+              "text-shadow": "var(--cue-shadow)",
+            }}
+          >
+            {tr("playback.subtitleLook.preview")}
+          </span>
+        </div>
+        <SelectRow
+          title={tr("playback.subtitleLook.size")}
+          footer={<SettingNote>{tr("playback.subtitleLook.note")}</SettingNote>}
+          value={String(device().subtitleScale)}
+          options={SUBTITLE_SCALES.map(String)}
+          labelOf={(value) => percents().format(Number(value))}
+          onChange={(value) =>
+            setDevicePlayback({ subtitleScale: Number(value) })
+          }
+        />
+        <SelectRow
+          title={tr("playback.subtitleLook.color")}
+          value={device().subtitleColor}
+          options={SUBTITLE_COLORS}
+          labelOf={(color) => tr(`playback.subtitleLook.color.${color}`)}
+          onChange={(subtitleColor) => setDevicePlayback({ subtitleColor })}
+        />
+        <SelectRow
+          title={tr("playback.subtitleLook.background")}
+          value={device().subtitleBackground}
+          options={SUBTITLE_BACKGROUNDS}
+          labelOf={(background) =>
+            tr(`playback.subtitleLook.background.${background}`)
+          }
+          onChange={(subtitleBackground) =>
+            setDevicePlayback({ subtitleBackground })
+          }
+        />
+        <SelectRow
+          title={tr("playback.subtitleLook.edge")}
+          value={device().subtitleEdge}
+          options={SUBTITLE_EDGES}
+          labelOf={(edge) => tr(`playback.subtitleLook.edge.${edge}`)}
+          onChange={(subtitleEdge) => setDevicePlayback({ subtitleEdge })}
         />
       </SettingRows>
     </SettingsSubsection>
