@@ -17,7 +17,9 @@ import '../../query/refresh.dart';
 import '../../query/server_data.dart';
 import '../../router.dart';
 import 'account_profile.dart';
+import 'account_sign_in.dart';
 import 'account_tokens.dart';
+import 'admin/admin_data.dart' show authConfigProvider;
 import 'admin/admin_parts.dart' show relativeTime;
 import 'devices.dart';
 import 'settings_rows.dart';
@@ -33,8 +35,9 @@ final accountSessionsProvider = serverQuery(
 /// poll, up to five seconds after.
 const devicePoll = Duration(seconds: 6);
 
-/// Settings, Account: the profile, who may see it, signing in another device,
-/// the places the account is signed in, and its API tokens. Switching server
+/// Settings, Account: the profile, who may see it, its passkeys and linked
+/// single sign-on account, signing in another device, the places the
+/// account is signed in, and its API tokens. Switching server
 /// or account and signing out are on the profile.
 class AccountPage extends ConsumerStatefulWidget {
   const AccountPage({super.key});
@@ -137,6 +140,8 @@ class _AccountPageState extends ConsumerState<AccountPage> {
     final sessions = ref.watch(accountSessionsProvider);
     final list = sessions.value;
     final others = list?.any((session) => !session.current) ?? false;
+    final config = ref.watch(authConfigProvider).value;
+    final oidc = config?.oidc;
     return ReturnWatcher(
       path: Routes.settingsPage(SettingsPage.account.key),
       onReturn: _returned,
@@ -147,6 +152,14 @@ class _AccountPageState extends ConsumerState<AccountPage> {
             AccountProfileSection(user: user),
             AccountSharingSection(user: user),
           ],
+          if (user != null &&
+              (config?.passkeys ?? false) &&
+              can(user, Permission.passkeyRead))
+            AccountPasskeysSection(user: user, oidcEnabled: oidc != null),
+          if (user != null &&
+              oidc != null &&
+              can(user, Permission.oidcAccountRead))
+            AccountOidcSection(user: user, provider: oidc.displayName),
           Panel(
             rows: [
               LinkRow(
