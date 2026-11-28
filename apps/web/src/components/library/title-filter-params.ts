@@ -240,27 +240,38 @@ export function titleFilterCount(filters: TitleFilters): number {
  * What a card says under its name: the year, with the score or the
  * runtime before it while the list is ordered by that, as Discover's
  * cards do, so the order can be read. Undefined leaves the year.
+ * `kind` is the one kind the list holds; without it, the list mixes
+ * movies and shows, and the card says which one this is, as Flutter's
+ * does.
  */
 export function cardDetail(
   title: {
+    kind: TitleKind
     year: number | null
     rating: number | null
     runtimeMinutes: number | null
   },
   sort: TitleSort,
+  kind?: TitleKind,
 ): string | undefined {
   const year = title.year === null ? null : String(title.year)
-  if (sort === "score" && title.rating !== null) {
-    const score = formatScore(title.rating)
-    return year
-      ? tr("filters.card.score", { score, year })
-      : tr("filters.card.scoreOnly", { score })
-  }
+  const score =
+    sort === "score" && title.rating !== null ? formatScore(title.rating) : null
   const runtime =
     sort === "runtime" ? formatRuntime(title.runtimeMinutes) : null
-  if (runtime)
-    return year
+  let detail: string | undefined
+  if (score !== null) {
+    detail = year
+      ? tr("filters.card.score", { score, year })
+      : tr("filters.card.scoreOnly", { score })
+  } else if (runtime) {
+    detail = year
       ? tr("filters.card.runtime", { runtime, year })
       : tr("filters.card.runtimeOnly", { runtime })
-  return undefined
+  }
+  if (kind !== undefined) return detail
+  const titleKind = tr(`search.kind.${title.kind}`)
+  return detail
+    ? tr("filters.card.kind", { detail, kind: titleKind })
+    : titleKind
 }

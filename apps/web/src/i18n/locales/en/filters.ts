@@ -55,4 +55,7 @@ export default defineMessages("filters", {
   "filters.card.scoreOnly": "★ {score}",
   "filters.card.runtime": "{runtime} · {year}",
   "filters.card.runtimeOnly": "{runtime}",
+  // A card in a list that mixes movies and shows: "2021 · Show", or the kind
+  // alone when the card has no year to say.
+  "filters.card.kind": "{detail} · {kind}",
 })
