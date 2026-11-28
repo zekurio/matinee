@@ -122,6 +122,21 @@ enum AdminCategory {
     branding => l.settingsAdminBranding,
   };
 
+  /// The line under the row, from the web's menu, where this page is the
+  /// web's settings section: its key stays `requests`.
+  String description(AppLocalizations l) => switch (this) {
+    libraries => l.webSettingsSectionLibrariesDescription,
+    connections => l.webSettingsSectionRequestsDescription,
+    users => l.webSettingsSectionUsersDescription,
+    access => l.webSettingsSectionAccessDescription,
+    authentication => l.webSettingsSectionAuthenticationDescription,
+    transcoding => l.webSettingsSectionTranscodingDescription,
+    trickplay => l.webSettingsSectionTrickplayDescription,
+    jobs => l.webSettingsSectionJobsDescription,
+    network => l.webSettingsSectionNetworkDescription,
+    branding => l.webSettingsSectionBrandingDescription,
+  };
+
   /// The page, behind [AdminGate].
   Widget get page => AdminGate(
     allows: openFor,
@@ -166,6 +181,7 @@ class AdminSection extends StatelessWidget {
             LinkRow(
               icon: category.icon,
               title: category.title(l),
+              description: category.description(l),
               onPressed: () => context.push(Routes.settingsPage(category.key)),
             ),
         ],

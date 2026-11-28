@@ -4,8 +4,10 @@ import type { JSX } from "@solidjs/web"
 import {
   Select as SelectRoot,
   SelectContent as SelectPopup,
+  SelectEmpty,
   SelectGroup as SelectGroupPart,
   SelectGroupLabel,
+  SelectInput,
   SelectItem as SelectOption,
   SelectItemIndicator,
   SelectItemText,
@@ -16,7 +18,7 @@ import {
   SelectValue as SelectText,
 } from "@ui-sdk/solid/select"
 import { Check, ChevronDown, ChevronUp } from "lucide"
-import { type ComponentProps, omit } from "solid-js"
+import { type ComponentProps, omit, Show } from "solid-js"
 
 import { Icon } from "@/kit/icon"
 
@@ -79,11 +81,18 @@ export function SelectTrigger(
 }
 
 export function SelectContent(
-  props: Omit<ComponentProps<typeof SelectPopup>, "class"> & { class?: string },
+  props: Omit<ComponentProps<typeof SelectPopup>, "class"> & {
+    class?: string
+    /**
+     * Adds a find field over the items, kept at the popup's top while the
+     * list scrolls, with what it says when nothing matches.
+     */
+    search?: { placeholder: string; empty: string }
+  },
 ) {
   return (
     <SelectPopup
-      {...omit(props, "class", "children")}
+      {...omit(props, "class", "children", "search")}
       side={props.side ?? "bottom"}
       sideOffset={props.sideOffset ?? 4}
       align={props.align ?? "center"}
@@ -95,6 +104,22 @@ export function SelectContent(
         props.class,
       )}
     >
+      <Show when={props.search}>
+        {(search) => (
+          <>
+            <div class="bg-popover border-foreground/10 sticky top-0 z-10 border-b p-1.5">
+              <SelectInput
+                placeholder={search().placeholder}
+                aria-label={search().placeholder}
+                class="border-input placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-ring/50 h-8 w-full rounded-md border bg-transparent px-2.5 text-sm outline-none focus-visible:ring-3"
+              />
+            </div>
+            <SelectEmpty class="text-muted-foreground px-3 py-2 text-sm">
+              {search().empty}
+            </SelectEmpty>
+          </>
+        )}
+      </Show>
       <SelectList class="p-1">{props.children}</SelectList>
     </SelectPopup>
   )

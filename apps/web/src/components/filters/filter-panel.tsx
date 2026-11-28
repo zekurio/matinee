@@ -438,6 +438,8 @@ export function OptionSelect(props: {
   choices: Choice<string>[]
   value: string | null
   onChange: (value: string | null) => void
+  /** A find field over the choices, where there are many. */
+  find?: { placeholder: string; empty: string }
 }) {
   const items = createMemo(() => [
     { value: "", label: props.any },
@@ -453,7 +455,10 @@ export function OptionSelect(props: {
       <SelectTrigger aria-labelledby={props.labelId} class="w-full">
         <SelectValue>{selected()}</SelectValue>
       </SelectTrigger>
-      <SelectContent class="max-h-[min(22rem,var(--available-height))]">
+      <SelectContent
+        search={props.find}
+        class="max-h-[min(22rem,var(--available-height))]"
+      >
         <For each={items()} keyed={(item) => item.value}>
           {(item) => (
             <SelectItem value={item().value} label={item().label}>

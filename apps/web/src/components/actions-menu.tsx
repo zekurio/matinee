@@ -2,7 +2,16 @@ import type { MediaItem, Season, TitleSummary } from "@matinee/contracts"
 import { cn } from "@matinee/ui/lib/utils"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/solid-query"
 import { getRouteApi, useNavigate } from "@tanstack/solid-router"
-import { Ellipsis, EyeOff, Image, RefreshCw, RotateCcw, Search } from "lucide"
+import {
+  Ellipsis,
+  EyeOff,
+  Image,
+  Info,
+  RefreshCw,
+  RotateCcw,
+  Search,
+  Tv,
+} from "lucide"
 import { createMemo, Show } from "solid-js"
 
 import { cardIconButton } from "@/components/card-actions"
@@ -195,6 +204,8 @@ type MenuPlan = {
   restart: MediaItem | null
   /** The file a watch party can queue, while the viewer is in one. */
   party: { role: PartyRole; file: MediaItem } | null
+  /** An episode's own page and its show, unless the menu is on its page. */
+  episode: { item: MediaItem; show: TitleSummary } | null
   admin: boolean
   /** Whose images the editor edits, for an admin. */
   images: ImageOwner | null
@@ -235,6 +246,8 @@ export function ActionsMenu(props: {
   look: MenuLook
   /** "Not interested", for a title the viewer was recommended. */
   dismiss?: () => void
+  /** The menu is on the target's own page, so it doesn't link there. */
+  here?: boolean
   /** For the trigger, to place it. */
   class?: string
 }) {
@@ -246,10 +259,13 @@ export function ActionsMenu(props: {
     const scope = scopeOf(props.target)
     const file = fileOf(props.target)
     const party = role()
+    const item = props.target.kind === "item" ? props.target.item : null
+    const show = !props.here && item?.title?.kind === "show" ? item.title : null
     return {
       scope,
       restart: restartable(props.target),
       party: party && file ? { role: party, file } : null,
+      episode: item && show ? { item, show } : null,
       admin,
       images: admin && scope.title ? scope.images : null,
       dismiss: props.dismiss ?? null,
@@ -257,12 +273,16 @@ export function ActionsMenu(props: {
     }
   })
   // Most menus hold something whatever the server says: playing from the
-  // start, or an admin's image editor. Only the rest ask it before
-  // showing a trigger.
+  // start, the way back to an episode's show, or an admin's image editor.
+  // Only the rest ask it before showing a trigger.
   const known = () => {
     const current = plan()
     return Boolean(
-      current.restart || current.party || current.images || current.dismiss,
+      current.restart ||
+      current.party ||
+      current.episode ||
+      current.images ||
+      current.dismiss,
     )
   }
   return (
@@ -422,6 +442,7 @@ function MountedActionsMenu(props: {
   const adminItems = () =>
     adminProvider() !== null || props.plan.images !== null
   const playItems = () => Boolean(props.plan.restart || props.plan.party)
+  const episodeItems = () => props.plan.episode !== null
   return (
     <>
       <DropdownMenu defaultOpen={props.defaultOpen}>
@@ -463,13 +484,45 @@ function MountedActionsMenu(props: {
               />
             )}
           </Show>
-          <Show when={playItems() && (downloads() || adminItems())}>
+          <Show
+            when={
+              playItems() && (downloads() || episodeItems() || adminItems())
+            }
+          >
             <DropdownMenuSeparator />
           </Show>
           <Show when={downloads()}>
             <DownloadMenuItem onSelect={() => void startDownload()} />
           </Show>
-          <Show when={downloads() && adminItems()}>
+          <Show when={props.plan.episode}>
+            {(episode) => (
+              <>
+                <DropdownMenuItem
+                  onSelect={() =>
+                    void navigate({
+                      to: "/episodes/$itemId",
+                      params: { itemId: episode().item.id },
+                    })
+                  }
+                >
+                  <Icon icon={Info} />
+                  {tr("media.episodeDetails")}
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  onSelect={() =>
+                    void navigate({
+                      to: "/titles/$titleId",
+                      params: { titleId: episode().show.id },
+                    })
+                  }
+                >
+                  <Icon icon={Tv} />
+                  {tr("media.goToShow", { show: episode().show.name })}
+                </DropdownMenuItem>
+              </>
+            )}
+          </Show>
+          <Show when={(downloads() || episodeItems()) && adminItems()}>
             <DropdownMenuSeparator />
           </Show>
           <Show when={adminProvider() && owner()}>
@@ -504,7 +557,11 @@ function MountedActionsMenu(props: {
           <Show when={props.plan.dismiss}>
             {(dismiss) => (
               <>
-                <Show when={playItems() || downloads() || adminItems()}>
+                <Show
+                  when={
+                    playItems() || downloads() || episodeItems() || adminItems()
+                  }
+                >
                   <DropdownMenuSeparator />
                 </Show>
                 <DropdownMenuItem onSelect={() => dismiss()()}>

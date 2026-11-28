@@ -46,30 +46,17 @@ import {
   FormDialogHeader,
 } from "./form-dialog"
 import { PermissionPicker } from "./permission-picker"
-import {
-  RowIcon,
-  SettingNote,
-  SettingsSections,
-  SettingsSubsection,
-} from "./settings-panel"
+import { RowIcon, SettingNote, SettingsSubsection } from "./settings-panel"
 
 // The server moves a token's last use at most once a minute.
 const LAST_USED_STEP_MS = 60 * 1000
 
-/** Settings → API tokens. */
-export function ApiTokensPanel() {
-  return (
-    <SettingsSections>
-      <ApiTokens />
-    </SettingsSections>
-  )
-}
-
 /**
  * Tokens a service or an app calls the API with as this account: making
  * one, whose secret shows once, changing what it may do, and revoking it.
+ * Account's last section, as the app shows them.
  */
-function ApiTokens() {
+export function ApiTokensSection() {
   const queryClient = useQueryClient()
   const tokens = useQuery(() => orpc.account.apiTokens.list.queryOptions())
   const context = useRouteContext({ from: "/_authed" })

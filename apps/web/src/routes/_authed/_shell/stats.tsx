@@ -1,7 +1,8 @@
 import { StatsRange } from "@matinee/contracts"
 import { t } from "@matinee/contracts/schema"
 import { createFileRoute } from "@tanstack/solid-router"
-import { createMemo, createSignal, For, Match, Switch } from "solid-js"
+import { Lock } from "lucide"
+import { createMemo, createSignal, For, Match, Show, Switch } from "solid-js"
 
 import { pageGutter } from "@/components/app-shell"
 import { PageHeader, useDocumentTitle } from "@/components/page-header"
@@ -9,6 +10,7 @@ import { LeaderboardView } from "@/components/stats/leaderboard-view"
 import { LibraryView } from "@/components/stats/library-view"
 import { RangePicker } from "@/components/stats/range-picker"
 import { ActivityView, PlaybackView } from "@/components/stats/server-views"
+import { StatsEmpty } from "@/components/stats/stat-blocks"
 import { tr } from "@/i18n"
 import {
   Select,
@@ -41,20 +43,28 @@ function StatsPage() {
   const context = Route.useRouteContext()
   const search = Route.useSearch()
   const navigate = Route.useNavigate()
-  const admin = () => can(context().user, "serverStats.read")
+  const mayAdmin = () => can(context().user, "serverStats.read")
+  const mayStats = () => can(context().user, "stats.read")
+  // Each view takes the permission its procedure names, as the app's
+  // statistics screen does.
+  const views = createMemo(() =>
+    STATS_VIEWS.filter((view) =>
+      ADMIN_VIEWS.has(view) ? mayAdmin() : mayStats(),
+    ),
+  )
   const range = (): StatsRange => search().range ?? "30d"
   const options = createMemo(() =>
-    STATS_VIEWS.filter((view) => admin() || !ADMIN_VIEWS.has(view)).map(
-      (view) => ({ value: view, label: tr(`stats.view.${view}`) }),
-    ),
+    views().map((view) => ({ value: view, label: tr(`stats.view.${view}`) })),
   )
   // Admins start on what's happening; everyone else on the leaderboard.
   const view = (): StatsView => {
     const wanted = search().view
-    if (wanted && options().some((option) => option.value === wanted)) {
+    if (wanted && views().includes(wanted)) {
       return wanted
     }
-    return admin() ? "activity" : "leaderboard"
+    return views().includes("activity")
+      ? "activity"
+      : (views().at(-1) ?? "leaderboard")
   }
   // The select shows a pick at once, before the navigation lands it in the
   // address, and follows the address on Back and Forward.
@@ -78,50 +88,65 @@ function StatsPage() {
       <div class="mb-6 flex flex-wrap items-center justify-between gap-x-8 gap-y-4 max-sm:contents">
         <PageHeader title={tr("stats.title")} class="mb-0 md:mb-0" />
         <div class="flex flex-wrap items-center gap-x-4 gap-y-3 max-sm:mb-6">
-          <Select
-            value={picked()}
-            onValueChange={(next) => {
-              if (!next) return
-              setPicked(next)
-              void navigate({
-                search: (prev) => ({ ...prev, view: next }),
-                resetScroll: false,
-              })
-            }}
-          >
-            <SelectTrigger
-              aria-label={tr("stats.title")}
-              class="min-w-44 shrink-0 justify-between gap-1"
+          <Show when={options().length > 1}>
+            <Select
+              value={picked()}
+              onValueChange={(next) => {
+                if (!next) return
+                setPicked(next)
+                void navigate({
+                  search: (prev) => ({ ...prev, view: next }),
+                  resetScroll: false,
+                })
+              }}
             >
-              <SelectValue>{label()}</SelectValue>
-            </SelectTrigger>
-            <SelectContent>
-              <For each={options()} keyed={(option) => option.value}>
-                {(option) => (
-                  <SelectItem value={option().value} label={option().label}>
-                    {option().label}
-                  </SelectItem>
-                )}
-              </For>
-            </SelectContent>
-          </Select>
-          <RangePicker value={range()} onChange={setRange} />
+              <SelectTrigger
+                aria-label={tr("stats.title")}
+                class="min-w-44 shrink-0 justify-between gap-1"
+              >
+                <SelectValue>{label()}</SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                <For each={options()} keyed={(option) => option.value}>
+                  {(option) => (
+                    <SelectItem value={option().value} label={option().label}>
+                      {option().label}
+                    </SelectItem>
+                  )}
+                </For>
+              </SelectContent>
+            </Select>
+          </Show>
+          <Show when={views().length > 0}>
+            <RangePicker value={range()} onChange={setRange} />
+          </Show>
         </div>
       </div>
-      <Switch>
-        <Match when={view() === "activity"}>
-          <ActivityView range={range()} onRange={setRange} />
-        </Match>
-        <Match when={view() === "playback"}>
-          <PlaybackView range={range()} onRange={setRange} />
-        </Match>
-        <Match when={view() === "library"}>
-          <LibraryView range={range()} admin={admin()} />
-        </Match>
-        <Match when={view() === "leaderboard"}>
-          <LeaderboardView range={range()} onRange={setRange} />
-        </Match>
-      </Switch>
+      <Show
+        when={views().length > 0}
+        fallback={
+          <StatsEmpty
+            icon={Lock}
+            title={tr("stats.notAllowed")}
+            class="py-24"
+          />
+        }
+      >
+        <Switch>
+          <Match when={view() === "activity"}>
+            <ActivityView range={range()} onRange={setRange} />
+          </Match>
+          <Match when={view() === "playback"}>
+            <PlaybackView range={range()} onRange={setRange} />
+          </Match>
+          <Match when={view() === "library"}>
+            <LibraryView range={range()} admin={mayAdmin()} />
+          </Match>
+          <Match when={view() === "leaderboard"}>
+            <LeaderboardView range={range()} onRange={setRange} />
+          </Match>
+        </Switch>
+      </Show>
     </div>
   )
 }

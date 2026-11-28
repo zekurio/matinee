@@ -7,6 +7,8 @@ export default defineMessages("stats", {
   "stats.view.playback": "Playback",
   "stats.view.library": "Library",
   "stats.view.leaderboard": "Leaderboard",
+  // In place of the views, when no statistics permission opens one.
+  "stats.notAllowed": "Not allowed",
   "stats.showAllTime": "Show all time",
 
   // The range chips, and how a sentence ends for each range.
