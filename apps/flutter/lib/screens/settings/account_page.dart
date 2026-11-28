@@ -17,7 +17,10 @@ import '../../query/refresh.dart';
 import '../../query/server_data.dart';
 import '../../router.dart';
 import 'account_profile.dart';
+import 'account_sign_in.dart';
 import 'account_tokens.dart';
+import 'admin/admin_data.dart' show authConfigProvider;
+import 'admin/admin_parts.dart' show relativeTime;
 import 'devices.dart';
 import 'settings_rows.dart';
 import 'settings_screen.dart';
@@ -32,8 +35,9 @@ final accountSessionsProvider = serverQuery(
 /// poll, up to five seconds after.
 const devicePoll = Duration(seconds: 6);
 
-/// Settings, Account: the profile, who may see it, signing in another device,
-/// the places the account is signed in, and its API tokens. Switching server
+/// Settings, Account: the profile, who may see it, its passkeys and linked
+/// single sign-on account, signing in another device, the places the
+/// account is signed in, and its API tokens. Switching server
 /// or account and signing out are on the profile.
 class AccountPage extends ConsumerStatefulWidget {
   const AccountPage({super.key});
@@ -65,10 +69,23 @@ class _AccountPageState extends ConsumerState<AccountPage> {
     final l = AppLocalizations.of(context);
     final api = ref.read(apiProvider);
     final toasts = ref.read(toastProvider);
+    final name = sessionName(session, l);
+    final yes = await ConfirmDialog.show(
+      context,
+      title: l.accountSessionsSignOutTitle(name),
+      description: l.accountSessionsSignOutDescription,
+      confirmLabel: l.accountSessionsSignOut,
+      cancelLabel: l.commonCancel,
+      destructive: true,
+    );
+    if (!yes || !mounted) return;
     try {
       if (api == null) throw const NotConnected();
       await api.account.sessions.revoke(session.id);
       if (mounted) ref.invalidate(accountSessionsProvider);
+      unawaited(
+        toasts.show(l.accountSessionsSignedOut(name), kind: ToastKind.success),
+      );
     } on Object catch (error) {
       unawaited(
         toasts.show(
@@ -123,6 +140,8 @@ class _AccountPageState extends ConsumerState<AccountPage> {
     final sessions = ref.watch(accountSessionsProvider);
     final list = sessions.value;
     final others = list?.any((session) => !session.current) ?? false;
+    final config = ref.watch(authConfigProvider).value;
+    final oidc = config?.oidc;
     return ReturnWatcher(
       path: Routes.settingsPage(SettingsPage.account.key),
       onReturn: _returned,
@@ -133,6 +152,14 @@ class _AccountPageState extends ConsumerState<AccountPage> {
             AccountProfileSection(user: user),
             AccountSharingSection(user: user),
           ],
+          if (user != null &&
+              (config?.passkeys ?? false) &&
+              can(user, Permission.passkeyRead))
+            AccountPasskeysSection(user: user, oidcEnabled: oidc != null),
+          if (user != null &&
+              oidc != null &&
+              can(user, Permission.oidcAccountRead))
+            AccountOidcSection(user: user, provider: oidc.displayName),
           Panel(
             rows: [
               LinkRow(
@@ -202,8 +229,21 @@ String sessionName(Session session, AppLocalizations l) =>
       null => l.accountDeviceBrowser,
     };
 
+/// When [session] was last used: this device now, and the others as near
+/// as the server knows, which moves a session's last-seen time at most
+/// hourly.
+String sessionLastActive(Session session, AppLocalizations l) {
+  if (session.current) return l.accountSessionsActiveNow;
+  final seen = DateTime.tryParse(session.lastSeenAt);
+  if (seen == null) return l.accountSessionsActive(session.lastSeenAt);
+  if (DateTime.now().difference(seen) < const Duration(hours: 1)) {
+    return l.accountSessionsActiveLastHour;
+  }
+  return l.accountSessionsActive(relativeTime(l, seen));
+}
+
 /// A session as a card: what it runs on, its name, this device's marked,
-/// when it signed in, and signing out any but this one.
+/// when it was last used and signed in, and signing out any but this one.
 class SessionRow extends StatelessWidget {
   const SessionRow({super.key, required this.session, required this.onSignOut});
 
@@ -220,8 +260,11 @@ class SessionRow extends StatelessWidget {
     final name = sessionName(session, l);
     final signedIn = DateTime.tryParse(session.createdAt)?.toLocal();
     final detail = [
-      if (session.platform case final platform?)
+      // A named device still says what it is; an unnamed one is named
+      // after it already.
+      if ((session.platform, session.deviceName) case (final platform?, _?))
         l.accountDeviceApp(platformLabel(platform)),
+      sessionLastActive(session, l),
       l.accountSessionsSignedIn(
         signedIn == null
             ? '—'

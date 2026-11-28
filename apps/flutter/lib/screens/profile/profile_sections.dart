@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
@@ -5,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../api/matinee_api.dart';
 import '../../core/device.dart';
+import '../../core/toasts.dart';
 import '../../kit/kit.dart';
 import '../../l10n/app_localizations.dart';
 import '../../media/avatar.dart';
@@ -165,12 +167,17 @@ class ProfileFavoritesRail extends StatelessWidget {
     required this.onSeeAll,
     this.emptyTitle,
     this.emptyHint,
+    this.private = false,
   });
 
   final List<Favorite> favorites;
   final VoidCallback onSeeAll;
   final String? emptyTitle;
   final String? emptyHint;
+
+  /// Whether they're one's own and shown to nobody else, which
+  /// [ProfilePrivateNote] says beside the heading.
+  final bool private;
 
   @override
   Widget build(BuildContext context) {
@@ -185,7 +192,16 @@ class ProfileFavoritesRail extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           spacing: 16,
           children: [
-            SectionTitle(title: l.favoritesTitle),
+            if (private)
+              Row(
+                spacing: 10,
+                children: [
+                  Flexible(child: SectionTitle(title: l.favoritesTitle)),
+                  const ProfilePrivateNote(),
+                ],
+              )
+            else
+              SectionTitle(title: l.favoritesTitle),
             ProfileNote(title: emptyTitle, message: emptyHint ?? ''),
           ],
         ),
@@ -198,6 +214,7 @@ class ProfileFavoritesRail extends StatelessWidget {
         title: l.favoritesTitle,
         onSeeAll: onSeeAll,
         seeAllLabel: l.commonSeeAll,
+        titleTrailing: private ? const ProfilePrivateNote() : null,
         itemWidth: size.width,
         itemHeight: size.height,
         itemCount: favorites.length,
@@ -246,9 +263,14 @@ class ProfileStatistics extends ConsumerStatefulWidget {
     required this.username,
     required this.name,
     this.self = false,
+    this.private = false,
   });
 
   final String username;
+
+  /// Whether they're one's own and shown to nobody else, which
+  /// [ProfilePrivateNote] says beside the heading.
+  final bool private;
 
   /// Their display name, for the words about what they share.
   final String name;
@@ -383,7 +405,15 @@ class _ProfileStatisticsState extends ConsumerState<ProfileStatistics> {
       children: [
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: CardMetrics.gutter),
-          child: SectionTitle(title: l.profileStatistics),
+          child: widget.private
+              ? Row(
+                  spacing: 10,
+                  children: [
+                    Flexible(child: SectionTitle(title: l.profileStatistics)),
+                    const ProfilePrivateNote(),
+                  ],
+                )
+              : SectionTitle(title: l.profileStatistics),
         ),
         // With nothing ever watched, picking a range changes nothing.
         if (!neverWatched)
@@ -428,6 +458,49 @@ class ProfileNote extends StatelessWidget {
         if (message.isNotEmpty)
           Text(message, style: KitText.sm.style(color: colors.mutedForeground)),
       ],
+    );
+  }
+}
+
+/// "Only you": a part of one's own profile that nobody else sees. Pressed,
+/// it says where to share it.
+class ProfilePrivateNote extends ConsumerWidget {
+  const ProfilePrivateNote({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l = AppLocalizations.of(context);
+    final colors = MatineeTheme.of(context);
+    return PressIndication(
+      label: l.webStatsPrivateHint,
+      shape: KitRadius.pill,
+      onPressed: () => unawaited(
+        ref
+            .read(toastProvider)
+            .show(l.webStatsPrivateHint, kind: ToastKind.info),
+      ),
+      builder: (context, state) => ExcludeSemantics(
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+          decoration: BoxDecoration(
+            color: colors.foreground.withValues(
+              alpha: state == PressState.idle ? .06 : .1,
+            ),
+            borderRadius: KitRadius.pill,
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            spacing: 4,
+            children: [
+              KitIcon(Lucide.lock, size: 12, color: colors.mutedForeground),
+              Text(
+                l.webStatsPrivateNote,
+                style: KitText.xs.style(color: colors.mutedForeground),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

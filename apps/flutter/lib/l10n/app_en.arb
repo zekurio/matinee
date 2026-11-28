@@ -275,6 +275,156 @@
   "@accountDisplayNameSaveFailed": {
     "description": "Account: the server refused a display name"
   },
+  "accountOidcFailed": "Couldn't load your linked account",
+  "@accountOidcFailed": {
+    "description": "flutter"
+  },
+  "accountOidcLink": "Link {p1}",
+  "@accountOidcLink": {
+    "description": "account.oidc.link",
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "accountOidcLinkInBrowser": "Linking opens Account settings in your browser.",
+  "@accountOidcLinkInBrowser": {
+    "description": "flutter: under the linked account, since linking hands off to the web"
+  },
+  "accountOidcLinked": "Linked {p1}",
+  "@accountOidcLinked": {
+    "description": "account.oidc.linked",
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "accountOidcNone": "No {p1} account linked.",
+  "@accountOidcNone": {
+    "description": "account.oidc.none",
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "accountOidcStale": "Linked to an earlier {p1} setup, so it can't sign you in. Link it again.",
+  "@accountOidcStale": {
+    "description": "account.oidc.stale: a link from before single sign-on changed issuer",
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "accountOidcUnlink": "Unlink",
+  "@accountOidcUnlink": {
+    "description": "account.oidc.unlink"
+  },
+  "accountOidcUnlinkFailed": "Couldn't unlink {p1}",
+  "@accountOidcUnlinkFailed": {
+    "description": "account.oidc.unlinkFailed",
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "accountOidcUnlinked": "Unlinked {p1}",
+  "@accountOidcUnlinked": {
+    "description": "account.oidc.unlinked",
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "accountPasskeysAdd": "Add passkey",
+  "@accountPasskeysAdd": {
+    "description": "account.passkeys.add"
+  },
+  "accountPasskeysAddInBrowser": "Adding a passkey opens Account settings in your browser.",
+  "@accountPasskeysAddInBrowser": {
+    "description": "flutter: under the passkeys, since adding one hands off to the web"
+  },
+  "accountPasskeysAdded": "Added {p1}",
+  "@accountPasskeysAdded": {
+    "description": "account.passkeys.added",
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "accountPasskeysEmpty": "No passkeys yet.",
+  "@accountPasskeysEmpty": {
+    "description": "account.passkeys.empty"
+  },
+  "accountPasskeysFailed": "Couldn't load your passkeys",
+  "@accountPasskeysFailed": {
+    "description": "flutter"
+  },
+  "accountPasskeysRemove": "Remove passkey",
+  "@accountPasskeysRemove": {
+    "description": "account.passkeys.remove"
+  },
+  "accountPasskeysRemoveDescription": "You won't be able to sign in with it again.",
+  "@accountPasskeysRemoveDescription": {
+    "description": "account.passkeys.removeDescription"
+  },
+  "accountPasskeysRemoveFailed": "Couldn't remove passkey",
+  "@accountPasskeysRemoveFailed": {
+    "description": "account.passkeys.removeFailed"
+  },
+  "accountPasskeysRemoveNamed": "Remove {p1}",
+  "@accountPasskeysRemoveNamed": {
+    "description": "account.passkeys.removeNamed",
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "accountPasskeysRemoveTitle": "Remove {p1}?",
+  "@accountPasskeysRemoveTitle": {
+    "description": "account.passkeys.removeTitle",
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "accountPasskeysRemoveTitleUnnamed": "Remove this passkey?",
+  "@accountPasskeysRemoveTitleUnnamed": {
+    "description": "account.passkeys.removeTitleUnnamed"
+  },
+  "accountPasskeysRemoved": "Removed passkey",
+  "@accountPasskeysRemoved": {
+    "description": "account.passkeys.removed"
+  },
+  "accountPasskeysSynced": "Synced",
+  "@accountPasskeysSynced": {
+    "description": "account.passkeys.synced"
+  },
+  "accountPasskeysTitle": "Passkeys",
+  "@accountPasskeysTitle": {
+    "description": "account.passkeys.title"
+  },
+  "accountPasskeysUnnamed": "Passkey",
+  "@accountPasskeysUnnamed": {
+    "description": "account.passkeys.unnamed: a passkey without a name"
+  },
+  "accountPasskeysUsed": "Used {p1}",
+  "@accountPasskeysUsed": {
+    "description": "account.passkeys.used: {p1} is relative, like \"3 days ago\"",
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
   "accountPictureChange": "Change picture",
   "@accountPictureChange": {
     "description": "Account: the profile picture, and the sheet changing it"
@@ -307,6 +457,23 @@
   "@accountProfileTitle": {
     "description": "Account: the picture, display name, and what it shares"
   },
+  "accountSessionsActive": "Active {p1}",
+  "@accountSessionsActive": {
+    "description": "account.sessions.active: {p1} is relative, like \"3 days ago\"",
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "accountSessionsActiveLastHour": "Active in the last hour",
+  "@accountSessionsActiveLastHour": {
+    "description": "account.sessions.activeLastHour"
+  },
+  "accountSessionsActiveNow": "Active now",
+  "@accountSessionsActiveNow": {
+    "description": "account.sessions.activeNow"
+  },
   "accountSessionsFailed": "Couldn't load your sessions",
   "@accountSessionsFailed": {
     "description": "strings_loading.xml"
@@ -319,6 +486,14 @@
         "type": "String"
       }
     }
+  },
+  "accountSessionsSignOut": "Sign out",
+  "@accountSessionsSignOut": {
+    "description": "account.sessions.signOut"
+  },
+  "accountSessionsSignOutDescription": "It has to sign in again to use Matinee.",
+  "@accountSessionsSignOutDescription": {
+    "description": "account.sessions.signOutDescription"
   },
   "accountSessionsSignOutFailed": "Couldn't sign out that session",
   "@accountSessionsSignOutFailed": {
@@ -333,9 +508,27 @@
       }
     }
   },
+  "accountSessionsSignOutTitle": "Sign out {p1}?",
+  "@accountSessionsSignOutTitle": {
+    "description": "account.sessions.signOutTitle",
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
   "accountSessionsSignedIn": "Signed in {p1}",
   "@accountSessionsSignedIn": {
     "description": "strings.xml",
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "accountSessionsSignedOut": "Signed out {p1}",
+  "@accountSessionsSignedOut": {
+    "description": "account.sessions.signedOut",
     "placeholders": {
       "p1": {
         "type": "String"
@@ -807,6 +1000,15 @@
   "@appName": {
     "description": "strings.xml. The app's name, never translated."
   },
+  "appearanceLanguageAuto": "Same as this device ({p1})",
+  "@appearanceLanguageAuto": {
+    "description": "appearance.language.auto, for a device rather than a browser",
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
   "appearanceMaterialYou": "Material You",
   "@appearanceMaterialYou": {
     "description": "Appearance: the switch that colors the app from the wallpaper, on Android 12 and later"
@@ -822,6 +1024,35 @@
   "brandingPresets": "Suggested accents",
   "@brandingPresets": {
     "description": "Branding: the label above the suggested accent color swatches"
+  },
+  "playbackAudioRemember": "Remember audio picks",
+  "@playbackAudioRemember": {
+    "description": "playback.audio.remember"
+  },
+  "playbackShowsTitle": "Shows",
+  "@playbackShowsTitle": {
+    "description": "playback.shows.title"
+  },
+  "playbackSubtitlesRememberPicks": "Remember subtitle picks",
+  "@playbackSubtitlesRememberPicks": {
+    "description": "playback.subtitles.remember"
+  },
+  "profileEdit": "Edit profile",
+  "@profileEdit": {
+    "description": "profile.edit"
+  },
+  "profileShare": "Share",
+  "@profileShare": {
+    "description": "profile.share"
+  },
+  "profileShareTitle": "{p1} on Matinee",
+  "@profileShareTitle": {
+    "description": "profile.shareTitle: the subject the share sheet gets",
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
   },
   "saveBarSave": "Save",
   "@saveBarSave": {
@@ -9957,5 +10188,21 @@
         "type": "String"
       }
     }
+  },
+  "webAppearanceLanguage": "Language",
+  "@webAppearanceLanguage": {
+    "description": "appearance.language"
+  },
+  "webAppearanceLanguageTitle": "Interface language",
+  "@webAppearanceLanguageTitle": {
+    "description": "appearance.language.title"
+  },
+  "webStatsPrivateNote": "Only you",
+  "@webStatsPrivateNote": {
+    "description": "stats.private.note"
+  },
+  "webStatsPrivateHint": "Only you can see this. Share it under Account in Settings.",
+  "@webStatsPrivateHint": {
+    "description": "stats.private.hint"
   }
 }

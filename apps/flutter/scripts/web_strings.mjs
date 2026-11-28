@@ -118,6 +118,7 @@ function flutterText(key, text) {
     case "filters.card.scoreOnly":
       return text.replace(/^★ /, "")
     case "oidc.passkeys.unlinked":
+    case "stats.private.hint":
     case "server.adminAuth.passkeysOffLink":
     case "server.adminAuth.passkeysOffSaveFirst":
       return text
