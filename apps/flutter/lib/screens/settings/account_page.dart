@@ -18,6 +18,7 @@ import '../../query/server_data.dart';
 import '../../router.dart';
 import 'account_profile.dart';
 import 'account_tokens.dart';
+import 'admin/admin_parts.dart' show relativeTime;
 import 'devices.dart';
 import 'settings_rows.dart';
 import 'settings_screen.dart';
@@ -65,10 +66,23 @@ class _AccountPageState extends ConsumerState<AccountPage> {
     final l = AppLocalizations.of(context);
     final api = ref.read(apiProvider);
     final toasts = ref.read(toastProvider);
+    final name = sessionName(session, l);
+    final yes = await ConfirmDialog.show(
+      context,
+      title: l.accountSessionsSignOutTitle(name),
+      description: l.accountSessionsSignOutDescription,
+      confirmLabel: l.accountSessionsSignOut,
+      cancelLabel: l.commonCancel,
+      destructive: true,
+    );
+    if (!yes || !mounted) return;
     try {
       if (api == null) throw const NotConnected();
       await api.account.sessions.revoke(session.id);
       if (mounted) ref.invalidate(accountSessionsProvider);
+      unawaited(
+        toasts.show(l.accountSessionsSignedOut(name), kind: ToastKind.success),
+      );
     } on Object catch (error) {
       unawaited(
         toasts.show(
@@ -202,8 +216,21 @@ String sessionName(Session session, AppLocalizations l) =>
       null => l.accountDeviceBrowser,
     };
 
+/// When [session] was last used: this device now, and the others as near
+/// as the server knows, which moves a session's last-seen time at most
+/// hourly.
+String sessionLastActive(Session session, AppLocalizations l) {
+  if (session.current) return l.accountSessionsActiveNow;
+  final seen = DateTime.tryParse(session.lastSeenAt);
+  if (seen == null) return l.accountSessionsActive(session.lastSeenAt);
+  if (DateTime.now().difference(seen) < const Duration(hours: 1)) {
+    return l.accountSessionsActiveLastHour;
+  }
+  return l.accountSessionsActive(relativeTime(l, seen));
+}
+
 /// A session as a card: what it runs on, its name, this device's marked,
-/// when it signed in, and signing out any but this one.
+/// when it was last used and signed in, and signing out any but this one.
 class SessionRow extends StatelessWidget {
   const SessionRow({super.key, required this.session, required this.onSignOut});
 
@@ -220,8 +247,11 @@ class SessionRow extends StatelessWidget {
     final name = sessionName(session, l);
     final signedIn = DateTime.tryParse(session.createdAt)?.toLocal();
     final detail = [
-      if (session.platform case final platform?)
+      // A named device still says what it is; an unnamed one is named
+      // after it already.
+      if ((session.platform, session.deviceName) case (final platform?, _?))
         l.accountDeviceApp(platformLabel(platform)),
+      sessionLastActive(session, l),
       l.accountSessionsSignedIn(
         signedIn == null
             ? '—'
