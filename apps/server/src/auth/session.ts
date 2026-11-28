@@ -5,6 +5,7 @@ import {
   type Permission,
   PlaybackPreferences,
   type ProfileUser,
+  type Presence,
   type Session,
   type User,
 } from "@matinee/contracts"
@@ -24,6 +25,19 @@ export const SESSION_COOKIE = "matinee_session"
 const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000
 // Moving the idle deadline costs a write, so do it at most this often.
 const SESSION_TOUCH_MS = 60 * 60 * 1000
+
+/**
+ * How recently a session, or an account across its sessions, was used.
+ * Last-seen times move once an hour at most, so within that it is only
+ * `recent`. `self` is the one asking, which is here now.
+ */
+export function presenceOf(lastSeenAt: Date | null, self: boolean): Presence {
+  if (self) return "now"
+  if (!lastSeenAt) return "signedOut"
+  return Date.now() - lastSeenAt.getTime() < SESSION_TOUCH_MS
+    ? "recent"
+    : "since"
+}
 
 /**
  * What a request signed in with: a session from a sign-in, or an API token
@@ -286,6 +300,7 @@ export async function listSessions(
     browser: row.client === "web" ? row.clientName : null,
     createdAt: row.createdAt,
     lastSeenAt: row.lastSeenAt,
+    presence: presenceOf(row.lastSeenAt, row.id === current),
     expiresAt: row.expiresAt,
   }))
 }

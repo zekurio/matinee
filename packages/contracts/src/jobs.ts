@@ -128,6 +128,11 @@ export const ScheduledTask = t.object({
   startedAt: t.date().nullable(),
   /** How far the run going on now is, 0 to 1, when the task can tell. */
   progress: t.number().min(0).max(1).nullable(),
+  /**
+   * `progress` as a whole percent, rounded down so a run never reads 100
+   * before it ends. Null with it.
+   */
+  percent: t.number().int().min(0).max(100).nullable(),
   lastRun: TaskRun.nullable(),
   nextRunAt: t.date().nullable(),
 })
