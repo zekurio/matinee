@@ -18,6 +18,19 @@ export type VideoCodecChoice = t.infer<typeof VideoCodecChoice>
 export const AudioCodecChoice = t.enum(["auto", ...TRANSCODE_AUDIO_CODECS])
 export type AudioCodecChoice = t.infer<typeof AudioCodecChoice>
 
+/** How subtitles look, as the phone app's Settings offers. */
+export const SUBTITLE_SCALES = [0.75, 1, 1.25, 1.5, 2] as const
+export const SUBTITLE_COLORS = ["white", "yellow", "cyan", "green"] as const
+export const SubtitleColor = t.enum(SUBTITLE_COLORS)
+export type SubtitleColor = t.infer<typeof SubtitleColor>
+/** What sits behind each line. */
+export const SUBTITLE_BACKGROUNDS = ["none", "shaded", "black"] as const
+export const SubtitleBackground = t.enum(SUBTITLE_BACKGROUNDS)
+export type SubtitleBackground = t.infer<typeof SubtitleBackground>
+export const SUBTITLE_EDGES = ["shadow", "outline", "none"] as const
+export const SubtitleEdge = t.enum(SUBTITLE_EDGES)
+export type SubtitleEdge = t.infer<typeof SubtitleEdge>
+
 /**
  * What the player keeps between files on this device. A field that is
  * missing or wrong falls back on its own, so the others survive. The
@@ -33,13 +46,26 @@ const PlayerPreferences = t.object({
   convertAudio: t.array(PlaybackAudioCodec).$default([]).catch([]),
   /** At an episode's end, the next one starts after a countdown. */
   autoplayNext: t.boolean().$default(true).catch(true),
+  /** Times the normal size, one of `SUBTITLE_SCALES`. */
+  subtitleScale: t.number().min(0.5).max(3).$default(1).catch(1),
+  subtitleColor: SubtitleColor.$default("white").catch("white"),
+  subtitleBackground: SubtitleBackground.$default("shaded").catch("shaded"),
+  subtitleEdge: SubtitleEdge.$default("shadow").catch("shadow"),
 })
 type PlayerPreferences = t.infer<typeof PlayerPreferences>
 
 /** The settings for how this device plays, which the settings panel edits. */
 type DevicePlayback = Pick<
   PlayerPreferences,
-  "quality" | "videoCodec" | "audioCodec" | "convertAudio" | "autoplayNext"
+  | "quality"
+  | "videoCodec"
+  | "audioCodec"
+  | "convertAudio"
+  | "autoplayNext"
+  | "subtitleScale"
+  | "subtitleColor"
+  | "subtitleBackground"
+  | "subtitleEdge"
 >
 
 const DEFAULTS: PlayerPreferences = {
@@ -50,6 +76,10 @@ const DEFAULTS: PlayerPreferences = {
   audioCodec: "auto",
   convertAudio: [],
   autoplayNext: true,
+  subtitleScale: 1,
+  subtitleColor: "white",
+  subtitleBackground: "shaded",
+  subtitleEdge: "shadow",
 }
 
 type PlayerPreferencesState = PlayerPreferences & {
@@ -79,6 +109,10 @@ function save(state: PlayerPreferences) {
     audioCodec: state.audioCodec,
     convertAudio: state.convertAudio,
     autoplayNext: state.autoplayNext,
+    subtitleScale: state.subtitleScale,
+    subtitleColor: state.subtitleColor,
+    subtitleBackground: state.subtitleBackground,
+    subtitleEdge: state.subtitleEdge,
   }
   try {
     window.localStorage.setItem(PLAYER_KEY, JSON.stringify(kept))
@@ -104,7 +138,8 @@ function change(next: Partial<PlayerPreferences>) {
 
 /**
  * The quality, volume, and mute the next file starts with, the codecs this
- * device asks for, and whether the next episode starts on its own. The
+ * device asks for, whether the next episode starts on its own, and how
+ * subtitles look. The
  * player reads them as it mounts and writes the first three as they
  * change; the settings panel edits the rest. How far skips go follows the
  * account, in `PlaybackPreferences`.

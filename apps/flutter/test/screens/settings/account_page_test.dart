@@ -193,6 +193,7 @@ Map<String, Object?> _session(
   'browser': null,
   'createdAt': '2026-11-01T10:00:00.000Z',
   'lastSeenAt': '2026-11-20T10:00:00.000Z',
+  'presence': current ? 'now' : 'since',
   'expiresAt': '2027-02-01T10:00:00.000Z',
 };
 

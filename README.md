@@ -29,13 +29,10 @@ README with the details.
 - [The server](apps/server) scans libraries, fetches metadata, streams,
   transcodes, and serves the web app, so one process is the whole
   install. Hosting it starts there.
-- [The web app](apps/web) is what you get in a browser, built on Solid. It
-  also serves the TV UI at `/tv/`.
+- [The web app](apps/web) is what you get in a browser, built on Solid.
 - [The Flutter app](apps/flutter) runs on Android phones, tablets, and
   Android TV, iPhone, iPad, and Apple TV, and keeps downloads for watching
   offline.
-- [The Samsung TV app](apps/tizen) is for Tizen TVs from 2018 on. It
-  packages the same [TV UI](packages/tv) as `/tv/` with Samsung's player.
 - [Brand](brand) has the logo, the app icons, and the scripts that draw
   them.
 

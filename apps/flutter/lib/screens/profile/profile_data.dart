@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:intl/intl.dart';
 
 import '../../api/matinee_api.dart';
@@ -104,29 +102,6 @@ String bucketName(
   };
 }
 
-/// The top of the chart's scale: whole minutes up to an hour, then hours,
-/// rounded up to a tidy number.
-double scaleTop(double seconds) {
-  double nice(double value) {
-    for (final step in const [1.0, 2, 5, 10, 15, 20, 30, 45, 60]) {
-      if (step >= value) return step.toDouble();
-    }
-    var magnitude = 10.0;
-    while (magnitude * 10 < value) {
-      magnitude *= 10;
-    }
-    for (final step in const [1.0, 2, 5, 10]) {
-      if (step * magnitude >= value) return step * magnitude;
-    }
-    return 10 * magnitude;
-  }
-
-  final minutes = (seconds / 60).ceilToDouble();
-  return minutes <= 60
-      ? nice(math.max(minutes, 1)) * 60
-      : nice(minutes / 60) * 3600;
-}
-
 /// "18:00" or "6 PM", an hour in the language's way.
 String hourName(int hour, String locale) =>
     DateFormat.j(locale).format(DateTime(2024, 1, 1, hour));
@@ -168,16 +143,16 @@ typedef BoardStanding = ({
   List<LeaderboardEntry> places,
 });
 
-/// The person's standing on each board they're on, in the server's order.
+/// The person's standing on each board they're on, in the server's order:
+/// the places it marks as theirs and their neighbours'.
 List<BoardStanding> standings(Leaderboard? leaderboard) => [
   for (final board in leaderboard?.boards ?? const <LeaderboardBoard>[])
-    if (board.entries.indexWhere((entry) => entry.self) case final at
-        when at >= 0)
+    if (board.entries.any((entry) => entry.standing))
       (
         board: board,
-        places: board.entries.sublist(
-          math.max(0, at - 1),
-          math.min(board.entries.length, at + 2),
-        ),
+        places: [
+          for (final entry in board.entries)
+            if (entry.standing) entry,
+        ],
       ),
 ];

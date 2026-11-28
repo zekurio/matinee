@@ -194,6 +194,20 @@ void main() {
     expect(player.opens.last.tracks?.subtitleUrl, isNull);
   });
 
+  // mpv takes the delay as part of the source's offset, so a delay that
+  // missed a new source would snap the subtitles back.
+  test('a subtitle delay reaches mpv and survives a seek', () async {
+    backend.start = (_) =>
+        FakePlaybackApi.answer(plan(method: PlaybackMethod.remux, offset: 28));
+    await session.start();
+    await flush();
+    await session.setSubtitleDelay(500);
+    expect(player.trackChanges.last.subtitleOffset, 27.5);
+    await session.seek(41);
+    await flush();
+    expect(player.opens.last.tracks?.subtitleOffset, 38.5);
+  });
+
   // iOS's small window shows mpv's picture alone, so a caption the app
   // draws would be missing there.
   test('the player draws the captions while asked, across a seek', () async {
@@ -352,7 +366,7 @@ void main() {
     player.emit(PlaybackPhase.error, 8);
     await flush();
     expect(backend.starts.last.failed, [PlaybackMethod.transcode]);
-    expect(session.notice?.$1, PlaybackNotice.burnInFailed);
+    expect(session.notice?.$1, PlayerNotice.burnInFailed);
     await session.pickAudio(audioTwo);
     expect(backend.starts.last.subtitle?.toJson(), {'trackId': null});
   });
@@ -366,7 +380,7 @@ void main() {
       await session.start();
       await session.pickAudio(audioTwo);
       expect(session.plan?.audio?.index, audioOne.index);
-      expect(session.notice?.$1, PlaybackNotice.switchFailed);
+      expect(session.notice?.$1, PlayerNotice.switchFailed);
       expect(player.trackChanges, isEmpty);
       await session.pickQuality(quality.id);
       expect(backend.starts.last.audio, isNull);

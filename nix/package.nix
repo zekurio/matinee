@@ -16,7 +16,7 @@
     root = ../.;
   },
   # Update with the hash nix prints after pnpm-lock.yaml changes.
-  pnpmDepsHash ? "sha256-kuLlEJbeCt+lnhl6qR/4/aulkslhHaLE2+nkCAocdII=",
+  pnpmDepsHash ? "sha256-zGC+GT8zoYSgKv3YD1jabnCittgrKJVKcUmb/6fKNRA=",
 }:
 
 let

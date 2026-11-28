@@ -2,16 +2,19 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/app_colors.dart';
+import '../../core/app_locale.dart';
 import '../../core/device.dart';
+import '../../core/display_names.dart';
 import '../../kit/kit.dart';
 import '../../l10n/app_localizations.dart';
 import 'settings_rows.dart';
 import 'settings_screen.dart';
 
-/// Settings, Appearance: the color scheme as three miniatures of the app in
+/// Settings, Appearance: the language the app's words are in, the color
+/// scheme as three miniatures of the app in
 /// the colors it paints with, the server's accent included, and, on Android
-/// 12 and later, a switch to take the wallpaper's colors instead. Both are
-/// this device's, kept by `themeStoreProvider`.
+/// 12 and later, a switch to take the wallpaper's colors instead. All are
+/// this device's, kept by `appLocaleProvider` and `themeStoreProvider`.
 class AppearancePage extends ConsumerWidget {
   const AppearancePage({super.key});
 
@@ -29,6 +32,7 @@ class AppearancePage extends ConsumerWidget {
     return SettingsScaffold(
       title: l.settingsPageAppearance,
       sections: [
+        const _LanguageSection(),
         SettingsSection(
           title: l.webAppearanceColorScheme,
           child: Column(
@@ -80,6 +84,59 @@ class AppearancePage extends ConsumerWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// The app's language: the system's, or one the app has words in, each
+/// named "Deutsch (German)", in itself so its speakers find it whatever the
+/// app speaks now, and in the current language.
+class _LanguageSection extends ConsumerWidget {
+  const _LanguageSection();
+
+  /// "Deutsch", for a picker, where a name starts a line.
+  static String _capitalized(String name) =>
+      name.isEmpty ? name : name[0].toUpperCase() + name.substring(1);
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l = AppLocalizations.of(context);
+    final picked = ref.watch(appLocaleProvider).value;
+    final system = systemAppLanguage();
+    final current = DisplayNames.watch(
+      ref,
+      DisplayNameKind.language,
+      appLanguages,
+      l.localeName,
+    );
+    String own(String code) => _capitalized(
+      DisplayNames.watch(ref, DisplayNameKind.language, [
+        code,
+      ], code).nameOf(code),
+    );
+    String label(String code) {
+      final mine = own(code);
+      final theirs = _capitalized(current.nameOf(code));
+      return mine.toLowerCase() == theirs.toLowerCase()
+          ? mine
+          : '$mine ($theirs)';
+    }
+
+    return SettingsSection(
+      title: l.webAppearanceLanguage,
+      child: Panel(
+        rows: [
+          PickerRow<String?>(
+            title: l.webAppearanceLanguageTitle,
+            options: [
+              (null, l.appearanceLanguageAuto(own(system))),
+              for (final code in appLanguages) (code, label(code)),
+            ],
+            current: picked,
+            onPicked: (code) => ref.read(appLocaleProvider.notifier).set(code),
+          ),
+        ],
+      ),
     );
   }
 }

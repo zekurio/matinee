@@ -7,6 +7,8 @@ export default defineMessages("stats", {
   "stats.view.playback": "Playback",
   "stats.view.library": "Library",
   "stats.view.leaderboard": "Leaderboard",
+  // In place of the views, when no statistics permission opens one.
+  "stats.notAllowed": "Not allowed",
   "stats.showAllTime": "Show all time",
 
   // The range chips, and how a sentence ends for each range.
@@ -27,9 +29,6 @@ export default defineMessages("stats", {
   "stats.method.direct": "Original file",
   "stats.method.remux": "Converted, video unchanged",
   "stats.method.transcode": "Converted, video re-encoded",
-  "stats.quality.original": "Original",
-  // A transcode preset: "1080p 10 Mbps".
-  "stats.quality.preset": "{height}p {bitrate} Mbps",
   "stats.notRead": "Not read yet",
   // An encoder's name for software, and where it runs.
   "stats.encoder.onCpu": "{name} (CPU)",

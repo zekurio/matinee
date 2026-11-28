@@ -5,7 +5,6 @@ import {
   GalleryHorizontalEnd,
   Inbox,
   KeyRound,
-  KeySquare,
   LibraryBig,
   ListChecks,
   Network,
@@ -26,7 +25,6 @@ import type { SettingsSectionId } from "@/lib/settings"
 
 import { AccessPanel } from "./access-panel"
 import { AccountPanel } from "./account-panel"
-import { ApiTokensPanel } from "./api-tokens"
 import { AppearancePanel } from "./appearance-panel"
 import { AuthPanel } from "./auth-panel"
 import { BrandingPanel } from "./branding-panel"
@@ -88,6 +86,7 @@ const SECTIONS: SectionEntry[] = [
     prefetch: (queryClient) => {
       void queryClient.prefetchQuery(orpc.account.passkeys.list.queryOptions())
       void queryClient.prefetchQuery(orpc.account.sessions.list.queryOptions())
+      void queryClient.prefetchQuery(orpc.account.apiTokens.list.queryOptions())
     },
   },
   {
@@ -105,18 +104,6 @@ const SECTIONS: SectionEntry[] = [
       void queryClient.prefetchQuery(orpc.playback.options.queryOptions()),
   },
   {
-    // Every account, as one that may no longer make tokens still revokes
-    // the ones it has.
-    id: "apiTokens",
-    group: "account",
-    icon: KeySquare,
-    Panel: ApiTokensPanel,
-    prefetch: (queryClient) =>
-      void queryClient.prefetchQuery(
-        orpc.account.apiTokens.list.queryOptions(),
-      ),
-  },
-  {
     id: "libraries",
     group: "admin",
     needs: [
@@ -130,6 +117,23 @@ const SECTIONS: SectionEntry[] = [
     prefetch: (queryClient) => {
       void queryClient.prefetchQuery(orpc.libraries.list.queryOptions())
       void queryClient.prefetchQuery(orpc.metadata.providers.queryOptions())
+    },
+  },
+  {
+    // Reading the connections opens the panel. Each action checks the
+    // permission the contract names, so one is enough to use it.
+    id: "requests",
+    group: "admin",
+    needs: ["fulfilment.read"],
+    icon: Inbox,
+    Panel: RequestsPanel,
+    prefetch: (queryClient) => {
+      void queryClient.prefetchQuery(
+        orpc.admin.fulfilment.sources.queryOptions(),
+      )
+      void queryClient.prefetchQuery(
+        orpc.admin.fulfilment.connections.queryOptions(),
+      )
     },
   },
   {
@@ -150,26 +154,6 @@ const SECTIONS: SectionEntry[] = [
     prefetch: (queryClient) => {
       void queryClient.prefetchQuery(orpc.admin.groups.list.queryOptions())
       void queryClient.prefetchQuery(orpc.libraries.list.queryOptions())
-    },
-  },
-  {
-    id: "requests",
-    group: "admin",
-    needsAll: [
-      "fulfilment.read",
-      "fulfilment.create",
-      "fulfilment.update",
-      "fulfilment.delete",
-    ],
-    icon: Inbox,
-    Panel: RequestsPanel,
-    prefetch: (queryClient) => {
-      void queryClient.prefetchQuery(
-        orpc.admin.fulfilment.sources.queryOptions(),
-      )
-      void queryClient.prefetchQuery(
-        orpc.admin.fulfilment.connections.queryOptions(),
-      )
     },
   },
   {
@@ -200,6 +184,13 @@ const SECTIONS: SectionEntry[] = [
       void queryClient.prefetchQuery(orpc.admin.trickplay.get.queryOptions()),
   },
   {
+    id: "jobs",
+    group: "admin",
+    needsAll: ["job.read", "job.update"],
+    icon: ListChecks,
+    Panel: JobsPanel,
+  },
+  {
     id: "network",
     group: "admin",
     needsAll: ["networkSettings.read", "networkSettings.update"],
@@ -207,13 +198,6 @@ const SECTIONS: SectionEntry[] = [
     Panel: NetworkPanel,
     prefetch: (queryClient) =>
       void queryClient.prefetchQuery(orpc.admin.network.get.queryOptions()),
-  },
-  {
-    id: "jobs",
-    group: "admin",
-    needsAll: ["job.read", "job.update"],
-    icon: ListChecks,
-    Panel: JobsPanel,
   },
   {
     id: "branding",

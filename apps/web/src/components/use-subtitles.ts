@@ -10,6 +10,7 @@ import {
 import { tr } from "@/i18n"
 import { toast } from "@/kit/toast"
 import { type PlayerStore, selectSubtitle } from "@/stores/player"
+import { usePlayerPreferencesStore } from "@/stores/player-preferences"
 
 import { subtitlesLoadingNotice } from "./playback-notices"
 import { useAss } from "./use-ass"
@@ -73,7 +74,11 @@ function placeCues(video: HTMLVideoElement, track: TextTrack, lift: number) {
   const cues = track.cues
   const box = video.getBoundingClientRect()
   if (!cues || box.height <= 0) return
-  const fontSize = box.height * CUE_FONT_RATIO
+  // Settings' size, as the `::cue` rule takes it.
+  const fontSize =
+    box.height *
+    CUE_FONT_RATIO *
+    usePlayerPreferencesStore.getState().subtitleScale
   for (let i = 0; i < cues.length; i++) {
     const cue = cues[i]
     if (!(cue instanceof VTTCue)) continue

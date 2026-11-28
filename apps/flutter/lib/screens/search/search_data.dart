@@ -5,15 +5,13 @@ import '../../query/server_data.dart';
 /// What search asks the server: the library's matches for the text in the
 /// field, once typing pauses.
 
-/// How many matches one search asks for.
-const searchLimit = 40;
-
 /// How long typing has to pause before a search goes out.
 const searchDebounce = Duration(milliseconds: 250);
 
-/// The server's matches for a text, trimmed and never empty.
+/// The server's matches for a text, trimmed and never empty: as many of
+/// each kind as it sends by default, as the web's search page asks for.
 final searchProvider = serverQueryFamily(
-  (api, String text) => api.search.query(query: text, limit: searchLimit),
+  (api, String text) => api.search.query(query: text),
 );
 
 extension SearchFound on SearchResults {
@@ -25,15 +23,15 @@ extension SearchFound on SearchResults {
       studios.isEmpty &&
       users.isEmpty;
 
-  /// The titles by library, each library where its best match ranked and
-  /// its titles in the server's order.
-  Map<String, List<TitleSummary>> get titlesByLibrary {
-    final groups = <String, List<TitleSummary>>{};
-    for (final title in titles) {
-      (groups[title.libraryId] ??= []).add(title);
-    }
-    return groups;
-  }
+  /// The titles by library, the libraries in the server's order, the one
+  /// with the best match first, and their titles in the server's order.
+  Map<String, List<TitleSummary>> get titlesByLibrary => {
+    for (final library in libraries)
+      library: [
+        for (final title in titles)
+          if (title.libraryId == library) title,
+      ],
+  };
 }
 
 /// What a person did for the titles that matched: "Actor", "Director".

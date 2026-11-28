@@ -167,11 +167,6 @@ final class _Draft {
   int get hashCode => Object.hash(groupIds.length, transcode, requests);
 }
 
-/// Who put an account in a group, or set its own settings.
-abstract final class AccessSource {
-  static const provider = 'provider';
-}
-
 /// Whether [user] may set an account's access: the page lists the groups
 /// to put it in, so it takes reading them too, as the web's users panel.
 bool mayAccess(User user) =>
@@ -459,6 +454,10 @@ class _AccessFormState extends ConsumerState<_AccessForm> {
                   rows: [
                     PickerRow<String>(
                       title: l.adminAccessLibraries,
+                      description: switch (draft.libraries) {
+                        (all: true, ids: _) => l.webAccessLibrariesAllHint,
+                        _ => null,
+                      },
                       options: [
                         (
                           _fromGroups,

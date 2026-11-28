@@ -1268,10 +1268,25 @@ class TitleDetails extends StatelessWidget {
     super.key,
     required this.title,
     this.padding = const EdgeInsets.symmetric(horizontal: CardMetrics.gutter),
+    this.crew = crewKinds,
+    this.aired,
+    this.airedOnly = false,
   });
 
   final Title title;
   final EdgeInsetsGeometry padding;
+
+  /// The crew kinds to name: a season's or an episode's page names only
+  /// the show's creators, as its own directors and writers aren't the
+  /// show's.
+  final List<String> crew;
+
+  /// The day or days it aired, for a season, in place of a release day.
+  final String? aired;
+
+  /// Whether [aired] is the only date to show, so a season without one
+  /// shows none rather than its show's release.
+  final bool airedOnly;
 
   /// The crew it names, in the web's order.
   static const crewKinds = [
@@ -1284,18 +1299,26 @@ class TitleDetails extends StatelessWidget {
   static const crewNamed = 3;
 
   /// Whether it has a row to show.
-  static bool any(Title title) =>
+  static bool any(
+    Title title, {
+    List<String> crew = crewKinds,
+    String? aired,
+    bool airedOnly = false,
+  }) =>
       title.genres.isNotEmpty ||
       title.studios.isNotEmpty ||
-      title.releaseDate != null ||
-      title.credits.any((credit) => crewKinds.contains(credit.kind));
+      aired != null ||
+      (!airedOnly && title.releaseDate != null) ||
+      title.credits.any((credit) => crew.contains(credit.kind));
 
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
     final colors = MatineeTheme.of(context);
     final value = colors.foreground.withValues(alpha: .9);
-    final released = formatDay(title.releaseDate, l);
+    final released = airedOnly
+        ? aired
+        : aired ?? formatDay(title.releaseDate, l);
     final rows = <(String, Widget)>[
       if (title.genres.isNotEmpty)
         (
@@ -1308,7 +1331,7 @@ class TitleDetails extends StatelessWidget {
             onPressed: (genre) => context.push(Routes.browse(genre: genre)),
           ),
         ),
-      for (final kind in crewKinds)
+      for (final kind in crew)
         if (_people(kind) case final people when people.isNotEmpty)
           (
             switch (kind) {
@@ -1341,7 +1364,7 @@ class TitleDetails extends StatelessWidget {
         ),
       if (released != null)
         (
-          l.webTitleDetailsReleased,
+          aired != null ? l.webTitleDetailsAired : l.webTitleDetailsReleased,
           Text(
             released,
             style: KitText.sm.style(color: value, weight: FontWeight.w500),

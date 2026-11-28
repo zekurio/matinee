@@ -36,6 +36,9 @@ class _PersonScreenState extends ConsumerState<PersonScreen> {
   /// the ones the live stream follows.
   final _shown = FollowWindow();
 
+  /// The kind of title the page shows, or null for both.
+  String? _kind;
+
   PersonKey get _key => (name: widget.name, tmdbId: widget.tmdbId);
 
   @override
@@ -82,7 +85,29 @@ class _PersonScreenState extends ConsumerState<PersonScreen> {
 
   Widget _page(BuildContext context, Person person) {
     final l = AppLocalizations.of(context);
-    final catalog = person.catalog;
+    final counts = personKindCounts(person);
+    // A kind they have nothing of would leave the page empty with no chip
+    // to undo it.
+    final kind = switch (_kind) {
+      final picked? when _countOf(counts, picked) > 0 => picked,
+      _ => null,
+    };
+    final credits = kind == null
+        ? person.credits
+        : [
+            for (final credit in person.credits)
+              if (credit.title.kind == kind) credit,
+          ];
+    final catalog = kind == null
+        ? person.catalog
+        : [
+            for (final credit in person.catalog)
+              if (credit.ref.kind == kind) credit,
+          ];
+    final kinds = [
+      for (final kind in creditKinds(person))
+        if (_credits(credits, kind).isNotEmpty) kind,
+    ];
     return ListenableBuilder(
       listenable: _shown,
       builder: (context, child) {
@@ -108,18 +133,55 @@ class _PersonScreenState extends ConsumerState<PersonScreen> {
                   padding: const EdgeInsets.only(top: 4, bottom: 20),
                   sliver: SliverToBoxAdapter(child: Overview(text: biography)),
                 ),
-              for (final (index, kind) in creditKinds(person).indexed) ...[
+              if (counts.movie > 0 && counts.show > 0)
+                SliverPadding(
+                  padding: const EdgeInsets.fromLTRB(
+                    CardMetrics.gutter,
+                    0,
+                    CardMetrics.gutter,
+                    20,
+                  ),
+                  sliver: SliverToBoxAdapter(
+                    child: Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: [
+                        ChoiceChip(
+                          label: l.browseKindAll,
+                          count: formatCount(counts.movie + counts.show, l),
+                          selected: kind == null,
+                          onPressed: () => setState(() => _kind = null),
+                        ),
+                        ChoiceChip(
+                          label: l.browseKindMovie,
+                          count: formatCount(counts.movie, l),
+                          selected: kind == TitleKind.movie,
+                          onPressed: () =>
+                              setState(() => _kind = TitleKind.movie),
+                        ),
+                        ChoiceChip(
+                          label: l.browseKindShow,
+                          count: formatCount(counts.show, l),
+                          selected: kind == TitleKind.show,
+                          onPressed: () =>
+                              setState(() => _kind = TitleKind.show),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              for (final (index, kind) in kinds.indexed) ...[
                 _sectionHeading(
                   title: creditSectionWord(kind, l),
-                  count: _credits(person, kind).length,
+                  count: _credits(credits, kind).length,
                   top: index == 0 ? 0 : 32,
                 ),
                 CardGrid(
                   columns: posterColumns,
                   aspectRatio: CardMetrics.poster,
-                  itemCount: _credits(person, kind).length,
+                  itemCount: _credits(credits, kind).length,
                   itemBuilder: (context, index) {
-                    final credit = _credits(person, kind)[index];
+                    final credit = _credits(credits, kind)[index];
                     final detail = [
                       ?credit.title.year?.toString(),
                       ?credit.role,
@@ -135,7 +197,7 @@ class _PersonScreenState extends ConsumerState<PersonScreen> {
                 _sectionHeading(
                   title: l.webCatalogNotHere,
                   count: catalog.length,
-                  top: person.credits.isEmpty ? 0 : 32,
+                  top: credits.isEmpty ? 0 : 32,
                   note: person.stale ? l.webDiscoverStale : null,
                 ),
                 CardGrid(
@@ -161,8 +223,8 @@ class _PersonScreenState extends ConsumerState<PersonScreen> {
     );
   }
 
-  List<PersonCredit> _credits(Person person, String kind) => [
-    for (final credit in person.credits)
+  List<PersonCredit> _credits(List<PersonCredit> credits, String kind) => [
+    for (final credit in credits)
       if (credit.kind == kind) credit,
   ];
 
@@ -225,10 +287,15 @@ class _Header extends StatelessWidget {
     final colors = MatineeTheme.of(context);
     final photo = person.photo;
     final profile = person.profile;
+    final kinds = creditKinds(person);
     final line = profile != null
         ? profileLine(profile, l)
         : [
-            creditKindWord(person.kind, l, 1),
+            // Every kind of credit they have here, as the web lists them.
+            [
+              for (final kind in kinds.isEmpty ? [person.kind] : kinds)
+                creditKindWord(kind, l, 1),
+            ].join(', '),
             l.browseTitleCount(person.titleCount),
           ].join(' · ');
     return Row(
@@ -363,6 +430,26 @@ List<String> creditKinds(Person person) {
     ...CreditKind.all.where((kind) => kind != person.kind),
   ].where(present.contains).toList();
 }
+
+/// How many movies and shows the person has here or at TMDB, each title
+/// once however many kinds of credit it gives them.
+({int movie, int show}) personKindCounts(Person person) {
+  final titles = <String, String>{
+    for (final credit in person.credits) credit.title.id: credit.title.kind,
+  };
+  final counts = <String, int>{TitleKind.movie: 0, TitleKind.show: 0};
+  for (final kind in titles.values) {
+    if (counts.containsKey(kind)) counts[kind] = counts[kind]! + 1;
+  }
+  for (final credit in person.catalog) {
+    final kind = credit.ref.kind;
+    if (counts.containsKey(kind)) counts[kind] = counts[kind]! + 1;
+  }
+  return (movie: counts[TitleKind.movie]!, show: counts[TitleKind.show]!);
+}
+
+int _countOf(({int movie, int show}) counts, String kind) =>
+    kind == TitleKind.show ? counts.show : counts.movie;
 
 /// The heading over someone's titles of one kind of credit: "Acting".
 String creditSectionWord(String kind, AppLocalizations l) => switch (kind) {

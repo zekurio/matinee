@@ -65,13 +65,16 @@ export function TitleDetails(props: {
     (props.crew ?? crewKinds)
       .map((kind) => ({
         kind,
-        names: props.credits
+        people: props.credits
           .filter((person) => person.kind === kind)
-          .map((person) => person.name),
+          .map((person) => ({ name: person.name, tmdbId: person.tmdbId })),
       }))
-      .filter((group) => group.names.length > 0),
+      .filter((group) => group.people.length > 0),
   )
   const genres = createMemo(() => unitList().formatToParts(props.genres))
+  const studios = createMemo(() =>
+    conjunctionList().formatToParts(props.studios),
+  )
   const any = () =>
     props.genres.length > 0 ||
     crew().length > 0 ||
@@ -103,16 +106,28 @@ export function TitleDetails(props: {
           {(group) => (
             <Row
               label={tr(`people.credit.${group().kind}`, {
-                count: group().names.length,
+                count: group().people.length,
               })}
             >
-              <CrewNames names={group().names} />
+              <CrewNames people={group().people} />
             </Row>
           )}
         </For>
         <Show when={props.studios.length}>
           <Row label={tr("people.studio", { count: props.studios.length })}>
-            {conjunctionList().format(props.studios)}
+            <For each={studios()} keyed={false}>
+              {(part) => (
+                <Show when={part().type === "element"} fallback={part().value}>
+                  <Link
+                    to="/studios/$studio"
+                    params={{ studio: part().value }}
+                    class={textLink}
+                  >
+                    {part().value}
+                  </Link>
+                </Show>
+              )}
+            </For>
           </Row>
         </Show>
         <Show when={props.dates}>

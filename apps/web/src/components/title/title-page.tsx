@@ -1,11 +1,13 @@
-import type { Season, Title } from "@matinee/contracts"
-import { useQueryClient } from "@tanstack/solid-query"
+import type { CatalogRef, Title } from "@matinee/contracts"
 import { Link } from "@tanstack/solid-router"
-import { createEffect, createSignal, Show } from "solid-js"
+import { createEffect, Show } from "solid-js"
 
 import { pageGutter } from "@/components/app-shell"
+import { useLiveAvailability } from "@/components/catalog/catalog-data"
+import { RelatedRails, useRelated } from "@/components/catalog/related-rails"
 import { CastRail } from "@/components/credits"
 import { ItemTopBar } from "@/components/phone-nav"
+import { RailItem } from "@/components/rail"
 import { useTitleWatched } from "@/components/watched-menu"
 import { tr } from "@/i18n"
 import { buttonVariants } from "@/kit/button"
@@ -14,7 +16,10 @@ import { errorMessage } from "@/lib/rpc"
 
 import { ShowEpisodes } from "./episodes"
 import { NextUp } from "./next-up"
+import { RestOfSeasonCard } from "./rest-of-season"
+import { onlySeason } from "./seasons"
 import { SeasonsRail } from "./seasons-rail"
+import { useShowGaps } from "./show-gaps"
 import {
   TitleHeader,
   titleBackdrop,
@@ -22,7 +27,7 @@ import {
   titlePoster,
   titleTop,
 } from "./title-header"
-import { initialSeason, seasonItemsOptions, useTitle } from "./title-queries"
+import { useTitle } from "./title-queries"
 
 export function TitlePage(props: { titleId: string }) {
   return (
@@ -70,26 +75,53 @@ function TitleContent(props: { title: Title }) {
         <ShowSections title={props.title} watched={watched.pending()} />
       </Show>
       <CastRail credits={props.title.credits} />
+      <Show when={relatedRef(props.title)} keyed>
+        {(ref) => (
+          <TitleRelated titleRef={ref} libraryId={props.title.libraryId} />
+        )}
+      </Show>
     </div>
   )
 }
 
+/**
+ * The title as the catalog knows it, by the provider and id the server
+ * matched it to, which `catalog.related` takes for a library title too.
+ * Null for a title with no match.
+ */
+function relatedRef(title: Title): CatalogRef | null {
+  return title.provider && title.providerId
+    ? {
+        kind: title.kind,
+        provider: title.provider,
+        providerId: title.providerId,
+      }
+    : null
+}
+
+/** The catalog's rows of titles related to this one, as its page has them. */
+function TitleRelated(props: { titleRef: CatalogRef; libraryId: string }) {
+  const related = useRelated(
+    () => props.titleRef,
+    () => props.libraryId,
+  )
+  const live = useLiveAvailability(related.followed)
+  return <RelatedRails related={related} live={live()} />
+}
+
+/**
+ * A show's episode up next, when it has more than one season; a show with
+ * one lists that season's episodes here, starting there. Then its seasons,
+ * each opening its own page, and the seasons the server lacks.
+ */
 function ShowSections(props: { title: Title; watched: boolean | undefined }) {
-  const [picked, setPicked] = createSignal<Season["number"]>()
-  const season = () =>
-    props.title.seasons.find((entry) => entry.number === picked()) ??
-    initialSeason(props.title)
-  const queryClient = useQueryClient()
-  const select = (selected: Season) => {
-    void queryClient.prefetchQuery(
-      seasonItemsOptions(props.title.id, selected.number),
-    )
-    setPicked(selected.number)
-  }
+  const gaps = useShowGaps(() => props.title)
+  const only = () => onlySeason(props.title)
   return (
     <>
       <Show
         when={
+          !only() &&
           props.title.next &&
           !props.title.next.progress?.completed &&
           props.title.next
@@ -97,24 +129,43 @@ function ShowSections(props: { title: Title; watched: boolean | undefined }) {
       >
         {(item) => <NextUp item={item()} />}
       </Show>
-      <Show when={season()}>
-        {(selected) => (
-          <>
-            <Show when={props.title.seasons.length > 1}>
-              <SeasonsRail
-                title={props.title}
-                selected={selected()}
-                onSelect={select}
-              />
-            </Show>
-            <ShowEpisodes
-              title={props.title}
-              season={selected()}
-              watched={props.watched}
-            />
-          </>
+      <Show when={only()}>
+        {(season) => (
+          <ShowEpisodes
+            title={props.title}
+            season={season()}
+            watched={props.watched}
+            rest={
+              <Show when={gaps()}>
+                {(found) => (
+                  <Show
+                    when={found().partial.find(
+                      (entry) => entry.number === season().number,
+                    )}
+                  >
+                    {(partial) => (
+                      <RailItem>
+                        <RestOfSeasonCard
+                          title={props.title}
+                          gaps={found()}
+                          season={partial()}
+                        />
+                      </RailItem>
+                    )}
+                  </Show>
+                )}
+              </Show>
+            }
+          />
         )}
       </Show>
+      {/* A show with one season has its card in the episodes' place. */}
+      <SeasonsRail
+        title={props.title}
+        heading={tr("title.seasons")}
+        seasons={only() ? [] : props.title.seasons}
+        gaps={gaps()}
+      />
     </>
   )
 }

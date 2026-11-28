@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 import 'package:intl/intl.dart';
 
 import '../api/matinee_api.dart';
+import '../core/display_names.dart';
 import '../core/failure_text.dart';
 import '../l10n/app_localizations.dart';
 import '../l10n/server_text.dart';
@@ -54,34 +55,106 @@ import 'player_system.dart';
   }
 }
 
-/// The note for a [PlaybackNotice], over the video, [margin] off its
+/// The note for a [PlayerNotice], over the video, [margin] off its
 /// edges.
 PlayerNote playbackNoticeNote(
   AppLocalizations l,
-  PlaybackNotice notice,
+  PlayerNotice notice,
   Object? detail, {
   EdgeInsets margin = PlayerNote.phoneMargin,
 }) => switch (notice) {
-  PlaybackNotice.burnInFailed => PlayerNote(
+  PlayerNotice.server => _serverNote(
+    l,
+    detail is PlaybackStart ? detail : null,
+    margin,
+  ),
+  PlayerNotice.burnInFailed => PlayerNote(
     margin: margin,
     title: l.playerNoticeBurnInFailed,
     detail: l.playerNoticeBurnInFailedDetail,
   ),
-  PlaybackNotice.qualityFailed => PlayerNote(
+  PlayerNotice.qualityFailed => PlayerNote(
     margin: margin,
     title: l.playerNoticeSwitchFailed,
     detail: l.playerNoticeQualityFailedDetail,
   ),
-  PlaybackNotice.switchFailed => PlayerNote(
+  PlayerNotice.switchFailed => PlayerNote(
     margin: margin,
     title: l.playerNoticeSwitchFailed,
     detail: detail == null ? null : playbackErrorText(l, detail).$2,
   ),
-  PlaybackNotice.subtitleFailed => PlayerNote(
+  PlayerNotice.subtitleFailed => PlayerNote(
     margin: margin,
     title: l.playerErrorSubtitles,
   ),
 };
+
+/// `Opus stereo`, or `Opus` for a mono track.
+String _audioTo(AppLocalizations l, PlaybackNoticeAudio audio) =>
+    audio.stereo ? l.playerNoticeStereo(audio.codec) : audio.codec;
+
+/// `H.264 1080p`, or `H.264 at original size`.
+String _videoTo(AppLocalizations l, PlaybackNoticeVideo video) =>
+    '${video.codec} ${switch (video.height) {
+      null => l.playerNoticeOriginalSize,
+      final height => '${height}p',
+    }}';
+
+/// The note for what the server does to play [plan], as the web says it.
+PlayerNote _serverNote(
+  AppLocalizations l,
+  PlaybackStart? plan,
+  EdgeInsets margin,
+) {
+  final notice = plan?.notice;
+  final video = notice?.video;
+  final audio = notice?.audio;
+  final (title, detail) = switch (notice?.kind) {
+    PlaybackNoticeKind.burnIn when video != null => (
+      l.playerNoticeBurnIn,
+      switch ((video.from, audio)) {
+        (null, null) => l.playerNoticeBurnInVideoTo(_videoTo(l, video)),
+        (final from?, null) => l.playerNoticeBurnInVideo(
+          from,
+          _videoTo(l, video),
+        ),
+        (null, final audio?) => l.playerNoticeBurnInVideoToAudio(
+          _videoTo(l, video),
+          audio.from,
+          _audioTo(l, audio),
+        ),
+        (final from?, final audio?) => l.playerNoticeBurnInVideoAudio(
+          from,
+          _videoTo(l, video),
+          audio.from,
+          _audioTo(l, audio),
+        ),
+      },
+    ),
+    PlaybackNoticeKind.standIn => (
+      l.playerNoticeStandIn(plan?.audio?.format ?? ''),
+      switch (plan?.standIn) {
+        final track? => l.playerNoticeStandInDetail(track.label),
+        null => null,
+      },
+    ),
+    PlaybackNoticeKind.transcode when video != null => (
+      switch (video.from) {
+        final from? => l.playerNoticeVideo(from, _videoTo(l, video)),
+        null => l.playerNoticeVideoTo(_videoTo(l, video)),
+      },
+      audio == null
+          ? null
+          : l.playerNoticeAudio(audio.from, _audioTo(l, audio)),
+    ),
+    PlaybackNoticeKind.audio when audio != null => (
+      l.playerNoticeAudioTitle(audio.from, _audioTo(l, audio)),
+      null,
+    ),
+    _ => ('', null),
+  };
+  return PlayerNote(margin: margin, title: title, detail: detail);
+}
 
 /// What the button that skips [segment] says.
 String skipSegmentLabel(AppLocalizations l, MediaSegment segment) =>
@@ -96,8 +169,21 @@ String skipSegmentLabel(AppLocalizations l, MediaSegment segment) =>
 /// puts quality and speed together under its settings button.
 enum PlayerMenu { audio, subtitles, speed, quality }
 
-/// The speeds the speed menu offers, from half to double.
-const playerSpeeds = [.5, .75, 1.0, 1.25, 1.5, 2.0];
+/// The speeds the speed menu offers until `playback.options` answers, and
+/// for a download, with no server to ask: the server's own list.
+const playerSpeeds = [.5, .75, 1.0, 1.25, 1.5, 1.75, 2.0];
+
+/// `E-AC-3 · 5.1`, from the server's [AudioTrack.detail], which leaves out
+/// what the track's title says, with a count no layout fits in [l]'s words.
+/// Null when the title says it all.
+String? audioTrackDetail(AppLocalizations l, AudioTrack track) {
+  final AudioTrackDetail(:format, :layout, :channels) = track.detail;
+  final parts = [
+    ?format,
+    ?(layout ?? (channels == null ? null : l.playerAudioChannels(channels))),
+  ];
+  return parts.isEmpty ? null : parts.join(' · ');
+}
 
 /// Whether [sitting] offers the quality menu: only a stream does, and only
 /// with a choice.
@@ -106,14 +192,37 @@ bool offersQuality(PlayerSitting sitting) =>
     sitting.plan != null &&
     (sitting.plan!.original || sitting.qualities.isNotEmpty);
 
+/// How far the subtitles moved each step, as on the web.
+const subtitleDelayStep = 100;
+
+/// A subtitle delay of [ms] as the player says it: "+0.3 s", "0.0 s".
+String formatSubtitleDelay(AppLocalizations l, int ms) {
+  final seconds = NumberFormat('0.0', l.localeName).format(ms.abs() / 1000);
+  final sign = ms > 0
+      ? '+'
+      : ms < 0
+      ? '-'
+      : '';
+  return l.playerSubtitleDelayValue('$sign$seconds');
+}
+
+/// The playback stats' entry, which the phone adds to its quality menu.
+typedef StatsToggle = ({bool open, VoidCallback toggle});
+
 /// What [menu] lists for [sitting], headed by its name. [rate] is the
-/// speed in force and [onRate] picks another.
+/// speed in force and [onRate] picks another. [names] is the platform's
+/// names of languages, for the tracks' labels. With [timing], the
+/// subtitles menu ends with the delay, and with [stats], the quality menu
+/// with the playback stats; the phone has both, the TV neither.
 List<PanelEntry> playerMenuEntries(
   AppLocalizations l,
   PlayerSitting sitting,
   PlayerMenu menu, {
   required double rate,
   required ValueChanged<double> onRate,
+  DisplayNames names = DisplayNames.none,
+  bool timing = false,
+  StatsToggle? stats,
 }) {
   void run(Future<void> Function() pick) => unawaited(pick());
   final decimal = NumberFormat.decimalPattern(l.localeName);
@@ -124,8 +233,8 @@ List<PanelEntry> playerMenuEntries(
         if (sitting.audioTracks.isEmpty) PanelNote(l.playerAudioNoTracks),
         for (final track in sitting.audioTracks)
           PanelChoice(
-            track.label,
-            detail: [track.format, ?track.layout].join(' · '),
+            trackName(track.language, track.title, track.label, l, names),
+            detail: audioTrackDetail(l, track),
             selected: track.index == sitting.audio?.index,
             pick: () => run(() => sitting.pickAudio(track)),
           ),
@@ -133,29 +242,42 @@ List<PanelEntry> playerMenuEntries(
     case PlayerMenu.subtitles:
       return [
         PanelHeading(l.playerMenuSubtitles),
-        PanelChoice(
-          l.playerSubtitlesOff,
-          selected: sitting.subtitle == null,
-          pick: () => run(() => sitting.pickSubtitle(null)),
-        ),
-        for (final track in sitting.subtitleTracks)
+        // A file without any lists none rather than Off alone.
+        if (sitting.subtitleTracks.isEmpty)
+          PanelNote(l.playerSubtitlesNoTracks)
+        else ...[
           PanelChoice(
-            track.label,
-            detail: [
-              if (track.forced) l.playerSubtitlesForced,
-              if (track.sdh) 'SDH',
-              track.format,
-              if (sitting.burnsIn(track)) l.playerSubtitlesBurnedIn,
-            ].join(' · '),
-            selected: track.id == sitting.subtitle?.id,
-            enabled: sitting.canPick(track),
-            pick: () => run(() => sitting.pickSubtitle(track)),
+            l.playerSubtitlesOff,
+            selected: sitting.subtitle == null,
+            pick: () => run(() => sitting.pickSubtitle(null)),
           ),
+          for (final track in sitting.subtitleTracks)
+            PanelChoice(
+              trackName(track.language, track.title, track.label, l, names),
+              detail: [
+                if (track.forced) l.playerSubtitlesForced,
+                if (track.sdh) l.playerSubtitlesSdh,
+                track.format,
+                if (sitting.burnsIn(track)) l.playerSubtitlesBurnedIn,
+              ].join(' · '),
+              selected: track.id == sitting.subtitle?.id,
+              enabled: sitting.canPick(track),
+              pick: () => run(() => sitting.pickSubtitle(track)),
+            ),
+          if (timing && sitting.subtitle != null) ...[
+            const PanelDivider(),
+            _subtitleTiming(l, sitting),
+          ],
+        ],
       ];
     case PlayerMenu.speed:
       return [
         PanelHeading(l.playerSpeed),
-        for (final speed in playerSpeeds)
+        for (final speed in switch (sitting) {
+          PlaybackSession(:final options?) when options.speeds.isNotEmpty =>
+            options.speeds,
+          _ => playerSpeeds,
+        })
           PanelChoice(
             speed == 1
                 ? l.playerSpeedNormal
@@ -174,23 +296,53 @@ List<PanelEntry> playerMenuEntries(
         if (plan.original)
           PanelChoice(
             l.playerQualityOriginal,
+            detail: plan.item.probe?.video?.resolution,
             selected: plan.quality == PlaybackQuality.original,
             pick: () =>
                 run(() => session.pickQuality(PlaybackQuality.original)),
           ),
         for (final preset in session.qualities)
           PanelChoice(
-            l.playbackQualityPreset(
-              preset.height,
-              l.playerBitrateMbpsExact(
-                decimal.format(preset.bitrate / 1000000),
-              ),
-            ),
+            '${preset.height}p',
+            detail: preset.bitrate >= 1000000
+                ? l.playerBitrateMbpsExact(
+                    decimal.format((preset.bitrate / 100000).round() / 10),
+                  )
+                : l.playerBitrateKbps((preset.bitrate / 1000).round()),
             selected: plan.quality == preset.id,
             pick: () => run(() => session.pickQuality(preset.id)),
           ),
+        if (stats != null) ...[
+          const PanelDivider(),
+          PanelChoice(l.playerStats, selected: stats.open, pick: stats.toggle),
+        ],
       ];
   }
+}
+
+/// The shown subtitles' delay, in steps of [subtitleDelayStep].
+PanelAdjust _subtitleTiming(AppLocalizations l, PlayerSitting sitting) {
+  final ms = sitting.subtitleDelay;
+  void move(int to) => unawaited(sitting.setSubtitleDelay(to));
+  return PanelAdjust(
+    l.playerSubtitleDelay,
+    value: formatSubtitleDelay(l, ms),
+    atStart: ms == 0,
+    note: switch (sitting.subtitleDelayLock) {
+      SubtitleDelayLock.burnedIn => l.playerSubtitlesBurnedInFixed,
+      SubtitleDelayLock.player => l.playerSubtitlesPlayerFixed,
+      null => null,
+    },
+    decrease: (
+      label: l.playerSubtitlesEarlier,
+      onPressed: () => move(ms - subtitleDelayStep),
+    ),
+    increase: (
+      label: l.playerSubtitlesLater,
+      onPressed: () => move(ms + subtitleDelayStep),
+    ),
+    reset: (label: l.playerSubtitleDelayReset, onPressed: () => move(0)),
+  );
 }
 
 /// The next episode's countdown: once the file ends, the next episode starts at

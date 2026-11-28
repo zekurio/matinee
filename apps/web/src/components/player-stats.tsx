@@ -19,14 +19,6 @@ import { formatBytes } from "@/lib/format"
 import { trackLabel } from "@/lib/languages"
 import { liveData, useLiveQuery } from "@/lib/live-query"
 import { liveQuery, orpc } from "@/lib/rpc"
-import {
-  audioEncoderName,
-  encoderDevice,
-  encoderName,
-  encoderOnCpu,
-  encoderOutput,
-  toneMapperName,
-} from "@/lib/stats"
 import { usePlayerStore, usePlayerStoreApi } from "@/stores/player"
 
 /** The file as the server knows it, for the stats. */
@@ -288,7 +280,7 @@ function videoRows(
     }
     // Encodes are SDR, so HDR gets tone mapped on the way.
     const range = dynamicRange(video)
-    const mapper = server?.toneMapper
+    const mapper = server?.toneMapperName
     rows.push({
       label: tr("player.stats.range"),
       value:
@@ -296,7 +288,9 @@ function videoRows(
           ? mapper
             ? tr("player.stats.toneMappedBy", {
                 from: range,
-                mapper: toneMapperName(mapper),
+                mapper: mapper.cpu
+                  ? tr("stats.encoder.onCpu", { name: mapper.label })
+                  : mapper.label,
               })
             : tr("player.stats.toneMapped", { from: range })
           : range,
@@ -316,11 +310,11 @@ function videoRows(
   if (encode) {
     const preset = PLAYBACK_QUALITIES.find((entry) => entry.id === plan.quality)
     // The codec shows once the server says what it encodes with.
-    const encoder = server?.videoEncoder ?? null
+    const encoder = server?.encoderName ?? null
     rows.push({
       label: tr("player.stats.output"),
       value: [
-        encoder && encoderOutput(encoder),
+        encoder?.output,
         preset && `${preset.height}p`,
         preset && formatBitrate(preset.bitrate),
       ]
@@ -330,17 +324,22 @@ function videoRows(
     if (encoder && server) {
       // The server only says whether a GPU decodes; the encoder's tells
       // which one.
-      const device = encoderDevice(encoder)
+      const device = encoder.device
       rows.push(
         {
           label: tr("player.stats.decoder"),
           value: !server.hardwareDecoding
             ? tr("player.stats.decoder.software")
-            : encoderOnCpu(encoder)
-              ? tr("player.stats.decoder.hardware")
-              : tr("player.stats.decoder.hardwareOn", { device }),
+            : device
+              ? tr("player.stats.decoder.hardwareOn", { device })
+              : tr("player.stats.decoder.hardware"),
         },
-        { label: tr("player.stats.encoder"), value: encoderName(encoder) },
+        {
+          label: tr("player.stats.encoder"),
+          value: encoder.cpu
+            ? tr("stats.encoder.onCpu", { name: encoder.label })
+            : encoder.label,
+        },
       )
     }
   }
@@ -388,9 +387,8 @@ function audioRows(plan: PlaybackStart, server: SessionStream | null): Row[] {
     tr("player.track.unnamed", { number: position + 1 }),
   )
   const converted = plan.convertedAudio
-  const codec = server?.audioEncoder
-    ? audioEncoderName(server.audioEncoder)
-    : audioFormatName(converted ?? track.codec)
+  const codec =
+    server?.audioEncoderName ?? audioFormatName(converted ?? track.codec)
   return [
     {
       label: tr("player.stats.audio"),

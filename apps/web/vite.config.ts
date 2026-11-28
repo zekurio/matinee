@@ -80,8 +80,6 @@ function preloadLocale(): Plugin {
     transformIndexHtml: {
       order: "post",
       handler(html, ctx) {
-        // The TV document has words of its own.
-        if (ctx.path.startsWith("/tv/")) return html
         const files = new Map<string, string>()
         for (const output of Object.values(ctx.bundle ?? {})) {
           if (output.type !== "chunk") continue
@@ -178,25 +176,6 @@ function buildId(): Plugin {
 }
 
 /**
- * Serves `/tv` as `/tv/`, whose own document holds the TV UI. The route
- * is a document of its own, so the desktop app's root font size and
- * theme don't follow it, and the TV one doesn't follow the desktop app.
- */
-function tvPath(): Plugin {
-  return {
-    name: "matinee:tv-path",
-    configureServer(server) {
-      server.middlewares.use((request, _response, next) => {
-        if (request.url === "/tv" || request.url?.startsWith("/tv?")) {
-          request.url = `/tv/${request.url.slice(3)}`
-        }
-        next()
-      })
-    },
-  }
-}
-
-/**
  * Asks for the text face from the page's head. The first render waits for
  * it (`main.tsx`), and asked for only once the app's code has run, it
  * arrives after that code is done.
@@ -237,10 +216,7 @@ export default defineConfig(({ mode }) => {
     clearScreen: false,
     define: { __MATINEE_VERSION__: JSON.stringify(matineeVersion()) },
     // A core entry the app imports must be the copy `@ui-sdk/solid` loads.
-    // The TV package is source, compiled with this app's Solid plugin.
-    optimizeDeps: {
-      exclude: ["@matinee/tv", "@matinee/tv/tv-mode", "@ui-sdk/core"],
-    },
+    optimizeDeps: { exclude: ["@ui-sdk/core"] },
     // `@/` in imports is `src/`, as tsconfig.json maps it.
     resolve: { tsconfigPaths: true },
     server: {
@@ -252,11 +228,6 @@ export default defineConfig(({ mode }) => {
     },
     build: {
       rolldownOptions: {
-        // The desktop app, and the TV UI at /tv/, in one build.
-        input: {
-          main: fileURLToPath(new URL("./index.html", import.meta.url)),
-          tv: fileURLToPath(new URL("./tv/index.html", import.meta.url)),
-        },
         // A contract module only builds schemas, so one whose exports the
         // page never uses can be left out. Without this, one import from
         // the package's index builds every schema before the first screen.
@@ -274,7 +245,6 @@ export default defineConfig(({ mode }) => {
       },
     },
     plugins: [
-      tvPath(),
       tanstackRouter({
         target: "solid",
         autoCodeSplitting: true,

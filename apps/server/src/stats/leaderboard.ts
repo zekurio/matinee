@@ -53,14 +53,18 @@ export async function leaderboard(
   return {
     range: input.range,
     sharing: viewer.shareStats,
-    boards: LEADERBOARD_METRICS.map((metric) => ({
-      metric,
-      entries: rows
-        .filter((row) => row.metric === metric)
-        .map((row) => ({
+    boards: LEADERBOARD_METRICS.map((metric) => {
+      const board = rows.filter((row) => row.metric === metric)
+      const own = board.findIndex((row) => row.id === viewer.id)
+      const lastTop = board[TOP - 1]?.rank ?? 0
+      return {
+        metric,
+        entries: board.map((row, index) => ({
           rank: row.rank,
           value: row.value,
           self: row.id === viewer.id,
+          standing: own >= 0 && Math.abs(index - own) <= 1,
+          apart: index === TOP && row.rank > lastTop + 1,
           user: {
             id: row.id,
             username: row.username,
@@ -73,7 +77,8 @@ export async function leaderboard(
             createdAt: row.created_at,
           },
         })),
-    })),
+      }
+    }),
   }
 }
 

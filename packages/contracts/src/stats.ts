@@ -116,6 +116,13 @@ export const WatchStats = t.object({
   totals: WatchTotals,
   /** Oldest first, with empty buckets included, through the current one. */
   buckets: t.array(StatsBucket),
+  /**
+   * The top of the buckets' chart, in seconds, at or above the fullest
+   * bucket: whole minutes up to an hour, then hours, rounded up to 1, 1.5,
+   * 2, 2.5, 3, 4, 5, 6, or 8 times a power of ten. A bar is its bucket's
+   * `watchSeconds` over this.
+   */
+  scaleTop: t.number().positive(),
   /** Only the hours with watch time. */
   activity: t.array(ActivityCell),
   /** Most watched first, at most 8, from titles with at least one play. */
@@ -132,6 +139,8 @@ export const MethodStat = t.object({
   method: PlaybackMethod,
   plays: t.number().int(),
   watchSeconds: t.number(),
+  /** Its part of the methods' watch time, 0 to 1. 0 when nothing played. */
+  share: t.number().min(0).max(1),
 })
 export type MethodStat = t.infer<typeof MethodStat>
 
@@ -141,6 +150,18 @@ export const NamedCount = t.object({
   plays: t.number().int(),
 })
 export type NamedCount = t.infer<typeof NamedCount>
+
+/** Plays per video encoder, named for people. */
+export const EncoderCount = NamedCount.extend({
+  /**
+   * What to call it: `VAAPI H.264` for `h264_vaapi`, `x264` for
+   * `libx264`, or ffmpeg's name for one the server doesn't know.
+   */
+  label: t.string(),
+  /** It encodes in software, so a client adds that it runs on the CPU. */
+  cpu: t.boolean(),
+})
+export type EncoderCount = t.infer<typeof EncoderCount>
 
 export const TranscodingStats = t.object({
   /** Plays that encoded the video. */
@@ -154,7 +175,7 @@ export const TranscodingStats = t.object({
   /** How long ffmpeg ran encoding, summed over every stream. */
   encodeSeconds: t.number(),
   /** ffmpeg's video encoders, like `libx264` or `h264_vaapi`. */
-  encoders: t.array(NamedCount),
+  encoders: t.array(EncoderCount),
   /** ffmpeg's names for the video codecs that needed encoding. */
   videoCodecs: t.array(NamedCount),
   /** ffmpeg's names for the audio codecs that needed converting. */
@@ -209,6 +230,11 @@ export const QualityStat = t.object({
    * `unknown` for files ffprobe hasn't read or couldn't.
    */
   name: t.string(),
+  /**
+   * What to call it: `4K`, `Dolby Vision`, `H.264`, `TrueHD`. Null for
+   * `unknown`, which a client words as files not read yet.
+   */
+  label: t.string().nullable(),
   files: t.number().int(),
   sizeBytes: t.number(),
 })
@@ -225,6 +251,26 @@ export const LibraryShare = t.object({
 })
 export type LibraryShare = t.infer<typeof LibraryShare>
 
+/**
+ * The growth chart's scale, in files. From zero the line would run flat
+ * along the top, since the libraries grow by little of what they hold in
+ * most ranges, so it starts a round step under the lowest count, unless
+ * that is near zero anyway.
+ */
+export const GrowthScale = t.object({
+  bottom: t.number().int().min(0),
+  top: t.number().int().positive(),
+})
+export type GrowthScale = t.infer<typeof GrowthScale>
+
+/** What arrived over a whole range: `growth`'s buckets summed. */
+export const LibraryArrivals = t.object({
+  movies: t.number().int(),
+  episodes: t.number().int(),
+  sizeBytes: t.number(),
+})
+export type LibraryArrivals = t.infer<typeof LibraryArrivals>
+
 /** What the libraries hold, how they grew, and in what quality. */
 export const LibraryStats = t.object({
   range: StatsRange,
@@ -232,13 +278,20 @@ export const LibraryStats = t.object({
   totals: LibraryTotals,
   /** Oldest first, with empty buckets, through the current one. */
   growth: t.array(LibraryGrowthBucket),
-  /** Most files first, as are the lists after it. */
+  /** The scale to draw `growth`'s `totalFiles` on. */
+  growthScale: GrowthScale,
+  /** What arrived in the range. */
+  arrived: LibraryArrivals,
+  /** Best first, ending with `unknown`. */
   resolutions: t.array(QualityStat),
+  /** Most files first, as are the audio codecs. */
   videoCodecs: t.array(QualityStat),
+  /** Dolby Vision, HDR10, HLG, SDR, then `unknown`. */
   dynamicRange: t.array(QualityStat),
   /** The codec of each file's default audio track. */
   audioCodecs: t.array(QualityStat),
   /** By name. */
+  /** Largest first. */
   libraries: t.array(LibraryShare),
 })
 export type LibraryStats = t.infer<typeof LibraryStats>
@@ -255,6 +308,65 @@ export const ServerStats = WatchStats.extend({
   clients: t.array(NamedCount),
 })
 export type ServerStats = t.infer<typeof ServerStats>
+
+/**
+ * A video encoder of ffmpeg's, named for people. Product and format names,
+ * the same in every language; a client words "on the CPU" itself.
+ */
+export const VideoEncoderName = t.object({
+  /** `VAAPI H.264` for `h264_vaapi`, `x264` for `libx264`. */
+  label: t.string(),
+  /** What it makes: `H.264` for `h264_qsv` and `libx264`. */
+  output: t.string(),
+  /** Where it runs, like `Quick Sync`. Null on the CPU, or when unknown. */
+  device: t.string().nullable(),
+  /** It encodes in software, so a client adds that it runs on the CPU. */
+  cpu: t.boolean(),
+})
+export type VideoEncoderName = t.infer<typeof VideoEncoderName>
+
+/** Where tone mapping runs, named for people. */
+export const ToneMapperName = t.object({
+  /** `OpenCL` for `opencl`, `tonemapx` as it is. */
+  label: t.string(),
+  /** It runs on the CPU, as `tonemapx` does. */
+  cpu: t.boolean(),
+})
+export type ToneMapperName = t.infer<typeof ToneMapperName>
+
+/**
+ * What the server does with one stream of the file: plays it as it is
+ * (`direct`), copies it into a new container (`copy`), or encodes it.
+ */
+export const StreamHandling = t.enum(["direct", "copy", "transcode"])
+export type StreamHandling = t.infer<typeof StreamHandling>
+
+/** What happens to a session's video: `HEVC 4K HDR10 → H.264 720p`. */
+export const LiveVideoStream = t.object({
+  handling: StreamHandling,
+  /** The video in the file, like `HEVC 4K HDR10`. */
+  source: t.string(),
+  /** The encoder, for a transcode once ffmpeg has said. */
+  encoder: VideoEncoderName.nullable(),
+  toneMapper: ToneMapperName.nullable(),
+})
+export type LiveVideoStream = t.infer<typeof LiveVideoStream>
+
+/** What happens to a session's audio: `TrueHD 7.1 → Opus stereo`. */
+export const LiveAudioStream = t.object({
+  handling: StreamHandling,
+  /** The track's format, like `TrueHD`. */
+  source: t.string(),
+  /** Its layout, like `7.1`. Null when the file names none. */
+  layout: t.string().nullable(),
+  /** Its channel count, for a client to word when there's no layout. */
+  channels: t.number().int().nullable(),
+  /** The converted audio's format, like `Opus`, once ffmpeg has said. */
+  encoder: t.string().nullable(),
+  /** Converted audio is stereo, or mono from mono. Null when copied. */
+  output: t.enum(["mono", "stereo"]).nullable(),
+})
+export type LiveAudioStream = t.infer<typeof LiveAudioStream>
 
 /**
  * A session that's still open: it reported in the last 45 seconds, or in
@@ -296,6 +408,12 @@ export const NowPlaying = t.object({
   startedAt: t.date(),
   /** ffmpeg is running for it right now. */
   streaming: t.boolean(),
+  /** The file's length, for the time left. Null when nothing measured it. */
+  durationSeconds: t.number().nullable(),
+  /** What happens to the video, for a client to draw. Null without video. */
+  video: LiveVideoStream.nullable(),
+  /** What happens to the audio. Null without audio. */
+  audio: LiveAudioStream.nullable(),
 })
 export type NowPlaying = t.infer<typeof NowPlaying>
 
@@ -312,6 +430,12 @@ export const SessionStream = t.object({
   /** Null unless the audio is converted. */
   audioEncoder: t.string().nullable(),
   streaming: t.boolean(),
+  /** `videoEncoder` named for people. */
+  encoderName: VideoEncoderName.nullable(),
+  /** `toneMapper` named for people. */
+  toneMapperName: ToneMapperName.nullable(),
+  /** `audioEncoder`'s format, like `Opus` for `libopus`. */
+  audioEncoderName: t.string().nullable(),
 })
 export type SessionStream = t.infer<typeof SessionStream>
 
@@ -426,6 +550,17 @@ export const LeaderboardEntry = t.object({
   value: t.number(),
   /** The signed-in user. */
   self: t.boolean(),
+  /**
+   * Where the signed-in user stands: their place or one just above or
+   * below it, what a profile shows of the board.
+   */
+  standing: t.boolean(),
+  /**
+   * The first place after the top 10 that doesn't carry straight on from
+   * them, where the signed-in user's neighborhood starts, so a client
+   * sets it apart.
+   */
+  apart: t.boolean(),
 })
 export type LeaderboardEntry = t.infer<typeof LeaderboardEntry>
 

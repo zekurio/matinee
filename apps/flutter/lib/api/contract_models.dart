@@ -3461,6 +3461,33 @@ abstract final class PlaybackMethod {
   static const all = <String>[direct, remux, transcode];
 }
 
+final class AudioTrackDetail {
+  const AudioTrackDetail({
+    required this.format,
+    required this.layout,
+    required this.channels,
+  });
+
+  factory AudioTrackDetail.fromJson(Object? json) {
+    final fields = json as JsonMap;
+    return AudioTrackDetail(
+      format: fields['format'] as String?,
+      layout: fields['layout'] as String?,
+      channels: fields['channels'] as int?,
+    );
+  }
+
+  final String? format;
+  final String? layout;
+  final int? channels;
+
+  JsonMap toJson() => {
+    'format': format,
+    'layout': layout,
+    'channels': channels,
+  };
+}
+
 final class AudioTrack {
   const AudioTrack({
     required this.index,
@@ -3471,6 +3498,7 @@ final class AudioTrack {
     required this.format,
     required this.channels,
     required this.layout,
+    required this.detail,
     required this.primary,
   });
 
@@ -3485,6 +3513,7 @@ final class AudioTrack {
       format: fields['format'] as String,
       channels: fields['channels'] as int?,
       layout: fields['layout'] as String?,
+      detail: AudioTrackDetail.fromJson(fields['detail']),
       primary: fields['primary'] as bool,
     );
   }
@@ -3497,6 +3526,7 @@ final class AudioTrack {
   final String format;
   final int? channels;
   final String? layout;
+  final AudioTrackDetail detail;
   final bool primary;
 
   JsonMap toJson() => {
@@ -3508,6 +3538,7 @@ final class AudioTrack {
     'format': format,
     'channels': channels,
     'layout': layout,
+    'detail': detail.toJson(),
     'primary': primary,
   };
 }
@@ -3666,6 +3697,88 @@ abstract final class PlaybackReason {
   ];
 }
 
+abstract final class PlaybackNoticeKind {
+  static const burnIn = 'burn-in';
+  static const standIn = 'stand-in';
+  static const transcode = 'transcode';
+  static const audio = 'audio';
+
+  static const all = <String>[burnIn, standIn, transcode, audio];
+}
+
+final class PlaybackNoticeVideo {
+  const PlaybackNoticeVideo({
+    required this.from,
+    required this.codec,
+    required this.height,
+  });
+
+  factory PlaybackNoticeVideo.fromJson(Object? json) {
+    final fields = json as JsonMap;
+    return PlaybackNoticeVideo(
+      from: fields['from'] as String?,
+      codec: fields['codec'] as String,
+      height: fields['height'] as int?,
+    );
+  }
+
+  final String? from;
+  final String codec;
+  final int? height;
+
+  JsonMap toJson() => {'from': from, 'codec': codec, 'height': height};
+}
+
+final class PlaybackNoticeAudio {
+  const PlaybackNoticeAudio({
+    required this.from,
+    required this.codec,
+    required this.stereo,
+  });
+
+  factory PlaybackNoticeAudio.fromJson(Object? json) {
+    final fields = json as JsonMap;
+    return PlaybackNoticeAudio(
+      from: fields['from'] as String,
+      codec: fields['codec'] as String,
+      stereo: fields['stereo'] as bool,
+    );
+  }
+
+  final String from;
+  final String codec;
+  final bool stereo;
+
+  JsonMap toJson() => {'from': from, 'codec': codec, 'stereo': stereo};
+}
+
+final class PlaybackNotice {
+  const PlaybackNotice({
+    required this.kind,
+    required this.video,
+    required this.audio,
+  });
+
+  factory PlaybackNotice.fromJson(Object? json) {
+    final fields = json as JsonMap;
+    return PlaybackNotice(
+      kind: fields['kind'] as String,
+      video: readNullable(fields['video'], PlaybackNoticeVideo.fromJson),
+      audio: readNullable(fields['audio'], PlaybackNoticeAudio.fromJson),
+    );
+  }
+
+  final String kind;
+  final PlaybackNoticeVideo? video;
+  final PlaybackNoticeAudio? audio;
+
+  JsonMap toJson() => {
+    'kind': kind,
+    'video': video?.toJson(),
+    'audio': audio?.toJson(),
+  };
+}
+
 abstract final class MediaSegmentKind {
   static const recap = 'recap';
   static const intro = 'intro';
@@ -3720,6 +3833,7 @@ final class PlaybackStart {
     required this.qualities,
     required this.original,
     required this.reasons,
+    required this.notice,
     required this.previous,
     required this.next,
     required this.upNextAt,
@@ -3752,6 +3866,7 @@ final class PlaybackStart {
       qualities: readList(fields['qualities'], PlaybackQualityPreset.fromJson),
       original: fields['original'] as bool,
       reasons: readList(fields['reasons'], (value) => value as String),
+      notice: readNullable(fields['notice'], PlaybackNotice.fromJson),
       previous: readNullable(fields['previous'], MediaItem.fromJson),
       next: readNullable(fields['next'], MediaItem.fromJson),
       upNextAt: (fields['upNextAt'] as num?)?.toDouble(),
@@ -3779,6 +3894,7 @@ final class PlaybackStart {
   final List<PlaybackQualityPreset> qualities;
   final bool original;
   final List<String> reasons;
+  final PlaybackNotice? notice;
   final MediaItem? previous;
   final MediaItem? next;
   final double? upNextAt;
@@ -3805,6 +3921,7 @@ final class PlaybackStart {
     'qualities': qualities.map((item) => item.toJson()).toList(),
     'original': original,
     'reasons': reasons,
+    'notice': notice?.toJson(),
     'previous': previous?.toJson(),
     'next': next?.toJson(),
     'upNextAt': upNextAt,
@@ -5104,6 +5221,15 @@ final class ProfileSharing {
   JsonMap toJson() => {'favorites': favorites, 'stats': stats};
 }
 
+abstract final class Presence {
+  static const now = 'now';
+  static const recent = 'recent';
+  static const since = 'since';
+  static const signedOut = 'signedOut';
+
+  static const all = <String>[now, recent, since, signedOut];
+}
+
 final class AdminUser {
   const AdminUser({
     required this.id,
@@ -5118,6 +5244,7 @@ final class AdminUser {
     required this.sharing,
     required this.createdAt,
     required this.lastSeenAt,
+    required this.presence,
     required this.passkeys,
     required this.oidcLinked,
     required this.sessions,
@@ -5141,6 +5268,7 @@ final class AdminUser {
       sharing: ProfileSharing.fromJson(fields['sharing']),
       createdAt: fields['createdAt'] as String,
       lastSeenAt: fields['lastSeenAt'] as String?,
+      presence: fields['presence'] as String,
       passkeys: fields['passkeys'] as int,
       oidcLinked: fields['oidcLinked'] as bool,
       sessions: fields['sessions'] as int,
@@ -5162,6 +5290,7 @@ final class AdminUser {
   final ProfileSharing sharing;
   final String createdAt;
   final String? lastSeenAt;
+  final String presence;
   final int passkeys;
   final bool oidcLinked;
   final int sessions;
@@ -5182,6 +5311,7 @@ final class AdminUser {
     'sharing': sharing.toJson(),
     'createdAt': createdAt,
     'lastSeenAt': lastSeenAt,
+    'presence': presence,
     'passkeys': passkeys,
     'oidcLinked': oidcLinked,
     'sessions': sessions,
@@ -6979,6 +7109,7 @@ final class ScheduledTask {
     required this.intervalSeconds,
     required this.startedAt,
     required this.progress,
+    required this.percent,
     required this.lastRun,
     required this.nextRunAt,
   });
@@ -6994,6 +7125,7 @@ final class ScheduledTask {
       intervalSeconds: (fields['intervalSeconds'] as num?)?.toDouble(),
       startedAt: fields['startedAt'] as String?,
       progress: (fields['progress'] as num?)?.toDouble(),
+      percent: fields['percent'] as int?,
       lastRun: readNullable(fields['lastRun'], TaskRun.fromJson),
       nextRunAt: fields['nextRunAt'] as String?,
     );
@@ -7007,6 +7139,7 @@ final class ScheduledTask {
   final double? intervalSeconds;
   final String? startedAt;
   final double? progress;
+  final int? percent;
   final TaskRun? lastRun;
   final String? nextRunAt;
 
@@ -7019,6 +7152,7 @@ final class ScheduledTask {
     'intervalSeconds': intervalSeconds,
     'startedAt': startedAt,
     'progress': progress,
+    'percent': percent,
     'lastRun': lastRun?.toJson(),
     'nextRunAt': nextRunAt,
   };
@@ -7131,6 +7265,33 @@ final class Library {
   };
 }
 
+final class LibraryArrivals {
+  const LibraryArrivals({
+    required this.movies,
+    required this.episodes,
+    required this.sizeBytes,
+  });
+
+  factory LibraryArrivals.fromJson(Object? json) {
+    final fields = json as JsonMap;
+    return LibraryArrivals(
+      movies: fields['movies'] as int,
+      episodes: fields['episodes'] as int,
+      sizeBytes: (fields['sizeBytes'] as num).toDouble(),
+    );
+  }
+
+  final int movies;
+  final int episodes;
+  final double sizeBytes;
+
+  JsonMap toJson() => {
+    'movies': movies,
+    'episodes': episodes,
+    'sizeBytes': sizeBytes,
+  };
+}
+
 final class LibraryGrowthBucket {
   const LibraryGrowthBucket({
     required this.start,
@@ -7168,6 +7329,23 @@ final class LibraryGrowthBucket {
     'totalFiles': totalFiles,
     'totalSizeBytes': totalSizeBytes,
   };
+}
+
+final class GrowthScale {
+  const GrowthScale({required this.bottom, required this.top});
+
+  factory GrowthScale.fromJson(Object? json) {
+    final fields = json as JsonMap;
+    return GrowthScale(
+      bottom: fields['bottom'] as int,
+      top: fields['top'] as int,
+    );
+  }
+
+  final int bottom;
+  final int top;
+
+  JsonMap toJson() => {'bottom': bottom, 'top': top};
 }
 
 final class LibraryShare {
@@ -7273,6 +7451,7 @@ final class LibraryTotals {
 final class QualityStat {
   const QualityStat({
     required this.name,
+    required this.label,
     required this.files,
     required this.sizeBytes,
   });
@@ -7281,16 +7460,23 @@ final class QualityStat {
     final fields = json as JsonMap;
     return QualityStat(
       name: fields['name'] as String,
+      label: fields['label'] as String?,
       files: fields['files'] as int,
       sizeBytes: (fields['sizeBytes'] as num).toDouble(),
     );
   }
 
   final String name;
+  final String? label;
   final int files;
   final double sizeBytes;
 
-  JsonMap toJson() => {'name': name, 'files': files, 'sizeBytes': sizeBytes};
+  JsonMap toJson() => {
+    'name': name,
+    'label': label,
+    'files': files,
+    'sizeBytes': sizeBytes,
+  };
 }
 
 final class LibraryStats {
@@ -7299,6 +7485,8 @@ final class LibraryStats {
     required this.unit,
     required this.totals,
     required this.growth,
+    required this.growthScale,
+    required this.arrived,
     required this.resolutions,
     required this.videoCodecs,
     required this.dynamicRange,
@@ -7313,6 +7501,8 @@ final class LibraryStats {
       unit: fields['unit'] as String,
       totals: LibraryTotals.fromJson(fields['totals']),
       growth: readList(fields['growth'], LibraryGrowthBucket.fromJson),
+      growthScale: GrowthScale.fromJson(fields['growthScale']),
+      arrived: LibraryArrivals.fromJson(fields['arrived']),
       resolutions: readList(fields['resolutions'], QualityStat.fromJson),
       videoCodecs: readList(fields['videoCodecs'], QualityStat.fromJson),
       dynamicRange: readList(fields['dynamicRange'], QualityStat.fromJson),
@@ -7325,6 +7515,8 @@ final class LibraryStats {
   final String unit;
   final LibraryTotals totals;
   final List<LibraryGrowthBucket> growth;
+  final GrowthScale growthScale;
+  final LibraryArrivals arrived;
   final List<QualityStat> resolutions;
   final List<QualityStat> videoCodecs;
   final List<QualityStat> dynamicRange;
@@ -7336,6 +7528,8 @@ final class LibraryStats {
     'unit': unit,
     'totals': totals.toJson(),
     'growth': growth.map((item) => item.toJson()).toList(),
+    'growthScale': growthScale.toJson(),
+    'arrived': arrived.toJson(),
     'resolutions': resolutions.map((item) => item.toJson()).toList(),
     'videoCodecs': videoCodecs.map((item) => item.toJson()).toList(),
     'dynamicRange': dynamicRange.map((item) => item.toJson()).toList(),
@@ -7407,6 +7601,8 @@ final class LeaderboardEntry {
     required this.user,
     required this.value,
     required this.self,
+    required this.standing,
+    required this.apart,
   });
 
   factory LeaderboardEntry.fromJson(Object? json) {
@@ -7416,6 +7612,8 @@ final class LeaderboardEntry {
       user: ProfileUser.fromJson(fields['user']),
       value: (fields['value'] as num).toDouble(),
       self: fields['self'] as bool,
+      standing: fields['standing'] as bool,
+      apart: fields['apart'] as bool,
     );
   }
 
@@ -7423,12 +7621,16 @@ final class LeaderboardEntry {
   final ProfileUser user;
   final double value;
   final bool self;
+  final bool standing;
+  final bool apart;
 
   JsonMap toJson() => {
     'rank': rank,
     'user': user.toJson(),
     'value': value,
     'self': self,
+    'standing': standing,
+    'apart': apart,
   };
 }
 
@@ -7479,6 +7681,132 @@ final class Leaderboard {
   };
 }
 
+abstract final class StreamHandling {
+  static const direct = 'direct';
+  static const copy = 'copy';
+  static const transcode = 'transcode';
+
+  static const all = <String>[direct, copy, transcode];
+}
+
+final class VideoEncoderName {
+  const VideoEncoderName({
+    required this.label,
+    required this.output,
+    required this.device,
+    required this.cpu,
+  });
+
+  factory VideoEncoderName.fromJson(Object? json) {
+    final fields = json as JsonMap;
+    return VideoEncoderName(
+      label: fields['label'] as String,
+      output: fields['output'] as String,
+      device: fields['device'] as String?,
+      cpu: fields['cpu'] as bool,
+    );
+  }
+
+  final String label;
+  final String output;
+  final String? device;
+  final bool cpu;
+
+  JsonMap toJson() => {
+    'label': label,
+    'output': output,
+    'device': device,
+    'cpu': cpu,
+  };
+}
+
+final class ToneMapperName {
+  const ToneMapperName({required this.label, required this.cpu});
+
+  factory ToneMapperName.fromJson(Object? json) {
+    final fields = json as JsonMap;
+    return ToneMapperName(
+      label: fields['label'] as String,
+      cpu: fields['cpu'] as bool,
+    );
+  }
+
+  final String label;
+  final bool cpu;
+
+  JsonMap toJson() => {'label': label, 'cpu': cpu};
+}
+
+final class LiveVideoStream {
+  const LiveVideoStream({
+    required this.handling,
+    required this.source,
+    required this.encoder,
+    required this.toneMapper,
+  });
+
+  factory LiveVideoStream.fromJson(Object? json) {
+    final fields = json as JsonMap;
+    return LiveVideoStream(
+      handling: fields['handling'] as String,
+      source: fields['source'] as String,
+      encoder: readNullable(fields['encoder'], VideoEncoderName.fromJson),
+      toneMapper: readNullable(fields['toneMapper'], ToneMapperName.fromJson),
+    );
+  }
+
+  final String handling;
+  final String source;
+  final VideoEncoderName? encoder;
+  final ToneMapperName? toneMapper;
+
+  JsonMap toJson() => {
+    'handling': handling,
+    'source': source,
+    'encoder': encoder?.toJson(),
+    'toneMapper': toneMapper?.toJson(),
+  };
+}
+
+final class LiveAudioStream {
+  const LiveAudioStream({
+    required this.handling,
+    required this.source,
+    required this.layout,
+    required this.channels,
+    required this.encoder,
+    required this.output,
+  });
+
+  factory LiveAudioStream.fromJson(Object? json) {
+    final fields = json as JsonMap;
+    return LiveAudioStream(
+      handling: fields['handling'] as String,
+      source: fields['source'] as String,
+      layout: fields['layout'] as String?,
+      channels: fields['channels'] as int?,
+      encoder: fields['encoder'] as String?,
+      output: fields['output'] as String?,
+    );
+  }
+
+  final String handling;
+  final String source;
+  final String? layout;
+  final int? channels;
+  final String? encoder;
+  final String? output;
+
+  JsonMap toJson() => {
+    'handling': handling,
+    'source': source,
+    'layout': layout,
+    'channels': channels,
+    'encoder': encoder,
+    'output': output,
+  };
+}
+
 final class NowPlaying {
   const NowPlaying({
     required this.user,
@@ -7499,6 +7827,9 @@ final class NowPlaying {
     required this.client,
     required this.startedAt,
     required this.streaming,
+    required this.durationSeconds,
+    required this.video,
+    required this.audio,
   });
 
   factory NowPlaying.fromJson(Object? json) {
@@ -7522,6 +7853,9 @@ final class NowPlaying {
       client: fields['client'] as String?,
       startedAt: fields['startedAt'] as String,
       streaming: fields['streaming'] as bool,
+      durationSeconds: (fields['durationSeconds'] as num?)?.toDouble(),
+      video: readNullable(fields['video'], LiveVideoStream.fromJson),
+      audio: readNullable(fields['audio'], LiveAudioStream.fromJson),
     );
   }
 
@@ -7543,6 +7877,9 @@ final class NowPlaying {
   final String? client;
   final String startedAt;
   final bool streaming;
+  final double? durationSeconds;
+  final LiveVideoStream? video;
+  final LiveAudioStream? audio;
 
   JsonMap toJson() => {
     'user': user.toJson(),
@@ -7563,6 +7900,9 @@ final class NowPlaying {
     'client': client,
     'startedAt': startedAt,
     'streaming': streaming,
+    'durationSeconds': durationSeconds,
+    'video': video?.toJson(),
+    'audio': audio?.toJson(),
   };
 }
 
@@ -7806,6 +8146,8 @@ final class Season {
     required this.rating,
     required this.itemCount,
     required this.watchedCount,
+    required this.firstAired,
+    required this.lastAired,
     required this.favorite,
   });
 
@@ -7819,6 +8161,8 @@ final class Season {
       rating: (fields['rating'] as num?)?.toDouble(),
       itemCount: fields['itemCount'] as int,
       watchedCount: fields['watchedCount'] as int,
+      firstAired: fields['firstAired'] as String?,
+      lastAired: fields['lastAired'] as String?,
       favorite: fields['favorite'] as bool,
     );
   }
@@ -7830,6 +8174,8 @@ final class Season {
   final double? rating;
   final int itemCount;
   final int watchedCount;
+  final String? firstAired;
+  final String? lastAired;
   final bool favorite;
 
   JsonMap toJson() => {
@@ -7840,6 +8186,8 @@ final class Season {
     'rating': rating,
     'itemCount': itemCount,
     'watchedCount': watchedCount,
+    'firstAired': firstAired,
+    'lastAired': lastAired,
     'favorite': favorite,
   };
 }
@@ -8073,6 +8421,7 @@ final class MethodStat {
     required this.method,
     required this.plays,
     required this.watchSeconds,
+    required this.share,
   });
 
   factory MethodStat.fromJson(Object? json) {
@@ -8081,17 +8430,20 @@ final class MethodStat {
       method: fields['method'] as String,
       plays: fields['plays'] as int,
       watchSeconds: (fields['watchSeconds'] as num).toDouble(),
+      share: (fields['share'] as num).toDouble(),
     );
   }
 
   final String method;
   final int plays;
   final double watchSeconds;
+  final double share;
 
   JsonMap toJson() => {
     'method': method,
     'plays': plays,
     'watchSeconds': watchSeconds,
+    'share': share,
   };
 }
 
@@ -8110,6 +8462,37 @@ final class NamedCount {
   final int plays;
 
   JsonMap toJson() => {'name': name, 'plays': plays};
+}
+
+final class EncoderCount {
+  const EncoderCount({
+    required this.name,
+    required this.plays,
+    required this.label,
+    required this.cpu,
+  });
+
+  factory EncoderCount.fromJson(Object? json) {
+    final fields = json as JsonMap;
+    return EncoderCount(
+      name: fields['name'] as String,
+      plays: fields['plays'] as int,
+      label: fields['label'] as String,
+      cpu: fields['cpu'] as bool,
+    );
+  }
+
+  final String name;
+  final int plays;
+  final String label;
+  final bool cpu;
+
+  JsonMap toJson() => {
+    'name': name,
+    'plays': plays,
+    'label': label,
+    'cpu': cpu,
+  };
 }
 
 final class NextUpEntry {
@@ -8740,6 +9123,7 @@ final class PlaybackOptions {
     required this.downloads,
     required this.downloadVideoPresets,
     required this.skipSteps,
+    required this.speeds,
     required this.videoCodecs,
     required this.audioCodecs,
     required this.audioLanguages,
@@ -8757,6 +9141,7 @@ final class PlaybackOptions {
         DownloadVideoPreset.fromJson,
       ),
       skipSteps: readList(fields['skipSteps'], (value) => value as int),
+      speeds: readList(fields['speeds'], (value) => (value as num).toDouble()),
       videoCodecs: readList(fields['videoCodecs'], (value) => value as String),
       audioCodecs: readList(fields['audioCodecs'], (value) => value as String),
       audioLanguages: readList(
@@ -8775,6 +9160,7 @@ final class PlaybackOptions {
   final bool downloads;
   final List<DownloadVideoPreset> downloadVideoPresets;
   final List<int> skipSteps;
+  final List<double> speeds;
   final List<String> videoCodecs;
   final List<String> audioCodecs;
   final List<String> audioLanguages;
@@ -8786,6 +9172,7 @@ final class PlaybackOptions {
     'downloads': downloads,
     'downloadVideoPresets': downloadVideoPresets.map((item) => item.toJson()).toList(),
     'skipSteps': skipSteps,
+    'speeds': speeds,
     'videoCodecs': videoCodecs,
     'audioCodecs': audioCodecs,
     'audioLanguages': audioLanguages,
@@ -8900,9 +9287,11 @@ final class SearchResults {
   const SearchResults({
     required this.users,
     required this.titles,
+    required this.libraries,
     required this.people,
     required this.genres,
     required this.studios,
+    required this.cappedAt,
   });
 
   factory SearchResults.fromJson(Object? json) {
@@ -8910,24 +9299,30 @@ final class SearchResults {
     return SearchResults(
       users: readList(fields['users'], ProfileUser.fromJson),
       titles: readList(fields['titles'], TitleSummary.fromJson),
+      libraries: readList(fields['libraries'], (value) => value as String),
       people: readList(fields['people'], PersonSummary.fromJson),
       genres: readList(fields['genres'], Facet.fromJson),
       studios: readList(fields['studios'], Facet.fromJson),
+      cappedAt: fields['cappedAt'] as int?,
     );
   }
 
   final List<ProfileUser> users;
   final List<TitleSummary> titles;
+  final List<String> libraries;
   final List<PersonSummary> people;
   final List<Facet> genres;
   final List<Facet> studios;
+  final int? cappedAt;
 
   JsonMap toJson() => {
     'users': users.map((item) => item.toJson()).toList(),
     'titles': titles.map((item) => item.toJson()).toList(),
+    'libraries': libraries,
     'people': people.map((item) => item.toJson()).toList(),
     'genres': genres.map((item) => item.toJson()).toList(),
     'studios': studios.map((item) => item.toJson()).toList(),
+    'cappedAt': cappedAt,
   };
 }
 
@@ -9040,7 +9435,7 @@ final class TranscodingStats {
       audioConversions: fields['audioConversions'] as int,
       toneMapped: fields['toneMapped'] as int,
       encodeSeconds: (fields['encodeSeconds'] as num).toDouble(),
-      encoders: readList(fields['encoders'], NamedCount.fromJson),
+      encoders: readList(fields['encoders'], EncoderCount.fromJson),
       videoCodecs: readList(fields['videoCodecs'], NamedCount.fromJson),
       audioCodecs: readList(fields['audioCodecs'], NamedCount.fromJson),
     );
@@ -9051,7 +9446,7 @@ final class TranscodingStats {
   final int audioConversions;
   final int toneMapped;
   final double encodeSeconds;
-  final List<NamedCount> encoders;
+  final List<EncoderCount> encoders;
   final List<NamedCount> videoCodecs;
   final List<NamedCount> audioCodecs;
 
@@ -9100,6 +9495,7 @@ final class ServerStats {
     required this.unit,
     required this.totals,
     required this.buckets,
+    required this.scaleTop,
     required this.activity,
     required this.genres,
     required this.titles,
@@ -9117,6 +9513,7 @@ final class ServerStats {
       unit: fields['unit'] as String,
       totals: WatchTotals.fromJson(fields['totals']),
       buckets: readList(fields['buckets'], StatsBucket.fromJson),
+      scaleTop: (fields['scaleTop'] as num).toDouble(),
       activity: readList(fields['activity'], ActivityCell.fromJson),
       genres: readList(fields['genres'], GenreStat.fromJson),
       titles: readList(fields['titles'], TitleStat.fromJson),
@@ -9132,6 +9529,7 @@ final class ServerStats {
   final String unit;
   final WatchTotals totals;
   final List<StatsBucket> buckets;
+  final double scaleTop;
   final List<ActivityCell> activity;
   final List<GenreStat> genres;
   final List<TitleStat> titles;
@@ -9146,6 +9544,7 @@ final class ServerStats {
     'unit': unit,
     'totals': totals.toJson(),
     'buckets': buckets.map((item) => item.toJson()).toList(),
+    'scaleTop': scaleTop,
     'activity': activity.map((item) => item.toJson()).toList(),
     'genres': genres.map((item) => item.toJson()).toList(),
     'titles': titles.map((item) => item.toJson()).toList(),
@@ -9174,6 +9573,7 @@ final class Session {
     required this.browser,
     required this.createdAt,
     required this.lastSeenAt,
+    required this.presence,
     required this.expiresAt,
   });
 
@@ -9188,6 +9588,7 @@ final class Session {
       browser: fields['browser'] as String?,
       createdAt: fields['createdAt'] as String,
       lastSeenAt: fields['lastSeenAt'] as String,
+      presence: fields['presence'] as String,
       expiresAt: fields['expiresAt'] as String,
     );
   }
@@ -9200,6 +9601,7 @@ final class Session {
   final String? browser;
   final String createdAt;
   final String lastSeenAt;
+  final String presence;
   final String expiresAt;
 
   JsonMap toJson() => {
@@ -9211,6 +9613,7 @@ final class Session {
     'browser': browser,
     'createdAt': createdAt,
     'lastSeenAt': lastSeenAt,
+    'presence': presence,
     'expiresAt': expiresAt,
   };
 }
@@ -9224,6 +9627,9 @@ final class SessionStream {
     required this.toneMapper,
     required this.audioEncoder,
     required this.streaming,
+    required this.encoderName,
+    required this.toneMapperName,
+    required this.audioEncoderName,
   });
 
   factory SessionStream.fromJson(Object? json) {
@@ -9236,6 +9642,15 @@ final class SessionStream {
       toneMapper: fields['toneMapper'] as String?,
       audioEncoder: fields['audioEncoder'] as String?,
       streaming: fields['streaming'] as bool,
+      encoderName: readNullable(
+        fields['encoderName'],
+        VideoEncoderName.fromJson,
+      ),
+      toneMapperName: readNullable(
+        fields['toneMapperName'],
+        ToneMapperName.fromJson,
+      ),
+      audioEncoderName: fields['audioEncoderName'] as String?,
     );
   }
 
@@ -9246,6 +9661,9 @@ final class SessionStream {
   final String? toneMapper;
   final String? audioEncoder;
   final bool streaming;
+  final VideoEncoderName? encoderName;
+  final ToneMapperName? toneMapperName;
+  final String? audioEncoderName;
 
   JsonMap toJson() => {
     'method': method,
@@ -9255,6 +9673,9 @@ final class SessionStream {
     'toneMapper': toneMapper,
     'audioEncoder': audioEncoder,
     'streaming': streaming,
+    'encoderName': encoderName?.toJson(),
+    'toneMapperName': toneMapperName?.toJson(),
+    'audioEncoderName': audioEncoderName,
   };
 }
 
@@ -9361,6 +9782,23 @@ abstract final class ThemeMode {
   static const all = <String>[system, light, dark];
 }
 
+final class TitleExtent {
+  const TitleExtent({required this.unit, required this.count});
+
+  factory TitleExtent.fromJson(Object? json) {
+    final fields = json as JsonMap;
+    return TitleExtent(
+      unit: fields['unit'] as String,
+      count: fields['count'] as int,
+    );
+  }
+
+  final String unit;
+  final int count;
+
+  JsonMap toJson() => {'unit': unit, 'count': count};
+}
+
 abstract final class TitleStatus {
   static const continuing = 'continuing';
   static const ended = 'ended';
@@ -9385,6 +9823,7 @@ final class Title {
     required this.originalLanguage,
     required this.favorite,
     required this.watched,
+    required this.extent,
     required this.originalName,
     required this.tagline,
     required this.releaseDate,
@@ -9420,6 +9859,7 @@ final class Title {
       originalLanguage: fields['originalLanguage'] as String?,
       favorite: fields['favorite'] as bool,
       watched: fields['watched'] as bool,
+      extent: readNullable(fields['extent'], TitleExtent.fromJson),
       originalName: fields['originalName'] as String?,
       tagline: fields['tagline'] as String?,
       releaseDate: fields['releaseDate'] as String?,
@@ -9453,6 +9893,7 @@ final class Title {
   final String? originalLanguage;
   final bool favorite;
   final bool watched;
+  final TitleExtent? extent;
   final String? originalName;
   final String? tagline;
   final String? releaseDate;
@@ -9485,6 +9926,7 @@ final class Title {
     'originalLanguage': originalLanguage,
     'favorite': favorite,
     'watched': watched,
+    'extent': extent?.toJson(),
     'originalName': originalName,
     'tagline': tagline,
     'releaseDate': releaseDate,
@@ -9941,6 +10383,7 @@ final class WatchStats {
     required this.unit,
     required this.totals,
     required this.buckets,
+    required this.scaleTop,
     required this.activity,
     required this.genres,
     required this.titles,
@@ -9953,6 +10396,7 @@ final class WatchStats {
       unit: fields['unit'] as String,
       totals: WatchTotals.fromJson(fields['totals']),
       buckets: readList(fields['buckets'], StatsBucket.fromJson),
+      scaleTop: (fields['scaleTop'] as num).toDouble(),
       activity: readList(fields['activity'], ActivityCell.fromJson),
       genres: readList(fields['genres'], GenreStat.fromJson),
       titles: readList(fields['titles'], TitleStat.fromJson),
@@ -9963,6 +10407,7 @@ final class WatchStats {
   final String unit;
   final WatchTotals totals;
   final List<StatsBucket> buckets;
+  final double scaleTop;
   final List<ActivityCell> activity;
   final List<GenreStat> genres;
   final List<TitleStat> titles;
@@ -9972,6 +10417,7 @@ final class WatchStats {
     'unit': unit,
     'totals': totals.toJson(),
     'buckets': buckets.map((item) => item.toJson()).toList(),
+    'scaleTop': scaleTop,
     'activity': activity.map((item) => item.toJson()).toList(),
     'genres': genres.map((item) => item.toJson()).toList(),
     'titles': titles.map((item) => item.toJson()).toList(),

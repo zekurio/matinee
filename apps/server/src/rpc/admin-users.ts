@@ -32,6 +32,7 @@ import { revokeUserApiTokens } from "../auth/api-tokens"
 import { deleteAvatarFile } from "../auth/avatars"
 import {
   deleteUserSessions,
+  presenceOf,
   publicUser,
   sessionIdOf,
   signOut,
@@ -43,7 +44,11 @@ import { authed, badRequest, forbidden, notFound, requireOwn } from "./base"
 
 const USER_GONE = "That user no longer exists. Reload the list."
 
-async function toAdminUsers(rows: UserRow[]): Promise<AdminUser[]> {
+/** The accounts as `viewerId`'s list shows them. */
+async function toAdminUsers(
+  rows: UserRow[],
+  viewerId: string,
+): Promise<AdminUser[]> {
   if (rows.length === 0) return []
   const ids = rows.map((row) => row.id)
   const [passkeys, accounts, sessions, tokens, access] = await Promise.all([
@@ -89,6 +94,10 @@ async function toAdminUsers(rows: UserRow[]): Promise<AdminUser[]> {
         ),
         createdAt: row.createdAt,
         lastSeenAt: activity.get(row.id)?.lastSeenAt ?? null,
+        presence: presenceOf(
+          activity.get(row.id)?.lastSeenAt ?? null,
+          row.id === viewerId,
+        ),
         passkeys: passkeyCount.get(row.id) ?? 0,
         oidcLinked: linked.has(row.id),
         sessions: activity.get(row.id)?.live ?? 0,
@@ -100,8 +109,8 @@ async function toAdminUsers(rows: UserRow[]): Promise<AdminUser[]> {
   })
 }
 
-async function toAdminUser(row: UserRow): Promise<AdminUser> {
-  const [entry] = await toAdminUsers([row])
+async function toAdminUser(row: UserRow, viewerId: string): Promise<AdminUser> {
+  const [entry] = await toAdminUsers([row], viewerId)
   if (!entry) throw new Error("Could not load the user.")
   return entry
 }
@@ -189,8 +198,11 @@ function lastAdminMessage(
 }
 
 export const adminUsers = {
-  list: authed.admin.users.list.handler(async () =>
-    toAdminUsers(await db.select().from(user).orderBy(asc(user.createdAt))),
+  list: authed.admin.users.list.handler(async ({ context }) =>
+    toAdminUsers(
+      await db.select().from(user).orderBy(asc(user.createdAt)),
+      context.user.id,
+    ),
   ),
 
   setRole: authed.admin.users.setRole.handler(async ({ context, input }) => {
@@ -219,7 +231,7 @@ export const adminUsers = {
     log.info(
       `${context.user.username} set ${row.username}'s role to ${row.role}`,
     )
-    return toAdminUser(row)
+    return toAdminUser(row, context.user.id)
   }),
 
   setAccess: authed.admin.users.setAccess.handler(
@@ -261,7 +273,7 @@ export const adminUsers = {
       })
       forgetGroups()
       log.info(`${context.user.username} changed ${row.username}'s access`)
-      return toAdminUser(row)
+      return toAdminUser(row, context.user.id)
     },
   ),
 

@@ -17,6 +17,7 @@ import '../../../media/avatar.dart';
 import '../../../media/format.dart';
 import '../../../router.dart';
 import '../settings_rows.dart';
+import 'access_parts.dart';
 import 'admin_data.dart';
 import 'admin_parts.dart';
 
@@ -356,21 +357,20 @@ class _UserRow extends StatelessWidget {
 
   List<String> _signInFacts(AppLocalizations l) {
     if (user.passkeys == 0 && !user.oidcLinked) return [l.webUsersNoSignIn];
+    // The server decides how recent the account was; this only words it.
     final seen = DateTime.tryParse(user.lastSeenAt ?? '');
     return [
-      if (self)
-        l.webUsersActiveNow
-      else if (seen == null) ...[
-        l.webUsersSignedOut,
-        // When it came, which the web shows on hover, for an account that was
-        // never seen.
-        ?_joined(l),
-      ]
-      // The server moves a session's last-seen time at most hourly.
-      else if (DateTime.now().difference(seen) < const Duration(hours: 1))
-        l.webUsersActiveRecently
-      else
-        l.webUsersLastSeen(relativeTime(l, seen)),
+      switch (user.presence) {
+        Presence.now => l.webUsersActiveNow,
+        Presence.recent => l.webUsersActiveRecently,
+        Presence.since when seen != null => l.webUsersLastSeen(
+          relativeTime(l, seen),
+        ),
+        _ => l.webUsersSignedOut,
+      },
+      // When it came, which the web shows on hover, for an account that was
+      // never seen.
+      if (user.presence == Presence.signedOut) ?_joined(l),
       if (user.passkeys > 0)
         signIn.passkeys
             ? l.webUsersPasskeys(user.passkeys)
@@ -446,9 +446,23 @@ class _UserRow extends StatelessWidget {
                             spacing: 4,
                             runSpacing: 4,
                             children: [
-                              for (final group in groups) Badge(group.name),
+                              for (final group in groups)
+                                Badge(
+                                  group.name,
+                                  icon: group.source == AccessSource.provider
+                                      ? Lucide.logIn
+                                      : null,
+                                ),
                               if (own)
-                                Badge(l.webUsersOwnAccess, outlined: true),
+                                Badge(
+                                  l.webUsersOwnAccess,
+                                  outlined: true,
+                                  icon:
+                                      user.access.overrideSource ==
+                                          AccessSource.provider
+                                      ? Lucide.logIn
+                                      : null,
+                                ),
                             ],
                           ),
                         ),
@@ -574,9 +588,12 @@ class _InviteRow extends StatelessWidget {
     final l = AppLocalizations.of(context);
     final colors = MatineeTheme.of(context);
     final label = invite.label;
+    final expires = DateTime.tryParse(invite.expiresAt);
     final details = [
       l.webUsersInvitesMade(relativeText(l, invite.createdAt)),
       l.webUsersInvitesExpires(relativeText(l, invite.expiresAt)),
+      // The exact day, which the web shows on hover and a phone can't.
+      if (expires != null) l.webUsersInvitesExpiresAt(formatDate(expires, l)),
       if (invite.groups.isNotEmpty)
         l.webUsersInvitesJoins(invite.groups.map((it) => it.name).join(', ')),
     ];
@@ -689,7 +706,7 @@ class _InviteDialogState extends ConsumerState<_InviteDialog> {
       return Dialog(
         title: l.webUsersInvitesLinkTitle,
         description: l.webUsersInvitesLinkDescription(
-          expires == null ? created.expiresAt : relativeTime(l, expires),
+          expires == null ? created.expiresAt : formatDateTime(expires, l),
         ),
         actions: [
           MatineeButton(
@@ -733,6 +750,7 @@ class _InviteDialogState extends ConsumerState<_InviteDialog> {
     final failure = _failure;
     return Dialog(
       title: l.webUsersInvitesCreate,
+      description: l.webUsersInvitesDialogDescription,
       actions: [
         MatineeButton(
           look: ButtonLook.ghost,
@@ -778,6 +796,7 @@ class _InviteDialogState extends ConsumerState<_InviteDialog> {
                 weight: FontWeight.w500,
               ),
             ),
+            Note(l.webUsersInvitesDialogGroupsHint),
             for (final group in groups)
               Row(
                 spacing: 12,

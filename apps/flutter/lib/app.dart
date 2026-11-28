@@ -4,6 +4,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'core/app_colors.dart';
+import 'core/app_locale.dart';
 import 'core/apple_tv.dart';
 import 'core/back_claim.dart';
 import 'core/device.dart';
@@ -67,6 +68,11 @@ class MatineeApp extends ConsumerWidget {
         GlobalCupertinoLocalizations.delegate,
       ],
       supportedLocales: AppLocalizations.supportedLocales,
+      // Null follows the system's languages.
+      locale: switch (ref.watch(appLocaleProvider).value) {
+        final language? => Locale(language),
+        null => null,
+      },
       builder: (context, child) => DefaultTextStyle(
         style: KitText.sm.style(color: MatineeTheme.of(context).foreground),
         // Toasts sit above the tab bar, over whatever page is open.

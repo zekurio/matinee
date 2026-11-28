@@ -32,6 +32,10 @@ export default {
   "filters.studios": "Studios",
   "filters.findStudio": "Studio suchen",
   "filters.noStudio": "Kein Studio mit diesem Namen",
+  "filters.findGenre": "Genre suchen",
+  "filters.noGenre": "Kein Genre mit diesem Namen",
+  "filters.findLanguage": "Sprache suchen",
+  "filters.noLanguage": "Keine Sprache mit diesem Namen",
   "filters.scoreHint": "Von 10",
   "filters.ratingHintBoth": "Bis zu der Freigabe, die du wählst",
   "filters.ratingRow.movie": "Filme · {country}",
@@ -48,4 +52,5 @@ export default {
   "filters.card.scoreOnly": "★ {score}",
   "filters.card.runtime": "{runtime} · {year}",
   "filters.card.runtimeOnly": "{runtime}",
+  "filters.card.kind": "{detail} · {kind}",
 } satisfies TranslationOf<typeof source>

@@ -43,6 +43,47 @@ class RangeSlider extends StatelessWidget {
   );
 }
 
+/// One value on a track, drawn as [RangeSlider] draws its range: the
+/// accent from the track's start to the thumb.
+class Slider extends StatelessWidget {
+  const Slider({
+    super.key,
+    required this.value,
+    required this.onChanged,
+    this.min = 0,
+    this.max = 1,
+    this.divisions,
+    this.onChangeEnd,
+    this.label,
+    this.formatValue,
+  });
+
+  final double value;
+
+  /// Null disables it.
+  final ValueChanged<double>? onChanged;
+  final double min;
+  final double max;
+  final int? divisions;
+  final ValueChanged<double>? onChangeEnd;
+  final String? label;
+  final String Function(double)? formatValue;
+
+  @override
+  Widget build(BuildContext context) => _SliderStyle(
+    label: label,
+    child: material.Slider(
+      value: value.clamp(min, max),
+      min: min,
+      max: max,
+      divisions: divisions,
+      onChanged: onChanged,
+      onChangeEnd: onChangeEnd,
+      semanticFormatterCallback: formatValue,
+    ),
+  );
+}
+
 class _SliderStyle extends StatelessWidget {
   const _SliderStyle({required this.label, required this.child});
 
@@ -76,6 +117,8 @@ class _SliderStyle extends StatelessWidget {
           showValueIndicator: material.ShowValueIndicator.never,
           rangeTrackShape: const _RangeTrack(),
           rangeThumbShape: _RangeThumb(radius, colors),
+          trackShape: const _Track(radius),
+          thumbShape: _Thumb(radius, colors),
           tickMarkShape: material.SliderTickMarkShape.noTickMark,
           rangeTickMarkShape: const material.RoundRangeSliderTickMarkShape(
             tickMarkRadius: 0,
@@ -186,6 +229,97 @@ class _RangeTrack extends material.RangeSliderTrackShape
       end: endThumbCenter.dx,
     );
   }
+}
+
+class _Track extends material.SliderTrackShape
+    with material.BaseSliderTrackShape {
+  const _Track(this.radius);
+
+  /// The thumb's, so the track reaches under it at either end.
+  final double radius;
+
+  @override
+  bool get isRounded => false;
+
+  @override
+  Rect getPreferredRect({
+    required RenderBox parentBox,
+    Offset offset = Offset.zero,
+    required material.SliderThemeData sliderTheme,
+    bool isEnabled = false,
+    bool isDiscrete = false,
+  }) => Rect.fromLTWH(
+    offset.dx,
+    offset.dy + (parentBox.size.height - sliderTheme.trackHeight!) / 2,
+    parentBox.size.width,
+    sliderTheme.trackHeight!,
+  );
+
+  @override
+  void paint(
+    PaintingContext context,
+    Offset offset, {
+    required RenderBox parentBox,
+    required material.SliderThemeData sliderTheme,
+    required Animation<double> enableAnimation,
+    required TextDirection textDirection,
+    required Offset thumbCenter,
+    Offset? secondaryOffset,
+    bool isDiscrete = false,
+    bool isEnabled = false,
+    double additionalActiveTrackHeight = 2,
+  }) {
+    final travel = getPreferredRect(
+      parentBox: parentBox,
+      offset: offset,
+      sliderTheme: sliderTheme,
+      isEnabled: isEnabled,
+      isDiscrete: isDiscrete,
+    );
+    final rtl = textDirection == TextDirection.rtl;
+    _paintTrack(
+      context.canvas,
+      travel,
+      radius,
+      sliderTheme,
+      enableAnimation,
+      start: rtl ? thumbCenter.dx : travel.left - radius,
+      end: rtl ? travel.right + radius : thumbCenter.dx,
+    );
+  }
+}
+
+class _Thumb extends material.SliderComponentShape {
+  const _Thumb(this.radius, this.colors);
+
+  final double radius;
+  final KitColors colors;
+
+  @override
+  Size getPreferredSize(bool isEnabled, bool isDiscrete) =>
+      Size.fromRadius(radius);
+
+  @override
+  void paint(
+    PaintingContext context,
+    Offset center, {
+    required Animation<double> activationAnimation,
+    required Animation<double> enableAnimation,
+    required bool isDiscrete,
+    required TextPainter labelPainter,
+    required RenderBox parentBox,
+    required material.SliderThemeData sliderTheme,
+    required TextDirection textDirection,
+    required double value,
+    required double textScaleFactor,
+    required Size sizeWithOverflow,
+  }) => _paintThumb(
+    context.canvas,
+    center,
+    radius,
+    colors,
+    enableAnimation.value,
+  );
 }
 
 void _paintThumb(

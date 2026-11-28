@@ -12,6 +12,9 @@ export default defineMessages("media", {
   "media.codeTitle": "{code}: {title}",
   "media.showCodeTitle": "{show}, {code}: {title}",
   "media.timeLeft": "{minutes} min left",
+  // An episode's menu: its own page, and its show's.
+  "media.episodeDetails": "Episode details",
+  "media.goToShow": "Go to {show}",
   "media.channels": plural({
     one: "{count} channel",
     other: "{count} channels",

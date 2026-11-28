@@ -1,4 +1,4 @@
-import { defineMessages } from "../../catalog"
+import { defineMessages, plural } from "../../catalog"
 
 export default defineMessages("player", {
   // The watch page around the player, and what it shows when nothing plays.
@@ -11,8 +11,25 @@ export default defineMessages("player", {
   // The server's message follows: the account's access rules out every
   // way to play the file, or it plays on as many devices as it may.
   "player.restricted": "Your account can't play this",
+  // Why the account's access refused the file, from the error's data.
+  "player.restricted.original":
+    "This file is over the bit rate your account may stream. Pick a lower quality to watch it.",
+  "player.restricted.noTranscode":
+    "This file is over the bit rate your account may stream, and the server may not convert video for your account. Ask whoever runs the server.",
+  "player.restricted.failed":
+    "This file is over the bit rate your account may stream, and converting its video failed. Try again or ask whoever runs the server.",
+  "player.restricted.bitrate":
+    "This file is over the bit rate your account may stream, and the server can't make a version this device plays under that limit. Try another device or ask whoever runs the server.",
+  "player.restricted.transcode":
+    "This device needs the video converted, but the server may not convert video for your account. Try another device or ask whoever runs the server.",
   "player.busy": "Playing on too many devices",
-  "player.backHome": "Back to Home",
+  "player.busy.detail": plural({
+    one: "Your account is playing on {count} device, the most it may. Stop one to watch here.",
+    other:
+      "Your account is playing on {count} devices, the most it may. Stop one to watch here.",
+  }),
+  "player.busy.generic":
+    "Your account is playing on as many devices as it may. Stop one to watch here.",
 
   // The control bar and the overlay. The letter in parentheses is the key
   // that does the same.
@@ -180,6 +197,10 @@ export default defineMessages("player", {
     "Subtitles are off. Pick another track or try again.",
   "player.error.lost": "Lost the video",
   "player.error.lostDetail": "The server stopped sending it.",
+  // Under the spinner after ten seconds of buffering with nothing arriving.
+  "player.waiting": "Waiting for the server…",
+  // After a minute of it, in place of the picture.
+  "player.error.unreachable": "The server isn't answering.",
   "player.error.retry": "Retry",
   "player.error.revert": "Couldn't play that",
   "player.error.revertToQuality": "Back to the original quality.",

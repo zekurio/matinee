@@ -58,9 +58,8 @@ and point `DATABASE_URL` at your own Postgres.
 | `nix develop .#flutter`          | Shell with Flutter and the Android SDK    |
 | `just`                           | Lists the shortcuts                       |
 
-The [Flutter app](apps/flutter/README.md#build) and the
-[Samsung TV app](apps/tizen/README.md#build) build on their own, as their
-READMEs say.
+The [Flutter app](apps/flutter/README.md#build) builds on its own, as its
+README says.
 
 [`AGENTS.md`](AGENTS.md) has the conventions: where code goes, the lint
 rules and what they want from you, how translations, queues, and live

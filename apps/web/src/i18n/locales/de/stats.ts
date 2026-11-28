@@ -7,6 +7,7 @@ export default {
   "stats.view.playback": "Wiedergabe",
   "stats.view.library": "Mediathek",
   "stats.view.leaderboard": "Bestenliste",
+  "stats.notAllowed": "Nicht erlaubt",
   "stats.showAllTime": "Gesamten Zeitraum zeigen",
 
   "stats.range.label": "Zeitraum",
@@ -24,8 +25,6 @@ export default {
   "stats.method.direct": "Originaldatei",
   "stats.method.remux": "Umgewandelt, Video unverändert",
   "stats.method.transcode": "Umgewandelt, Video neu kodiert",
-  "stats.quality.original": "Original",
-  "stats.quality.preset": "{height}p {bitrate} Mbit/s",
   "stats.notRead": "Noch nicht ausgelesen",
   "stats.encoder.onCpu": "{name} (CPU)",
   "stats.encoder.cpu": "CPU",

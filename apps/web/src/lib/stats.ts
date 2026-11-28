@@ -4,9 +4,9 @@ import {
   type PlaybackQuality,
   type StatsRange,
   type StatsUnit,
-  videoCodecName,
 } from "@matinee/contracts"
 
+import { formatBitrate } from "@/components/player-format"
 import { perLocale, tr } from "@/i18n"
 
 import { formatMonth } from "./format"
@@ -30,85 +30,17 @@ export function methodName(method: PlaybackMethod): string {
   return tr(`stats.method.${method}`)
 }
 
-const ACCELERATIONS = new Map([
-  ["vaapi", "VAAPI"],
-  ["qsv", "Quick Sync"],
-  ["nvenc", "NVENC"],
-  ["videotoolbox", "VideoToolbox"],
-])
-
-const SOFTWARE_ENCODERS = new Map([
-  ["libx264", "x264"],
-  ["libx265", "x265"],
-  ["libsvtav1", "SVT-AV1"],
-])
-
-/** `VAAPI H.264` for `h264_vaapi`, `x264 (CPU)` for `libx264`. */
-export function encoderName(encoder: string): string {
-  const software = SOFTWARE_ENCODERS.get(encoder)
-  if (software) return tr("stats.encoder.onCpu", { name: software })
-  const [codec = encoder, acceleration = ""] = encoder.split("_")
-  const name = ACCELERATIONS.get(acceleration)
-  return name ? `${name} ${videoCodecName(codec)}` : encoder
-}
-
-const SOFTWARE_CODECS = new Map([
-  ["libx264", "h264"],
-  ["libx265", "hevc"],
-  ["libsvtav1", "av1"],
-])
-
-/** What an encoder makes: `H.264` for `h264_qsv` and `libx264`. */
-export function encoderOutput(encoder: string): string {
-  return videoCodecName(
-    SOFTWARE_CODECS.get(encoder) ?? encoder.split("_")[0] ?? encoder,
-  )
-}
-
-/** Where an encoder runs: `Quick Sync` for `h264_qsv`, `CPU` for `libx264`. */
-export function encoderDevice(encoder: string): string {
-  return (
-    ACCELERATIONS.get(encoder.split("_")[1] ?? "") ?? tr("stats.encoder.cpu")
-  )
-}
-
-/** Whether an encoder runs in software, as `libx264` does. */
-export function encoderOnCpu(encoder: string): boolean {
-  return !ACCELERATIONS.has(encoder.split("_")[1] ?? "")
-}
-
-const AUDIO_ENCODERS = new Map([
-  ["libopus", "Opus"],
-  ["aac", "AAC"],
-  ["aac_at", "AAC"],
-  ["libfdk_aac", "AAC"],
-])
-
-/** `Opus` for `libopus`. */
-export function audioEncoderName(encoder: string): string {
-  return AUDIO_ENCODERS.get(encoder) ?? encoder
-}
-
-const TONE_MAPPERS = new Map([
-  ["opencl", "OpenCL"],
-  ["vpp", "Intel VPP"],
-  ["cuda", "CUDA"],
-  ["videotoolbox", "VideoToolbox"],
-  ["metal", "Metal"],
-])
-
-export function toneMapperName(mapper: string): string {
-  if (mapper === "tonemapx") return tr("stats.encoder.onCpu", { name: mapper })
-  return TONE_MAPPERS.get(mapper) ?? mapper
-}
-
-/** `1080p 10 Mbps` for `1080p-10`; `Original` copies the video. */
+/**
+ * `1080p, 10 Mbps` for `1080p-10`; `Original` copies the video. The one
+ * name a quality has, in settings, statistics, and a party's health, as
+ * the app's `playbackQualityPreset` words it.
+ */
 export function qualityName(quality: PlaybackQuality): string {
   const preset = PLAYBACK_QUALITIES.find((entry) => entry.id === quality)
-  if (!preset) return tr("stats.quality.original")
-  return tr("stats.quality.preset", {
+  if (!preset) return tr("playback.quality.original")
+  return tr("playback.quality.preset", {
     height: String(preset.height),
-    bitrate: preset.bitrate / 1_000_000,
+    bitrate: formatBitrate(preset.bitrate),
   })
 }
 
@@ -184,33 +116,4 @@ const hours = perLocale(
 /** "9 PM" for 21. */
 export function hourName(hour: number): string {
   return hours().format(new Date(2000, 0, 1, hour))
-}
-
-const DYNAMIC_RANGES = new Map([
-  ["sdr", "SDR"],
-  ["hdr10", "HDR10"],
-  ["hlg", "HLG"],
-  ["dolby-vision", "Dolby Vision"],
-])
-
-/** `Dolby Vision` for `dolby-vision`. */
-export function dynamicRangeName(name: string): string {
-  if (name === "unknown") return tr("stats.notRead")
-  return DYNAMIC_RANGES.get(name) ?? name
-}
-
-/** Resolutions best first, the way people read them. */
-export const RESOLUTION_ORDER = [
-  "4K",
-  "1440p",
-  "1080p",
-  "720p",
-  "480p",
-  "SD",
-  "unknown",
-]
-
-/** `Not read yet` for the files ffprobe hasn't read or couldn't. */
-export function resolutionName(name: string): string {
-  return name === "unknown" ? tr("stats.notRead") : name
 }

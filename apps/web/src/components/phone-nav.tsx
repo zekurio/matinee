@@ -266,9 +266,15 @@ export function PhoneTopBar(props: {
   )
 }
 
-/** The page's color veiling the art behind a floating button. */
+/**
+ * A floating button's surface: the page's color, solid, with a hairline
+ * around it. See-through, the page's text showed in it as it scrolled under.
+ */
+const floatingSurface = "bg-background ring-border ring-1"
+
 const floatingButton =
-  "bg-background/85 grid size-11 shrink-0 place-items-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring"
+  floatingSurface +
+  " grid size-11 shrink-0 place-items-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring"
 
 /**
  * Back and Home over a title's, season's, or episode's art on phones, in
@@ -304,7 +310,12 @@ export function ItemTopBar(props: {
             <Icon icon={House} class="size-5" />
           </Link>
           <Show when={props.parent}>
-            <span class="bg-background/85 flex h-11 min-w-0 items-center rounded-full text-sm font-medium empty:hidden">
+            <span
+              class={cn(
+                floatingSurface,
+                "flex h-11 min-w-0 items-center rounded-full text-sm font-medium empty:hidden",
+              )}
+            >
               {props.parent}
             </span>
           </Show>

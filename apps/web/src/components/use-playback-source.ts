@@ -194,7 +194,7 @@ export function sourceStarters(core: PlaybackCore) {
       // The quality the viewer picked can't play, so the original does.
       qualityFailedNotice()
       state.pick({ quality: "original" })
-    } else playbackNotice(plan, previous)
+    } else playbackNotice(plan)
   }
 
   /** Ask the server how the file plays now, and load what it says. */

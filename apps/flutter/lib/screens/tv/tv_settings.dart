@@ -28,6 +28,7 @@ import '../../player/subtitle_look.dart';
 import '../../router.dart' show Routes;
 import '../settings/account_page.dart'
     show accountSessionsProvider, sessionName;
+import '../settings/account_playback.dart';
 import '../settings/devices.dart';
 import '../settings/playback_page.dart'
     show
@@ -428,50 +429,6 @@ User? _user(WidgetRef ref) => switch (ref.watch(authStateProvider)) {
   _ => null,
 };
 
-/// Saves the account's playback preferences, which every device of the
-/// account plays by, and takes the account the server sends back.
-Future<void> _savePlayback(
-  WidgetRef ref,
-  AppLocalizations l,
-  PlaybackPreferences preferences,
-) async {
-  final api = ref.read(apiProvider);
-  final toasts = ref.read(toastProvider);
-  final session = ref.read(sessionProvider.notifier);
-  try {
-    if (api == null) throw StateError('signed out');
-    session.updateUser(await api.account.playback.setPreferences(preferences));
-  } on Object catch (error) {
-    unawaited(
-      toasts.show(
-        l.playerErrorSavePreferences,
-        description: describeFailure(l, error),
-        kind: ToastKind.error,
-      ),
-    );
-  }
-}
-
-PlaybackPreferences _with(
-  PlaybackPreferences p, {
-  String? Function()? audioLanguage,
-  String? subtitleMode,
-  String? Function()? subtitleLanguage,
-  bool? rememberSubtitles,
-  int? skipBack,
-  int? skipForward,
-}) => PlaybackPreferences(
-  audioLanguage: audioLanguage == null ? p.audioLanguage : audioLanguage(),
-  subtitleMode: subtitleMode ?? p.subtitleMode,
-  subtitleLanguage: subtitleLanguage == null
-      ? p.subtitleLanguage
-      : subtitleLanguage(),
-  rememberSubtitles: rememberSubtitles ?? p.rememberSubtitles,
-  rememberAudio: p.rememberAudio,
-  skipBackSeconds: skipBack ?? p.skipBackSeconds,
-  skipForwardSeconds: skipForward ?? p.skipForwardSeconds,
-);
-
 /// What this TV plays with and how, the account's skip lengths, and what the
 /// server converts to for it. The device's rows are [playerPrefsProvider]'s,
 /// which the phone's Playback page sets too.
@@ -490,7 +447,7 @@ class _PlaybackRows extends ConsumerWidget {
     void change(PlayerPrefs Function(PlayerPrefs) edit) =>
         unawaited(ref.read(playerPrefsProvider.notifier).change(edit));
     List<(int, String)> skips(int current) => [
-      for (final step in {...?options?.skipSteps, current}.toList()..sort())
+      for (final step in skipChoices(options, current))
         (step, l.playbackSkipSeconds(step)),
     ];
     final qualities = playbackQualityChoices(l, options);
@@ -553,15 +510,21 @@ class _PlaybackRows extends ConsumerWidget {
         title: l.playbackSkipBack,
         options: skips(playback.skipBack),
         current: playback.skipBack,
-        onPick: (seconds) =>
-            _savePlayback(ref, l, _with(playback, skipBack: seconds)),
+        onPick: (seconds) => savePlaybackPreferences(
+          ref,
+          l,
+          withPlayback(playback, skipBack: seconds),
+        ),
       ),
       _PickRow<int>(
         title: l.playbackSkipForward,
         options: skips(playback.skipForward),
         current: playback.skipForward,
-        onPick: (seconds) =>
-            _savePlayback(ref, l, _with(playback, skipForward: seconds)),
+        onPick: (seconds) => savePlaybackPreferences(
+          ref,
+          l,
+          withPlayback(playback, skipForward: seconds),
+        ),
       ),
       if (video.length > 1 || audio.length > 1) ...[
         _groupGap,
@@ -764,10 +727,13 @@ class _LanguageRows extends ConsumerWidget {
           for (final code in audioCodes) (code, names.nameOf(code)),
         ],
         current: playback.audioLanguage ?? _none,
-        onPick: (code) => _savePlayback(
+        onPick: (code) => savePlaybackPreferences(
           ref,
           l,
-          _with(playback, audioLanguage: () => code == _none ? null : code),
+          withPlayback(
+            playback,
+            audioLanguage: () => code == _none ? null : code,
+          ),
         ),
       ),
       TvListItem(
@@ -791,7 +757,11 @@ class _LanguageRows extends ConsumerWidget {
             ],
           );
           if (picked != null) {
-            await _savePlayback(ref, l, _with(playback, subtitleMode: picked));
+            await savePlaybackPreferences(
+              ref,
+              l,
+              withPlayback(playback, subtitleMode: picked),
+            );
           }
         },
       ),
@@ -804,10 +774,10 @@ class _LanguageRows extends ConsumerWidget {
             for (final code in subtitleCodes) (code, names.nameOf(code)),
           ],
           current: playback.subtitleLanguage ?? _none,
-          onPick: (code) => _savePlayback(
+          onPick: (code) => savePlaybackPreferences(
             ref,
             l,
-            _with(
+            withPlayback(
               playback,
               subtitleLanguage: () => code == _none ? null : code,
             ),
@@ -816,36 +786,19 @@ class _LanguageRows extends ConsumerWidget {
       _SwitchRow(
         title: l.playbackSubtitlesRemember,
         checked: playback.rememberSubtitles,
-        onChange: (on) =>
-            _savePlayback(ref, l, _with(playback, rememberSubtitles: on)),
+        onChange: (on) => savePlaybackPreferences(
+          ref,
+          l,
+          withPlayback(playback, rememberSubtitles: on),
+        ),
       ),
       _SwitchRow(
         title: l.playbackSpecialsTitle,
         checked: user?.library.showSpecials ?? false,
-        onChange: (on) => _saveSpecials(ref, l, on),
+        onChange: (on) => saveShowSpecials(ref, l, on),
       ),
       _RowNote(l.tvSettingsLanguagesNote),
     ]);
-  }
-
-  Future<void> _saveSpecials(WidgetRef ref, AppLocalizations l, bool on) async {
-    final api = ref.read(apiProvider);
-    final toasts = ref.read(toastProvider);
-    final session = ref.read(sessionProvider.notifier);
-    try {
-      if (api == null) throw StateError('signed out');
-      session.updateUser(
-        await api.account.library.setPreferences(showSpecials: on),
-      );
-    } on Object catch (error) {
-      unawaited(
-        toasts.show(
-          l.playbackSpecialsFailed,
-          description: describeFailure(l, error),
-          kind: ToastKind.error,
-        ),
-      );
-    }
   }
 }
 

@@ -275,6 +275,156 @@
   "@accountDisplayNameSaveFailed": {
     "description": "Account: the server refused a display name"
   },
+  "accountOidcFailed": "Couldn't load your linked account",
+  "@accountOidcFailed": {
+    "description": "flutter"
+  },
+  "accountOidcLink": "Link {p1}",
+  "@accountOidcLink": {
+    "description": "account.oidc.link",
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "accountOidcLinkInBrowser": "Linking opens Account settings in your browser.",
+  "@accountOidcLinkInBrowser": {
+    "description": "flutter: under the linked account, since linking hands off to the web"
+  },
+  "accountOidcLinked": "Linked {p1}",
+  "@accountOidcLinked": {
+    "description": "account.oidc.linked",
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "accountOidcNone": "No {p1} account linked.",
+  "@accountOidcNone": {
+    "description": "account.oidc.none",
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "accountOidcStale": "Linked to an earlier {p1} setup, so it can't sign you in. Link it again.",
+  "@accountOidcStale": {
+    "description": "account.oidc.stale: a link from before single sign-on changed issuer",
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "accountOidcUnlink": "Unlink",
+  "@accountOidcUnlink": {
+    "description": "account.oidc.unlink"
+  },
+  "accountOidcUnlinkFailed": "Couldn't unlink {p1}",
+  "@accountOidcUnlinkFailed": {
+    "description": "account.oidc.unlinkFailed",
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "accountOidcUnlinked": "Unlinked {p1}",
+  "@accountOidcUnlinked": {
+    "description": "account.oidc.unlinked",
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "accountPasskeysAdd": "Add passkey",
+  "@accountPasskeysAdd": {
+    "description": "account.passkeys.add"
+  },
+  "accountPasskeysAddInBrowser": "Adding a passkey opens Account settings in your browser.",
+  "@accountPasskeysAddInBrowser": {
+    "description": "flutter: under the passkeys, since adding one hands off to the web"
+  },
+  "accountPasskeysAdded": "Added {p1}",
+  "@accountPasskeysAdded": {
+    "description": "account.passkeys.added",
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "accountPasskeysEmpty": "No passkeys yet.",
+  "@accountPasskeysEmpty": {
+    "description": "account.passkeys.empty"
+  },
+  "accountPasskeysFailed": "Couldn't load your passkeys",
+  "@accountPasskeysFailed": {
+    "description": "flutter"
+  },
+  "accountPasskeysRemove": "Remove passkey",
+  "@accountPasskeysRemove": {
+    "description": "account.passkeys.remove"
+  },
+  "accountPasskeysRemoveDescription": "You won't be able to sign in with it again.",
+  "@accountPasskeysRemoveDescription": {
+    "description": "account.passkeys.removeDescription"
+  },
+  "accountPasskeysRemoveFailed": "Couldn't remove passkey",
+  "@accountPasskeysRemoveFailed": {
+    "description": "account.passkeys.removeFailed"
+  },
+  "accountPasskeysRemoveNamed": "Remove {p1}",
+  "@accountPasskeysRemoveNamed": {
+    "description": "account.passkeys.removeNamed",
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "accountPasskeysRemoveTitle": "Remove {p1}?",
+  "@accountPasskeysRemoveTitle": {
+    "description": "account.passkeys.removeTitle",
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "accountPasskeysRemoveTitleUnnamed": "Remove this passkey?",
+  "@accountPasskeysRemoveTitleUnnamed": {
+    "description": "account.passkeys.removeTitleUnnamed"
+  },
+  "accountPasskeysRemoved": "Removed passkey",
+  "@accountPasskeysRemoved": {
+    "description": "account.passkeys.removed"
+  },
+  "accountPasskeysSynced": "Synced",
+  "@accountPasskeysSynced": {
+    "description": "account.passkeys.synced"
+  },
+  "accountPasskeysTitle": "Passkeys",
+  "@accountPasskeysTitle": {
+    "description": "account.passkeys.title"
+  },
+  "accountPasskeysUnnamed": "Passkey",
+  "@accountPasskeysUnnamed": {
+    "description": "account.passkeys.unnamed: a passkey without a name"
+  },
+  "accountPasskeysUsed": "Used {p1}",
+  "@accountPasskeysUsed": {
+    "description": "account.passkeys.used: {p1} is relative, like \"3 days ago\"",
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
   "accountPictureChange": "Change picture",
   "@accountPictureChange": {
     "description": "Account: the profile picture, and the sheet changing it"
@@ -307,6 +457,23 @@
   "@accountProfileTitle": {
     "description": "Account: the picture, display name, and what it shares"
   },
+  "accountSessionsActive": "Active {p1}",
+  "@accountSessionsActive": {
+    "description": "account.sessions.active: {p1} is relative, like \"3 days ago\"",
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "accountSessionsActiveLastHour": "Active in the last hour",
+  "@accountSessionsActiveLastHour": {
+    "description": "account.sessions.activeLastHour"
+  },
+  "accountSessionsActiveNow": "Active now",
+  "@accountSessionsActiveNow": {
+    "description": "account.sessions.activeNow"
+  },
   "accountSessionsFailed": "Couldn't load your sessions",
   "@accountSessionsFailed": {
     "description": "strings_loading.xml"
@@ -319,6 +486,14 @@
         "type": "String"
       }
     }
+  },
+  "accountSessionsSignOut": "Sign out",
+  "@accountSessionsSignOut": {
+    "description": "account.sessions.signOut"
+  },
+  "accountSessionsSignOutDescription": "It has to sign in again to use Matinee.",
+  "@accountSessionsSignOutDescription": {
+    "description": "account.sessions.signOutDescription"
   },
   "accountSessionsSignOutFailed": "Couldn't sign out that session",
   "@accountSessionsSignOutFailed": {
@@ -333,9 +508,27 @@
       }
     }
   },
+  "accountSessionsSignOutTitle": "Sign out {p1}?",
+  "@accountSessionsSignOutTitle": {
+    "description": "account.sessions.signOutTitle",
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
   "accountSessionsSignedIn": "Signed in {p1}",
   "@accountSessionsSignedIn": {
     "description": "strings.xml",
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "accountSessionsSignedOut": "Signed out {p1}",
+  "@accountSessionsSignedOut": {
+    "description": "account.sessions.signedOut",
     "placeholders": {
       "p1": {
         "type": "String"
@@ -741,9 +934,9 @@
   "@adminLoading": {
     "description": "admin settings"
   },
-  "adminTimeDaysAgo": "{count, plural, one{{count} day ago} other{{count} days ago}}",
+  "adminTimeDaysAgo": "{count, plural, =1{yesterday} one{{count} day ago} other{{count} days ago}}",
   "@adminTimeDaysAgo": {
-    "description": "admin settings",
+    "description": "admin settings: how long ago, in days, as the web's Intl.RelativeTimeFormat words it with numeric auto",
     "placeholders": {
       "count": {
         "type": "int"
@@ -759,9 +952,9 @@
       }
     }
   },
-  "adminTimeInDays": "{count, plural, one{in {count} day} other{in {count} days}}",
+  "adminTimeInDays": "{count, plural, =1{tomorrow} one{in {count} day} other{in {count} days}}",
   "@adminTimeInDays": {
-    "description": "admin settings",
+    "description": "admin settings: how far ahead, in days, as the web's Intl.RelativeTimeFormat words it with numeric auto",
     "placeholders": {
       "count": {
         "type": "int"
@@ -807,6 +1000,15 @@
   "@appName": {
     "description": "strings.xml. The app's name, never translated."
   },
+  "appearanceLanguageAuto": "Same as this device ({p1})",
+  "@appearanceLanguageAuto": {
+    "description": "appearance.language.auto, for a device rather than a browser",
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
   "appearanceMaterialYou": "Material You",
   "@appearanceMaterialYou": {
     "description": "Appearance: the switch that colors the app from the wallpaper, on Android 12 and later"
@@ -822,6 +1024,35 @@
   "brandingPresets": "Suggested accents",
   "@brandingPresets": {
     "description": "Branding: the label above the suggested accent color swatches"
+  },
+  "playbackAudioRemember": "Remember audio picks",
+  "@playbackAudioRemember": {
+    "description": "playback.audio.remember"
+  },
+  "playbackShowsTitle": "Shows",
+  "@playbackShowsTitle": {
+    "description": "playback.shows.title"
+  },
+  "playbackSubtitlesRememberPicks": "Remember subtitle picks",
+  "@playbackSubtitlesRememberPicks": {
+    "description": "playback.subtitles.remember"
+  },
+  "profileEdit": "Edit profile",
+  "@profileEdit": {
+    "description": "profile.edit"
+  },
+  "profileShare": "Share",
+  "@profileShare": {
+    "description": "profile.share"
+  },
+  "profileShareTitle": "{p1} on Matinee",
+  "@profileShareTitle": {
+    "description": "profile.shareTitle: the subject the share sheet gets",
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
   },
   "saveBarSave": "Save",
   "@saveBarSave": {
@@ -887,6 +1118,19 @@
   "browseHomeNothingYetDescription": "There's nothing your account can open yet. Ask whoever runs this server to give you access.",
   "@browseHomeNothingYetDescription": {
     "description": "strings.xml"
+  },
+  "browseHomeScanning": "Scanning…",
+  "@browseHomeScanning": {
+    "description": "strings.xml"
+  },
+  "browseHomeWelcome": "Welcome, {name}",
+  "@browseHomeWelcome": {
+    "description": "strings.xml: Home's heading above the empty state when there's no library to show.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
   },
   "browseKindAll": "All",
   "@browseKindAll": {
@@ -1697,6 +1941,10 @@
   "@libraryNoneMedia": {
     "description": "Media, when no title is in any library."
   },
+  "libraryNoVideosHint": "Check that the library folders contain video files the server can read.",
+  "@libraryNoVideosHint": {
+    "description": "strings.xml: The empty list's hint when no scan is running."
+  },
   "libraryNoneShows": "No shows found",
   "@libraryNoneShows": {
     "description": "strings.xml"
@@ -1704,6 +1952,10 @@
   "libraryOffline": "Your shows and movies come back once the server can be reached.",
   "@libraryOffline": {
     "description": "Media, or a genre's or studio's page, while the server can't be reached."
+  },
+  "libraryScanRunning": "The scan is still running.",
+  "@libraryScanRunning": {
+    "description": "strings.xml: The empty list's hint while the library is being scanned."
   },
   "librarySearchMovies": "Search movies",
   "@librarySearchMovies": {
@@ -2487,6 +2739,15 @@
   "@playbackVideoCodecTitle": {
     "description": "strings.xml"
   },
+  "playerAudioChannels": "{count, plural, one{{count} channel} other{{count} channels}}",
+  "@playerAudioChannels": {
+    "description": "An audio track's speakers when no layout's name fits",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "playerAudioNoTracks": "This file has no audio tracks",
   "@playerAudioNoTracks": {
     "description": "strings.xml"
@@ -2595,6 +2856,34 @@
   "@playerNextEpisode": {
     "description": "strings.xml"
   },
+  "playerNoticeAudio": "{p1} audio to {p2}",
+  "@playerNoticeAudio": {
+    "description": "player.notice.audio: a codec, like TrueHD, and what it converts to, like Opus stereo",
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      },
+      "p2": {
+        "type": "String"
+      }
+    }
+  },
+  "playerNoticeAudioTitle": "Transcoding {p1} audio to {p2}",
+  "@playerNoticeAudioTitle": {
+    "description": "player.notice.audioTitle",
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      },
+      "p2": {
+        "type": "String"
+      }
+    }
+  },
+  "playerNoticeBurnIn": "Burning in subtitles",
+  "@playerNoticeBurnIn": {
+    "description": "player.notice.burnIn"
+  },
   "playerNoticeBurnInFailed": "Couldn't burn in those subtitles",
   "@playerNoticeBurnInFailed": {
     "description": "strings.xml"
@@ -2603,13 +2892,119 @@
   "@playerNoticeBurnInFailedDetail": {
     "description": "strings.xml"
   },
+  "playerNoticeBurnInVideo": "Transcoding {p1} video to {p2}.",
+  "@playerNoticeBurnInVideo": {
+    "description": "player.notice.burnInVideo: a codec, like HEVC, and the encode, like H.264 1080p",
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      },
+      "p2": {
+        "type": "String"
+      }
+    }
+  },
+  "playerNoticeBurnInVideoAudio": "Transcoding {p1} video to {p2} and {p3} audio to {p4}.",
+  "@playerNoticeBurnInVideoAudio": {
+    "description": "player.notice.burnInVideoAudio",
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      },
+      "p2": {
+        "type": "String"
+      },
+      "p3": {
+        "type": "String"
+      },
+      "p4": {
+        "type": "String"
+      }
+    }
+  },
+  "playerNoticeBurnInVideoTo": "Transcoding the video to {p1}.",
+  "@playerNoticeBurnInVideoTo": {
+    "description": "player.notice.burnInVideoTo",
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "playerNoticeBurnInVideoToAudio": "Transcoding the video to {p1} and {p2} audio to {p3}.",
+  "@playerNoticeBurnInVideoToAudio": {
+    "description": "player.notice.burnInVideoToAudio",
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      },
+      "p2": {
+        "type": "String"
+      },
+      "p3": {
+        "type": "String"
+      }
+    }
+  },
+  "playerNoticeOriginalSize": "at original size",
+  "@playerNoticeOriginalSize": {
+    "description": "player.notice.originalSize: the size an encode keeps, as in H.264 at original size"
+  },
   "playerNoticeQualityFailedDetail": "Back to the original quality.",
   "@playerNoticeQualityFailedDetail": {
     "description": "strings.xml"
   },
+  "playerNoticeStandIn": "Switched to {p1} audio",
+  "@playerNoticeStandIn": {
+    "description": "player.notice.standIn: a format, like AAC",
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "playerNoticeStandInDetail": "This device can't play {p1}. Pick it in the audio menu to transcode it.",
+  "@playerNoticeStandInDetail": {
+    "description": "player.notice.standInDetail: an audio track's name",
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "playerNoticeStereo": "{p1} stereo",
+  "@playerNoticeStereo": {
+    "description": "player.notice.stereo: the codec audio converts to, when it goes down to two channels",
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
   "playerNoticeSwitchFailed": "Couldn't play that",
   "@playerNoticeSwitchFailed": {
     "description": "strings.xml"
+  },
+  "playerNoticeVideo": "Transcoding {p1} video to {p2}",
+  "@playerNoticeVideo": {
+    "description": "player.notice.video: a codec, like HEVC, and the encode, like H.264 1080p",
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      },
+      "p2": {
+        "type": "String"
+      }
+    }
+  },
+  "playerNoticeVideoTo": "Transcoding the video to {p1}",
+  "@playerNoticeVideoTo": {
+    "description": "player.notice.videoTo",
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
   },
   "playerPause": "Pause",
   "@playerPause": {
@@ -2718,6 +3113,198 @@
       }
     }
   },
+  "playerStats": "Playback stats",
+  "@playerStats": {
+    "description": "The quality menu's entry that shows the playback stats over the picture, as the web names it."
+  },
+  "playerStatsClose": "Close playback stats",
+  "@playerStatsClose": {
+    "description": "The stats panel's close button."
+  },
+  "playerStatsEngine": "Player",
+  "@playerStatsEngine": {
+    "description": "The stats row naming the engine that plays, mpv or Media3."
+  },
+  "playerStatsMethod": "Playback",
+  "@playerStatsMethod": {
+    "description": "The stats row saying how the file plays."
+  },
+  "playerStatsReason": "Reason",
+  "@playerStatsReason": {
+    "description": "The stats row saying why the file doesn't play as it is."
+  },
+  "playerStatsReasonContainer": "This device can't play {container} files",
+  "@playerStatsReasonContainer": {
+    "description": "{container} is a file format, like MKV.",
+    "placeholders": {
+      "container": {
+        "type": "String"
+      }
+    }
+  },
+  "playerStatsReasonVideo": "This device can't play {codec}",
+  "@playerStatsReasonVideo": {
+    "description": "{codec} is a video codec, like HEVC.",
+    "placeholders": {
+      "codec": {
+        "type": "String"
+      }
+    }
+  },
+  "playerStatsReasonAudioCodec": "This device can't play {format} audio",
+  "@playerStatsReasonAudioCodec": {
+    "description": "{format} is an audio format, like TrueHD Atmos.",
+    "placeholders": {
+      "format": {
+        "type": "String"
+      }
+    }
+  },
+  "playerStatsReasonAudioTrack": "Not the file's default audio track",
+  "@playerStatsReasonAudioTrack": {
+    "description": "A stats reason."
+  },
+  "playerStatsReasonQuality": "{quality} picked",
+  "@playerStatsReasonQuality": {
+    "description": "{quality} is a resolution, like 720p.",
+    "placeholders": {
+      "quality": {
+        "type": "String"
+      }
+    }
+  },
+  "playerStatsReasonBurnIn": "Subtitles burned in",
+  "@playerStatsReasonBurnIn": {
+    "description": "A stats reason."
+  },
+  "playerStatsReasonLimit": "Over your account's bit rate limit",
+  "@playerStatsReasonLimit": {
+    "description": "A stats reason."
+  },
+  "playerStatsReasonDirectFailed": "The original file didn't play",
+  "@playerStatsReasonDirectFailed": {
+    "description": "A stats reason."
+  },
+  "playerStatsReasonRemuxFailed": "Converting without re-encoding failed",
+  "@playerStatsReasonRemuxFailed": {
+    "description": "A stats reason."
+  },
+  "playerStatsDelivery": "Delivery",
+  "@playerStatsDelivery": {
+    "description": "The stats row saying how a converted file arrives."
+  },
+  "playerStatsDeliveryStream": "MP4 stream",
+  "@playerStatsDeliveryStream": {
+    "description": "A stats delivery."
+  },
+  "playerStatsDeliveryHls": "HLS",
+  "@playerStatsDeliveryHls": {
+    "description": "A stats delivery."
+  },
+  "playerStatsBitrate": "Stream bitrate",
+  "@playerStatsBitrate": {
+    "description": "A stats row."
+  },
+  "playerStatsBuffer": "Buffered",
+  "@playerStatsBuffer": {
+    "description": "The stats row with the seconds loaded ahead."
+  },
+  "playerStatsSeconds": "{seconds} s",
+  "@playerStatsSeconds": {
+    "description": "Seconds, like 12.5 s.",
+    "placeholders": {
+      "seconds": {
+        "type": "String"
+      }
+    }
+  },
+  "playerStatsVideo": "Video",
+  "@playerStatsVideo": {
+    "description": "A stats row."
+  },
+  "playerStatsVideoBitrate": "Video bitrate",
+  "@playerStatsVideoBitrate": {
+    "description": "A stats row."
+  },
+  "playerStatsRange": "Dynamic range",
+  "@playerStatsRange": {
+    "description": "A stats row."
+  },
+  "playerStatsToneMapped": "{from}, tone mapped to SDR",
+  "@playerStatsToneMapped": {
+    "description": "An encode's dynamic range. {from} is the file's, like HDR10.",
+    "placeholders": {
+      "from": {
+        "type": "String"
+      }
+    }
+  },
+  "playerStatsOutput": "Video output",
+  "@playerStatsOutput": {
+    "description": "A stats row: what an encode makes."
+  },
+  "playerStatsDecoder": "Decoder",
+  "@playerStatsDecoder": {
+    "description": "A stats row: how the server decodes for an encode."
+  },
+  "playerStatsHardware": "Hardware",
+  "@playerStatsHardware": {
+    "description": "A stats decoder."
+  },
+  "playerStatsSoftware": "Software (CPU)",
+  "@playerStatsSoftware": {
+    "description": "A stats decoder."
+  },
+  "playerStatsEncoder": "Encoder",
+  "@playerStatsEncoder": {
+    "description": "A stats row: what the server encodes with."
+  },
+  "playerStatsDecoded": "Stream resolution",
+  "@playerStatsDecoded": {
+    "description": "A stats row: the picture the player decodes."
+  },
+  "playerStatsFps": "{fps} fps",
+  "@playerStatsFps": {
+    "description": "A frame rate.",
+    "placeholders": {
+      "fps": {
+        "type": "String"
+      }
+    }
+  },
+  "playerStatsAudio": "Audio",
+  "@playerStatsAudio": {
+    "description": "A stats row."
+  },
+  "playerStatsAudioOutput": "Audio output",
+  "@playerStatsAudioOutput": {
+    "description": "A stats row."
+  },
+  "playerStatsUnchanged": "Unchanged",
+  "@playerStatsUnchanged": {
+    "description": "The audio output when the audio isn't converted."
+  },
+  "playerStatsStereo": "{codec} stereo",
+  "@playerStatsStereo": {
+    "description": "Converted audio, like AAC stereo.",
+    "placeholders": {
+      "codec": {
+        "type": "String"
+      }
+    }
+  },
+  "playerStatsContainer": "Container",
+  "@playerStatsContainer": {
+    "description": "A stats row."
+  },
+  "playerStatsSize": "Size",
+  "@playerStatsSize": {
+    "description": "A stats row."
+  },
+  "playerStatsOverallBitrate": "Overall bitrate",
+  "@playerStatsOverallBitrate": {
+    "description": "A stats row."
+  },
   "playerSubtitlesBurnedIn": "Burned in",
   "@playerSubtitlesBurnedIn": {
     "description": "strings.xml"
@@ -2729,6 +3316,48 @@
   "playerSubtitlesOff": "Off",
   "@playerSubtitlesOff": {
     "description": "strings.xml"
+  },
+  "playerSubtitleDelay": "Offset",
+  "@playerSubtitleDelay": {
+    "description": "The subtitles menu's timing control, as the web names it."
+  },
+  "playerSubtitleDelayValue": "{seconds} s",
+  "@playerSubtitleDelayValue": {
+    "description": "The subtitle delay. {seconds} is a signed number, like +0.3.",
+    "placeholders": {
+      "seconds": {
+        "type": "String"
+      }
+    }
+  },
+  "playerSubtitlesEarlier": "Show subtitles earlier",
+  "@playerSubtitlesEarlier": {
+    "description": "The button that moves the subtitles 0.1 s earlier."
+  },
+  "playerSubtitlesLater": "Show subtitles later",
+  "@playerSubtitlesLater": {
+    "description": "The button that moves the subtitles 0.1 s later."
+  },
+  "playerSubtitleDelayReset": "Reset",
+  "@playerSubtitleDelayReset": {
+    "description": "Puts the subtitle delay back to zero."
+  },
+  "playerSubtitleDelayNote": "Subtitles {delay}",
+  "@playerSubtitleDelayNote": {
+    "description": "The note after G or H, like \"Subtitles +0.3 s\".",
+    "placeholders": {
+      "delay": {
+        "type": "String"
+      }
+    }
+  },
+  "playerSubtitlesBurnedInFixed": "Burned-in subtitles can't move",
+  "@playerSubtitlesBurnedInFixed": {
+    "description": "Why the subtitle delay is off for a burned-in track."
+  },
+  "playerSubtitlesPlayerFixed": "Media3 can't move these subtitles",
+  "@playerSubtitlesPlayerFixed": {
+    "description": "Why the subtitle delay is off where the Media3 player draws the subtitles."
   },
   "playerTrackUnknownLanguage": "Unknown language",
   "@playerTrackUnknownLanguage": {
@@ -3619,6 +4248,15 @@
   "statsRange365d": "Year",
   "@statsRange365d": {
     "description": "strings.xml"
+  },
+  "statsLiveChannels": "{count, plural, one{{count} channel} other{{count} channels}}",
+  "@statsLiveChannels": {
+    "description": "An audio track's channel count, when the file names no layout.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
   },
   "statsRange7d": "7 days",
   "@statsRange7d": {
@@ -9899,5 +10537,575 @@
   "webServerRequestsFilmHere": "This film is already here, so there's nothing to request.",
   "@webServerRequestsFilmHere": {
     "description": "server.requests.filmHere"
+  },
+  "webRequestsEmptySetupTitle": "No requests yet",
+  "@webRequestsEmptySetupTitle": {
+    "description": "requests.empty.setup.title"
+  },
+  "webRequestsEmptySetupDescription": "Accepted requests wait for their file to turn up in a library scan. Add Radarr or Sonarr to fetch them instead.",
+  "@webRequestsEmptySetupDescription": {
+    "description": "requests.empty.setup.description"
+  },
+  "webRequestsEmptySetupAction": "Add a connection",
+  "@webRequestsEmptySetupAction": {
+    "description": "requests.empty.setup.action"
+  },
+  "webTitleDetailsAired": "Aired",
+  "@webTitleDetailsAired": {
+    "description": "title.details.aired"
+  },
+  "webTitleMatchNone": "{p1} had no match for “{p2}”, so the name comes from the folder.",
+  "@webTitleMatchNone": {
+    "description": "title.match.none",
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      },
+      "p2": {
+        "type": "String"
+      }
+    }
+  },
+  "webTitleMatchWaiting": "Waiting for {p1}. The name comes from the folder for now.",
+  "@webTitleMatchWaiting": {
+    "description": "title.match.waiting",
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "webAppearanceLanguage": "Language",
+  "@webAppearanceLanguage": {
+    "description": "appearance.language"
+  },
+  "webAppearanceLanguageTitle": "Interface language",
+  "@webAppearanceLanguageTitle": {
+    "description": "appearance.language.title"
+  },
+  "webStatsPrivateNote": "Only you",
+  "@webStatsPrivateNote": {
+    "description": "stats.private.note"
+  },
+  "webStatsPrivateHint": "Only you can see this. Share it under Account in Settings.",
+  "@webStatsPrivateHint": {
+    "description": "stats.private.hint"
+  },
+  "webStatsEncoderOnCpu": "{p1} (CPU)",
+  "@webStatsEncoderOnCpu": {
+    "description": "stats.encoder.onCpu",
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "webStatsEncoderCpu": "CPU",
+  "@webStatsEncoderCpu": {
+    "description": "stats.encoder.cpu"
+  },
+  "webStatsLiveLeft": "{p1} left",
+  "@webStatsLiveLeft": {
+    "description": "stats.live.left",
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "webStatsLiveStreamVideo": "Video",
+  "@webStatsLiveStreamVideo": {
+    "description": "stats.live.stream.video"
+  },
+  "webStatsLiveStreamAudio": "Audio",
+  "@webStatsLiveStreamAudio": {
+    "description": "stats.live.stream.audio"
+  },
+  "webStatsLiveHandlingDirect": "Direct",
+  "@webStatsLiveHandlingDirect": {
+    "description": "stats.live.handling.direct"
+  },
+  "webStatsLiveHandlingCopy": "Copy",
+  "@webStatsLiveHandlingCopy": {
+    "description": "stats.live.handling.copy"
+  },
+  "webStatsLiveHandlingTranscode": "Transcode",
+  "@webStatsLiveHandlingTranscode": {
+    "description": "stats.live.handling.transcode"
+  },
+  "webStatsLiveToneMapped": "tone mapped by {p1}",
+  "@webStatsLiveToneMapped": {
+    "description": "stats.live.toneMapped",
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "webStatsLiveMono": "mono",
+  "@webStatsLiveMono": {
+    "description": "stats.live.mono"
+  },
+  "webStatsLiveStereo": "stereo",
+  "@webStatsLiveStereo": {
+    "description": "stats.live.stereo"
+  },
+  "webConnectionsCardKindMovie": "Films",
+  "@webConnectionsCardKindMovie": {
+    "description": "connections.card.kind.movie"
+  },
+  "webConnectionsCardKindShow": "Shows",
+  "@webConnectionsCardKindShow": {
+    "description": "connections.card.kind.show"
+  },
+  "webConnectionsCardNowhere": "no library",
+  "@webConnectionsCardNowhere": {
+    "description": "connections.card.nowhere"
+  },
+  "webConnectionsCardHidden": "A library you can't see",
+  "@webConnectionsCardHidden": {
+    "description": "connections.card.hidden"
+  },
+  "webConnectionsLibrariesTitle": "What fills each library",
+  "@webConnectionsLibrariesTitle": {
+    "description": "connections.libraries.title"
+  },
+  "webConnectionsLibrariesFilledBy": "Filled by {p1}",
+  "@webConnectionsLibrariesFilledBy": {
+    "description": "connections.libraries.filledBy",
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "webConnectionsLibrariesUnfilled": "Requests wait for a scan",
+  "@webConnectionsLibrariesUnfilled": {
+    "description": "connections.libraries.unfilled"
+  },
+  "webConnectionsLibrariesNoProvider": "No metadata provider",
+  "@webConnectionsLibrariesNoProvider": {
+    "description": "connections.libraries.noProvider"
+  },
+  "webBrandingBackdropTitle": "Login screen",
+  "@webBrandingBackdropTitle": {
+    "description": "branding.backdrop.title"
+  },
+  "webBrandingBackdropEnabled": "Show artwork behind the form",
+  "@webBrandingBackdropEnabled": {
+    "description": "branding.backdrop.enabled"
+  },
+  "webBrandingBackdropSource": "Shows titles from the libraries the Everyone group opens.",
+  "@webBrandingBackdropSource": {
+    "description": "branding.backdrop.source"
+  },
+  "webBrandingBackdropArtwork": "Artwork",
+  "@webBrandingBackdropArtwork": {
+    "description": "branding.backdrop.artwork"
+  },
+  "webBrandingBackdropArtworkMixed": "Posters and thumbs",
+  "@webBrandingBackdropArtworkMixed": {
+    "description": "branding.backdrop.artwork.mixed"
+  },
+  "webBrandingBackdropArtworkPosters": "Posters",
+  "@webBrandingBackdropArtworkPosters": {
+    "description": "branding.backdrop.artwork.posters"
+  },
+  "webBrandingBackdropArtworkThumbs": "Thumbs",
+  "@webBrandingBackdropArtworkThumbs": {
+    "description": "branding.backdrop.artwork.thumbs"
+  },
+  "webBrandingBackdropBlur": "Blur",
+  "@webBrandingBackdropBlur": {
+    "description": "branding.backdrop.blur"
+  },
+  "webBrandingBackdropBlurValue": "{p1} px",
+  "@webBrandingBackdropBlurValue": {
+    "description": "branding.backdrop.blurValue",
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "webBrandingBackdropFade": "Fade",
+  "@webBrandingBackdropFade": {
+    "description": "branding.backdrop.fade"
+  },
+  "webBrandingBackdropFadeValue": "{p1} %",
+  "@webBrandingBackdropFadeValue": {
+    "description": "branding.backdrop.fadeValue",
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "webConnectionsRulesTitle": "Override rules",
+  "@webConnectionsRulesTitle": {
+    "description": "connections.rules.title"
+  },
+  "webConnectionsRulesUsers": "Users",
+  "@webConnectionsRulesUsers": {
+    "description": "connections.rules.users"
+  },
+  "webConnectionsRulesGenres": "Genres",
+  "@webConnectionsRulesGenres": {
+    "description": "connections.rules.genres"
+  },
+  "webConnectionsRulesLanguages": "Languages",
+  "@webConnectionsRulesLanguages": {
+    "description": "connections.rules.languages"
+  },
+  "webConnectionsRulesKeywords": "Keywords",
+  "@webConnectionsRulesKeywords": {
+    "description": "connections.rules.keywords"
+  },
+  "webConnectionsRulesSummaryPending": "Details appear once they load.",
+  "@webConnectionsRulesSummaryPending": {
+    "description": "connections.rules.summaryPending"
+  },
+  "webConnectionsRulesUnknownChoice": "unknown",
+  "@webConnectionsRulesUnknownChoice": {
+    "description": "connections.rules.unknownChoice"
+  },
+  "adminTimeInMonths": "{count, plural, =1{next month} one{in {count} month} other{in {count} months}}",
+  "@adminTimeInMonths": {
+    "description": "admin settings: how far ahead, in months, as the web's Intl.RelativeTimeFormat words it with numeric auto",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "adminTimeInWeeks": "{count, plural, =1{next week} one{in {count} week} other{in {count} weeks}}",
+  "@adminTimeInWeeks": {
+    "description": "admin settings: how far ahead, in weeks, as the web's Intl.RelativeTimeFormat words it with numeric auto",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "adminTimeInYears": "{count, plural, =1{next year} one{in {count} year} other{in {count} years}}",
+  "@adminTimeInYears": {
+    "description": "admin settings: how far ahead, in years, as the web's Intl.RelativeTimeFormat words it with numeric auto",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "adminTimeMonthsAgo": "{count, plural, =1{last month} one{{count} month ago} other{{count} months ago}}",
+  "@adminTimeMonthsAgo": {
+    "description": "admin settings: how long ago, in months, as the web's Intl.RelativeTimeFormat words it with numeric auto",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "adminTimeWeeksAgo": "{count, plural, =1{last week} one{{count} week ago} other{{count} weeks ago}}",
+  "@adminTimeWeeksAgo": {
+    "description": "admin settings: how long ago, in weeks, as the web's Intl.RelativeTimeFormat words it with numeric auto",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "adminTimeYearsAgo": "{count, plural, =1{last year} one{{count} year ago} other{{count} years ago}}",
+  "@adminTimeYearsAgo": {
+    "description": "admin settings: how long ago, in years, as the web's Intl.RelativeTimeFormat words it with numeric auto",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "searchCapped": "Showing the first {limit} of each. Add a word or two to narrow it down.",
+  "@searchCapped": {
+    "description": "Under search results when a list was cut at the server's limit. The web's search.page.capped.",
+    "placeholders": {
+      "limit": {
+        "type": "int"
+      }
+    }
+  },
+  "searchCountCast": "{count, plural, one{{count} person} other{{count} people}}",
+  "@searchCountCast": {
+    "description": "Beside the Cast & crew heading in search. The web's search.count.cast.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "searchCountGenres": "{count, plural, one{{count} genre} other{{count} genres}}",
+  "@searchCountGenres": {
+    "description": "Beside the Genres heading in search. The web's search.count.genres.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "searchCountMovies": "{count, plural, one{{count} movie} other{{count} movies}}",
+  "@searchCountMovies": {
+    "description": "Beside a movie library's heading in search. The web's search.count.movies.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "searchCountProfiles": "{count, plural, one{{count} profile} other{{count} profiles}}",
+  "@searchCountProfiles": {
+    "description": "Beside the Profiles heading in search. The web's search.count.profiles.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "searchCountShows": "{count, plural, one{{count} show} other{{count} shows}}",
+  "@searchCountShows": {
+    "description": "Beside a show library's heading in search. The web's search.count.shows.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "searchCountStudios": "{count, plural, one{{count} studio} other{{count} studios}}",
+  "@searchCountStudios": {
+    "description": "Beside the Studios heading in search. The web's search.count.studios.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "webTitleSeasonCount": "{count, plural, one{{count} season} other{{count} seasons}}",
+  "@webTitleSeasonCount": {
+    "description": "title.seasonCount",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "webTitleSeasonWatched": "Watched",
+  "@webTitleSeasonWatched": {
+    "description": "title.season.watched"
+  },
+  "accountPictureUseProvider": "Use {p1} picture",
+  "@accountPictureUseProvider": {
+    "description": "account.picture.useProvider",
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "playerEndsAt": "Ends at {p1}",
+  "@playerEndsAt": {
+    "description": "player.endsAt",
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "playerSubtitlesNoTracks": "This file has no subtitles",
+  "@playerSubtitlesNoTracks": {
+    "description": "player.subtitles.noTracks"
+  },
+  "playerSubtitlesSdh": "SDH",
+  "@playerSubtitlesSdh": {
+    "description": "player.subtitles.sdh"
+  },
+  "webAccessLibrariesAllHint": "Includes libraries added later.",
+  "@webAccessLibrariesAllHint": {
+    "description": "access.libraries.allHint"
+  },
+  "webAccessBitrateHint": "A file over the limit streams as an encode under it. Downloads aren't limited.",
+  "@webAccessBitrateHint": {
+    "description": "access.bitrate.hint"
+  },
+  "webAccessTranscodeHint": "The server may encode video to fit the limit or a device. Off, a file plays as it is or with its video copied, and one that needs an encode doesn't play.",
+  "@webAccessTranscodeHint": {
+    "description": "access.transcode.hint"
+  },
+  "webAccessDownloadsHint": "Files as they are, and versions made for a device.",
+  "@webAccessDownloadsHint": {
+    "description": "access.downloads.hint"
+  },
+  "webAccessApiTokensHint": "Tokens for scripts and services that use the API as the account.",
+  "@webAccessApiTokensHint": {
+    "description": "access.apiTokens.hint"
+  },
+  "webOidcAccessTitle": "Groups and access",
+  "@webOidcAccessTitle": {
+    "description": "oidc.access.title"
+  },
+  "webOidcAdvancedShow": "Show",
+  "@webOidcAdvancedShow": {
+    "description": "oidc.advanced.show"
+  },
+  "webOidcAdvancedHide": "Hide",
+  "@webOidcAdvancedHide": {
+    "description": "oidc.advanced.hide"
+  },
+  "webStatsLeaderboardJoin": "Share my statistics",
+  "@webStatsLeaderboardJoin": {
+    "description": "stats.leaderboard.join"
+  },
+  "webStatsLeaderboardOnlyYou": "Only you see yourself here. {p1} to take part.",
+  "@webStatsLeaderboardOnlyYou": {
+    "description": "stats.leaderboard.onlyYou",
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "webStatsLeaderboardShare": "Share your statistics",
+  "@webStatsLeaderboardShare": {
+    "description": "stats.leaderboard.share"
+  },
+  "webTranscodingFfmpegPauseKeys": "pause keys",
+  "@webTranscodingFfmpegPauseKeys": {
+    "description": "transcoding.ffmpeg.pauseKeys"
+  },
+  "webTranscodingFfmpegDoviRemoval": "Dolby Vision removal",
+  "@webTranscodingFfmpegDoviRemoval": {
+    "description": "transcoding.ffmpeg.doviRemoval"
+  },
+  "webTranscodingFfmpegTonemapx": "tone mapping (tonemapx)",
+  "@webTranscodingFfmpegTonemapx": {
+    "description": "transcoding.ffmpeg.tonemapx"
+  },
+  "webTranscodingFfmpegLacks": "This build lacks {p1}. Use jellyfin-ffmpeg.",
+  "@webTranscodingFfmpegLacks": {
+    "description": "transcoding.ffmpeg.lacks",
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "webTranscodingEncodingHevcUnavailable": "No HEVC encoder works on this server.",
+  "@webTranscodingEncodingHevcUnavailable": {
+    "description": "transcoding.encoding.hevc.unavailable"
+  },
+  "webTranscodingEncodingAv1Unavailable": "No AV1 encoder works on this server.",
+  "@webTranscodingEncodingAv1Unavailable": {
+    "description": "transcoding.encoding.av1.unavailable"
+  },
+  "webTranscodingToneMappingNoTonemapx": "This ffmpeg lacks tonemapx, so HDR looks washed out without GPU tone mapping. Install jellyfin-ffmpeg.",
+  "@webTranscodingToneMappingNoTonemapx": {
+    "description": "transcoding.toneMapping.noTonemapx"
+  },
+  "webTranscodingAudioNoOpus": "Players get a track as it is when they decode it. The rest becomes AAC, since this ffmpeg lacks libopus.",
+  "@webTranscodingAudioNoOpus": {
+    "description": "transcoding.audio.noOpus"
+  },
+  "webTranscodingAudioVbrUnavailable": "Needs aac_at or libfdk_aac, which this ffmpeg lacks.",
+  "@webTranscodingAudioVbrUnavailable": {
+    "description": "transcoding.audio.vbr.unavailable"
+  },
+  "webTranscodingSegmentsThrottleUnavailable": "Needs jellyfin-ffmpeg.",
+  "@webTranscodingSegmentsThrottleUnavailable": {
+    "description": "transcoding.segments.throttle.unavailable"
+  },
+  "webUsersInvitesExpiresAt": "Expires {p1}",
+  "@webUsersInvitesExpiresAt": {
+    "description": "users.invites.expiresAt",
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "webUsersInvitesDialogDescription": "They open the link, pick a username, and create a passkey.",
+  "@webUsersInvitesDialogDescription": {
+    "description": "users.invites.dialog.description"
+  },
+  "webUsersInvitesDialogGroupsHint": "The new account starts in these groups, and in Everyone.",
+  "@webUsersInvitesDialogGroupsHint": {
+    "description": "users.invites.dialog.groupsHint"
+  },
+  "accountApiTokensNotAllowed": "Your account may not create API tokens.",
+  "@accountApiTokensNotAllowed": {
+    "description": "Account: in place of the create button, when no group allows one"
+  },
+  "accountApiTokensUsedNow": "Used just now",
+  "@accountApiTokensUsedNow": {
+    "description": "Account: an API token the server saw used within the last minute"
+  },
+  "settingsPageSubtitlesDescription": "How captions look",
+  "@settingsPageSubtitlesDescription": {
+    "description": "Settings: the line under Subtitles"
+  },
+  "settingsPageDownloadsDescription": "Videos kept on this device",
+  "@settingsPageDownloadsDescription": {
+    "description": "Settings: the line under Downloads"
+  },
+  "settingsPageAboutDescription": "Version and licenses",
+  "@settingsPageAboutDescription": {
+    "description": "Settings: the line under About"
+  },
+  "webSettingsSectionAccountDescription": "Profile, passkeys, single sign-on, sessions, and API tokens",
+  "@webSettingsSectionAccountDescription": {
+    "description": "settings.section.account.description"
+  },
+  "webSettingsSectionAppearanceDescription": "Language, color scheme, and themes",
+  "@webSettingsSectionAppearanceDescription": {
+    "description": "settings.section.appearance.description"
+  },
+  "webSettingsSectionPlaybackDescription": "Languages, quality, and codecs",
+  "@webSettingsSectionPlaybackDescription": {
+    "description": "settings.section.playback.description"
+  },
+  "webSettingsSectionLibrariesDescription": "Folders Matinee scans for video",
+  "@webSettingsSectionLibrariesDescription": {
+    "description": "settings.section.libraries.description"
+  },
+  "webSettingsSectionUsersDescription": "Accounts and roles",
+  "@webSettingsSectionUsersDescription": {
+    "description": "settings.section.users.description"
+  },
+  "webSettingsSectionAccessDescription": "Groups, libraries, and limits",
+  "@webSettingsSectionAccessDescription": {
+    "description": "settings.section.access.description"
+  },
+  "webSettingsSectionRequestsDescription": "Where requests go, and what fills each library",
+  "@webSettingsSectionRequestsDescription": {
+    "description": "settings.section.requests.description"
+  },
+  "webSettingsSectionAuthenticationDescription": "Passkeys and single sign-on",
+  "@webSettingsSectionAuthenticationDescription": {
+    "description": "settings.section.authentication.description"
+  },
+  "webSettingsSectionTranscodingDescription": "FFmpeg, GPUs, and HDR tone mapping",
+  "@webSettingsSectionTranscodingDescription": {
+    "description": "settings.section.transcoding.description"
+  },
+  "webSettingsSectionTrickplayDescription": "Thumbnails on the seek bar",
+  "@webSettingsSectionTrickplayDescription": {
+    "description": "settings.section.trickplay.description"
+  },
+  "webSettingsSectionNetworkDescription": "Local networks, proxies, and upload speed",
+  "@webSettingsSectionNetworkDescription": {
+    "description": "settings.section.network.description"
+  },
+  "webSettingsSectionJobsDescription": "Background queues and scheduled tasks",
+  "@webSettingsSectionJobsDescription": {
+    "description": "settings.section.jobs.description"
+  },
+  "webSettingsSectionBrandingDescription": "Accent color and login screen",
+  "@webSettingsSectionBrandingDescription": {
+    "description": "settings.section.branding.description"
   }
 }

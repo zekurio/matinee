@@ -227,8 +227,9 @@ final class WatchNext {
       return false;
     }
     final client = _ref.read(sessionHttpProvider);
-    final continuing = await api.home.continueWatching();
-    final next = await api.home.nextUp();
+    // The launcher's row holds a dozen, fewer than Home's.
+    final continuing = await api.home.continueWatching(limit: 12);
+    final next = await api.home.nextUp(limit: 12);
     final programs = watchNextPrograms(continuing, next, l);
     final wanted = {for (final program in programs) ?program.artworkId};
     final missing = await platform.missingArtwork(identity, wanted.toList());

@@ -40,14 +40,9 @@ export function StandingSection(props: { range: StatsRange }) {
   const [open, setOpen] = createSignal<LeaderboardBoard | null>(null)
   const standings = createMemo(() =>
     (board.isSuccess ? board.data.boards : []).flatMap((entry) => {
-      const at = entry.entries.findIndex((place) => place.self)
-      if (at < 0) return []
-      return [
-        {
-          board: entry,
-          places: entry.entries.slice(Math.max(0, at - 1), at + 2),
-        },
-      ]
+      // The server marks the user's place and its neighbors.
+      const places = entry.entries.filter((place) => place.standing)
+      return places.length > 0 ? [{ board: entry, places }] : []
     }),
   )
   return (

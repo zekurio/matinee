@@ -270,10 +270,12 @@ const percents = perLocale(
     }),
 )
 
-/** A whole-number percent, with "<1%" so a small share doesn't read as none. */
-export function percent(value: number, total: number): string {
-  if (total <= 0 || value <= 0) return percents().format(0)
-  const share = value / total
+/**
+ * A share, 0 to 1, as a whole-number percent, with "<1%" so a small share
+ * doesn't read as none.
+ */
+export function percent(share: number): string {
+  if (share <= 0) return percents().format(0)
   return share < 0.01 ? `<${percents().format(0.01)}` : percents().format(share)
 }
 

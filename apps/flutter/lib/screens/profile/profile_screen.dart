@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../api/matinee_api.dart';
+import '../../core/app_log.dart' show textSharerProvider;
 import '../../core/permissions.dart';
 import '../../core/session.dart';
 import '../../kit/kit.dart';
@@ -11,13 +14,15 @@ import '../../media/actions.dart' show mediaChangesProvider;
 import '../../query/failure_view.dart';
 import '../../query/refresh.dart';
 import '../../router.dart';
+import '../settings/settings_screen.dart' show SettingsPage;
 import '../shell/offline_note.dart';
 import '../statistics/statistics_screen.dart' show statisticsPermissions;
 import 'profile_data.dart';
 import 'profile_sections.dart';
 
 /// The profile page, which each tab header's avatar opens over the tabs: who's
-/// signed in, their favorites, their statistics, and what they watched last.
+/// signed in, with Edit and Share, their favorites, their statistics, and
+/// what they watched last.
 /// Their requests are on Explore, and switching server or account and
 /// signing out are in Settings. Offline it's the person alone, since the
 /// rest is the server's.
@@ -127,18 +132,76 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     final recent = loaded.recent ?? const <WatchedEntry>[];
     return [
       header,
+      _ProfileActions(user: user),
       ProfileFavoritesRail(
         favorites: loaded.favorites ?? const <Favorite>[],
         onSeeAll: () => context.push(Routes.favorites),
         emptyTitle: l.favoritesEmpty,
         emptyHint: l.favoritesEmptyHint,
+        private: !loaded.sharing.favorites,
       ),
-      ProfileStatistics(username: user.username, name: user.name, self: true),
+      ProfileStatistics(
+        username: user.username,
+        name: user.name,
+        self: true,
+        private: !loaded.sharing.stats,
+      ),
       if (recent.isNotEmpty)
         ProfileRecentRail(
           entries: recent,
           onSeeAll: () => context.push(Routes.recent),
         ),
     ];
+  }
+}
+
+/// Under one's own name: Edit, which opens Account in Settings, and Share,
+/// which hands the profile's address on the server to the system's share
+/// sheet. Only people with an account there can open it.
+class _ProfileActions extends ConsumerWidget {
+  const _ProfileActions({required this.user});
+
+  final User user;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l = AppLocalizations.of(context);
+    final origin = ref.watch(activeServerProvider);
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: CardMetrics.gutter),
+      child: Row(
+        spacing: 8,
+        children: [
+          if (can(user, Permission.accountUpdate))
+            Expanded(
+              child: MatineeButton(
+                look: ButtonLook.secondary,
+                leading: Lucide.pencil,
+                onPressed: () =>
+                    context.push(Routes.settingsPage(SettingsPage.account.key)),
+                child: Text(l.profileEdit),
+              ),
+            ),
+          if (origin != null)
+            Expanded(
+              child: MatineeButton(
+                look: ButtonLook.secondary,
+                leading: Lucide.share,
+                onPressed: () => unawaited(
+                  ref.read(textSharerProvider)(
+                    l.profileShareTitle(user.name),
+                    Uri.parse(origin)
+                        .resolve(
+                          '/profiles/${Uri.encodeComponent(user.username)}',
+                        )
+                        .toString(),
+                  ),
+                ),
+                child: Text(l.profileShare),
+              ),
+            ),
+        ],
+      ),
+    );
   }
 }

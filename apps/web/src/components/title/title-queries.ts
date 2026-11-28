@@ -9,14 +9,7 @@ import { createMemo, from } from "solid-js"
 
 import { orpc } from "@/lib/rpc"
 
-/** The current season on first arrival, including specials or ungrouped files. */
-export function initialSeason(title: Pick<Title, "seasons" | "next">) {
-  return (
-    title.seasons.find(
-      (season) => season.number === title.next?.seasonNumber,
-    ) ?? title.seasons[0]
-  )
-}
+import { onlySeason } from "./seasons"
 
 export function titleOptions(id: string) {
   return orpc.titles.get.queryOptions({ input: { id } })
@@ -51,7 +44,8 @@ export async function preloadTitle(queryClient: QueryClient, id: string) {
       revalidateIfStale: true,
     })
     .catch(() => undefined)
-  const season = title?.kind === "show" ? initialSeason(title) : undefined
+  // Only a show with one season lists its episodes on its own page.
+  const season = title ? onlySeason(title) : undefined
   if (season)
     await queryClient.prefetchQuery(seasonItemsOptions(id, season.number))
 }

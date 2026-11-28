@@ -716,15 +716,19 @@ class PersonCard extends StatelessWidget {
 /// A short fact in a box: a content rating, outlined, or a file's
 /// resolution or sound, filled.
 class Badge extends StatelessWidget {
-  const Badge(this.text, {super.key, this.outlined = false});
+  const Badge(this.text, {super.key, this.outlined = false, this.icon});
 
   final String text;
   final bool outlined;
+
+  /// A small mark before the text, as a group from the sign-in provider has.
+  final String? icon;
 
   @override
   Widget build(BuildContext context) {
     final colors = MatineeTheme.of(context);
     const shape = BorderRadius.all(Radius.circular(4));
+    final icon = this.icon;
     return DecoratedBox(
       decoration: BoxDecoration(
         borderRadius: shape,
@@ -735,13 +739,25 @@ class Badge extends StatelessWidget {
       ),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-        child: Text(
-          text,
-          maxLines: 1,
-          style: KitText.xs.style(
-            color: colors.foreground.withValues(alpha: .85),
-            weight: FontWeight.w500,
-          ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          spacing: 3,
+          children: [
+            if (icon != null)
+              KitIcon(
+                icon,
+                size: 11,
+                color: colors.foreground.withValues(alpha: .85),
+              ),
+            Text(
+              text,
+              maxLines: 1,
+              style: KitText.xs.style(
+                color: colors.foreground.withValues(alpha: .85),
+                weight: FontWeight.w500,
+              ),
+            ),
+          ],
         ),
       ),
     );

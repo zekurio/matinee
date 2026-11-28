@@ -2,11 +2,12 @@ import 'package:flutter/widgets.dart' hide Title;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../api/matinee_api.dart';
-import '../../kit/motion.dart';
+import '../../kit/kit.dart';
 import '../../l10n/app_localizations.dart';
 import '../../media/actions.dart';
 import '../../media/artwork.dart';
 import '../../media/format.dart';
+import '../../media/metadata_items.dart' show libraryMetadataProvider;
 import '../../query/refresh.dart';
 import '../../router.dart';
 import '../requests/related.dart';
@@ -146,6 +147,7 @@ class _TitleScreenState extends ConsumerState<TitleScreen> with PendingMarks {
               heading,
               ...column,
               if (OverviewDetails.any(title)) OverviewDetails(title: title),
+              _MatchNote(title: title),
             ],
           )
         else ...[
@@ -161,6 +163,7 @@ class _TitleScreenState extends ConsumerState<TitleScreen> with PendingMarks {
           if (title.overview case final overview?)
             Overview(text: overview, tagline: title.tagline, lines: 6),
           if (TitleDetails.any(title)) TitleDetails(title: title),
+          _MatchNote(title: title),
         ],
         if (show) ...[
           if (next != null && showsNextUp(title)) NextUpEpisode(item: next),
@@ -178,6 +181,36 @@ class _TitleScreenState extends ConsumerState<TitleScreen> with PendingMarks {
     return gaps == null
         ? page
         : FollowTitles(titles: gaps.followed, child: page);
+  }
+}
+
+/// Says when a title has no provider match, or waits for one, so a name
+/// in a folder isn't mistaken for a match. Nothing once it matched, and
+/// nothing for a library with no provider.
+class _MatchNote extends ConsumerWidget {
+  const _MatchNote({required this.title});
+
+  final Title title;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    // A matched title has nothing to say, so it doesn't ask.
+    if (title.providerId != null) return const SizedBox.shrink();
+    final provider = ref.watch(libraryMetadataProvider(title.libraryId)).value;
+    if (provider == null) return const SizedBox.shrink();
+    final l = AppLocalizations.of(context);
+    final note = title.provider != null
+        ? l.webTitleMatchNone(provider.name, title.path)
+        : l.webTitleMatchWaiting(provider.name);
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: CardMetrics.gutter),
+      child: Text(
+        note,
+        style: KitText.sm.style(
+          color: MatineeTheme.of(context).mutedForeground,
+        ),
+      ),
+    );
   }
 }
 

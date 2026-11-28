@@ -106,6 +106,7 @@ class _SeasonScreenState extends ConsumerState<SeasonScreen> with PendingMarks {
     final up = Routes.title(title.id);
     final gaps = watchShowGaps(ref, title);
     final partial = gaps?.partialOf(number);
+    final aired = formatDayRange([season.firstAired, season.lastAired], l);
     final page = TitleScaffold(
       gap: 20,
       parent: title.name,
@@ -154,8 +155,12 @@ class _SeasonScreenState extends ConsumerState<SeasonScreen> with PendingMarks {
                         const SizedBox(height: 6),
                         HeadingFacts(
                           facts: [
+                            ?season.firstAired?.substring(0, 4),
                             l.mediaEpisodeCount(season.itemCount),
-                            l.titleSeasonWatchedCount(season.watchedCount),
+                            if (season.watchedCount >= season.itemCount)
+                              l.webTitleSeasonWatched
+                            else if (season.watchedCount > 0)
+                              l.titleSeasonWatchedCount(season.watchedCount),
                           ],
                           contentRating: title.contentRating,
                           rating: season.rating,
@@ -169,6 +174,18 @@ class _SeasonScreenState extends ConsumerState<SeasonScreen> with PendingMarks {
           ),
         ),
         if (season.overview case final overview?) Overview(text: overview),
+        if (TitleDetails.any(
+          title,
+          crew: const [CreditKind.creator],
+          aired: aired,
+          airedOnly: true,
+        ))
+          TitleDetails(
+            title: title,
+            crew: const [CreditKind.creator],
+            aired: aired,
+            airedOnly: true,
+          ),
         ActionRow(
           play: next,
           watched: watched,

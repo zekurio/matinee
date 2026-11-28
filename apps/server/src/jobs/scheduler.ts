@@ -207,6 +207,15 @@ export async function stopTasks(): Promise<void> {
   await Promise.all(runs)
 }
 
+/**
+ * A run's progress as a whole percent, rounded down so it reads 100 only
+ * at the end. The nudge keeps 0.29, which multiplies out to 28.999…, at 29.
+ */
+export function percentOf(progress: number | null): number | null {
+  if (progress === null) return null
+  return Math.max(0, Math.min(100, Math.floor(progress * 100 + 1e-9)))
+}
+
 function toStatus(task: Task): ScheduledTask {
   const { definition, running } = task
   return {
@@ -222,6 +231,7 @@ function toStatus(task: Task): ScheduledTask {
       definition.intervalMs === null ? null : definition.intervalMs / 1000,
     startedAt: running?.startedAt ?? null,
     progress: running?.progress ?? null,
+    percent: percentOf(running?.progress ?? null),
     lastRun: task.last,
     nextRunAt: task.nextRunAt,
   }

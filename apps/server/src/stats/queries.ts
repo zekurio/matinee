@@ -24,7 +24,9 @@ import {
   viewerStates,
 } from "../media/items"
 import { liveSessions } from "./live"
+import { liveAudio, liveDuration, liveVideo, streamNames } from "./now-playing"
 import { activityOf, bucketsOf, dated, knownZone, scopeOf } from "./range"
+import { watchScaleTop } from "./scale"
 import { methodsOf, namedCounts, transcodingOf, usersOf } from "./server"
 import { runningStreams } from "./sessions"
 import { isPlay, playCount, watchedSum } from "./sql"
@@ -131,6 +133,9 @@ async function collectWatchStats(
     unit,
     totals: watchTotals,
     buckets,
+    scaleTop: watchScaleTop(
+      Math.max(0, ...buckets.map((bucket) => bucket.watchSeconds)),
+    ),
     activity,
     genres: genresOf(titles),
     titles: top.map((entry): TitleStat => ({
@@ -202,31 +207,37 @@ export async function liveActivity(viewer: Viewer): Promise<LiveActivity> {
   const answeredAt = Date.now()
   const encoding = encodingSessions()
   return {
-    sessions: rows.map(({ session, owner }) => ({
-      user: profileUser(owner),
-      item: session.mediaItemId
+    sessions: rows.map(({ session, owner }) => {
+      const item = session.mediaItemId
         ? (items.get(session.mediaItemId) ?? null)
-        : null,
-      method: session.method,
-      videoCodec: session.videoCodec,
-      audioCodec: session.audioCodec,
-      audioConverted: session.audioConverted,
-      audioEncoder: session.audioConverted ? session.audioEncoder : null,
-      videoEncoder: session.videoEncoder,
-      hardwareEncoding: session.hardwareEncoding,
-      hardwareDecoding: session.hardwareDecoding,
-      toneMapper: session.toneMapper,
-      quality: session.method === "direct" ? null : session.quality,
-      positionSeconds: session.positionSeconds,
-      reportAgeSeconds: Math.max(
-        0,
-        (answeredAt - session.updatedAt.getTime()) / 1000,
-      ),
-      paused: session.paused,
-      client: session.client,
-      startedAt: session.startedAt,
-      streaming: running.sessions.has(session.id) || encoding.has(session.id),
-    })),
+        : null
+      return {
+        user: profileUser(owner),
+        item,
+        method: session.method,
+        videoCodec: session.videoCodec,
+        audioCodec: session.audioCodec,
+        audioConverted: session.audioConverted,
+        audioEncoder: session.audioConverted ? session.audioEncoder : null,
+        videoEncoder: session.videoEncoder,
+        hardwareEncoding: session.hardwareEncoding,
+        hardwareDecoding: session.hardwareDecoding,
+        toneMapper: session.toneMapper,
+        quality: session.method === "direct" ? null : session.quality,
+        positionSeconds: session.positionSeconds,
+        reportAgeSeconds: Math.max(
+          0,
+          (answeredAt - session.updatedAt.getTime()) / 1000,
+        ),
+        paused: session.paused,
+        client: session.client,
+        startedAt: session.startedAt,
+        streaming: running.sessions.has(session.id) || encoding.has(session.id),
+        durationSeconds: liveDuration(item),
+        video: liveVideo(session, item),
+        audio: liveAudio(session, item),
+      }
+    }),
     streams: running.total,
   }
 }
@@ -256,6 +267,7 @@ export async function sessionStream(
     streaming:
       runningStreams().sessions.has(session.id) ||
       encodingSessions().has(session.id),
+    ...streamNames(session),
   }
 }
 

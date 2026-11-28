@@ -27,9 +27,14 @@ export function creditLabel(kind: CreditKind, count = 1): string {
   return tr(`people.credit.${kind}`, { count })
 }
 
-function PersonLink(props: { name: string }) {
+function PersonLink(props: { name: string; tmdbId?: string | null }) {
   return (
-    <Link to="/people/$name" params={{ name: props.name }} class={textLink}>
+    <Link
+      to="/people/$name"
+      params={{ name: props.name }}
+      search={{ tmdb: props.tmdbId ? Number(props.tmdbId) : undefined }}
+      class={textLink}
+    >
       {props.name}
     </Link>
   )
@@ -42,11 +47,11 @@ export function CrewFacts(props: {
     crewKinds
       .map((kind) => ({
         kind,
-        names: props.title.credits
+        people: props.title.credits
           .filter((person) => person.kind === kind)
-          .map((person) => person.name),
+          .map((person) => ({ name: person.name, tmdbId: person.tmdbId })),
       }))
-      .filter((group) => group.names.length > 0),
+      .filter((group) => group.people.length > 0),
   )
   const studios = createMemo(() => props.title.studios.slice(0, 2))
   return (
@@ -57,11 +62,11 @@ export function CrewFacts(props: {
             <div class="flex min-w-0 gap-2">
               <dt class="text-muted-foreground shrink-0">
                 {tr(`people.credit.${group().kind}`, {
-                  count: group().names.length,
+                  count: group().people.length,
                 })}
               </dt>
               <dd class="text-foreground/85 min-w-0">
-                <CrewNames names={group().names} />
+                <CrewNames people={group().people} />
               </dd>
             </div>
           )}
@@ -81,15 +86,21 @@ export function CrewFacts(props: {
   )
 }
 
-/** Up to three names as links to their people, and how many more. */
-export function CrewNames(props: { names: string[] }) {
+/** Up to three people as links to their pages, and how many more. */
+export function CrewNames(props: {
+  people: { name: string; tmdbId: string | null }[]
+}) {
   const parts = createMemo(() => {
-    const count = props.names.length
-    const shown = props.names.slice(0, maxNames)
+    const count = props.people.length
+    const shown = props.people.slice(0, maxNames).map((person) => person.name)
     if (count > maxNames)
       shown.push(tr("people.more", { count: count - maxNames }))
     return conjunctionList().formatToParts(shown)
   })
+  // The credit's TMDB id, so two people with one name open their own pages.
+  const ids = createMemo(
+    () => new Map(props.people.map((person) => [person.name, person.tmdbId])),
+  )
   return (
     <For each={parts()} keyed={false}>
       {(part, index) => (
@@ -97,7 +108,7 @@ export function CrewNames(props: { names: string[] }) {
           when={part().type === "element" && index < maxNames * 2 - 1}
           fallback={part().value}
         >
-          <PersonLink name={part().value} />
+          <PersonLink name={part().value} tmdbId={ids().get(part().value)} />
         </Show>
       )}
     </For>
@@ -125,6 +136,9 @@ export function CastRail(props: { credits: Credit[] }) {
               <Link
                 to="/people/$name"
                 params={{ name: person().name }}
+                search={{
+                  tmdb: person().tmdbId ? Number(person().tmdbId) : undefined,
+                }}
                 class="group focus-visible:ring-ring focus-visible:ring-offset-background block rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-offset-2"
               >
                 <figure class="text-center">

@@ -1,8 +1,9 @@
 import type { MediaItem, Title } from "@matinee/contracts"
 import type { JSX } from "@solidjs/web"
+import { skipToken, useQuery } from "@tanstack/solid-query"
 import { Link } from "@tanstack/solid-router"
 import { Play } from "lucide"
-import { createMemo, For, Show } from "solid-js"
+import { createMemo, createSignal, For, Show } from "solid-js"
 
 import { ActionsMenu } from "@/components/actions-menu"
 import { FavoriteButton } from "@/components/favorite-button"
@@ -21,12 +22,15 @@ import {
   present,
   timeLeft,
 } from "@/lib/media"
+import { orpc } from "@/lib/rpc"
 
+import { FilePicker } from "./file-picker"
 import { HeaderOverview } from "./header-overview"
 import { MediaInfo } from "./media-info"
 import { Score } from "./score"
 import { releasedOn, TitleDetails } from "./title-details"
 import { MatchNote } from "./title-menu"
+import { TrailerButton } from "./trailer-button"
 
 export const headingTop =
   "pt-[max(10rem,30vh)] sm:pt-[max(4rem,calc(min(46vh,420px)-150px))]"
@@ -62,7 +66,24 @@ export function TitleHeader(props: {
       props.title.next ? frame(props.title.next.id, "large") : null,
     ),
   )
-  const movie = () => props.title.kind === "movie" && props.title.next
+  // A movie's files, for the picker one with more than one has.
+  const files = useQuery(() =>
+    orpc.titles.items.queryOptions({
+      input: props.title.kind === "movie" ? { id: props.title.id } : skipToken,
+    }),
+  )
+  const movieFiles = () => (files.isSuccess ? files.data : [])
+  const [picked, setPicked] = createSignal<string>()
+  // A movie plays the file picked, else the one the server names.
+  const movie = () =>
+    props.title.kind === "movie"
+      ? (movieFiles().find((file) => file.id === picked()) ?? props.title.next)
+      : null
+  const play = () => (props.title.kind === "movie" ? movie() : props.title.next)
+  const started = () =>
+    Boolean(
+      props.title.next?.progress && !props.title.next.progress.completed,
+    ) || props.title.seasons.some((season) => season.watchedCount > 0)
   return (
     <DetailHero
       labelledBy="title-name"
@@ -93,10 +114,12 @@ export function TitleHeader(props: {
           {props.title.originalName}
         </p>
       </Show>
-      <TitleFacts title={props.title} />
+      <TitleFacts title={props.title} file={movie()} />
       <div class={heroActions}>
-        <Show when={props.title.next}>
-          {(item) => <PlayButton item={item()} />}
+        <Show when={play()}>{(item) => <PlayButton item={item()} />}</Show>
+        {/* Until the viewer has started it, as after that they know it. */}
+        <Show when={!started()}>
+          <TrailerButton trailers={props.title.trailers} />
         </Show>
         <Show when={props.title.itemCount > 0}>
           <WatchedButton watched={props.watched} />
@@ -106,13 +129,26 @@ export function TitleHeader(props: {
           target={{
             kind: "title",
             title: props.title,
-            file: props.title.next,
+            file: play(),
           }}
           look="page"
         />
       </div>
       <div class={heroBody}>
-        <Show when={movie()}>{(item) => <MediaInfo item={item()} />}</Show>
+        <Show when={movie()}>
+          {(item) => (
+            <>
+              <MediaInfo item={item()} />
+              <Show when={movieFiles().length > 1}>
+                <FilePicker
+                  files={movieFiles()}
+                  selected={item()}
+                  onSelect={(file) => setPicked(file.id)}
+                />
+              </Show>
+            </>
+          )}
+        </Show>
         <OverviewAndDetails
           tagline={props.title.tagline}
           overview={props.title.overview}
@@ -206,22 +242,17 @@ export function OverviewAndDetails(props: {
   )
 }
 
-function TitleFacts(props: { title: Title }) {
+function TitleFacts(props: { title: Title; file: MediaItem | null }) {
   const facts = createMemo(() => {
     const title = props.title
-    const numbered = title.seasons.filter(
-      (season) => season.number !== null && season.number > 0,
-    )
-    const seconds = title.next?.durationSeconds
+    const extent = title.extent
     return [
       title.year,
-      title.kind === "movie"
-        ? formatRuntime(
-            title.runtimeMinutes ?? (seconds ? Math.round(seconds / 60) : null),
-          )
-        : numbered.length > 1
-          ? tr("title.seasonCount", { count: numbered.length })
-          : tr("title.episodeCount", { count: title.itemCount }),
+      extent === null
+        ? formatRuntime(title.runtimeMinutes)
+        : extent.unit === "seasons"
+          ? tr("title.seasonCount", { count: extent.count })
+          : tr("title.episodeCount", { count: extent.count }),
       title.kind === "show" && title.status
         ? tr(`metadata.status.${title.status}`)
         : null,
@@ -229,11 +260,7 @@ function TitleFacts(props: { title: Title }) {
       .filter(Boolean)
       .join(" · ")
   })
-  const flags = createMemo(() =>
-    props.title.kind === "movie" && props.title.next
-      ? mediaFlags(props.title.next)
-      : [],
-  )
+  const flags = createMemo(() => (props.file ? mediaFlags(props.file) : []))
   return (
     <div class="text-foreground/80 mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-sm">
       <Show when={facts()}>

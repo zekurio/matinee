@@ -106,7 +106,7 @@ class OfflinePlaybackSession extends ChangeNotifier
   @override
   WebVtt? captions;
   @override
-  (PlaybackNotice, Object?)? notice;
+  (PlayerNotice, Object?)? notice;
 
   /// The episodes either side, from the server while it answers, and from
   /// the downloads on the device when it doesn't.
@@ -208,6 +208,22 @@ class OfflinePlaybackSession extends ChangeNotifier
   bool burnsIn(SubtitleTrack track) => false;
 
   @override
+  int subtitleDelay = 0;
+
+  @override
+  SubtitleDelayLock? get subtitleDelayLock =>
+      subtitleDelayLockOf(this, moves: mpv || _captionFile(_show()) != null);
+
+  @override
+  Future<void> setSubtitleDelay(int ms) async {
+    if (_closed || ms == subtitleDelay) return;
+    subtitleDelay = ms;
+    notifyListeners();
+    if (!mpv || !_canChange) return;
+    await _command(() => player.setSourceTracks(_tracks(_show())));
+  }
+
+  @override
   Uri? artworkUrl(String id) => _artwork?.call(id);
 
   /// The episodes either side, once the server or the downloads say.
@@ -297,6 +313,8 @@ class OfflinePlaybackSession extends ChangeNotifier
         _ => null,
       },
       subtitleUrl: _playerCaptions ? _captionFile(show) : null,
+      // mpv shows a cue at its time less this, so a delay adds to it.
+      subtitleOffset: -subtitleDelay / 1000,
     );
   }
 
@@ -334,7 +352,7 @@ class OfflinePlaybackSession extends ChangeNotifier
       captions = cues;
     } on Exception {
       if (_closed || request != _captionRequest) return;
-      notice = (PlaybackNotice.subtitleFailed, null);
+      notice = (PlayerNotice.subtitleFailed, null);
       diagnostics?.note(DiagnosticsNote.subtitleLoadFailed);
     }
     notifyListeners();

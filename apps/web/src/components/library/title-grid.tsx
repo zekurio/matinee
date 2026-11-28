@@ -319,7 +319,11 @@ function TitleResults(props: {
             <li>
               <PosterCard
                 title={title()}
-                detail={cardDetail(title(), props.list.order().sort)}
+                detail={cardDetail(
+                  title(),
+                  props.list.order().sort,
+                  props.kind,
+                )}
               />
             </li>
           )}

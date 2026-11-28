@@ -377,15 +377,22 @@ class Downloads extends Notifier<DownloadsList> {
     required bool primary,
   }) {
     final source = original.where((track) => track.index == planned.index);
+    final format = planned.codec.toUpperCase();
+    final detail = source.firstOrNull?.detail;
     return AudioTrack(
       index: planned.index,
       label: planned.label,
       language: planned.language,
       title: source.firstOrNull?.title,
       codec: planned.codec,
-      format: planned.codec.toUpperCase(),
+      format: format,
       channels: planned.channels,
       layout: source.firstOrNull?.layout,
+      detail: AudioTrackDetail(
+        format: format,
+        layout: detail?.layout,
+        channels: detail?.channels,
+      ),
       primary: primary,
     );
   }

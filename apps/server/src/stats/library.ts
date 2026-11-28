@@ -18,7 +18,14 @@ import {
   visibleTitles,
 } from "../access/visible"
 import { db } from "../db"
+import {
+  audioCodecRows,
+  dynamicRangeRows,
+  resolutionRows,
+  videoCodecRows,
+} from "./names"
 import { knownZone, planBuckets, sinceStart, todayIn } from "./range"
+import { growthScale } from "./scale"
 import { fileDuration } from "./sql"
 
 // When a file arrived: when it appeared on its disk, or when a scan found
@@ -161,7 +168,7 @@ async function growthOf(
 async function qualityBy(
   viewer: Seer,
   label: SQL<string>,
-): Promise<QualityStat[]> {
+): Promise<Omit<QualityStat, "label">[]> {
   const files = count()
   return db
     .select({ name: label, files, sizeBytes: sizeSum() })
@@ -189,7 +196,7 @@ async function librariesOf(viewer: Seer): Promise<LibraryShare[]> {
     .leftJoin(mediaItem, eq(mediaItem.libraryId, library.id))
     .where(visibleLibraries(viewer))
     .groupBy(library.id)
-    .orderBy(asc(library.name))
+    .orderBy(desc(sizeSum()), asc(library.name))
   return rows
 }
 
@@ -209,15 +216,25 @@ export async function libraryStats(
       qualityBy(viewer, audioCodec),
       librariesOf(viewer),
     ])
+  const arrived = growth.buckets.reduce(
+    (sum, bucket) => ({
+      movies: sum.movies + bucket.movies,
+      episodes: sum.episodes + bucket.episodes,
+      sizeBytes: sum.sizeBytes + bucket.sizeBytes,
+    }),
+    { movies: 0, episodes: 0, sizeBytes: 0 },
+  )
   return {
     range: input.range,
     unit: growth.unit,
     totals,
     growth: growth.buckets,
-    resolutions,
-    videoCodecs,
-    dynamicRange: dynamic,
-    audioCodecs: audio,
+    growthScale: growthScale(growth.buckets.map((bucket) => bucket.totalFiles)),
+    arrived,
+    resolutions: resolutionRows(resolutions),
+    videoCodecs: videoCodecRows(videoCodecs),
+    dynamicRange: dynamicRangeRows(dynamic),
+    audioCodecs: audioCodecRows(audio),
     libraries,
   }
 }

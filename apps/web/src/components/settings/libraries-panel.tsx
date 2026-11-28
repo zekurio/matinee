@@ -212,7 +212,19 @@ function LibraryRow(props: { library: Library; onEdit: () => void }) {
         <h4 class="truncate text-sm leading-5 font-medium">
           {props.library.name}
         </h4>
-        <Show when={props.library.scanning || props.library.refreshing}>
+        <Show
+          when={props.library.scanning || props.library.refreshing}
+          fallback={
+            <p class="text-muted-foreground text-13px leading-5">
+              {[
+                tr("browse.titleCount", { count: props.library.titleCount }),
+                provider()?.name,
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+            </p>
+          }
+        >
           <p class="text-muted-foreground text-13px flex items-center gap-1.5 leading-5">
             <Spinner class="size-3.5" />
             {props.library.scanning

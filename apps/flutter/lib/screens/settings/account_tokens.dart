@@ -23,6 +23,10 @@ final accountApiTokensProvider = serverQuery(
   (api) => api.account.apiTokens.list(),
 );
 
+/// The server moves a token's last use at most once a minute, so one that
+/// moved reads as just now.
+const _lastUsedStep = Duration(minutes: 1);
+
 /// The tokens the account calls the API with, and making, changing, and
 /// revoking them.
 class AccountApiTokensSection extends ConsumerStatefulWidget {
@@ -121,6 +125,8 @@ class AccountApiTokensSectionState
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: 12,
         children: [
+          // Says why there's no create button, with tokens or without.
+          if (!mayCreate) Note(l.accountApiTokensNotAllowed),
           if (list != null)
             if (list.isEmpty)
               Note(l.accountApiTokensEmpty)
@@ -163,6 +169,15 @@ class _ApiTokenRow extends StatelessWidget {
     return date == null ? '—' : DateFormat.yMMMd(l.localeName).format(date);
   }
 
+  /// When the server last saw the token used: just now, within the minute
+  /// it changes at most, or the date.
+  String _used(String at, AppLocalizations l) {
+    final used = DateTime.tryParse(at);
+    return used != null && DateTime.now().difference(used) < _lastUsedStep
+        ? l.accountApiTokensUsedNow
+        : l.accountApiTokensUsed(_date(at, l));
+  }
+
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
@@ -170,10 +185,7 @@ class _ApiTokenRow extends StatelessWidget {
     final used = token.lastUsedAt;
     final details = [
       l.accountApiTokensCreated(_date(token.createdAt, l)),
-      if (used == null)
-        l.accountApiTokensNeverUsed
-      else
-        l.accountApiTokensUsed(_date(used, l)),
+      if (used == null) l.accountApiTokensNeverUsed else _used(used, l),
     ].join(' · ');
     return Container(
       padding: const EdgeInsets.all(14),

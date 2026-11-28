@@ -50,6 +50,9 @@ export type AudioLanguage = t.infer<typeof AudioLanguage>
 /** How far the players' settings offer to skip, in seconds. */
 export const SKIP_STEPS = [5, 10, 15, 20, 30, 45, 60] as const
 
+/** The speeds a player offers, from half to double, 1 for normal. */
+export const PLAYBACK_SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2] as const
+
 /** Seconds a skip button or key moves. */
 export const SkipSeconds = t.number().int().min(1).max(120)
 
@@ -145,6 +148,8 @@ export const PlaybackOptions = t.object({
   downloadVideoPresets: t.array(DownloadVideoPreset),
   /** Allowed skip lengths in seconds, smallest first. */
   skipSteps: t.array(t.number().int()),
+  /** The speeds the player's speed menu offers, slowest first, 1 among them. */
+  speeds: t.array(t.number().positive()),
   /**
    * The codecs an encode can produce here, H.264 first. A player lists the
    * ones it wants in `mediaHlsPath()`. Empty when the server may not

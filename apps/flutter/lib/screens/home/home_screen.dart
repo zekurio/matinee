@@ -13,6 +13,7 @@ import '../../media/layout.dart';
 import '../../query/failure_view.dart';
 import '../../query/refresh.dart';
 import '../../router.dart';
+import '../library/list_choices.dart' show choicesProvider, mediaList;
 import 'featured_carousel.dart';
 import 'home_data.dart';
 import 'home_layout.dart';
@@ -261,7 +262,8 @@ class _RecommendationRail extends StatelessWidget {
 }
 
 /// A library's newest titles: its heading over blank cards while they
-/// load, "Nothing here yet" when it has none.
+/// load, "Nothing here yet" when it has none. The heading opens Media on
+/// that library, newest first.
 class _LibraryShelf extends ConsumerWidget {
   const _LibraryShelf({required this.library});
 
@@ -270,19 +272,40 @@ class _LibraryShelf extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l = AppLocalizations.of(context);
+    final colors = MatineeTheme.of(context);
     final title = l.browseRecentlyAdded(library.name);
     final size = railCardSize(context, RailArt.poster);
+    final action = library.scanning
+        ? Row(
+            mainAxisSize: MainAxisSize.min,
+            spacing: 6,
+            children: [
+              Spinner(size: 14, color: colors.mutedForeground),
+              Text(
+                l.browseHomeScanning,
+                style: KitText.sm.style(color: colors.mutedForeground),
+              ),
+            ],
+          )
+        : null;
     final entries = ref.watch(shelfProvider(library.id)).value;
     if (entries == null) {
       return RailSkeleton(
         label: l.loadingInProgress,
         title: title,
+        action: action,
         itemWidth: size.width,
         aspectRatio: CardMetrics.poster,
       );
     }
     return Rail(
       title: title,
+      action: action,
+      onSeeAll: () {
+        ref.read(choicesProvider(mediaList).notifier).newestIn(library.id);
+        context.go(Routes.media);
+      },
+      seeAllLabel: l.commonSeeAll,
       itemWidth: size.width,
       itemHeight: size.height,
       itemCount: entries.length,
@@ -300,19 +323,41 @@ class _NoLibraries extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l = AppLocalizations.of(context);
+    final colors = MatineeTheme.of(context);
     final admin = switch (ref.watch(authStateProvider)) {
       // Whoever may add one is shown how.
       SignedIn(:final user) => can(user, Permission.libraryCreate),
       _ => false,
     };
+    final name = switch (ref.watch(authStateProvider)) {
+      SignedIn(:final user) => user.displayName ?? user.username,
+      _ => '',
+    };
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 48),
-      child: EmptyState(
-        icon: admin ? Lucide.folderPlus : Lucide.popcorn,
-        title: admin ? l.browseHomeNoLibraries : l.browseHomeNothingYet,
-        message: admin
-            ? l.browseHomeNoLibrariesAdmin
-            : l.browseHomeNothingYetDescription,
+      padding: const EdgeInsets.fromLTRB(
+        CardMetrics.gutter,
+        8,
+        CardMetrics.gutter,
+        48,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 24,
+        children: [
+          Text(
+            l.browseHomeWelcome(name),
+            style: KitText.xxl
+                .style(color: colors.foreground, weight: FontWeight.w600)
+                .copyWith(letterSpacing: KitText.xxl.size * -.025),
+          ),
+          EmptyState(
+            icon: admin ? Lucide.folderPlus : Lucide.popcorn,
+            title: admin ? l.browseHomeNoLibraries : l.browseHomeNothingYet,
+            message: admin
+                ? l.browseHomeNoLibrariesAdmin
+                : l.browseHomeNothingYetDescription,
+          ),
+        ],
       ),
     );
   }

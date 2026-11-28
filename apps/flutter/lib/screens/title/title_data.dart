@@ -97,14 +97,16 @@ bool showsNextUp(Title title) {
       title.seasons.length > 1;
 }
 
-/// A title's facts: its year, then its episode count or runtime, then a
-/// show's status in the app's language.
+/// A title's facts: its year, then a show's seasons or episodes as the
+/// server counts them, or a movie's runtime, then a show's status in the
+/// app's language.
 List<String> titleFacts(Title title, AppLocalizations l) => [
   ?title.year?.toString(),
-  if (title.isShow)
-    l.mediaEpisodeCount(title.itemCount)
-  else
-    ?formatRuntime(title.runtimeMinutes, l),
+  ?switch (title.extent) {
+    TitleExtent(unit: 'seasons', :final count) => l.webTitleSeasonCount(count),
+    TitleExtent(:final count) => l.mediaEpisodeCount(count),
+    null => formatRuntime(title.runtimeMinutes, l),
+  },
   if (title.isShow) ?titleStatusName(title.status, l),
 ];
 
@@ -118,10 +120,11 @@ String? titleStatusName(String? status, AppLocalizations l) => switch (status) {
   _ => null,
 };
 
-/// An episode's facts: its air date, then its runtime.
+/// An episode's facts: its air date, then the time left while it's in
+/// progress or its runtime.
 List<String> episodeFacts(MediaItem item, AppLocalizations l) => [
   ?formatDay(item.episode?.airDate, l),
-  ?formatRuntime(runtimeMinutes(item), l),
+  ?(timeLeft(item, l) ?? formatRuntime(runtimeMinutes(item), l)),
 ];
 
 /// The trailer to offer: the first in the app's language, else the

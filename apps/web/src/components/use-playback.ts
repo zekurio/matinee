@@ -2,6 +2,8 @@ import type { PlaybackQuality } from "@matinee/contracts"
 import { onSettled } from "solid-js"
 
 import { canSeekTo, hasPlayed } from "@/components/playback-source"
+import { tr } from "@/i18n"
+import { ShownError } from "@/lib/shown-error"
 import { selectAudio as selectAudioOf, type PlayerStore } from "@/stores/player"
 import { usePlayerPreferencesStore } from "@/stores/player-preferences"
 
@@ -59,6 +61,7 @@ export function usePlayback(options: PlaybackOptions) {
     starters,
   )
   const onError = errorFallback(core, clock.position, starters)
+  watchStall(options)
 
   return {
     // The playlist goes to hls.js or the browser; the video gets no src.
@@ -92,6 +95,49 @@ export function usePlayback(options: PlaybackOptions) {
 }
 
 export type Playback = ReturnType<typeof usePlayback>
+
+/** How long the picture may buffer with nothing arriving before it says so. */
+const STALL_NOTICE_MS = 10_000
+/** How long before the source counts as gone. */
+const STALL_LIMIT_MS = 60_000
+
+/**
+ * Watches for a picture that buffers while nothing arrives, as the Flutter
+ * app does: after ten seconds the spinner says it waits on the server, and
+ * after a minute the player gives up on the source and offers a retry.
+ */
+function watchStall(options: PlaybackOptions) {
+  const { store } = options
+  onSettled(() => {
+    let mark: string | null = null
+    let since = 0
+    const timer = window.setInterval(() => {
+      const state = store.getState()
+      // A source on its way, a scrub, or a pause isn't the server stalling.
+      const buffering =
+        state.waiting &&
+        state.playing &&
+        state.pending === null &&
+        state.scrub === null
+      const at = `${state.time}:${state.buffered}`
+      const now = performance.now()
+      if (!buffering || at !== mark) {
+        mark = buffering ? at : null
+        since = now
+        if (state.stalled) state.setStalled(false)
+        return
+      }
+      const waited = now - since
+      if (waited >= STALL_LIMIT_MS) {
+        state.setStalled(false)
+        options.onFailed(new ShownError(tr("player.error.unreachable")))
+      } else if (waited >= STALL_NOTICE_MS && !state.stalled) {
+        state.setStalled(true)
+      }
+    }, 250)
+    return () => window.clearInterval(timer)
+  })
+}
 
 function seeker(
   { video, store, refs }: PlaybackCore,

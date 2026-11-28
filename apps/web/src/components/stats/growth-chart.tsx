@@ -1,4 +1,9 @@
-import type { LibraryGrowthBucket, StatsUnit } from "@matinee/contracts"
+import type {
+  GrowthScale,
+  LibraryArrivals,
+  LibraryGrowthBucket,
+  StatsUnit,
+} from "@matinee/contracts"
 import { cn } from "@matinee/ui/lib/utils"
 import { createMemo, createSignal, For, Show } from "solid-js"
 
@@ -6,16 +11,14 @@ import { perLocale, tr } from "@/i18n"
 import { formatBytes, formatCount } from "@/lib/format"
 import { bucketAxisLabel, bucketName } from "@/lib/stats"
 
-import { axisTicks, niceCeiling } from "./bucket-bars"
+import { axisTicks } from "./bucket-bars"
 
 const lists = perLocale(
   (locale) => new Intl.ListFormat(locale, { type: "conjunction" }),
 )
 
 /** What arrived in a bucket: "15 movies and 31 episodes, 233 GB". */
-function arrivals(
-  bucket: Pick<LibraryGrowthBucket, "movies" | "episodes" | "sizeBytes">,
-): string {
+function arrivals(bucket: LibraryArrivals): string {
   const parts = [
     bucket.movies > 0 ? tr("stats.movies", { count: bucket.movies }) : null,
     bucket.episodes > 0
@@ -42,22 +45,6 @@ function describe(bucket: LibraryGrowthBucket): string {
   return tr("stats.growth.heldAdded", { held, arrived: arrivals(bucket) })
 }
 
-/**
- * The plot's scale. The libraries only grow by a little of what they
- * hold in most ranges, so from zero the line would run flat along the
- * top. The scale starts a step under the lowest count instead, unless
- * that is near zero anyway.
- */
-function scale(counts: number[]): { bottom: number; top: number } {
-  const max = Math.max(0, ...counts)
-  const min = Math.min(max, ...counts)
-  const fromZero = { bottom: 0, top: niceCeiling(max) }
-  const step = niceCeiling(Math.max(max - min, max / 50, 1) / 4)
-  const bottom = Math.max(0, (Math.floor(min / step) - 1) * step)
-  const top = (Math.floor(max / step) + 1) * step
-  return bottom < top / 4 ? fromZero : { bottom, top }
-}
-
 /** How far across the plot bucket `index` of `count` sits, in percent. */
 function xAt(index: number, count: number): number {
   return count <= 1 ? 50 : (index / (count - 1)) * 100
@@ -78,6 +65,10 @@ function tickAlign(index: number, count: number) {
 export function GrowthChart(props: {
   buckets: LibraryGrowthBucket[]
   unit: StatsUnit
+  /** The server's scale for the counts, `LibraryStats.growthScale`. */
+  scale: GrowthScale
+  /** What arrived in the whole range, `LibraryStats.arrived`. */
+  arrived: LibraryArrivals
   class?: string
 }) {
   const [active, setActive] = createSignal<number | null>(null)
@@ -86,15 +77,7 @@ export function GrowthChart(props: {
   // Worked out once per answer; pointing moves only the marker and the caption.
   const chart = createMemo(() => {
     const buckets = props.buckets
-    const { bottom, top } = scale(buckets.map((bucket) => bucket.totalFiles))
-    const added = buckets.reduce(
-      (sum, bucket) => ({
-        movies: sum.movies + bucket.movies,
-        episodes: sum.episodes + bucket.episodes,
-        sizeBytes: sum.sizeBytes + bucket.sizeBytes,
-      }),
-      { movies: 0, episodes: 0, sizeBytes: 0 },
-    )
+    const { bottom, top } = props.scale
     // `y` counts up from the baseline, in percent of the plot's height.
     const points = buckets.map((bucket, index) => ({
       x: xAt(index, buckets.length),
@@ -113,7 +96,7 @@ export function GrowthChart(props: {
     return {
       bottom,
       top,
-      summary: arrivals(added),
+      summary: arrivals(props.arrived),
       points,
       line: `M${segments.join(" L")}`,
       area: `M${drawn[0]?.x ?? 0} 100 L${segments.join(" L")} L${drawn.at(-1)?.x ?? 100} 100 Z`,

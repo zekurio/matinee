@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:intl/intl.dart';
 
 import '../api/matinee_api.dart';
+import '../core/display_names.dart';
 import '../l10n/app_localizations.dart';
 
 /// What a file is called, as the server worked it out (`MediaItem.label`), with
@@ -106,6 +107,22 @@ String? formatDay(String? day, AppLocalizations l) {
   return formatDate(parsed, l);
 }
 
+/// The first and last of [days] as the app's language writes a range, or
+/// the one day when they're the same; null when none parses.
+String? formatDayRange(Iterable<String?> days, AppLocalizations l) {
+  final dates = <DateTime>[];
+  for (final day in days) {
+    if (day == null) continue;
+    if (DateTime.tryParse(day) case final parsed?) dates.add(parsed);
+  }
+  if (dates.isEmpty) return null;
+  dates.sort();
+  final first = dates.first;
+  final last = dates.last;
+  if (first.isAtSameMomentAs(last)) return formatDate(first, l);
+  return '${formatDate(first, l)} – ${formatDate(last, l)}';
+}
+
 /// [date] as the app's language writes a date, or as English does when
 /// the language's date words aren't loaded.
 String formatDate(DateTime date, AppLocalizations l) {
@@ -113,6 +130,15 @@ String formatDate(DateTime date, AppLocalizations l) {
     return DateFormat.yMMMd(l.localeName).format(date);
   } on Object {
     return DateFormat.yMMMd().format(date);
+  }
+}
+
+/// [date] as the app's language writes a date and a time of day.
+String formatDateTime(DateTime date, AppLocalizations l) {
+  try {
+    return DateFormat.yMMMd(l.localeName).add_jm().format(date.toLocal());
+  } on Object {
+    return DateFormat.yMMMd().add_jm().format(date.toLocal());
   }
 }
 
@@ -142,6 +168,27 @@ DisplayAudioStream? mainAudio(MediaItem item) {
 List<String> mediaFlags(MediaItem item) {
   final video = item.probe?.video;
   return [?video?.resolution, ?video?.dynamicRange, ?mainAudio(item)?.layout];
+}
+
+/// A track's name in the app's language: its language, with the track's
+/// own title when that adds something, like "Japanese (Signs & Songs)".
+/// The server words [label] in English, so a track whose language the
+/// platform hasn't named keeps that.
+String trackName(
+  String? language,
+  String? title,
+  String label,
+  AppLocalizations l,
+  DisplayNames names,
+) {
+  final code = language;
+  if (code == null || code.isEmpty) return label;
+  final named = names.nameOf(code);
+  // The code itself means the platform has no name for it, yet or at all.
+  if (named == code) return label;
+  if (title == null || title.isEmpty) return named;
+  if (title.toLowerCase().contains(named.toLowerCase())) return title;
+  return l.playerTrackWithTitle(named, title);
 }
 
 /// "4.2 GB": a file's size, in the app's language's digits.

@@ -40,6 +40,7 @@ import { Route as AuthedShellStudiosStudioRouteImport } from './routes/_authed/_
 import { Route as AuthedShellTitlesTitleIdRouteImport } from './routes/_authed/_shell/titles.$titleId'
 import { Route as AuthedShellProfilesUsernameAskedRouteImport } from './routes/_authed/_shell/profiles.$username_.asked'
 import { Route as AuthedShellProfilesUsernameFavoritesRouteImport } from './routes/_authed/_shell/profiles.$username_.favorites'
+import { Route as AuthedShellProfilesUsernameRecentRouteImport } from './routes/_authed/_shell/profiles.$username_.recent'
 import { Route as AuthedShellCatalogKindProviderProviderIdRouteImport } from './routes/_authed/_shell/catalog.$kind.$provider.$providerId'
 import { Route as AuthedShellTitlesTitleIdSeasonsSeasonRouteImport } from './routes/_authed/_shell/titles.$titleId_.seasons.$season'
 
@@ -207,6 +208,12 @@ const AuthedShellProfilesUsernameFavoritesRoute =
     path: '/profiles/$username/favorites',
     getParentRoute: () => AuthedShellRoute,
   } as any)
+const AuthedShellProfilesUsernameRecentRoute =
+  AuthedShellProfilesUsernameRecentRouteImport.update({
+    id: '/profiles/$username_/recent',
+    path: '/profiles/$username/recent',
+    getParentRoute: () => AuthedShellRoute,
+  } as any)
 const AuthedShellCatalogKindProviderProviderIdRoute =
   AuthedShellCatalogKindProviderProviderIdRouteImport.update({
     id: '/catalog/$kind/$provider/$providerId',
@@ -250,6 +257,7 @@ export interface FileRoutesByFullPath {
   '/discover/': typeof AuthedShellDiscoverIndexRoute
   '/profiles/$username/asked': typeof AuthedShellProfilesUsernameAskedRoute
   '/profiles/$username/favorites': typeof AuthedShellProfilesUsernameFavoritesRoute
+  '/profiles/$username/recent': typeof AuthedShellProfilesUsernameRecentRoute
   '/catalog/$kind/$provider/$providerId': typeof AuthedShellCatalogKindProviderProviderIdRoute
   '/titles/$titleId/seasons/$season': typeof AuthedShellTitlesTitleIdSeasonsSeasonRoute
 }
@@ -283,6 +291,7 @@ export interface FileRoutesByTo {
   '/discover': typeof AuthedShellDiscoverIndexRoute
   '/profiles/$username/asked': typeof AuthedShellProfilesUsernameAskedRoute
   '/profiles/$username/favorites': typeof AuthedShellProfilesUsernameFavoritesRoute
+  '/profiles/$username/recent': typeof AuthedShellProfilesUsernameRecentRoute
   '/catalog/$kind/$provider/$providerId': typeof AuthedShellCatalogKindProviderProviderIdRoute
   '/titles/$titleId/seasons/$season': typeof AuthedShellTitlesTitleIdSeasonsSeasonRoute
 }
@@ -319,6 +328,7 @@ export interface FileRoutesById {
   '/_authed/_shell/discover/': typeof AuthedShellDiscoverIndexRoute
   '/_authed/_shell/profiles/$username_/asked': typeof AuthedShellProfilesUsernameAskedRoute
   '/_authed/_shell/profiles/$username_/favorites': typeof AuthedShellProfilesUsernameFavoritesRoute
+  '/_authed/_shell/profiles/$username_/recent': typeof AuthedShellProfilesUsernameRecentRoute
   '/_authed/_shell/catalog/$kind/$provider/$providerId': typeof AuthedShellCatalogKindProviderProviderIdRoute
   '/_authed/_shell/titles/$titleId_/seasons/$season': typeof AuthedShellTitlesTitleIdSeasonsSeasonRoute
 }
@@ -354,6 +364,7 @@ export interface FileRouteTypes {
     | '/discover/'
     | '/profiles/$username/asked'
     | '/profiles/$username/favorites'
+    | '/profiles/$username/recent'
     | '/catalog/$kind/$provider/$providerId'
     | '/titles/$titleId/seasons/$season'
   fileRoutesByTo: FileRoutesByTo
@@ -387,6 +398,7 @@ export interface FileRouteTypes {
     | '/discover'
     | '/profiles/$username/asked'
     | '/profiles/$username/favorites'
+    | '/profiles/$username/recent'
     | '/catalog/$kind/$provider/$providerId'
     | '/titles/$titleId/seasons/$season'
   id:
@@ -422,6 +434,7 @@ export interface FileRouteTypes {
     | '/_authed/_shell/discover/'
     | '/_authed/_shell/profiles/$username_/asked'
     | '/_authed/_shell/profiles/$username_/favorites'
+    | '/_authed/_shell/profiles/$username_/recent'
     | '/_authed/_shell/catalog/$kind/$provider/$providerId'
     | '/_authed/_shell/titles/$titleId_/seasons/$season'
   fileRoutesById: FileRoutesById
@@ -654,6 +667,13 @@ declare module '@tanstack/solid-router' {
       preLoaderRoute: typeof AuthedShellProfilesUsernameFavoritesRouteImport
       parentRoute: typeof AuthedShellRoute
     }
+    '/_authed/_shell/profiles/$username_/recent': {
+      id: '/_authed/_shell/profiles/$username_/recent'
+      path: '/profiles/$username/recent'
+      fullPath: '/profiles/$username/recent'
+      preLoaderRoute: typeof AuthedShellProfilesUsernameRecentRouteImport
+      parentRoute: typeof AuthedShellRoute
+    }
     '/_authed/_shell/catalog/$kind/$provider/$providerId': {
       id: '/_authed/_shell/catalog/$kind/$provider/$providerId'
       path: '/catalog/$kind/$provider/$providerId'
@@ -692,6 +712,7 @@ interface AuthedShellRouteChildren {
   AuthedShellDiscoverIndexRoute: typeof AuthedShellDiscoverIndexRoute
   AuthedShellProfilesUsernameAskedRoute: typeof AuthedShellProfilesUsernameAskedRoute
   AuthedShellProfilesUsernameFavoritesRoute: typeof AuthedShellProfilesUsernameFavoritesRoute
+  AuthedShellProfilesUsernameRecentRoute: typeof AuthedShellProfilesUsernameRecentRoute
   AuthedShellCatalogKindProviderProviderIdRoute: typeof AuthedShellCatalogKindProviderProviderIdRoute
   AuthedShellTitlesTitleIdSeasonsSeasonRoute: typeof AuthedShellTitlesTitleIdSeasonsSeasonRoute
 }
@@ -718,6 +739,8 @@ const AuthedShellRouteChildren: AuthedShellRouteChildren = {
   AuthedShellProfilesUsernameAskedRoute: AuthedShellProfilesUsernameAskedRoute,
   AuthedShellProfilesUsernameFavoritesRoute:
     AuthedShellProfilesUsernameFavoritesRoute,
+  AuthedShellProfilesUsernameRecentRoute:
+    AuthedShellProfilesUsernameRecentRoute,
   AuthedShellCatalogKindProviderProviderIdRoute:
     AuthedShellCatalogKindProviderProviderIdRoute,
   AuthedShellTitlesTitleIdSeasonsSeasonRoute:

@@ -214,6 +214,27 @@ export const Subtitles = t.object({
 })
 export type Subtitles = t.infer<typeof Subtitles>
 
+/**
+ * What a menu shows beside an audio track's label, like `E-AC-3 · 5.1`,
+ * without what the track's own title already says: a track titled
+ * `German FLAC Stereo` gets nothing.
+ */
+export const AudioTrackDetail = t.object({
+  /** `AudioTrack.format`, or null when the title says it. */
+  format: t.string().nullable(),
+  /**
+   * `AudioTrack.layout`, or null when the title says it or no layout's
+   * name fits the track.
+   */
+  layout: t.string().nullable(),
+  /**
+   * The channel count when no layout's name fits, for a client to say in
+   * its language, like `6 channels`. Null otherwise.
+   */
+  channels: t.number().int().nullable(),
+})
+export type AudioTrackDetail = t.infer<typeof AudioTrackDetail>
+
 /** An audio track of a file. Play one from `mediaPlaybackPath()`. */
 export const AudioTrack = t.object({
   /** Stream index in the file. */
@@ -231,6 +252,8 @@ export const AudioTrack = t.object({
   channels: t.number().int().nullable(),
   /** The speakers for display, like `5.1` or `Stereo`. Null when unknown. */
   layout: t.string().nullable(),
+  /** The menu's line beside `label`. */
+  detail: AudioTrackDetail,
   /**
    * The track a browser plays from the file as it is: the one the file
    * marks default, else the first. Only one track is primary.

@@ -13,7 +13,6 @@ fi
 
 brand="$(cd "$(dirname "$0")" && pwd)"
 web="$brand/../apps/web/public"
-tizen="$brand/../apps/tizen/public"
 ios="$brand/../apps/flutter/ios/Runner/Assets.xcassets/AppIcon.appiconset"
 tv="$brand/../apps/flutter/tvos/Runner/Assets.xcassets/AppIcon.brandassets"
 
@@ -28,7 +27,6 @@ render app-icon-dark.svg 1024 "$ios/AppIcon-Dark.png"
 render app-icon-tinted.svg 1024 "$ios/AppIcon-Tinted.png"
 render app-icon.svg 512 "$brand/android/play-store.png"
 render app-icon.svg 180 "$web/apple-touch-icon.png"
-render app-icon.svg 512 "$tizen/icon.png"
 resvg --width 1280 "$brand/social-preview.svg" "$brand/social-preview.png"
 
 # The Apple TV's icon is two layers, the mark over the sky, at 400 by 240
@@ -54,5 +52,5 @@ install -m 644 "$brand/mark.svg" "$web/favicon.svg"
 # Store Connect requires of an app icon.
 oxipng --quiet --opt 4 --strip safe \
   "$ios"/*.png "$brand/android/play-store.png" "$web/apple-touch-icon.png" \
-  "$tizen/icon.png" "$brand/social-preview.png"
+  "$brand/social-preview.png"
 find "$tv" -name '*.png' -exec oxipng --quiet --opt 4 --strip safe {} +

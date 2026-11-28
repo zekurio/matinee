@@ -1,7 +1,8 @@
 import { trickplayTilePath } from "@matinee/contracts"
 import { t } from "@matinee/contracts/schema"
 import { useQuery, useQueryClient } from "@tanstack/solid-query"
-import { createFileRoute, Link, useRouter } from "@tanstack/solid-router"
+import { createFileRoute, useRouter } from "@tanstack/solid-router"
+import { RefreshCw } from "lucide"
 import {
   createEffect,
   createMemo,
@@ -17,7 +18,8 @@ import type { PartyLink } from "@/components/use-party-sync"
 import type { ProgressReport } from "@/components/use-progress-report"
 import { type Episodes, VideoPlayer } from "@/components/video-player"
 import { tr } from "@/i18n"
-import { buttonVariants } from "@/kit/button"
+import { Button } from "@/kit/button"
+import { Icon } from "@/kit/icon"
 import { Spinner } from "@/kit/spinner"
 import { toast } from "@/kit/toast"
 import { liveData, useLiveQuery } from "@/lib/live-query"
@@ -26,7 +28,9 @@ import { partyPosition, useParty } from "@/lib/party"
 import {
   type FirstStart,
   isUnplayable,
+  playbackBusyCount,
   playbackRefusal,
+  playbackRestriction,
   startQuery,
   startQueryKey,
 } from "@/lib/playback-start"
@@ -90,13 +94,21 @@ function WatchItem(props: { itemId: string; start: number | undefined }) {
   const { itemId } = props
   // The first answer, which the player starts from and keeps. The ones
   // after it are the player's own, so it's copied out of the query once.
-  const started = useQuery(() => startQuery(itemId, props.start))
+  const [attempt, setAttempt] = createSignal(0)
+  const started = useQuery(() => startQuery(itemId, props.start, attempt()))
   let kept: FirstStart | null = null
   const first = createMemo(() => {
     if (kept === null && started.isSuccess) kept = snapshot(started.data)
     return kept
   })
   const [stopped, setStopped] = createSignal<Stopped | null>(null)
+  // Asking again, after the failure screen's Retry: a new answer, and a
+  // player from it.
+  const retryStart = () => {
+    kept = null
+    setStopped(null)
+    setAttempt((count) => count + 1)
+  }
   const unplayable = () => {
     const stop = stopped()
     return stop ? stop.unplayable : isUnplayable(started.error)
@@ -271,12 +283,21 @@ function WatchItem(props: { itemId: string; start: number | undefined }) {
   const nowPlaying = createMemo(() => {
     const current = label()
     const file = playing()
-    // The poster reads at the size of a lock screen; a still is the fallback.
-    const art = file?.title?.images.poster ?? file?.episode?.still ?? null
+    // The episode's still, else the title's backdrop, else its poster, as
+    // the app shows them.
+    const art =
+      file?.episode?.still ??
+      file?.title?.images.backdrop ??
+      file?.title?.images.poster ??
+      null
     return {
       title: current?.title ?? "",
-      artist: current?.code ? current.showName : (current?.year ?? ""),
-      album: current?.code ? (current.groupLabel.at(-1) ?? "") : "",
+      // The show and the episode's code, or the movie's year.
+      artist:
+        file?.title?.kind === "show"
+          ? [current?.showName, current?.code].filter(Boolean).join(" · ")
+          : (current?.year ?? ""),
+      album: "",
       art: art && {
         id: art.id,
         aspectRatio: art.placeholder?.aspectRatio ?? null,
@@ -290,7 +311,9 @@ function WatchItem(props: { itemId: string; start: number | undefined }) {
       keyed
       fallback={
         <WatchFailed
-          waiting={first() === null && started.isPending}
+          waiting={
+            first() === null && (started.isPending || started.isFetching)
+          }
           unplayable={unplayable()}
           container={
             (item.isSuccess ? item.data.container : undefined) ??
@@ -300,6 +323,8 @@ function WatchItem(props: { itemId: string; start: number | undefined }) {
             const stop = stopped()
             return stop && !stop.unplayable ? stop.cause : started.error
           })()}
+          onRetry={retryStart}
+          onBack={back}
         />
       }
     >
@@ -334,9 +359,14 @@ function WatchFailed(props: {
   unplayable: boolean
   container: string | null | undefined
   failure: unknown
+  onRetry: () => void
+  onBack: () => void
 }) {
   const refusal = () =>
     props.unplayable ? null : playbackRefusal(props.failure)
+  // Asking again only helps unless the account's rules or too many devices
+  // turned it down, which the same request gets again.
+  const retry = () => refusal() === null
   return (
     <div class="fixed inset-0 grid place-items-center bg-black p-6 text-white">
       <Show
@@ -360,16 +390,46 @@ function WatchFailed(props: {
                     container: props.container.toUpperCase(),
                   })
                 : tr("player.unsupportedDetailUnknown")
-              : errorMessage(props.failure)}
+              : (refusalDetail(props.failure) ?? errorMessage(props.failure))}
           </p>
-          <Link
-            to="/"
-            class={buttonVariants({ variant: "outline", class: "mt-6" })}
-          >
-            {tr("player.backHome")}
-          </Link>
+          <div class="mt-6 flex items-center justify-center gap-2">
+            <Show when={retry()}>
+              <Button variant="outline" onClick={() => props.onRetry()}>
+                <Icon icon={RefreshCw} />
+                {tr("common.error.retry")}
+              </Button>
+            </Show>
+            <Button
+              variant={retry() ? "ghost" : "outline"}
+              onClick={() => props.onBack()}
+            >
+              {tr("player.back")}
+            </Button>
+          </div>
         </div>
       </Show>
     </div>
   )
+}
+
+/**
+ * Why the account's access refused the file, as the Flutter app words it, or
+ * null when the server's own message says it.
+ */
+function refusalDetail(cause: unknown): string | null {
+  switch (playbackRestriction(cause)) {
+    case "bitrate-original":
+      return tr("player.restricted.original")
+    case "bitrate-transcode":
+      return tr("player.restricted.noTranscode")
+    case "bitrate-failed":
+      return tr("player.restricted.failed")
+    case "bitrate":
+      return tr("player.restricted.bitrate")
+    case "transcode":
+      return tr("player.restricted.transcode")
+  }
+  const playing = playbackBusyCount(cause)
+  if (playing !== null) return tr("player.busy.detail", { count: playing })
+  return playbackRefusal(cause) === "busy" ? tr("player.busy.generic") : null
 }

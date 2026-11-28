@@ -14,6 +14,7 @@ import '../../query/server_data.dart';
 import '../../router.dart';
 import '../profile/profile_data.dart';
 import '../profile/stats.dart';
+import '../settings/settings_screen.dart' show SettingsPage;
 import 'statistics_sections.dart';
 
 enum _View {
@@ -182,7 +183,11 @@ class _StatisticsScreenState extends ConsumerState<StatisticsScreen> {
                 ? l.webStatsLeaderboardEmpty
                 : l.webStatsLeaderboardNoPlays(rangePhrase(_range, l)),
             message: showAll == null ? l.webStatsLeaderboardEmptyHint : null,
-            action: showAll == null ? null : _showAll(l, showAll),
+            action: showAll == null
+                ? data.sharing
+                      ? null
+                      : _share(l)
+                : _showAll(l, showAll),
           ),
         ];
       }),
@@ -236,5 +241,14 @@ class _StatisticsScreenState extends ConsumerState<StatisticsScreen> {
     look: ButtonLook.outline,
     onPressed: onPressed,
     child: Text(l.webStatsShowAllTime),
+  );
+
+  /// The empty leaderboard's way to take part, which opens the switches in
+  /// Account, as the web's does.
+  Widget _share(AppLocalizations l) => MatineeButton(
+    look: ButtonLook.outline,
+    onPressed: () =>
+        context.push(Routes.settingsPage(SettingsPage.account.key)),
+    child: Text(l.webStatsLeaderboardJoin),
   );
 }

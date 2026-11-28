@@ -722,10 +722,16 @@ export function Transport(props: {
 /** The spinner in the middle of the player while the video loads. */
 export function LoadingSpinner() {
   const busy = usePlayerStore(selectBusy)
+  const stalled = usePlayerStore((state) => state.stalled)
   return (
     <Show when={busy()}>
-      <div class="pointer-events-none absolute inset-0 grid place-items-center">
+      <div class="pointer-events-none absolute inset-0 flex flex-col items-center justify-center pt-5">
         <Spinner class="size-10 text-white/85" />
+        {/* Its line keeps the room whether it shows or not, so the spinner
+            stays where it is as the line comes and goes. */}
+        <p class="min-h-5 text-sm text-white/75 [text-shadow:0_1px_10px_rgb(0_0_0/0.6)]">
+          {stalled() ? tr("player.waiting") : null}
+        </p>
       </div>
     </Show>
   )

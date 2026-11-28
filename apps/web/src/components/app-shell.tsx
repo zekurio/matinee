@@ -10,7 +10,6 @@ import {
   Search,
   Settings,
   Shield,
-  Tv,
   UsersRound,
 } from "lucide"
 import { createSignal, For, onSettled, type ParentProps, Show } from "solid-js"
@@ -19,7 +18,6 @@ import { tr } from "@/i18n"
 import {
   DropdownMenu,
   DropdownMenuContent,
-  DropdownMenuCheckboxItem,
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
@@ -28,11 +26,11 @@ import { Icon, type IconNode } from "@/kit/icon"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/kit/tooltip"
 import { useHistorySteps } from "@/lib/history-steps"
 import { usePartyRole } from "@/lib/party"
+import { canAny } from "@/lib/permissions"
 import { useOpenSettings, useSettingsLocation } from "@/lib/settings"
 import { useSignOut } from "@/lib/sign-out"
 import { isPhone } from "@/lib/viewport"
 import { focusSearch, resetSearch } from "@/stores/search"
-import { enterTvMode, leaveTvMode, tvMode } from "@/stores/tv-mode"
 
 import { Logo, LogoMark } from "./brand"
 import {
@@ -347,19 +345,11 @@ function AccountMenu(props: { user: User; class?: string }) {
               />
             </Show>
           </DropdownMenuItem>
-          <DropdownMenuItem onSelect={() => void navigate({ to: "/stats" })}>
-            {item(ChartColumn, tr("shell.statistics"))}
-          </DropdownMenuItem>
-          {/* TV mode's switch, as Settings has it. The TV UI's own Settings
-              turns it off again. */}
-          <DropdownMenuCheckboxItem
-            checked={tvMode()}
-            onCheckedChange={(on: boolean) =>
-              on ? enterTvMode() : leaveTvMode()
-            }
-          >
-            {item(Tv, tr("shell.tvMode"))}
-          </DropdownMenuCheckboxItem>
+          <Show when={canAny(props.user, ["serverStats.read", "stats.read"])}>
+            <DropdownMenuItem onSelect={() => void navigate({ to: "/stats" })}>
+              {item(ChartColumn, tr("shell.statistics"))}
+            </DropdownMenuItem>
+          </Show>
           <DropdownMenuSeparator />
           <DropdownMenuItem
             variant="destructive"

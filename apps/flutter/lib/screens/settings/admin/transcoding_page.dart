@@ -57,6 +57,8 @@ String _codecName(String codec) => switch (codec) {
   _ => codec.toUpperCase(),
 };
 
+const _vbrEncoders = ['aac_at', 'libfdk_aac'];
+
 /// The codecs the GPU can decode under [acceleration], in the server's
 /// order: the switches the decoding section shows for the acceleration
 /// picked, before it's saved. None for software, or for one the server
@@ -152,10 +154,17 @@ class _TranscodingFormState extends ConsumerState<_TranscodingForm> {
     ref.invalidate(transcodingProvider);
   }
 
-  Widget _switch(String key, String title) => SwitchRow(
+  Widget _switch(
+    String key,
+    String title, {
+    bool available = true,
+    String? description,
+  }) => SwitchRow(
     title: title,
+    description: available ? null : description,
     checked: _bool(key),
-    onChanged: (on) => _set(key, on),
+    // A value that's on already can be turned off, as the web allows.
+    onChanged: available || _bool(key) ? (on) => _set(key, on) : null,
   );
 
   Widget _pick(String key, String title, List<(String, String)> options) =>
@@ -232,6 +241,23 @@ class _TranscodingFormState extends ConsumerState<_TranscodingForm> {
       acceleration,
     );
     final deviceFailure = _deviceFailure(l, capabilities, acceleration);
+    final features = capabilities.features;
+    final hardwareNow = capabilities.hardware
+        .where((entry) => entry.acceleration == acceleration)
+        .firstOrNull;
+    // A codec encodes when ffmpeg has an encoder for it, or the GPU picked
+    // does, as the web works it out.
+    bool encodes(String codec) =>
+        capabilities.encoders.contains(switch (codec) {
+          'h264' => 'libx264',
+          'hevc' => 'libx265',
+          _ => 'libsvtav1',
+        }) ||
+        (hardwareNow?.encoders.any(
+              (entry) => entry.codec == codec && entry.status == CheckStatus.ok,
+            ) ??
+            false);
+    final vbrEncoder = capabilities.encoders.any(_vbrEncoders.contains);
     return SaveBarPage(
       title: l.settingsAdminTranscoding,
       dirty: _dirty,
@@ -344,8 +370,18 @@ class _TranscodingFormState extends ConsumerState<_TranscodingForm> {
             title: l.webTranscodingEncodingTitle,
             child: Panel(
               rows: [
-                _switch('allowHevcEncoding', l.webTranscodingEncodingHevc),
-                _switch('allowAv1Encoding', l.webTranscodingEncodingAv1),
+                _switch(
+                  'allowHevcEncoding',
+                  l.webTranscodingEncodingHevc,
+                  available: encodes('hevc'),
+                  description: l.webTranscodingEncodingHevcUnavailable,
+                ),
+                _switch(
+                  'allowAv1Encoding',
+                  l.webTranscodingEncodingAv1,
+                  available: encodes('av1'),
+                  description: l.webTranscodingEncodingAv1Unavailable,
+                ),
                 _pick('encoderPreset', l.webTranscodingEncodingPreset, [
                   for (final preset in EncoderPreset.all)
                     (
@@ -370,63 +406,73 @@ class _TranscodingFormState extends ConsumerState<_TranscodingForm> {
           ),
           SettingsSection(
             title: l.webTranscodingToneMappingTitle,
-            child: Panel(
-              rows: [
-                _switch(
-                  'enableTonemapping',
-                  l.webTranscodingToneMappingHardware,
-                ),
-                if (intel)
-                  _switch(
-                    'enableVppTonemapping',
-                    l.webTranscodingToneMappingVpp,
-                  ),
-                if (acceleration == HardwareAcceleration.videotoolbox)
-                  _switch(
-                    'enableVideoToolboxTonemapping',
-                    l.webTranscodingToneMappingVideoToolbox,
-                  ),
-                _pick(
-                  'tonemappingAlgorithm',
-                  l.webTranscodingToneMappingAlgorithm,
-                  [
-                    for (final id in TonemapAlgorithm.all)
-                      (id, _algorithmName(l, id)),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: 8,
+              children: [
+                if (!features.tonemapx)
+                  Note(l.webTranscodingToneMappingNoTonemapx),
+                Panel(
+                  rows: [
+                    _switch(
+                      'enableTonemapping',
+                      l.webTranscodingToneMappingHardware,
+                    ),
+                    if (intel)
+                      _switch(
+                        'enableVppTonemapping',
+                        l.webTranscodingToneMappingVpp,
+                      ),
+                    if (acceleration == HardwareAcceleration.videotoolbox)
+                      _switch(
+                        'enableVideoToolboxTonemapping',
+                        l.webTranscodingToneMappingVideoToolbox,
+                      ),
+                    _pick(
+                      'tonemappingAlgorithm',
+                      l.webTranscodingToneMappingAlgorithm,
+                      [
+                        for (final id in TonemapAlgorithm.all)
+                          (id, _algorithmName(l, id)),
+                      ],
+                    ),
+                    _pick('tonemappingMode', l.webTranscodingToneMappingMode, [
+                      for (final id in TonemapMode.all) (id, auto(id)),
+                    ]),
+                    _pick(
+                      'tonemappingRange',
+                      l.webTranscodingToneMappingRange,
+                      [for (final id in TonemapRange.all) (id, auto(id))],
+                    ),
+                    _number(
+                      'tonemappingDesat',
+                      l.webTranscodingFieldTonemappingDesat,
+                      hint: l.webTranscodingNumberTonemappingDesat,
+                    ),
+                    _number(
+                      'tonemappingPeak',
+                      l.webTranscodingFieldTonemappingPeak,
+                      hint: l.webTranscodingNumberTonemappingPeak,
+                    ),
+                    _number(
+                      'tonemappingParam',
+                      l.webTranscodingFieldTonemappingParam,
+                      hint: l.webTranscodingNumberTonemappingParam,
+                    ),
+                    if (intel && _bool('enableVppTonemapping')) ...[
+                      _number(
+                        'vppTonemappingBrightness',
+                        l.webTranscodingFieldVppTonemappingBrightness,
+                        hint: l.webTranscodingNumberVppTonemappingBrightness,
+                      ),
+                      _number(
+                        'vppTonemappingContrast',
+                        l.webTranscodingFieldVppTonemappingContrast,
+                        hint: l.webTranscodingNumberVppTonemappingContrast,
+                      ),
+                    ],
                   ],
                 ),
-                _pick('tonemappingMode', l.webTranscodingToneMappingMode, [
-                  for (final id in TonemapMode.all) (id, auto(id)),
-                ]),
-                _pick('tonemappingRange', l.webTranscodingToneMappingRange, [
-                  for (final id in TonemapRange.all) (id, auto(id)),
-                ]),
-                _number(
-                  'tonemappingDesat',
-                  l.webTranscodingFieldTonemappingDesat,
-                  hint: l.webTranscodingNumberTonemappingDesat,
-                ),
-                _number(
-                  'tonemappingPeak',
-                  l.webTranscodingFieldTonemappingPeak,
-                  hint: l.webTranscodingNumberTonemappingPeak,
-                ),
-                _number(
-                  'tonemappingParam',
-                  l.webTranscodingFieldTonemappingParam,
-                  hint: l.webTranscodingNumberTonemappingParam,
-                ),
-                if (intel && _bool('enableVppTonemapping')) ...[
-                  _number(
-                    'vppTonemappingBrightness',
-                    l.webTranscodingFieldVppTonemappingBrightness,
-                    hint: l.webTranscodingNumberVppTonemappingBrightness,
-                  ),
-                  _number(
-                    'vppTonemappingContrast',
-                    l.webTranscodingFieldVppTonemappingContrast,
-                    hint: l.webTranscodingNumberVppTonemappingContrast,
-                  ),
-                ],
               ],
             ),
           ),
@@ -448,18 +494,35 @@ class _TranscodingFormState extends ConsumerState<_TranscodingForm> {
           ),
           SettingsSection(
             title: l.webTranscodingAudioTitle,
-            child: Panel(
-              rows: [
-                _pick('downMixStereoAlgorithm', l.webTranscodingAudioDownmix, [
-                  for (final id in DownmixAlgorithm.all)
-                    (id, _downmixName(l, id)),
-                ]),
-                _number(
-                  'downMixAudioBoost',
-                  l.webTranscodingFieldDownMixAudioBoost,
-                  hint: l.webTranscodingNumberDownMixAudioBoost,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: 8,
+              children: [
+                if (!capabilities.encoders.contains('libopus'))
+                  Note(l.webTranscodingAudioNoOpus),
+                Panel(
+                  rows: [
+                    _pick(
+                      'downMixStereoAlgorithm',
+                      l.webTranscodingAudioDownmix,
+                      [
+                        for (final id in DownmixAlgorithm.all)
+                          (id, _downmixName(l, id)),
+                      ],
+                    ),
+                    _number(
+                      'downMixAudioBoost',
+                      l.webTranscodingFieldDownMixAudioBoost,
+                      hint: l.webTranscodingNumberDownMixAudioBoost,
+                    ),
+                    _switch(
+                      'enableAudioVbr',
+                      l.webTranscodingAudioVbr,
+                      available: vbrEncoder,
+                      description: l.webTranscodingAudioVbrUnavailable,
+                    ),
+                  ],
                 ),
-                _switch('enableAudioVbr', l.webTranscodingAudioVbr),
               ],
             ),
           ),
@@ -467,7 +530,12 @@ class _TranscodingFormState extends ConsumerState<_TranscodingForm> {
             title: l.webTranscodingSegmentsTitle,
             child: Panel(
               rows: [
-                _switch('enableThrottling', l.webTranscodingSegmentsThrottle),
+                _switch(
+                  'enableThrottling',
+                  l.webTranscodingSegmentsThrottle,
+                  available: features.pauseKeys,
+                  description: l.webTranscodingSegmentsThrottleUnavailable,
+                ),
                 if (_bool('enableThrottling'))
                   _number(
                     'throttleDelaySeconds',
@@ -520,6 +588,13 @@ class _Ffmpeg extends StatelessWidget {
       final error? when error.trim().isNotEmpty => error,
       _ => null,
     };
+    // What this build doesn't have, as the web lists it.
+    final features = capabilities.features;
+    final missing = [
+      if (!features.tonemapx) l.webTranscodingFfmpegTonemapx,
+      if (!features.pauseKeys) l.webTranscodingFfmpegPauseKeys,
+      if (!features.hevcRemoveDovi) l.webTranscodingFfmpegDoviRemoval,
+    ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 8,
@@ -549,11 +624,18 @@ class _Ffmpeg extends StatelessWidget {
         if (error != null) ...[
           Note(l.webTranscodingFfmpegFailed, danger: true),
           Note(error.serverWords(l)),
-        ],
+        ] else if (missing.isNotEmpty)
+          Note(l.webTranscodingFfmpegLacks(_andList(missing, l))),
       ],
     );
   }
 }
+
+/// [items] listed as running text: "a, b, and c", with the language's own
+/// word before the last.
+String _andList(List<String> items, AppLocalizations l) => items.length < 2
+    ? items.join()
+    : '${items.sublist(0, items.length - 1).join(', ')} ${l.commonAnd} ${items.last}';
 
 /// Why the chosen GPU won't be used, when detection says its device
 /// didn't open or the build lacks it.

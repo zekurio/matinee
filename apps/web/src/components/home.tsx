@@ -7,12 +7,22 @@ import {
   useRouteContext,
   useRouter,
 } from "@tanstack/solid-router"
-import { ChevronRight, FolderPlus, Popcorn } from "lucide"
-import { createEffect, Errored, For, Loading, Repeat, Show } from "solid-js"
+import { ChevronRight, CloudOff, FolderPlus, Popcorn, RefreshCw } from "lucide"
+import {
+  createEffect,
+  createMemo,
+  Errored,
+  For,
+  Loading,
+  Repeat,
+  Show,
+} from "solid-js"
 
 import { tr } from "@/i18n"
+import { Button } from "@/kit/button"
 import {
   Empty,
+  EmptyContent,
   EmptyDescription,
   EmptyHeader,
   EmptyMedia,
@@ -23,7 +33,7 @@ import { Skeleton } from "@/kit/skeleton"
 import { Spinner } from "@/kit/spinner"
 import { enabledWhile, homeQueries, prefetchHome } from "@/lib/home-queries"
 import { can } from "@/lib/permissions"
-import { orpc } from "@/lib/rpc"
+import { errorMessage, orpc } from "@/lib/rpc"
 import { isPhone } from "@/lib/viewport"
 
 import { pageGutter } from "./app-shell"
@@ -112,83 +122,138 @@ const sectionGap = "gap-6 sm:gap-8"
  */
 function HomeSections(props: { eager: boolean; showing: boolean }) {
   const enabled = enabledWhile(() => props.showing)
+  const libraries = useQuery(() => ({
+    ...orpc.libraries.list.queryOptions(),
+    enabled,
+  }))
   const resume = useQuery(() => ({ ...homeQueries.resume(), enabled }))
   const nextUp = useQuery(() => ({ ...homeQueries.nextUp(), enabled }))
   const featured = useQuery(() => ({ ...homeQueries.featured(), enabled }))
+  // With no libraries and nothing else to show there's no page to draw, so
+  // it says so once and offers a retry, as the Flutter app does.
+  const failed = createMemo(
+    () =>
+      libraries.isError &&
+      !libraries.data &&
+      [resume, nextUp, featured].every(
+        (query) =>
+          (query.isError && !query.data) ||
+          (query.isSuccess && query.data.length === 0),
+      ),
+  )
+  const retry = () => {
+    for (const query of [libraries, resume, nextUp, featured]) {
+      if (query.isError) void query.refetch()
+    }
+  }
   const reveal = createRailReveal(props.eager, () => props.showing)
   return (
-    <div
-      class={cn("flex flex-col pt-2", sectionGap)}
-      onFocusIn={(event) => {
-        if (
-          event.target instanceof Element &&
-          event.target.matches(":focus-visible")
-        ) {
-          reveal.showAll()
-        }
-      }}
+    <Show
+      when={!failed()}
+      fallback={<HomeFailed cause={libraries.error} onRetry={retry} />}
     >
-      <Errored fallback={null}>
-        <Loading
-          fallback={
-            <Show when={!isPhone()} fallback={<FeaturedCarouselSkeleton />}>
-              <HomeShowcaseSkeleton />
-            </Show>
+      <div
+        class={cn("flex flex-col pt-2", sectionGap)}
+        onFocusIn={(event) => {
+          if (
+            event.target instanceof Element &&
+            event.target.matches(":focus-visible")
+          ) {
+            reveal.showAll()
           }
-        >
-          <Show when={featured.data.length > 0}>
-            <Show
-              when={!isPhone()}
-              fallback={
-                <FeaturedCarousel
-                  slides={featured.data}
-                  showing={props.showing}
-                />
-              }
-            >
-              <HomeShowcase slides={featured.data} showing={props.showing} />
-            </Show>
-          </Show>
-        </Loading>
-      </Errored>
-
-      <div class={cn(pageGutter, "flex flex-col", sectionGap)}>
+        }}
+      >
         <Errored fallback={null}>
           <Loading
             fallback={
-              <EpisodeRailSkeleton title={tr("browse.home.continueWatching")} />
+              <Show when={!isPhone()} fallback={<FeaturedCarouselSkeleton />}>
+                <HomeShowcaseSkeleton />
+              </Show>
             }
           >
-            <Show when={resume.data.length > 0}>
-              <EpisodeRail
-                reveal={reveal}
-                title={tr("browse.home.continueWatching")}
-                items={resume.data}
-              />
+            <Show when={featured.data.length > 0}>
+              <Show
+                when={!isPhone()}
+                fallback={
+                  <FeaturedCarousel
+                    slides={featured.data}
+                    showing={props.showing}
+                  />
+                }
+              >
+                <HomeShowcase slides={featured.data} showing={props.showing} />
+              </Show>
             </Show>
           </Loading>
         </Errored>
 
-        <Errored fallback={null}>
-          <Loading
-            fallback={<EpisodeRailSkeleton title={tr("browse.home.nextUp")} />}
-          >
-            <Show when={nextUp.data.length > 0}>
-              <EpisodeRail
-                reveal={reveal}
-                title={tr("browse.home.nextUp")}
-                items={nextUp.data.map((entry) => entry.item)}
-              />
-            </Show>
-          </Loading>
-        </Errored>
+        <div class={cn(pageGutter, "flex flex-col", sectionGap)}>
+          <Errored fallback={null}>
+            <Loading
+              fallback={
+                <EpisodeRailSkeleton
+                  title={tr("browse.home.continueWatching")}
+                />
+              }
+            >
+              <Show when={resume.data.length > 0}>
+                <EpisodeRail
+                  reveal={reveal}
+                  title={tr("browse.home.continueWatching")}
+                  items={resume.data}
+                />
+              </Show>
+            </Loading>
+          </Errored>
 
-        <Errored fallback={null}>
-          <RecommendationRails reveal={reveal} />
-        </Errored>
+          <Errored fallback={null}>
+            <Loading
+              fallback={
+                <EpisodeRailSkeleton title={tr("browse.home.nextUp")} />
+              }
+            >
+              <Show when={nextUp.data.length > 0}>
+                <EpisodeRail
+                  reveal={reveal}
+                  title={tr("browse.home.nextUp")}
+                  items={nextUp.data.map((entry) => entry.item)}
+                />
+              </Show>
+            </Loading>
+          </Errored>
 
-        <Shelves reveal={reveal} />
+          <Errored fallback={null}>
+            <RecommendationRails reveal={reveal} />
+          </Errored>
+
+          <Shelves reveal={reveal} />
+        </div>
       </div>
+    </Show>
+  )
+}
+
+/** Home with nothing on it: the libraries and every other row failed. */
+function HomeFailed(props: { cause: unknown; onRetry: () => void }) {
+  return (
+    <div class={pageGutter}>
+      <Empty class="py-16">
+        <EmptyHeader>
+          <EmptyMedia variant="icon" class="mb-4 size-9 [&_svg]:size-5">
+            <Icon icon={CloudOff} />
+          </EmptyMedia>
+          <EmptyTitle class="text-base font-semibold">
+            {tr("browse.home.failed")}
+          </EmptyTitle>
+          <EmptyDescription>{errorMessage(props.cause)}</EmptyDescription>
+        </EmptyHeader>
+        <EmptyContent>
+          <Button variant="outline" onClick={() => props.onRetry()}>
+            <Icon icon={RefreshCw} />
+            {tr("common.error.retry")}
+          </Button>
+        </EmptyContent>
+      </Empty>
     </div>
   )
 }

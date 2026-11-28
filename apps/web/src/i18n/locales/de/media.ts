@@ -11,6 +11,8 @@ export default {
   "media.codeTitle": "{code}: {title}",
   "media.showCodeTitle": "{show}, {code}: {title}",
   "media.timeLeft": "noch {minutes} Min.",
+  "media.episodeDetails": "Details zur Folge",
+  "media.goToShow": "Zu {show}",
   "media.channels": plural({ one: "{count} Kanal", other: "{count} Kanäle" }),
   "media.info.video": "Video",
   "media.info.audio": "Audio",

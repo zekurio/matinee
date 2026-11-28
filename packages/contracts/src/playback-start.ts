@@ -199,6 +199,59 @@ export const MediaSegment = t.object({
 })
 export type MediaSegment = t.infer<typeof MediaSegment>
 
+export const PLAYBACK_NOTICE_KINDS = [
+  "burn-in",
+  "stand-in",
+  "transcode",
+  "audio",
+] as const
+/**
+ * What a player tells the viewer about an answer. `burn-in`: an encode
+ * draws the subtitle into the picture. `stand-in`: `audio` plays in place
+ * of `standIn`, which the device doesn't decode. `transcode`: the video is
+ * encoded for the device, not for a quality the viewer picked, which the
+ * quality menu already says. `audio`: a stream converts the audio and
+ * copies the video.
+ */
+export const PlaybackNoticeKind = t.enum(PLAYBACK_NOTICE_KINDS)
+export type PlaybackNoticeKind = t.infer<typeof PlaybackNoticeKind>
+
+/** What an encode does to the video: `HEVC` to `H.264 1080p`. */
+export const PlaybackNoticeVideo = t.object({
+  /** The file's video format, like `HEVC`. Null when it isn't known. */
+  from: t.string().nullable(),
+  /** The codec the encode is in, like `H.264`. */
+  codec: t.string(),
+  /** The encode's height, like 1080. Null when it keeps the file's size. */
+  height: t.number().int().nullable(),
+})
+export type PlaybackNoticeVideo = t.infer<typeof PlaybackNoticeVideo>
+
+/** What a stream does to the audio: `TrueHD` to `Opus` stereo. */
+export const PlaybackNoticeAudio = t.object({
+  /** The track's format, like `TrueHD`. */
+  from: t.string(),
+  /** The codec it converts to, like `Opus`. */
+  codec: t.string(),
+  /** It goes down to two channels. A mono track stays mono. */
+  stereo: t.boolean(),
+})
+export type PlaybackNoticeAudio = t.infer<typeof PlaybackNoticeAudio>
+
+/**
+ * The notice for an answer, which a player says in its own words. A
+ * player shows a new one in place of the last, and none when it says what
+ * the last one did.
+ */
+export const PlaybackNotice = t.object({
+  kind: PlaybackNoticeKind,
+  /** For `burn-in` and `transcode`. */
+  video: PlaybackNoticeVideo.nullable(),
+  /** For `burn-in`, `transcode`, and `audio`, when the audio converts. */
+  audio: PlaybackNoticeAudio.nullable(),
+})
+export type PlaybackNotice = t.infer<typeof PlaybackNotice>
+
 export const PlaybackStart = t.object({
   /** The file, with its length, its probe, and where the viewer stopped. */
   item: MediaItem,
@@ -258,6 +311,8 @@ export const PlaybackStart = t.object({
   original: t.boolean(),
   /** Empty when the file plays as it is. */
   reasons: t.array(PlaybackReason),
+  /** What to tell the viewer the server does to play it. Null for nothing. */
+  notice: PlaybackNotice.nullable(),
   /**
    * The file before this one in its show, for the player's previous
    * episode button. Null for a movie or a show's first file.

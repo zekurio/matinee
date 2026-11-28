@@ -16,6 +16,8 @@ export default defineMessages("browse", {
   "browse.home.recentlyAdded": "Recently added in {library}",
   "browse.home.scanning": "Scanning…",
   "browse.home.emptyShelf": "Nothing here yet.",
+  // Home with nothing on it, when the libraries and every row failed.
+  "browse.home.failed": "Couldn't load Home",
   // A genre's or a studio's page.
   "browse.genre": "Genre",
   "browse.studio": "Studio",

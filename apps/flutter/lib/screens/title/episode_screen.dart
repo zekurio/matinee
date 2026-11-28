@@ -71,6 +71,11 @@ class _EpisodeScreenState extends ConsumerState<EpisodeScreen>
     final watched = marked('watched', item, isWatched(item));
     final favorite = marked('favorite', item, isFavoriteItem(item));
     final more = ItemActions(item, here: true);
+    // The show's, for its genres, creators, and studios.
+    final owner = title?.kind == TitleKind.show ? title!.id : null;
+    final showTitle = owner == null
+        ? null
+        : ref.watch(titleProvider(owner)).value;
     final up = title == null
         ? null
         : season != null
@@ -126,6 +131,17 @@ class _EpisodeScreenState extends ConsumerState<EpisodeScreen>
           ),
         if (item.episode?.overview case final overview?)
           Overview(text: overview, lines: 6),
+        if (showTitle != null &&
+            TitleDetails.any(
+              showTitle,
+              crew: const [CreditKind.creator],
+              airedOnly: true,
+            ))
+          TitleDetails(
+            title: showTitle,
+            crew: const [CreditKind.creator],
+            airedOnly: true,
+          ),
         ActionRow(
           play: item,
           watched: watched,

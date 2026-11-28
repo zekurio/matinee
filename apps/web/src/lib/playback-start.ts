@@ -3,8 +3,11 @@ import {
   PLAYBACK_BUSY,
   PLAYBACK_RESTRICTED,
   PLAYBACK_UNPLAYABLE,
+  PlaybackBusyData,
   type PlaybackDevice,
   type PlaybackQuality,
+  PlaybackRestrictedData,
+  type PlaybackRestriction,
   type PlaybackStart,
 } from "@matinee/contracts"
 import { queryOptions } from "@tanstack/solid-query"
@@ -33,11 +36,16 @@ export type FirstStart = {
  * asks again while the player is open, and the player drops the answer as
  * it closes, so the next visit asks anew.
  */
-export function startQuery(itemId: string, start: number | undefined) {
+export function startQuery(
+  itemId: string,
+  start: number | undefined,
+  /** A retried start asks again under a key of its own. */
+  attempt = 0,
+) {
   const device = playbackDevice()
   const { quality } = usePlayerPreferencesStore.getState()
   return queryOptions({
-    queryKey: ["player", "start", itemId, { start, quality, device }],
+    queryKey: ["player", "start", itemId, { start, quality, device, attempt }],
     queryFn: async (): Promise<FirstStart> => {
       const sessionId = randomId()
       const plan = await client.playback.start({
@@ -81,4 +89,26 @@ export function playbackRefusal(cause: unknown): PlaybackRefusal | null {
   if (cause.code === PLAYBACK_RESTRICTED) return "restricted"
   if (cause.code === PLAYBACK_BUSY) return "busy"
   return null
+}
+
+/**
+ * Why the account's access refused the file, from the error's data, so the
+ * player can say it in its own words. Null for another error or data it
+ * can't read.
+ */
+export function playbackRestriction(
+  cause: unknown,
+): PlaybackRestriction | null {
+  if (!(cause instanceof ORPCError) || cause.code !== PLAYBACK_RESTRICTED) {
+    return null
+  }
+  const parsed = PlaybackRestrictedData.safeParse(cause.data)
+  return parsed.success ? parsed.data.reason : null
+}
+
+/** How many devices the account plays on, from a busy error, or null. */
+export function playbackBusyCount(cause: unknown): number | null {
+  if (!(cause instanceof ORPCError) || cause.code !== PLAYBACK_BUSY) return null
+  const parsed = PlaybackBusyData.safeParse(cause.data)
+  return parsed.success ? parsed.data.playing : null
 }

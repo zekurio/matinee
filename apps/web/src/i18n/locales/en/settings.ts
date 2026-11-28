@@ -12,9 +12,9 @@ export default defineMessages("settings", {
   // Keywords are what a search finds a section by, separated by commas.
   "settings.section.account.label": "Account",
   "settings.section.account.description":
-    "Profile, passkeys, single sign-on, and sessions",
+    "Profile, passkeys, single sign-on, sessions, and API tokens",
   "settings.section.account.keywords":
-    "Profile, Display name, Picture, Favorites, Statistics, Share, Privacy, Passkeys, Security key, Sign-in methods, Single sign-on, Linked accounts, OIDC, Sessions, Devices, Sign out",
+    "Profile, Display name, Picture, Favorites, Statistics, Share, Privacy, Passkeys, Security key, Sign-in methods, Single sign-on, Linked accounts, OIDC, Sessions, Devices, Sign out, API tokens, Tokens",
   "settings.section.appearance.label": "Appearance",
   "settings.section.appearance.description":
     "Language, color scheme, and themes",
@@ -24,11 +24,6 @@ export default defineMessages("settings", {
   "settings.section.playback.description": "Languages, quality, and codecs",
   "settings.section.playback.keywords":
     "Audio language, Subtitles, Captions, Forced subtitles, Language, Quality, Video codec, Audio codec, HEVC, AV1, Opus, Passthrough, Dolby, Surround, Specials, Season 0",
-  "settings.section.apiTokens.label": "API tokens",
-  "settings.section.apiTokens.description":
-    "Tokens for scripts and services, and what each may do",
-  "settings.section.apiTokens.keywords":
-    "API, Token, Key, API key, Bearer, Scripts, Automation, Home Assistant, Permissions, Revoke, Rotate",
   "settings.section.libraries.label": "Libraries",
   "settings.section.libraries.description": "Folders Matinee scans for video",
   "settings.section.libraries.keywords":
@@ -41,11 +36,11 @@ export default defineMessages("settings", {
   "settings.section.access.description": "Groups, libraries, and limits",
   "settings.section.access.keywords":
     "Access groups, Groups, Permissions, Libraries, Bit rate, Limit, Bandwidth, Encoding, Transcoding, Downloads, Streams, Devices, Provider groups, Kids",
-  "settings.section.requests.label": "Requests",
+  "settings.section.requests.label": "Connections",
   "settings.section.requests.description":
-    "Connections, and what fills each library",
+    "Where requests go, and what fills each library",
   "settings.section.requests.keywords":
-    "Asks, Connections, Radarr, Sonarr, API key, Fill from, Quality, Save to, Root folder, Quality profile, Anime, Series type",
+    "Requests, Asks, Connections, Radarr, Sonarr, API key, Fill from, Quality, Save to, Root folder, Quality profile, Anime, Series type",
   "settings.section.authentication.label": "Authentication",
   "settings.section.authentication.description": "Passkeys and single sign-on",
   "settings.section.authentication.keywords":
