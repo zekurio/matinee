@@ -934,9 +934,9 @@
   "@adminLoading": {
     "description": "admin settings"
   },
-  "adminTimeDaysAgo": "{count, plural, one{{count} day ago} other{{count} days ago}}",
+  "adminTimeDaysAgo": "{count, plural, =1{yesterday} one{{count} day ago} other{{count} days ago}}",
   "@adminTimeDaysAgo": {
-    "description": "admin settings",
+    "description": "admin settings: how long ago, in days, as the web's Intl.RelativeTimeFormat words it with numeric auto",
     "placeholders": {
       "count": {
         "type": "int"
@@ -952,9 +952,9 @@
       }
     }
   },
-  "adminTimeInDays": "{count, plural, one{in {count} day} other{in {count} days}}",
+  "adminTimeInDays": "{count, plural, =1{tomorrow} one{in {count} day} other{in {count} days}}",
   "@adminTimeInDays": {
-    "description": "admin settings",
+    "description": "admin settings: how far ahead, in days, as the web's Intl.RelativeTimeFormat words it with numeric auto",
     "placeholders": {
       "count": {
         "type": "int"
@@ -979,9 +979,45 @@
       }
     }
   },
+  "adminTimeInMonths": "{count, plural, =1{next month} one{in {count} month} other{in {count} months}}",
+  "@adminTimeInMonths": {
+    "description": "admin settings: how far ahead, in months, as the web's Intl.RelativeTimeFormat words it with numeric auto",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "adminTimeInWeeks": "{count, plural, =1{next week} one{in {count} week} other{in {count} weeks}}",
+  "@adminTimeInWeeks": {
+    "description": "admin settings: how far ahead, in weeks, as the web's Intl.RelativeTimeFormat words it with numeric auto",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "adminTimeInYears": "{count, plural, =1{next year} one{in {count} year} other{in {count} years}}",
+  "@adminTimeInYears": {
+    "description": "admin settings: how far ahead, in years, as the web's Intl.RelativeTimeFormat words it with numeric auto",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "adminTimeMinutesAgo": "{count, plural, one{{count} minute ago} other{{count} minutes ago}}",
   "@adminTimeMinutesAgo": {
     "description": "admin settings",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "adminTimeMonthsAgo": "{count, plural, =1{last month} one{{count} month ago} other{{count} months ago}}",
+  "@adminTimeMonthsAgo": {
+    "description": "admin settings: how long ago, in months, as the web's Intl.RelativeTimeFormat words it with numeric auto",
     "placeholders": {
       "count": {
         "type": "int"
@@ -995,6 +1031,24 @@
   "adminTimeSoon": "soon",
   "@adminTimeSoon": {
     "description": "admin settings: something due within a minute, like a task's next run"
+  },
+  "adminTimeWeeksAgo": "{count, plural, =1{last week} one{{count} week ago} other{{count} weeks ago}}",
+  "@adminTimeWeeksAgo": {
+    "description": "admin settings: how long ago, in weeks, as the web's Intl.RelativeTimeFormat words it with numeric auto",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "adminTimeYearsAgo": "{count, plural, =1{last year} one{{count} year ago} other{{count} years ago}}",
+  "@adminTimeYearsAgo": {
+    "description": "admin settings: how long ago, in years, as the web's Intl.RelativeTimeFormat words it with numeric auto",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
   },
   "appName": "Matinee",
   "@appName": {
