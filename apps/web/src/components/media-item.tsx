@@ -31,6 +31,7 @@ import {
   useSeasonFavorite,
   useTitleFavorite,
 } from "@/components/favorite-button"
+import { MediaInfoLine } from "@/components/title/media-info"
 import { Score } from "@/components/title/score"
 import { seasonParams } from "@/components/title/seasons"
 import {
@@ -42,7 +43,7 @@ import { tr } from "@/i18n"
 import { buttonVariants } from "@/kit/button"
 import { Icon } from "@/kit/icon"
 import { toast } from "@/kit/toast"
-import { formatRuntime } from "@/lib/format"
+import { formatDate, formatRuntime } from "@/lib/format"
 import {
   art,
   episodeCode,
@@ -320,24 +321,36 @@ function TitlePlayButton(props: { title: TitleSummary; class?: string }) {
 }
 
 /**
- * An episode or movie to start or resume, for "continue watching" and
- * "next up". The picture is the episode, the show leads the text, and the
- * episode follows. The picture, the episode, and the show open their
- * pages; the button in the picture plays, and the icons in its corner mark
- * it watched or a favorite, with its "⋯" menu.
+ * "Show, S1, E4: Name" for an episode, a movie's name otherwise, naming the
+ * file for screen readers and its menu.
  */
-export function EpisodeCard(props: { item: MediaItem }) {
+function spokenName(item: MediaItem): string {
+  const label = itemLabel(item)
+  const code = episodeCode(item)
+  return code
+    ? tr("media.showCodeTitle", {
+        show: label.showName,
+        code,
+        title: label.title,
+      })
+    : label.title
+}
+
+/**
+ * An episode or movie as a card: its still, then its text. By default the
+ * show leads and the episode follows, for "continue watching", profiles,
+ * and favorites. With `lead="episode"`, for a row of one season's
+ * episodes, the episode's name leads, then "Episode 4 · 24m" or the time
+ * left, and its score. The still and the names open their pages, the
+ * button on the still plays, and the icons in its corner mark it watched
+ * or a favorite, with its "⋯" menu.
+ */
+export function EpisodeCard(props: {
+  item: MediaItem
+  lead?: "show" | "episode"
+}) {
   const label = () => itemLabel(props.item)
-  const name = () => {
-    const code = episodeCode(props.item)
-    return code
-      ? tr("media.showCodeTitle", {
-          show: label().showName,
-          code,
-          title: label().title,
-        })
-      : label().title
-  }
+  const name = () => spokenName(props.item)
   const watched = useItemWatched(() => props.item)
   const favorite = useItemFavorite(() => props.item)
   return (
@@ -357,7 +370,14 @@ export function EpisodeCard(props: { item: MediaItem }) {
             <CardScrim />
           </Thumb>
         </ItemLink>
+        <UnwatchBadge
+          name={name()}
+          watched={watched}
+          touch
+          class="absolute top-1.5 right-1.5"
+        />
         <ThumbPlayButton item={props.item} label={name()} />
+        {/* Touch screens always show these. */}
         <CardActions
           name={name()}
           watched={watched}
@@ -373,7 +393,12 @@ export function EpisodeCard(props: { item: MediaItem }) {
         />
       </div>
       <span class="mt-2 block min-w-0">
-        <ShowEpisodeText item={props.item} />
+        <Show
+          when={props.lead === "episode"}
+          fallback={<ShowEpisodeText item={props.item} />}
+        >
+          <EpisodeText item={props.item} />
+        </Show>
       </span>
     </div>
   )
@@ -741,141 +766,66 @@ export function UnwatchBadge(props: {
 }
 
 /**
- * How far into a file the person is, along the bottom of its still. It
- * gives way to the `CardActions` of the `group/card` around it whenever
- * they show.
+ * An episode in a list: its still, then its name, "Episode 4 · 24m" or the
+ * time left, its score, and its overview, with Play at the end of the row,
+ * as the Flutter app's season lists have it. The still and the name open
+ * the episode's page, and the icons on the still mark it watched or a
+ * favorite, with its "⋯" menu.
+ *
+ * `featured` is the one episode a show's page puts up next: a larger
+ * still with Play on it, "S1, E4", the air date, and the file's streams,
+ * and the overview under the whole row on a phone.
  */
-function CardProgress(props: { progress: number | null }) {
-  return (
-    <Show when={props.progress}>
-      {(progress) => (
-        <span
-          aria-hidden="true"
-          class="absolute inset-x-2 bottom-2 h-1 overflow-hidden rounded-full bg-black/45 transition-opacity group-hover/card:opacity-0 group-has-[:focus-visible]/card:opacity-0 group-has-[[aria-expanded=true]]/card:opacity-0 motion-reduce:transition-none"
-        >
-          <span
-            class="bg-primary block h-full"
-            style={{ width: `${Math.min(100, progress() * 100)}%` }}
-          />
-        </span>
-      )}
-    </Show>
-  )
-}
-
-/**
- * An episode in its season's row: the still, the episode's name, then
- * "Episode 4 · 24m" or the time left, and its score. The still and the
- * name open the episode's page, the round button on the still plays it,
- * and the icons in its corner mark it watched or a favorite, with its "⋯"
- * menu.
- */
-export function SeasonEpisodeCard(props: { item: MediaItem }) {
+export function EpisodeRow(props: { item: MediaItem; featured?: boolean }) {
   const label = () => itemLabel(props.item)
-  const name = () => {
-    const code = episodeCode(props.item)
-    return code
-      ? tr("media.showCodeTitle", {
-          show: label().showName,
-          code,
-          title: label().title,
-        })
-      : label().title
-  }
-  const watched = useItemWatched(() => props.item)
-  const favorite = useItemFavorite(() => props.item)
-  return (
-    <div>
-      <div class="group/card relative">
-        <ItemLink item={props.item} hidden class="block rounded-md">
-          <Thumb
-            sources={landscapeSources(props.item)}
-            toneKey={label().showKey}
-            class="w-full"
-          >
-            <CardScrim />
-            <CardProgress
-              progress={watched.on() ? null : progressRatio(props.item)}
-            />
-          </Thumb>
-        </ItemLink>
-        <UnwatchBadge
-          name={name()}
-          watched={watched}
-          touch
-          class="absolute top-1.5 right-1.5"
-        />
-        <ThumbPlayButton item={props.item} label={name()} />
-        {/* Touch screens always show these. */}
-        <CardActions
-          name={name()}
-          watched={watched}
-          favorite={favorite}
-          menu={
-            <ActionsMenu
-              target={{ kind: "item", item: props.item, name: name() }}
-              look="card"
-            />
-          }
-          touch
-          class="absolute right-1 bottom-1.5 [@media(pointer:coarse)]:bottom-3"
-        />
-      </div>
-      <span class="mt-2 block min-w-0">
-        <EpisodeText item={props.item} />
-      </span>
-    </div>
-  )
-}
-
-/**
- * An episode in its season's list, as the Flutter app has it: the still,
- * then the episode's name, "Episode 4 · 24m" or the time left, its score,
- * and two lines of its overview, with Play at the end of the row. The
- * still and the name open the episode's page, and the icons on the still
- * mark it watched or a favorite, with its "⋯" menu.
- */
-export function SeasonEpisodeRow(props: { item: MediaItem }) {
-  const label = () => itemLabel(props.item)
-  const name = () => {
-    const code = episodeCode(props.item)
-    return code
-      ? tr("media.showCodeTitle", {
-          show: label().showName,
-          code,
-          title: label().title,
-        })
-      : label().title
-  }
+  const name = () => spokenName(props.item)
   const watched = useItemWatched(() => props.item)
   const favorite = useItemFavorite(() => props.item)
   const resume = () =>
     props.item.progress !== null && !props.item.progress.completed
-  // On a phone the row is one target, as a list's rows are: a tap anywhere
-  // opens the episode, where Play is.
+  // On a phone a plain row is one target, as a list's rows are: a tap
+  // anywhere opens the episode, where Play is. The featured row keeps its
+  // controls, so its still and name stay their own targets.
   return (
-    <div class="relative flex items-center gap-3 max-sm:items-start sm:gap-4">
-      <div class="group/card relative w-36 shrink-0 sm:w-56">
+    <div
+      class={cn(
+        "relative flex flex-wrap gap-x-3 gap-y-2 sm:flex-nowrap sm:gap-x-4",
+        props.featured ? "items-start" : "items-center max-sm:items-start",
+      )}
+    >
+      <div
+        class={cn(
+          "group/card relative shrink-0",
+          props.featured
+            ? "w-48 max-w-[54%] sm:w-64 sm:max-w-none lg:w-72"
+            : "w-36 sm:w-56",
+        )}
+      >
         <ItemLink item={props.item} hidden class="block rounded-md">
           <Thumb
-            sources={landscapeSources(props.item)}
+            sources={landscapeSources(
+              props.item,
+              props.featured ? "large" : "small",
+            )}
             toneKey={label().showKey}
+            progress={watched.on() ? null : progressRatio(props.item)}
             class="w-full"
           >
             <CardScrim />
-            <CardProgress
-              progress={watched.on() ? null : progressRatio(props.item)}
-            />
           </Thumb>
         </ItemLink>
-        {/* On a touch screen the still stays clear, as the app's rows are:
-            a tap opens the episode, whose page has these, and the badge
-            alone says it's watched. */}
+        {/* On a touch screen a plain row's still stays clear, as the
+            app's rows are: a tap opens the episode, whose page has these,
+            and the badge alone says it's watched. */}
         <UnwatchBadge
           name={name()}
           watched={watched}
+          touch={props.featured}
           class="absolute top-1.5 right-1.5"
         />
+        <Show when={props.featured}>
+          <ThumbPlayButton item={props.item} label={name()} />
+        </Show>
         <CardActions
           name={name()}
           watched={watched}
@@ -886,69 +836,102 @@ export function SeasonEpisodeRow(props: { item: MediaItem }) {
               look="card"
             />
           }
-          class="absolute right-1 bottom-1"
+          touch={props.featured}
+          class={
+            props.featured
+              ? "absolute right-1 bottom-1.5 [@media(pointer:coarse)]:bottom-3"
+              : "absolute right-1 bottom-1"
+          }
         />
       </div>
-      <span class="block min-w-0 flex-1">
-        <EpisodeText item={props.item} stretch />
+      <span class={cn("block min-w-0 flex-1", props.featured && "py-0.5")}>
+        <EpisodeText
+          item={props.item}
+          stretch={!props.featured}
+          featured={props.featured}
+        />
+        <Show when={props.featured}>
+          <MediaInfoLine item={props.item} />
+        </Show>
         <Show when={props.item.episode?.overview}>
           {(overview) => (
-            <span class="text-muted-foreground/80 mt-0.5 line-clamp-2 text-xs max-sm:line-clamp-3">
+            <span
+              class={cn(
+                "block",
+                props.featured
+                  ? "text-muted-foreground mt-2 line-clamp-3 text-sm max-sm:hidden"
+                  : "text-muted-foreground/80 mt-0.5 line-clamp-2 text-xs max-sm:line-clamp-3",
+              )}
+            >
               {overview()}
             </span>
           )}
         </Show>
       </span>
-      <Link
-        to="/watch/$itemId"
-        params={{ itemId: props.item.id }}
-        aria-label={
-          resume()
-            ? tr("media.resume", { name: name() })
-            : tr("media.play", { name: name() })
+      <Show
+        when={props.featured}
+        fallback={
+          <Link
+            to="/watch/$itemId"
+            params={{ itemId: props.item.id }}
+            aria-label={
+              resume()
+                ? tr("media.resume", { name: name() })
+                : tr("media.play", { name: name() })
+            }
+            class={buttonVariants({
+              variant: "ghost",
+              size: "icon",
+              className: "shrink-0 max-sm:hidden",
+            })}
+          >
+            <Icon icon={Play} fill="currentColor" class="size-4" />
+          </Link>
         }
-        class={buttonVariants({
-          variant: "ghost",
-          size: "icon",
-          className: "shrink-0 max-sm:hidden",
-        })}
       >
-        <Icon icon={Play} fill="currentColor" class="size-4" />
-      </Link>
+        <Show when={props.item.episode?.overview}>
+          {(overview) => (
+            <p class="text-muted-foreground text-13px line-clamp-3 w-full sm:hidden">
+              {overview()}
+            </p>
+          )}
+        </Show>
+      </Show>
     </div>
   )
 }
 
 /**
  * The episode's name, then "Episode 4 · 24m" or the time left, and its
- * score.
+ * score. `featured` says "S1, E4" and the air date instead, for an
+ * episode away from its season's list.
  */
 function EpisodeText(props: {
   item: MediaItem
   /** On a phone, the name's link covers the whole row around it. */
   stretch?: boolean
+  featured?: boolean
 }) {
   const label = () => itemLabel(props.item)
   const detail = () => {
     const item = props.item
     const resume = item.progress && !item.progress.completed
-    const number =
-      item.episodeNumber === null
+    const number = props.featured
+      ? episodeCode(item)
+      : item.episodeNumber === null
         ? null
         : item.seasonNumber === 0
           ? tr("media.special", { number: String(item.episodeNumber) })
           : tr("media.episode", { number: String(item.episodeNumber) })
-    return [
-      number,
-      resume
-        ? timeLeft(item)
-        : formatRuntime(
-            item.episode?.runtimeMinutes ??
-              (item.durationSeconds
-                ? Math.round(item.durationSeconds / 60)
-                : null),
-          ),
-    ]
+    const aired =
+      props.featured && item.episode?.airDate
+        ? formatDate(new Date(`${item.episode.airDate}T12:00:00`))
+        : null
+    const runtime = formatRuntime(
+      item.episode?.runtimeMinutes ??
+        (item.durationSeconds ? Math.round(item.durationSeconds / 60) : null),
+    )
+    return [number, aired, (resume ? timeLeft(item) : null) ?? runtime]
       .filter(Boolean)
       .join(" · ")
   }
@@ -956,7 +939,8 @@ function EpisodeText(props: {
     <>
       <span
         class={cn(
-          "block truncate text-sm leading-5",
+          "block text-sm",
+          props.featured ? "sm:text-15px line-clamp-2" : "truncate leading-5",
           label().untitled ? "font-normal" : "font-medium",
         )}
       >
@@ -974,6 +958,7 @@ function EpisodeText(props: {
       <EpisodeDetail
         detail={detail()}
         score={props.item.episode?.rating ?? null}
+        class={props.featured ? "mt-1" : undefined}
       />
     </>
   )
@@ -984,10 +969,19 @@ function EpisodeText(props: {
  * "Episode 4 · 24m", then the episode's score by its star, which stays
  * whole while the words give way.
  */
-export function EpisodeDetail(props: { detail: string; score: number | null }) {
+export function EpisodeDetail(props: {
+  detail: string
+  score: number | null
+  class?: string
+}) {
   return (
     <Show when={props.detail || props.score !== null}>
-      <span class="text-muted-foreground text-13px flex min-w-0 items-center gap-2 leading-5">
+      <span
+        class={cn(
+          "text-muted-foreground text-13px flex min-w-0 items-center gap-2 leading-5",
+          props.class,
+        )}
+      >
         <Show when={props.detail}>
           <span class="truncate">{props.detail}</span>
         </Show>
@@ -1057,72 +1051,6 @@ export function SeasonPosterCard(props: {
                 title: props.title,
                 season: props.season,
               }}
-              look="card"
-            />
-          }
-          class="pointer-events-auto absolute right-1 bottom-1"
-        />
-      </div>
-    </div>
-  )
-}
-
-/**
- * An episode in a row of posters: the show's poster, the show's name over
- * the episode's, opening the episode's page. Play starts the episode, and
- * the icons mark the episode watched or a favorite.
- */
-export function EpisodePosterCard(props: { item: MediaItem }) {
-  const label = () => itemLabel(props.item)
-  const code = () => episodeCode(props.item)
-  const episode = () => {
-    const at = code()
-    return at
-      ? tr("media.codeTitle", { code: at, title: label().title })
-      : label().title
-  }
-  const name = () => {
-    const at = code()
-    return at
-      ? tr("media.showCodeTitle", {
-          show: label().showName,
-          code: at,
-          title: label().title,
-        })
-      : label().title
-  }
-  const watched = useItemWatched(() => props.item)
-  const favorite = useItemFavorite(() => props.item)
-  return (
-    <div class="group/card relative">
-      <ItemLink item={props.item} label={name()} class={cardClass}>
-        <PosterArt
-          name={label().showName}
-          toneKey={label().showKey}
-          poster={props.item.title ? art(props.item.title.images.poster) : null}
-        >
-          <CardScrim />
-        </PosterArt>
-        <CardText primary={label().showName} secondary={episode()} />
-      </ItemLink>
-      <div class="pointer-events-none absolute inset-x-0 top-0 aspect-[2/3]">
-        <ThumbPlayButton
-          item={props.item}
-          label={name()}
-          class="pointer-events-auto"
-        />
-        <UnwatchBadge
-          name={name()}
-          watched={watched}
-          class="pointer-events-auto absolute top-1.5 right-1.5"
-        />
-        <CardActions
-          name={name()}
-          watched={watched}
-          favorite={favorite}
-          menu={
-            <ActionsMenu
-              target={{ kind: "item", item: props.item, name: name() }}
               look="card"
             />
           }

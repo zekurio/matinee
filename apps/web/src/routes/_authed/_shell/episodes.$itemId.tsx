@@ -7,7 +7,7 @@ import { createMemo, For, Match, Show, Switch, untrack } from "solid-js"
 import { ActionsMenu } from "@/components/actions-menu"
 import { pageGutter } from "@/components/app-shell"
 import { ItemFavoriteButton } from "@/components/favorite-button"
-import { SeasonEpisodeCard, Thumb } from "@/components/media-item"
+import { EpisodeCard, Thumb } from "@/components/media-item"
 import { useDocumentTitle } from "@/components/page-header"
 import { ItemTopBar, parentLink } from "@/components/phone-nav"
 import { Rail, RailItem } from "@/components/rail"
@@ -455,7 +455,7 @@ function SeasonRow(props: {
       <For each={others()} keyed={(other) => other.id}>
         {(other) => (
           <RailItem>
-            <SeasonEpisodeCard item={other()} />
+            <EpisodeCard item={other()} lead="episode" />
           </RailItem>
         )}
       </For>

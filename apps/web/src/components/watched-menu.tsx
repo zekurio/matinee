@@ -96,6 +96,12 @@ export function useTitleWatched(
       watched: boolean
       watchedAt?: WatchedAt
     }) => client.playback.setTitleWatched(input),
+    onMutate: (input) =>
+      patchLists(
+        queryClient,
+        (item) => item.title?.id === input.titleId,
+        input.watched,
+      ),
     onError: markFailed,
     onSettled: () => invalidateViewerState(queryClient),
   }))

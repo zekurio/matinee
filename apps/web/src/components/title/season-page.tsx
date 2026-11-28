@@ -6,7 +6,7 @@ import { createMemo, For, Match, Repeat, Show, Switch } from "solid-js"
 import { ActionsMenu } from "@/components/actions-menu"
 import { pageGutter } from "@/components/app-shell"
 import { SeasonFavoriteButton } from "@/components/favorite-button"
-import { PosterArt, SeasonEpisodeRow } from "@/components/media-item"
+import { EpisodeRow, PosterArt } from "@/components/media-item"
 import { useDocumentTitle } from "@/components/page-header"
 import { ItemTopBar, parentLink } from "@/components/phone-nav"
 import { Picture } from "@/components/picture"
@@ -419,7 +419,7 @@ function SeasonEpisodes(props: {
               <For each={items()} keyed={(item) => item.id}>
                 {(item) => (
                   <li>
-                    <SeasonEpisodeRow item={item()} />
+                    <EpisodeRow item={item()} />
                   </li>
                 )}
               </For>
