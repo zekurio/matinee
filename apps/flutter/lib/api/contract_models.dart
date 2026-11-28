@@ -9020,9 +9020,11 @@ final class SearchResults {
   const SearchResults({
     required this.users,
     required this.titles,
+    required this.libraries,
     required this.people,
     required this.genres,
     required this.studios,
+    required this.cappedAt,
   });
 
   factory SearchResults.fromJson(Object? json) {
@@ -9030,24 +9032,30 @@ final class SearchResults {
     return SearchResults(
       users: readList(fields['users'], ProfileUser.fromJson),
       titles: readList(fields['titles'], TitleSummary.fromJson),
+      libraries: readList(fields['libraries'], (value) => value as String),
       people: readList(fields['people'], PersonSummary.fromJson),
       genres: readList(fields['genres'], Facet.fromJson),
       studios: readList(fields['studios'], Facet.fromJson),
+      cappedAt: fields['cappedAt'] as int?,
     );
   }
 
   final List<ProfileUser> users;
   final List<TitleSummary> titles;
+  final List<String> libraries;
   final List<PersonSummary> people;
   final List<Facet> genres;
   final List<Facet> studios;
+  final int? cappedAt;
 
   JsonMap toJson() => {
     'users': users.map((item) => item.toJson()).toList(),
     'titles': titles.map((item) => item.toJson()).toList(),
+    'libraries': libraries,
     'people': people.map((item) => item.toJson()).toList(),
     'genres': genres.map((item) => item.toJson()).toList(),
     'studios': studios.map((item) => item.toJson()).toList(),
+    'cappedAt': cappedAt,
   };
 }
 

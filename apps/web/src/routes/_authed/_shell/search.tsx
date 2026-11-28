@@ -46,13 +46,13 @@ const SearchParams = t.object({
   q: t.string().trim().min(1).optional().catch(undefined),
 })
 
-// What the server sends of each kind. Past it, the page says to narrow
-// the search down.
-const LIMIT = 60
-
-/** The results for a query, shared by the page and its loader. */
+/**
+ * The results for a query, shared by the page and its loader: as many of
+ * each kind as the server sends by default. Past that, the page says to
+ * narrow the search down.
+ */
 function searchOptions(query: string) {
-  return orpc.search.query.queryOptions({ input: { query, limit: LIMIT } })
+  return orpc.search.query.queryOptions({ input: { query } })
 }
 
 export const Route = createFileRoute("/_authed/_shell/search")({
@@ -143,15 +143,7 @@ function SearchResults(props: { query: string }) {
       ? searchSections(results.data, libraries.isSuccess ? libraries.data : [])
       : [],
   )
-  const capped = () =>
-    results.isSuccess &&
-    [
-      results.data.titles,
-      results.data.users,
-      results.data.people,
-      results.data.genres,
-      results.data.studios,
-    ].some((list) => list.length === LIMIT)
+  const cappedAt = () => (results.isSuccess ? results.data.cappedAt : null)
   const nothing = () =>
     sections().length === 0 &&
     !(
@@ -197,10 +189,12 @@ function SearchResults(props: { query: string }) {
               {(section) => <Section section={section()} />}
             </For>
             <NotHereSection results={catalog} first={sections().length === 0} />
-            <Show when={capped()}>
-              <p class="text-muted-foreground text-sm">
-                {tr("search.page.capped", { limit: LIMIT })}
-              </p>
+            <Show when={cappedAt()}>
+              {(limit) => (
+                <p class="text-muted-foreground text-sm">
+                  {tr("search.page.capped", { limit: limit() })}
+                </p>
+              )}
             </Show>
           </div>
         </Match>

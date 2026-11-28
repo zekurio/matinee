@@ -18,7 +18,7 @@ import '../../query/failure_view.dart';
 import '../../router.dart';
 import '../home/home_data.dart' show librariesProvider;
 import '../requests/catalog_cards.dart' show CatalogCard;
-import '../requests/request_words.dart' show askable, refKey;
+import '../requests/request_words.dart' show askable, formatCount, refKey;
 import '../requests/requests_data.dart' show catalogSearchProvider;
 import '../requests/requests_hub.dart';
 import 'offline_search.dart';
@@ -418,10 +418,13 @@ class _Results extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l = AppLocalizations.of(context);
     final colors = MatineeTheme.of(context);
-    final names = {
+    final libraries = {
       for (final library in ref.watch(librariesProvider).value ?? <Library>[])
-        library.id: library.name,
+        library.id: library,
     };
+    // A section's count beside its heading, as the web has it.
+    Widget count(String text) =>
+        Text(text, style: KitText.sm.style(color: colors.mutedForeground));
     final scaler = MediaQuery.textScalerOf(context);
     final personWidth = railItemWidth(
       RailArt.person,
@@ -443,6 +446,7 @@ class _Results extends ConsumerWidget {
           SliverToBoxAdapter(
             child: Rail(
               title: l.searchSectionProfiles,
+              titleTrailing: count(l.searchCountProfiles(results.users.length)),
               itemWidth: personWidth,
               itemHeight: PersonCard.height(personWidth, scaler),
               itemCount: results.users.length,
@@ -458,8 +462,12 @@ class _Results extends ConsumerWidget {
             in results.titlesByLibrary.entries) ...[
           SliverToBoxAdapter(
             child: _GroupHeading(
-              title: names[library] ?? l.searchTitlesHeading,
-              count: l.browseTitleCount(titles.length),
+              title: libraries[library]?.name ?? l.searchTitlesHeading,
+              count: switch (libraries[library]?.kind) {
+                LibraryKind.movies => l.searchCountMovies(titles.length),
+                LibraryKind.shows => l.searchCountShows(titles.length),
+                _ => l.browseTitleCount(titles.length),
+              },
             ),
           ),
           const SliverToBoxAdapter(child: SizedBox(height: 12)),
@@ -479,6 +487,7 @@ class _Results extends ConsumerWidget {
           SliverToBoxAdapter(
             child: Rail(
               title: l.searchSectionCast,
+              titleTrailing: count(l.searchCountCast(results.people.length)),
               itemWidth: personWidth,
               itemHeight: PersonCard.height(personWidth, scaler),
               itemCount: results.people.length,
@@ -492,6 +501,7 @@ class _Results extends ConsumerWidget {
           SliverToBoxAdapter(
             child: _Facets(
               title: l.searchSectionGenres,
+              count: l.searchCountGenres(results.genres.length),
               facets: results.genres,
               route: (name) => Routes.browse(genre: name),
             ),
@@ -502,6 +512,7 @@ class _Results extends ConsumerWidget {
           SliverToBoxAdapter(
             child: _Facets(
               title: l.searchSectionStudios,
+              count: l.searchCountStudios(results.studios.length),
               facets: results.studios,
               route: (name) => Routes.browse(studio: name),
             ),
@@ -509,6 +520,21 @@ class _Results extends ConsumerWidget {
           gap,
         ],
         ..._notHere(context, l, colors),
+        if (results.cappedAt case final limit?)
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(
+                CardMetrics.gutter,
+                0,
+                CardMetrics.gutter,
+                16,
+              ),
+              child: Text(
+                l.searchCapped(limit),
+                style: KitText.sm.style(color: colors.mutedForeground),
+              ),
+            ),
+          ),
         if (searching)
           SliverToBoxAdapter(
             child: Padding(
@@ -674,39 +700,61 @@ class _UserResult extends StatelessWidget {
   }
 }
 
-/// Genres or studios that matched, as chips opening Browse.
+/// Genres or studios that matched, as chips opening Browse, each with how
+/// many titles it has.
 class _Facets extends StatelessWidget {
   const _Facets({
     required this.title,
+    required this.count,
     required this.facets,
     required this.route,
   });
 
   final String title;
+
+  /// How many matched, beside the heading.
+  final String count;
   final List<Facet> facets;
   final String Function(String name) route;
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(horizontal: CardMetrics.gutter),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      spacing: 12,
-      children: [
-        SectionTitle(title: title),
-        Wrap(
-          spacing: 6,
-          runSpacing: 6,
-          children: [
-            for (final facet in facets)
-              ChoiceChip(
-                label: facet.name,
-                selected: false,
-                onPressed: () => context.push(route(facet.name)),
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context);
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: CardMetrics.gutter),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: 12,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.baseline,
+            textBaseline: TextBaseline.alphabetic,
+            spacing: 10,
+            children: [
+              Flexible(child: SectionTitle(title: title)),
+              Text(
+                count,
+                style: KitText.sm.style(
+                  color: MatineeTheme.of(context).mutedForeground,
+                ),
               ),
-          ],
-        ),
-      ],
-    ),
-  );
+            ],
+          ),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              for (final facet in facets)
+                ChoiceChip(
+                  label: facet.name,
+                  count: formatCount(facet.titleCount, l),
+                  selected: false,
+                  onPressed: () => context.push(route(facet.name)),
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
 }

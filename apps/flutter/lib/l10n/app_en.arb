@@ -3343,9 +3343,72 @@
       }
     }
   },
+  "searchCapped": "Showing the first {limit} of each. Add a word or two to narrow it down.",
+  "@searchCapped": {
+    "description": "Under search results when a list was cut at the server's limit. The web's search.page.capped.",
+    "placeholders": {
+      "limit": {
+        "type": "int"
+      }
+    }
+  },
   "searchClear": "Clear search",
   "@searchClear": {
     "description": "strings.xml"
+  },
+  "searchCountCast": "{count, plural, one{{count} person} other{{count} people}}",
+  "@searchCountCast": {
+    "description": "Beside the Cast & crew heading in search. The web's search.count.cast.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "searchCountGenres": "{count, plural, one{{count} genre} other{{count} genres}}",
+  "@searchCountGenres": {
+    "description": "Beside the Genres heading in search. The web's search.count.genres.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "searchCountMovies": "{count, plural, one{{count} movie} other{{count} movies}}",
+  "@searchCountMovies": {
+    "description": "Beside a movie library's heading in search. The web's search.count.movies.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "searchCountProfiles": "{count, plural, one{{count} profile} other{{count} profiles}}",
+  "@searchCountProfiles": {
+    "description": "Beside the Profiles heading in search. The web's search.count.profiles.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "searchCountShows": "{count, plural, one{{count} show} other{{count} shows}}",
+  "@searchCountShows": {
+    "description": "Beside a show library's heading in search. The web's search.count.shows.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "searchCountStudios": "{count, plural, one{{count} studio} other{{count} studios}}",
+  "@searchCountStudios": {
+    "description": "Beside the Studios heading in search. The web's search.count.studios.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
   },
   "searchFailed": "The search didn't go through. Try again in a moment.",
   "@searchFailed": {

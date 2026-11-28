@@ -62,6 +62,8 @@ export const search = {
    */
   query: authed.search.query.handler(async ({ context, input }) => {
     const escaped = escapeLike(input.query)
+    // One more than asked, to tell a full list from a cut one.
+    const limit = input.limit + 1
     const anywhere = `%${escaped}%`
     const start = `${escaped}%`
     const [titles, users, people, genres, studios] = await Promise.all([
@@ -84,7 +86,7 @@ export const search = {
           asc(title.sortName),
           asc(title.year),
         )
-        .limit(input.limit),
+        .limit(limit),
       db
         .select()
         .from(user)
@@ -95,23 +97,30 @@ export const search = {
           sql`(${user.username} ilike ${start} or coalesce(${user.displayName}, '') ilike ${start}) desc`,
           asc(sql`lower(${user.username})`),
         )
-        .limit(input.limit),
-      findPeople(context.user, escaped, input.limit),
+        .limit(limit),
+      findPeople(context.user, escaped, limit),
       tagCounts(context.user, title.genres, {
         match: input.query,
-        limit: input.limit,
+        limit,
       }),
       tagCounts(context.user, title.studios, {
         match: input.query,
-        limit: input.limit,
+        limit,
       }),
     ])
+    const capped = [titles, users, people, genres, studios].some(
+      (list) => list.length > input.limit,
+    )
+    const shown = titles.slice(0, input.limit)
     return {
-      titles: await toSummaries(titles, context.user.id),
-      users: users.map(profileUser),
-      people,
-      genres,
-      studios,
+      titles: await toSummaries(shown, context.user.id),
+      // In the order of each library's first title, its best match.
+      libraries: [...new Set(shown.map((row) => row.libraryId))],
+      users: users.slice(0, input.limit).map(profileUser),
+      people: people.slice(0, input.limit),
+      genres: genres.slice(0, input.limit),
+      studios: studios.slice(0, input.limit),
+      cappedAt: capped ? input.limit : null,
     }
   }),
 }
