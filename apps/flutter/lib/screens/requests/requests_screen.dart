@@ -10,6 +10,8 @@ import '../../kit/kit.dart';
 import '../../l10n/app_localizations.dart';
 import '../../media/layout.dart';
 import '../../query/failure_view.dart';
+import '../../router.dart';
+import '../settings/admin/admin_data.dart' show adminConnectionsProvider;
 import 'follow_window.dart';
 import 'request_cards.dart';
 import 'request_filter.dart';
@@ -275,6 +277,14 @@ class _QueueList extends ConsumerWidget {
     );
     final entries = queueInOrder(queue, held: held, done: done.items);
     final notifier = pages == null ? null : ref.read(provider.notifier);
+    // Nothing to fetch with: the queue has no connection to send anything
+    // on, so an empty one says how to set one up. Only whoever may read
+    // the connections asks.
+    final maySetup = ref.watch(canProvider(Permission.fulfilmentRead));
+    final connections = maySetup
+        ? ref.watch(adminConnectionsProvider).value
+        : null;
+    final noConnection = connections != null && connections.isEmpty;
     // Nothing to build that would ask for Done's next page.
     if (entries.isEmpty && done.more && notifier != null) {
       _askNearEnd(context, 0, 0, notifier.more);
@@ -282,11 +292,23 @@ class _QueueList extends ConsumerWidget {
     if (entries.isEmpty && !done.more) {
       return _Middle(
         child: filter.value.isEmpty
-            ? EmptyState(
-                icon: Lucide.inbox,
-                title: l.webRequestsEmptyNone,
-                message: l.webRequestsEmptyNoneHint,
-              )
+            ? noConnection
+                  ? EmptyState(
+                      icon: Lucide.link,
+                      title: l.webRequestsEmptySetupTitle,
+                      message: l.webRequestsEmptySetupDescription,
+                      action: MatineeButton(
+                        look: ButtonLook.outline,
+                        onPressed: () =>
+                            context.push(Routes.connectionEditor()),
+                        child: Text(l.webRequestsEmptySetupAction),
+                      ),
+                    )
+                  : EmptyState(
+                      icon: Lucide.inbox,
+                      title: l.webRequestsEmptyNone,
+                      message: l.webRequestsEmptyNoneHint,
+                    )
             : NoRequestsMatch(filter: filter),
       );
     }
