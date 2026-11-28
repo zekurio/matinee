@@ -837,7 +837,6 @@ class _StatRow extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    ?leading,
                     Text(label, style: labelStyle),
                     if (note case final note?)
                       Text(
