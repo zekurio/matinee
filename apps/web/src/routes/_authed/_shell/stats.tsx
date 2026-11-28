@@ -117,7 +117,9 @@ function StatsPage() {
               </SelectContent>
             </Select>
           </Show>
-          <RangePicker value={range()} onChange={setRange} />
+          <Show when={views().length > 0}>
+            <RangePicker value={range()} onChange={setRange} />
+          </Show>
         </div>
       </div>
       <Show
