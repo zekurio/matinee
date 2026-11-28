@@ -1972,5 +1972,16 @@
   "webConnectionsLibrariesTitle": "Was jede Mediathek befüllt",
   "webConnectionsLibrariesFilledBy": "Befüllt über {p1}",
   "webConnectionsLibrariesUnfilled": "Anfragen warten auf einen Scan",
-  "webConnectionsLibrariesNoProvider": "Kein Metadatenanbieter"
+  "webConnectionsLibrariesNoProvider": "Kein Metadatenanbieter",
+  "webBrandingBackdropTitle": "Anmeldeseite",
+  "webBrandingBackdropEnabled": "Artwork hinter dem Formular zeigen",
+  "webBrandingBackdropSource": "Zeigt Titel aus den Mediatheken, die die Gruppe Alle öffnet.",
+  "webBrandingBackdropArtwork": "Artwork",
+  "webBrandingBackdropArtworkMixed": "Poster und Szenenbilder",
+  "webBrandingBackdropArtworkPosters": "Poster",
+  "webBrandingBackdropArtworkThumbs": "Szenenbilder",
+  "webBrandingBackdropBlur": "Unschärfe",
+  "webBrandingBackdropBlurValue": "{p1} px",
+  "webBrandingBackdropFade": "Ausblenden",
+  "webBrandingBackdropFadeValue": "{p1} %"
 }

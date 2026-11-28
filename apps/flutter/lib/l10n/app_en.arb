@@ -10309,5 +10309,59 @@
   "webConnectionsLibrariesNoProvider": "No metadata provider",
   "@webConnectionsLibrariesNoProvider": {
     "description": "connections.libraries.noProvider"
+  },
+  "webBrandingBackdropTitle": "Login screen",
+  "@webBrandingBackdropTitle": {
+    "description": "branding.backdrop.title"
+  },
+  "webBrandingBackdropEnabled": "Show artwork behind the form",
+  "@webBrandingBackdropEnabled": {
+    "description": "branding.backdrop.enabled"
+  },
+  "webBrandingBackdropSource": "Shows titles from the libraries the Everyone group opens.",
+  "@webBrandingBackdropSource": {
+    "description": "branding.backdrop.source"
+  },
+  "webBrandingBackdropArtwork": "Artwork",
+  "@webBrandingBackdropArtwork": {
+    "description": "branding.backdrop.artwork"
+  },
+  "webBrandingBackdropArtworkMixed": "Posters and thumbs",
+  "@webBrandingBackdropArtworkMixed": {
+    "description": "branding.backdrop.artwork.mixed"
+  },
+  "webBrandingBackdropArtworkPosters": "Posters",
+  "@webBrandingBackdropArtworkPosters": {
+    "description": "branding.backdrop.artwork.posters"
+  },
+  "webBrandingBackdropArtworkThumbs": "Thumbs",
+  "@webBrandingBackdropArtworkThumbs": {
+    "description": "branding.backdrop.artwork.thumbs"
+  },
+  "webBrandingBackdropBlur": "Blur",
+  "@webBrandingBackdropBlur": {
+    "description": "branding.backdrop.blur"
+  },
+  "webBrandingBackdropBlurValue": "{p1} px",
+  "@webBrandingBackdropBlurValue": {
+    "description": "branding.backdrop.blurValue",
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "webBrandingBackdropFade": "Fade",
+  "@webBrandingBackdropFade": {
+    "description": "branding.backdrop.fade"
+  },
+  "webBrandingBackdropFadeValue": "{p1} %",
+  "@webBrandingBackdropFadeValue": {
+    "description": "branding.backdrop.fadeValue",
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
   }
 }
