@@ -1953,5 +1953,7 @@
   "webAppearanceLanguageTitle": "Sprache der Oberfläche",
   "webStatsPrivateNote": "Nur du",
   "webStatsPrivateHint": "Nur du siehst das. Teilen kannst du es unter Konto in den Einstellungen.",
-  "webStatsEncoderOnCpu": "{p1} (CPU)"
+  "webStatsEncoderOnCpu": "{p1} (CPU)",
+  "webTitleSeasonCount": "{count, plural, one{{count} Staffel} other{{count} Staffeln}}",
+  "webTitleSeasonWatched": "Gesehen"
 }

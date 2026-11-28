@@ -7883,6 +7883,8 @@ final class Season {
     required this.rating,
     required this.itemCount,
     required this.watchedCount,
+    required this.firstAired,
+    required this.lastAired,
     required this.favorite,
   });
 
@@ -7896,6 +7898,8 @@ final class Season {
       rating: (fields['rating'] as num?)?.toDouble(),
       itemCount: fields['itemCount'] as int,
       watchedCount: fields['watchedCount'] as int,
+      firstAired: fields['firstAired'] as String?,
+      lastAired: fields['lastAired'] as String?,
       favorite: fields['favorite'] as bool,
     );
   }
@@ -7907,6 +7911,8 @@ final class Season {
   final double? rating;
   final int itemCount;
   final int watchedCount;
+  final String? firstAired;
+  final String? lastAired;
   final bool favorite;
 
   JsonMap toJson() => {
@@ -7917,6 +7923,8 @@ final class Season {
     'rating': rating,
     'itemCount': itemCount,
     'watchedCount': watchedCount,
+    'firstAired': firstAired,
+    'lastAired': lastAired,
     'favorite': favorite,
   };
 }
@@ -9481,6 +9489,23 @@ abstract final class ThemeMode {
   static const all = <String>[system, light, dark];
 }
 
+final class TitleExtent {
+  const TitleExtent({required this.unit, required this.count});
+
+  factory TitleExtent.fromJson(Object? json) {
+    final fields = json as JsonMap;
+    return TitleExtent(
+      unit: fields['unit'] as String,
+      count: fields['count'] as int,
+    );
+  }
+
+  final String unit;
+  final int count;
+
+  JsonMap toJson() => {'unit': unit, 'count': count};
+}
+
 abstract final class TitleStatus {
   static const continuing = 'continuing';
   static const ended = 'ended';
@@ -9505,6 +9530,7 @@ final class Title {
     required this.originalLanguage,
     required this.favorite,
     required this.watched,
+    required this.extent,
     required this.originalName,
     required this.tagline,
     required this.releaseDate,
@@ -9540,6 +9566,7 @@ final class Title {
       originalLanguage: fields['originalLanguage'] as String?,
       favorite: fields['favorite'] as bool,
       watched: fields['watched'] as bool,
+      extent: readNullable(fields['extent'], TitleExtent.fromJson),
       originalName: fields['originalName'] as String?,
       tagline: fields['tagline'] as String?,
       releaseDate: fields['releaseDate'] as String?,
@@ -9573,6 +9600,7 @@ final class Title {
   final String? originalLanguage;
   final bool favorite;
   final bool watched;
+  final TitleExtent? extent;
   final String? originalName;
   final String? tagline;
   final String? releaseDate;
@@ -9605,6 +9633,7 @@ final class Title {
     'originalLanguage': originalLanguage,
     'favorite': favorite,
     'watched': watched,
+    'extent': extent?.toJson(),
     'originalName': originalName,
     'tagline': tagline,
     'releaseDate': releaseDate,

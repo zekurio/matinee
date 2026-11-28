@@ -1,6 +1,12 @@
 import type { Season } from "@matinee/contracts"
-import { favoriteSeason, mediaItem, season, watchProgress } from "@matinee/db"
-import { and, count, eq, sql } from "drizzle-orm"
+import {
+  episode,
+  favoriteSeason,
+  mediaItem,
+  season,
+  watchProgress,
+} from "@matinee/db"
+import { and, count, eq, max, min, sql } from "drizzle-orm"
 
 import { anyOf, arg, db } from "../db"
 import { placeholders, toArtwork } from "./artwork"
@@ -26,6 +32,8 @@ const seasonCounts = db
       sql<number>`count(*) filter (where ${watchProgress.completed})`.mapWith(
         Number,
       ),
+    firstAired: min(episode.airDate),
+    lastAired: max(episode.airDate),
   })
   .from(mediaItem)
   .leftJoin(
@@ -33,6 +41,15 @@ const seasonCounts = db
     and(
       eq(watchProgress.mediaItemId, mediaItem.id),
       eq(watchProgress.userId, arg("userId")),
+    ),
+  )
+  // The provider's episodes for the files, for when the season aired.
+  .leftJoin(
+    episode,
+    and(
+      eq(episode.titleId, mediaItem.titleId),
+      eq(episode.seasonNumber, mediaItem.seasonNumber),
+      eq(episode.episodeNumber, mediaItem.episodeNumber),
     ),
   )
   .where(anyOf(mediaItem.titleId, arg("ids"), "uuid"))
@@ -62,7 +79,7 @@ const likedSeasons = db
 
 /**
  * The seasons each title has files in, in order, with how many of them the
- * user finished. Files without a season number come last, as one season.
+ * user finished and when they aired. Files without a season number come last, as one season.
  */
 export async function seasonsByTitle(
   titleIds: string[],
@@ -91,6 +108,8 @@ export async function seasonsByTitle(
       rating: known?.rating ?? null,
       itemCount: c.n,
       watchedCount: c.watched,
+      firstAired: c.firstAired,
+      lastAired: c.lastAired,
       favorite: c.number !== null && favorites.has(`${c.titleId}/${c.number}`),
     })
     bySeason.set(c.titleId, seasons)

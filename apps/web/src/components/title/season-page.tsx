@@ -241,7 +241,7 @@ function SeasonHeader(props: {
     })
   const facts = () => {
     // The year the season started airing.
-    const year = props.items?.[0]?.episode?.airDate?.slice(0, 4)
+    const year = props.season.firstAired?.slice(0, 4)
     const { watchedCount, itemCount } = props.season
     return [
       year,
@@ -263,9 +263,7 @@ function SeasonHeader(props: {
   )
 
   const aired = () =>
-    airedBetween(
-      props.items?.map((item) => item.episode?.airDate ?? null) ?? [],
-    )
+    airedBetween([props.season.firstAired, props.season.lastAired])
 
   return (
     <DetailHero

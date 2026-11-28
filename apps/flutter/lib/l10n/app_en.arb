@@ -10213,5 +10213,18 @@
         "type": "String"
       }
     }
+  },
+  "webTitleSeasonCount": "{count, plural, one{{count} season} other{{count} seasons}}",
+  "@webTitleSeasonCount": {
+    "description": "title.seasonCount",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "webTitleSeasonWatched": "Watched",
+  "@webTitleSeasonWatched": {
+    "description": "title.season.watched"
   }
 }
