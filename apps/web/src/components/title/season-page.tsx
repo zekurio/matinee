@@ -1,17 +1,15 @@
 import type { MediaItem, Season, Title } from "@matinee/contracts"
-import type { JSX } from "@solidjs/web"
 import { skipToken, useQuery } from "@tanstack/solid-query"
 import { getRouteApi, Link, Navigate } from "@tanstack/solid-router"
-import { createMemo, For, Match, Repeat, Show, Switch, untrack } from "solid-js"
+import { createMemo, For, Match, Repeat, Show, Switch } from "solid-js"
 
 import { ActionsMenu } from "@/components/actions-menu"
 import { pageGutter } from "@/components/app-shell"
 import { SeasonFavoriteButton } from "@/components/favorite-button"
-import { PosterArt, SeasonEpisodeCard } from "@/components/media-item"
+import { PosterArt, SeasonEpisodeRow } from "@/components/media-item"
 import { useDocumentTitle } from "@/components/page-header"
 import { ItemTopBar, parentLink } from "@/components/phone-nav"
 import { Picture } from "@/components/picture"
-import { Rail, RailItem } from "@/components/rail"
 import {
   parseSeasonParam,
   seasonKey,
@@ -24,7 +22,6 @@ import { Skeleton } from "@/kit/skeleton"
 import { art, type ImageSource, present, seasonName } from "@/lib/media"
 import { errorMessage, orpc } from "@/lib/rpc"
 
-import { railStart } from "./rail-start"
 import { RestOfSeasonCard } from "./rest-of-season"
 import { Score } from "./score"
 import { SeasonsRail } from "./seasons-rail"
@@ -366,10 +363,10 @@ function BlurredPoster(props: { poster: ImageSource | null }) {
 }
 
 /**
- * A season's episodes as a row of stills, or skeletons while they load.
- * A still or a name opens the episode's page, and the round button on the
- * still plays it. When only some of the season is here, a card for the
- * rest ends the row.
+ * A season's episodes as a list, one row each, or skeletons while they
+ * load. A still or a name opens the episode's page, and the button at the
+ * end of a row plays it. When only some of the season is here, a card for
+ * the rest ends the list.
  */
 function SeasonEpisodes(props: {
   title: Title
@@ -383,91 +380,71 @@ function SeasonEpisodes(props: {
   const partial = () =>
     gaps()?.partial.find((entry) => entry.number === props.season)
   return (
-    <Switch>
-      <Match when={props.error}>
-        {(error) => (
-          <section aria-labelledby="episodes-heading">
-            <h2
-              id="episodes-heading"
-              class="mb-3 text-xl font-semibold tracking-tight"
-            >
-              {tr("title.episodes")}
-            </h2>
+    <section aria-labelledby="episodes-heading">
+      <h2
+        id="episodes-heading"
+        class="mb-3 text-xl font-semibold tracking-tight"
+      >
+        {tr("title.episodes")}
+      </h2>
+      <Switch>
+        <Match when={props.error}>
+          {(error) => (
             <p class="text-muted-foreground text-sm">
               {tr("title.episodes.error", { error: error() })}
             </p>
-          </section>
-        )}
-      </Match>
-      <Match when={props.items === undefined}>
-        <Rail title={tr("title.episodes")}>
-          <Repeat count={6}>
-            {() => (
-              <RailItem>
-                <Skeleton class="aspect-video rounded-md" />
-                <Skeleton class="mt-2.5 h-3.5 w-2/3" />
-                <Skeleton class="mt-2 h-3 w-1/3" />
-              </RailItem>
-            )}
-          </Repeat>
-        </Rail>
-      </Match>
-      <Match when={props.items}>
-        {(items) => (
-          <EpisodesRail
-            items={items()}
-            start={seasonNext(props.title, items())}
-            rest={
+          )}
+        </Match>
+        <Match when={props.items === undefined}>
+          <ul aria-hidden="true" class={episodeList}>
+            <Repeat count={6}>
+              {() => (
+                <li class="flex items-center gap-3 sm:gap-4">
+                  <Skeleton class="aspect-video w-36 shrink-0 rounded-md sm:w-56" />
+                  <div class="min-w-0 flex-1">
+                    <Skeleton class="h-3.5 w-2/3" />
+                    <Skeleton class="mt-2 h-3 w-1/3" />
+                  </div>
+                </li>
+              )}
+            </Repeat>
+          </ul>
+        </Match>
+        <Match when={props.items}>
+          {(items) => (
+            <ul class={episodeList}>
+              <For each={items()} keyed={(item) => item.id}>
+                {(item) => (
+                  <li>
+                    <SeasonEpisodeRow item={item()} />
+                  </li>
+                )}
+              </For>
               <Show when={gaps()}>
                 {(found) => (
                   <Show when={partial()}>
                     {(season) => (
-                      <RailItem>
+                      <li class="w-36 sm:w-56">
                         <RestOfSeasonCard
                           title={props.title}
                           gaps={found()}
                           season={season()}
                         />
-                      </RailItem>
+                      </li>
                     )}
                   </Show>
                 )}
               </Show>
-            }
-          />
-        )}
-      </Match>
-    </Switch>
+            </ul>
+          )}
+        </Match>
+      </Switch>
+    </section>
   )
 }
 
-/** The loaded row, which starts on `start`. */
-function EpisodesRail(props: {
-  items: MediaItem[]
-  start: MediaItem | undefined
-  rest: JSX.Element
-}) {
-  // Kept from the first render: marking an episode watched moves Play on,
-  // and the row shouldn't scroll away under the pointer.
-  const startIndex = untrack(() =>
-    Math.max(
-      0,
-      props.items.findIndex((item) => item.id === props.start?.id),
-    ),
-  )
-  return (
-    <Rail title={tr("title.episodes")} ref={railStart(startIndex)}>
-      <For each={props.items} keyed={(item) => item.id}>
-        {(item) => (
-          <RailItem>
-            <SeasonEpisodeCard item={item()} />
-          </RailItem>
-        )}
-      </For>
-      {props.rest}
-    </Rail>
-  )
-}
+// One column, two once there's room for both.
+const episodeList = "grid gap-3 xl:grid-cols-2 xl:gap-x-8"
 
 /**
  * The show's other seasons by their posters, each opening the season's

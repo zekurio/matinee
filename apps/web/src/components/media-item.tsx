@@ -39,6 +39,7 @@ import {
   useTitleWatched,
 } from "@/components/watched-menu"
 import { tr } from "@/i18n"
+import { buttonVariants } from "@/kit/button"
 import { Icon } from "@/kit/icon"
 import { toast } from "@/kit/toast"
 import { formatRuntime } from "@/lib/format"
@@ -823,6 +824,94 @@ export function SeasonEpisodeCard(props: { item: MediaItem }) {
       <span class="mt-2 block min-w-0">
         <EpisodeText item={props.item} />
       </span>
+    </div>
+  )
+}
+
+/**
+ * An episode in its season's list, as the Flutter app has it: the still,
+ * then the episode's name, "Episode 4 · 24m" or the time left, its score,
+ * and two lines of its overview, with Play at the end of the row. The
+ * still and the name open the episode's page, and the icons on the still
+ * mark it watched or a favorite, with its "⋯" menu.
+ */
+export function SeasonEpisodeRow(props: { item: MediaItem }) {
+  const label = () => itemLabel(props.item)
+  const name = () => {
+    const code = episodeCode(props.item)
+    return code
+      ? tr("media.showCodeTitle", {
+          show: label().showName,
+          code,
+          title: label().title,
+        })
+      : label().title
+  }
+  const watched = useItemWatched(() => props.item)
+  const favorite = useItemFavorite(() => props.item)
+  const resume = () =>
+    props.item.progress !== null && !props.item.progress.completed
+  return (
+    <div class="flex items-center gap-3 sm:gap-4">
+      <div class="group/card relative w-36 shrink-0 sm:w-56">
+        <ItemLink item={props.item} hidden class="block rounded-md">
+          <Thumb
+            sources={landscapeSources(props.item)}
+            toneKey={label().showKey}
+            class="w-full"
+          >
+            <CardScrim />
+            <CardProgress
+              progress={watched.on() ? null : progressRatio(props.item)}
+            />
+          </Thumb>
+        </ItemLink>
+        <UnwatchBadge
+          name={name()}
+          watched={watched}
+          touch
+          class="absolute top-1.5 right-1.5"
+        />
+        <CardActions
+          name={name()}
+          watched={watched}
+          favorite={favorite}
+          menu={
+            <ActionsMenu
+              target={{ kind: "item", item: props.item, name: name() }}
+              look="card"
+            />
+          }
+          touch
+          class="absolute right-1 bottom-1"
+        />
+      </div>
+      <span class="block min-w-0 flex-1">
+        <EpisodeText item={props.item} />
+        <Show when={props.item.episode?.overview}>
+          {(overview) => (
+            <span class="text-muted-foreground/80 mt-0.5 line-clamp-2 text-xs">
+              {overview()}
+            </span>
+          )}
+        </Show>
+      </span>
+      <Link
+        to="/watch/$itemId"
+        params={{ itemId: props.item.id }}
+        aria-label={
+          resume()
+            ? tr("media.resume", { name: name() })
+            : tr("media.play", { name: name() })
+        }
+        class={buttonVariants({
+          variant: "ghost",
+          size: "icon",
+          className: "shrink-0",
+        })}
+      >
+        <Icon icon={Play} fill="currentColor" class="size-4" />
+      </Link>
     </div>
   )
 }
