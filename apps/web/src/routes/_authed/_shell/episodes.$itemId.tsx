@@ -322,6 +322,7 @@ function EpisodeHeader(props: { item: MediaItem }) {
             name: label().title,
           }}
           look="page"
+          here
         />
       </div>
 
