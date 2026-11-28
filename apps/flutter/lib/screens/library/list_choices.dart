@@ -265,8 +265,19 @@ final class ListChoicesNotifier extends Notifier<ListChoices> {
 
   void library(String? id) => state = state.copyWith(libraryId: () => id);
 
+  /// One library's titles, newest first, and nothing else narrowing them:
+  /// what a library's shelf on Home leads to, as the web's library page.
+  void newestIn(String libraryId) => state = ListChoices(
+    sort: TitleSort.recent,
+    order: SortOrder.desc,
+    libraryId: libraryId,
+  );
+
   void kind(String? kind) => state = state.copyWith(kind: () => kind);
 }
+
+/// Media's list, with no kind, genre, or studio of its own.
+const ListKey mediaList = (kind: null, genre: null, studio: null);
 
 /// Media's and Browse's choices, kept for the sitting: leaving the tab and
 /// coming back finds them as they were.
