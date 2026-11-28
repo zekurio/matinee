@@ -46,8 +46,7 @@ Flutter app's iOS asset catalog,
 four `tv-` ones into the Apple TV's,
 `apps/flutter/tvos/Runner/Assets.xcassets/AppIcon.brandassets`. The web
 app serves copies as `favicon.svg` and `apple-touch-icon.png`, and
-`brand.tsx` draws the mark inline. The Samsung TV app's
-`apps/tizen/public/icon.png` is the app icon at 512 px.
+`brand.tsx` draws the mark inline.
 
 ## Colors
 

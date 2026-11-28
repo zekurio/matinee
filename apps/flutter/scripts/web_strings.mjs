@@ -162,7 +162,7 @@ const arbs = Object.fromEntries(
 const table = []
 const shared = new Set()
 
-// Copy a message only when the app or the TV app names it. The server
+// Copy a message only when the app names it. The server
 // lookup needs every server and validation message, so those always come.
 const named = new Set(
   [
@@ -172,10 +172,6 @@ const named = new Set(
         "lib/l10n/app_localizations*.dart",
         "lib/l10n/server_messages.g.dart",
       ],
-    }),
-    ...globSync("../tizen/src/**/*.{ts,tsx}", {
-      cwd: flutter,
-      exclude: ["../tizen/src/**/*.gen.ts"],
     }),
   ].flatMap((file) =>
     Array.from(

@@ -1,9 +1,8 @@
 # Matinee web
 
 The browser client: Solid 2, ui-sdk, Vite, and TanStack Router and Query.
-It's the reference for how each screen looks and behaves, at desktop and
-phone width, and the Flutter app ports its changes (see Clients in the
-root `AGENTS.md`). It talks to the server
+It covers desktop and phone width; the Flutter app has screens of its
+own (see Clients in the root `AGENTS.md`). It talks to the server
 only through `packages/client` and the routes in
 `packages/contracts/src/paths.ts`. The server serves the build, so there's
 nothing to deploy separately.
@@ -25,21 +24,6 @@ set, so cookies work like in production. Keep `PUBLIC_URL` at
 Point `MATINEE_WEB_DIST` at it. Build with `NODE_ENV=production`, since the
 dev shell's `NODE_ENV` would bundle Solid's development runtime.
 
-`/tv/` is the Matinee TV UI, the same screens the Samsung package runs,
-from `@matinee/tv` in `packages/tv`. It is a document of its own, not a
-route in the desktop shell, so its root size and theme don't mix with the
-desktop app's Tailwind. It starts on the page's own origin and signs in
-with the device code (or with the web app's cookie if one is there); a
-Tizen package loaded by file path asks for the server's address instead.
-The browser's video element plays; Samsung's AVPlay, the remote's media
-keys, and the `.wgt` stay in `apps/tizen`.
-
-On a couch PC the TV UI is TV mode, a switch in the account menu and in
-Settings → Appearance. `stores/tv-mode.ts` keeps the flag it shares with
-the TV document, and the desktop app's root goes to `/tv/` while it's on.
-The TV's Settings → This computer and its sign-in screen show the same
-switch, and turning it off there opens the desktop app.
-
 ## Layout
 
 - `src/routes`: file routes. Don't edit the generated `src/routeTree.gen.ts`.
@@ -49,7 +33,6 @@ switch, and turning it off there opens the desktop app.
 - `src/stores`: signals and stores for shared state.
 - `src/lib`: the RPC client, forms, formatting, and codec support checks.
 - `src/i18n`: message catalogs.
-- `src/tv.tsx` and `tv/index.html`: the `/tv/` document.
 
 ## What it's built on
 

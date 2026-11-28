@@ -1,9 +1,7 @@
 # Shortcuts for the repository. `just` lists them. The Flutter app's are
-# under `just flutter`, from apps/flutter/justfile, and the Samsung TV
-# app's under `just tizen`, from apps/tizen/justfile.
+# under `just flutter`, from apps/flutter/justfile.
 
 mod flutter "apps/flutter"
-mod tizen "apps/tizen"
 
 [private]
 default:
