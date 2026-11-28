@@ -106,14 +106,35 @@ bool offersQuality(PlayerSitting sitting) =>
     sitting.plan != null &&
     (sitting.plan!.original || sitting.qualities.isNotEmpty);
 
+/// How far the subtitles moved each step, as on the web.
+const subtitleDelayStep = 100;
+
+/// A subtitle delay of [ms] as the player says it: "+0.3 s", "0.0 s".
+String formatSubtitleDelay(AppLocalizations l, int ms) {
+  final seconds = NumberFormat('0.0', l.localeName).format(ms.abs() / 1000);
+  final sign = ms > 0
+      ? '+'
+      : ms < 0
+      ? '-'
+      : '';
+  return l.playerSubtitleDelayValue('$sign$seconds');
+}
+
+/// The playback stats' entry, which the phone adds to its quality menu.
+typedef StatsToggle = ({bool open, VoidCallback toggle});
+
 /// What [menu] lists for [sitting], headed by its name. [rate] is the
-/// speed in force and [onRate] picks another.
+/// speed in force and [onRate] picks another. With [timing], the subtitles
+/// menu ends with the delay, and with [stats], the quality menu with the
+/// playback stats; the phone has both, the TV neither.
 List<PanelEntry> playerMenuEntries(
   AppLocalizations l,
   PlayerSitting sitting,
   PlayerMenu menu, {
   required double rate,
   required ValueChanged<double> onRate,
+  bool timing = false,
+  StatsToggle? stats,
 }) {
   void run(Future<void> Function() pick) => unawaited(pick());
   final decimal = NumberFormat.decimalPattern(l.localeName);
@@ -151,6 +172,10 @@ List<PanelEntry> playerMenuEntries(
             enabled: sitting.canPick(track),
             pick: () => run(() => sitting.pickSubtitle(track)),
           ),
+        if (timing && sitting.subtitle != null) ...[
+          const PanelDivider(),
+          _subtitleTiming(l, sitting),
+        ],
       ];
     case PlayerMenu.speed:
       return [
@@ -189,8 +214,37 @@ List<PanelEntry> playerMenuEntries(
             selected: plan.quality == preset.id,
             pick: () => run(() => session.pickQuality(preset.id)),
           ),
+        if (stats != null) ...[
+          const PanelDivider(),
+          PanelChoice(l.playerStats, selected: stats.open, pick: stats.toggle),
+        ],
       ];
   }
+}
+
+/// The shown subtitles' delay, in steps of [subtitleDelayStep].
+PanelAdjust _subtitleTiming(AppLocalizations l, PlayerSitting sitting) {
+  final ms = sitting.subtitleDelay;
+  void move(int to) => unawaited(sitting.setSubtitleDelay(to));
+  return PanelAdjust(
+    l.playerSubtitleDelay,
+    value: formatSubtitleDelay(l, ms),
+    atStart: ms == 0,
+    note: switch (sitting.subtitleDelayLock) {
+      SubtitleDelayLock.burnedIn => l.playerSubtitlesBurnedInFixed,
+      SubtitleDelayLock.player => l.playerSubtitlesPlayerFixed,
+      null => null,
+    },
+    decrease: (
+      label: l.playerSubtitlesEarlier,
+      onPressed: () => move(ms - subtitleDelayStep),
+    ),
+    increase: (
+      label: l.playerSubtitlesLater,
+      onPressed: () => move(ms + subtitleDelayStep),
+    ),
+    reset: (label: l.playerSubtitleDelayReset, onPressed: () => move(0)),
+  );
 }
 
 /// The next episode's countdown: once the file ends, the next episode starts at

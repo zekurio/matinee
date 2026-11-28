@@ -749,6 +749,8 @@ class _TvPlaybackState extends ConsumerState<_TvPlayback> {
           ),
           PanelNote(:final text) => _MenuNote(text),
           PanelDivider() => const _MenuDivider(),
+          // The TV's menus ask for no steppers (playerMenuEntries' timing).
+          PanelAdjust() => const SizedBox.shrink(),
           PanelChoice() => () {
             final first = entry.selected && entry.enabled && !focused;
             if (first) focused = true;

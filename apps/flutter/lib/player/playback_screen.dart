@@ -24,6 +24,7 @@ import 'player_overlays.dart';
 import 'player_panel.dart';
 import 'player_parts.dart';
 import 'player_preferences.dart';
+import 'player_stats.dart';
 import 'player_system.dart';
 import 'seek_bar.dart';
 import 'subtitle_look.dart';
@@ -377,6 +378,17 @@ class _PlaybackControlsState extends ConsumerState<PlaybackControls> {
   /// Counts pinches that switched the fit, so the note shows again for each.
   int _fitNotes = 0;
 
+  /// What G or H last said of the subtitles' timing, and how many times,
+  /// so the note shows again for each.
+  String _delayNote = '';
+  int _delayNotes = 0;
+
+  /// The playback stats show over the picture, from the quality menu or I.
+  bool _stats = false;
+
+  /// The subtitle track that last showed, which C brings back.
+  SubtitleTrack? _lastSubtitle;
+
   late final PictureInPicture _pip;
 
   /// The app shows in the small window, with the video and its captions
@@ -454,6 +466,7 @@ class _PlaybackControlsState extends ConsumerState<PlaybackControls> {
 
   void _updated() {
     final playing = _session.playback.status.playing;
+    if (_session.subtitle case final track?) _lastSubtitle = track;
     // A source the session opens again starts at normal speed.
     _speed.follow();
     setState(() {
@@ -508,8 +521,12 @@ class _PlaybackControlsState extends ConsumerState<PlaybackControls> {
 
   /// A remote's, a keyboard's, or a headset's keys: media keys play, pause,
   /// skip, and change episodes; the arrows skip and Select or Up and Down bring
-  /// up the controls while they're hidden. Locked, media keys still work, and
-  /// the keys that would bring up the controls show the unlock button instead.
+  /// up the controls while they're hidden. A keyboard has the web's letters
+  /// too: C turns the subtitles on or off, G and H move them, I shows the
+  /// stats, Shift+P and Shift+N change episodes, and the digits jump to
+  /// tenths of the way. Locked, media keys still work, the letters and
+  /// digits don't, and the keys that would bring up the controls show the
+  /// unlock button instead.
   KeyEventResult _key(FocusNode _, KeyEvent event) {
     if (event is! KeyDownEvent) return KeyEventResult.ignored;
     final previous = _session.previousEpisode;
@@ -517,6 +534,7 @@ class _PlaybackControlsState extends ConsumerState<PlaybackControls> {
     final back = _session.skipBack;
     final ahead = _session.skipForward;
     final controls = _visible && !_small;
+    final item = _session.item;
     void skip(int? step) {
       if (step != null) unawaited(_session.skip(step));
     }
@@ -526,6 +544,17 @@ class _PlaybackControlsState extends ConsumerState<PlaybackControls> {
     }
 
     final key = event.logicalKey;
+    // The letters and digits, without a modifier that makes them another
+    // shortcut, and not while locked or in the small window.
+    final keys = HardwareKeyboard.instance;
+    final typing =
+        !_locked &&
+        !_small &&
+        item != null &&
+        !keys.isControlPressed &&
+        !keys.isAltPressed &&
+        !keys.isMetaPressed;
+    final shift = keys.isShiftPressed;
     final VoidCallback? action = switch (key) {
       LogicalKeyboardKey.mediaPlayPause ||
       LogicalKeyboardKey.space => () => unawaited(_session.togglePlay()),
@@ -553,6 +582,25 @@ class _PlaybackControlsState extends ConsumerState<PlaybackControls> {
         back == null ? null : -back,
       ),
       LogicalKeyboardKey.arrowRight when !controls => () => skip(ahead),
+      LogicalKeyboardKey.keyC when typing => _toggleSubtitles,
+      LogicalKeyboardKey.keyI when typing && _session is PlaybackSession =>
+        _toggleStats,
+      // YouTube's keys for the previous and next video.
+      LogicalKeyboardKey.keyP when typing && shift && previous != null =>
+        () => episode(previous),
+      LogicalKeyboardKey.keyN when typing && shift && following != null =>
+        () => episode(following),
+      // A tenth of the way per digit, 0 the start.
+      _ when typing && !shift && _digits.containsKey(key) => () {
+        final length = _session.duration;
+        if (length > 0 && !_session.busy && _session.error == null) {
+          unawaited(_session.seek(length * _digits[key]! / 10));
+        }
+      },
+      LogicalKeyboardKey.keyG when typing && _session.subtitle != null =>
+        () => _moveSubtitles(-subtitleDelayStep),
+      LogicalKeyboardKey.keyH when typing && _session.subtitle != null =>
+        () => _moveSubtitles(subtitleDelayStep),
       LogicalKeyboardKey.select ||
       LogicalKeyboardKey.enter ||
       LogicalKeyboardKey.arrowUp ||
@@ -565,6 +613,46 @@ class _PlaybackControlsState extends ConsumerState<PlaybackControls> {
     if (action == null) return KeyEventResult.ignored;
     action();
     return KeyEventResult.handled;
+  }
+
+  /// C: off while a track shows; otherwise the one that last showed, when
+  /// it can show again.
+  void _toggleSubtitles() {
+    if (_session.subtitle != null) {
+      unawaited(_session.pickSubtitle(null));
+      return;
+    }
+    final last = _lastSubtitle;
+    if (last == null) return;
+    for (final track in _session.subtitleTracks) {
+      if (track.id == last.id && _session.canPick(track)) {
+        unawaited(_session.pickSubtitle(track));
+        return;
+      }
+    }
+  }
+
+  void _toggleStats() => setState(() => _stats = !_stats);
+
+  /// G and H, VLC's keys, move the subtitles [by] milliseconds and say
+  /// where they are now, or why they can't move.
+  void _moveSubtitles(int by) {
+    final l = AppLocalizations.of(context);
+    final String note;
+    switch (_session.subtitleDelayLock) {
+      case SubtitleDelayLock.burnedIn:
+        note = l.playerSubtitlesBurnedInFixed;
+      case SubtitleDelayLock.player:
+        note = l.playerSubtitlesPlayerFixed;
+      case null:
+        final to = _session.subtitleDelay + by;
+        unawaited(_session.setSubtitleDelay(to));
+        note = l.playerSubtitleDelayNote(formatSubtitleDelay(l, to));
+    }
+    setState(() {
+      _delayNote = note;
+      _delayNotes++;
+    });
   }
 
   /// On while the video plays, so leaving the app keeps it on screen,
@@ -759,7 +847,10 @@ class _PlaybackControlsState extends ConsumerState<PlaybackControls> {
     // In a small window of the player's picture alone, they're in the picture.
     final captions = _small && _pip.videoOnly
         ? const <TextSpan>[]
-        : _session.captions?.at(_session.position) ?? const <TextSpan>[];
+        : _session.captions?.at(
+                _session.position - _session.subtitleDelay / 1000,
+              ) ??
+              const <TextSpan>[];
     final menu = _menu;
     final prefs = ref.watch(playerPrefsProvider).value ?? const PlayerPrefs();
     final look = subtitleLook(ref, prefs);
@@ -849,6 +940,11 @@ class _PlaybackControlsState extends ConsumerState<PlaybackControls> {
               child: PlayerNote(title: _fill ? l.playerFill : l.playerFit),
             ),
             TimedNote(
+              token: _delayNotes == 0 ? null : _delayNotes,
+              duration: const Duration(milliseconds: 1200),
+              child: PlayerNote(title: _delayNote),
+            ),
+            TimedNote(
               token: _session.notice,
               duration: const Duration(seconds: 5),
               onHidden: _session.dismissNotice,
@@ -882,6 +978,10 @@ class _PlaybackControlsState extends ConsumerState<PlaybackControls> {
                 visible: controls && error == null,
                 child: _controls(l, item, enabled, loading, prefs),
               ),
+            // Over the controls, so it stays as they come and go.
+            if (_stats && !small && error == null)
+              if (_session case final PlaybackSession session)
+                PlaybackStats(session: session, onClose: _toggleStats),
             // Over the controls' scrim, in the play button's empty place, so
             // the scrim can't dim the spinner and its line on a light frame.
             if (loading)
@@ -942,6 +1042,8 @@ class _PlaybackControlsState extends ConsumerState<PlaybackControls> {
                       menu,
                       rate: _speed.value,
                       onRate: _pickRate,
+                      timing: true,
+                      stats: (open: _stats, toggle: _toggleStats),
                     ),
               dismissLabel: l.a11yPlayerCloseMenu,
               onDismiss: _closeMenu,
@@ -1158,6 +1260,22 @@ class _PlaybackControlsState extends ConsumerState<PlaybackControls> {
 
 /// The keys that skip or bring up the controls, which a locked player
 /// keeps from doing either.
+/// The digit keys, top row and keypad, by the tenth of the way they jump to.
+final _digits = {
+  for (final (index, keys) in [
+    (LogicalKeyboardKey.digit0, LogicalKeyboardKey.numpad0),
+    (LogicalKeyboardKey.digit1, LogicalKeyboardKey.numpad1),
+    (LogicalKeyboardKey.digit2, LogicalKeyboardKey.numpad2),
+    (LogicalKeyboardKey.digit3, LogicalKeyboardKey.numpad3),
+    (LogicalKeyboardKey.digit4, LogicalKeyboardKey.numpad4),
+    (LogicalKeyboardKey.digit5, LogicalKeyboardKey.numpad5),
+    (LogicalKeyboardKey.digit6, LogicalKeyboardKey.numpad6),
+    (LogicalKeyboardKey.digit7, LogicalKeyboardKey.numpad7),
+    (LogicalKeyboardKey.digit8, LogicalKeyboardKey.numpad8),
+    (LogicalKeyboardKey.digit9, LogicalKeyboardKey.numpad9),
+  ].indexed) ...{keys.$1: index, keys.$2: index},
+};
+
 final _navigationKeys = {
   LogicalKeyboardKey.arrowLeft,
   LogicalKeyboardKey.arrowRight,

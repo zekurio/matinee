@@ -208,6 +208,22 @@ class OfflinePlaybackSession extends ChangeNotifier
   bool burnsIn(SubtitleTrack track) => false;
 
   @override
+  int subtitleDelay = 0;
+
+  @override
+  SubtitleDelayLock? get subtitleDelayLock =>
+      subtitleDelayLockOf(this, moves: mpv || _captionFile(_show()) != null);
+
+  @override
+  Future<void> setSubtitleDelay(int ms) async {
+    if (_closed || ms == subtitleDelay) return;
+    subtitleDelay = ms;
+    notifyListeners();
+    if (!mpv || !_canChange) return;
+    await _command(() => player.setSourceTracks(_tracks(_show())));
+  }
+
+  @override
   Uri? artworkUrl(String id) => _artwork?.call(id);
 
   /// The episodes either side, once the server or the downloads say.
@@ -297,6 +313,8 @@ class OfflinePlaybackSession extends ChangeNotifier
         _ => null,
       },
       subtitleUrl: _playerCaptions ? _captionFile(show) : null,
+      // mpv shows a cue at its time less this, so a delay adds to it.
+      subtitleOffset: -subtitleDelay / 1000,
     );
   }
 
