@@ -42,4 +42,23 @@ export default {
   "playback.autoplay.title": "Nächste Folge abspielen",
 
   "playback.passthrough.title": "Audio-Passthrough",
+
+  "playback.subtitleLook.title": "Untertitel",
+  "playback.subtitleLook.size": "Größe",
+  "playback.subtitleLook.color": "Textfarbe",
+  "playback.subtitleLook.color.white": "Weiß",
+  "playback.subtitleLook.color.yellow": "Gelb",
+  "playback.subtitleLook.color.cyan": "Cyan",
+  "playback.subtitleLook.color.green": "Grün",
+  "playback.subtitleLook.background": "Hintergrund",
+  "playback.subtitleLook.background.none": "Keiner",
+  "playback.subtitleLook.background.shaded": "Durchscheinend",
+  "playback.subtitleLook.background.black": "Schwarz",
+  "playback.subtitleLook.edge": "Rand",
+  "playback.subtitleLook.edge.shadow": "Schatten",
+  "playback.subtitleLook.edge.outline": "Kontur",
+  "playback.subtitleLook.edge.none": "Keiner",
+  "playback.subtitleLook.preview": "So sehen Untertitel aus.",
+  "playback.subtitleLook.note":
+    "Eingebrannte Untertitel und ASS-Untertitel behalten ihren eigenen Stil.",
 } satisfies TranslationOf<typeof source>
