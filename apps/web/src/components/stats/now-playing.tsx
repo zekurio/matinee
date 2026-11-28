@@ -1,8 +1,4 @@
-import {
-  audioFormatName,
-  type NowPlaying,
-  videoCodecName,
-} from "@matinee/contracts"
+import type { NowPlaying, StreamHandling } from "@matinee/contracts"
 import { Link } from "@tanstack/solid-router"
 import { Film, Pause, TvMinimalPlay } from "lucide"
 import {
@@ -25,13 +21,7 @@ import { formatSpan, formatWatchTime } from "@/lib/format"
 import { liveData, useLiveQuery } from "@/lib/live-query"
 import { art, channelLayout, itemLabel, present } from "@/lib/media"
 import { errorMessage, liveQuery, orpc } from "@/lib/rpc"
-import {
-  audioEncoderName,
-  encoderDevice,
-  encoderOutput,
-  qualityName,
-  toneMapperName,
-} from "@/lib/stats"
+import { qualityName } from "@/lib/stats"
 
 import { SectionHeading, StatsEmpty } from "./stat-blocks"
 
@@ -136,11 +126,8 @@ export function WatchingNow() {
   )
 }
 
-/** What the server does with one stream of the file. */
-type Handling = "direct" | "copy" | "transcode"
-
 /** Each handling's color in its row. */
-const HANDLING_TONES = new Map<Handling, string>([
+const HANDLING_TONES = new Map<StreamHandling, string>([
   ["direct", "text-emerald-400"],
   ["copy", "text-sky-400"],
   ["transcode", "text-amber-400"],
@@ -148,7 +135,7 @@ const HANDLING_TONES = new Map<Handling, string>([
 
 type StreamLine = {
   kind: "video" | "audio"
-  handling: Handling
+  handling: StreamHandling
   /** The stream in the file, like `HEVC 4K HDR10`. */
   from: string
   /** What it becomes, when it's transcoded. */
@@ -157,80 +144,52 @@ type StreamLine = {
   how?: string
 }
 
-/** What happens to the video: `HEVC 4K HDR10 → H.264 720p 6 Mbps`. */
+/** The server's video line, worded: `HEVC 4K HDR10 → H.264 720p 6 Mbps`. */
 function videoLine(session: NowPlaying): StreamLine | null {
-  const video = session.item?.probe?.video ?? null
-  const codec = video?.codec ?? session.videoCodec
-  if (!codec) return null
-  const from = [
-    video?.format ?? videoCodecName(codec),
-    video?.resolution,
-    video?.dynamicRange,
-  ]
-    .filter(Boolean)
-    .join(" ")
-  if (session.method !== "transcode") {
-    return {
-      kind: "video",
-      handling: session.method === "direct" ? "direct" : "copy",
-      from,
-    }
+  const video = session.video
+  if (!video) return null
+  if (video.handling !== "transcode") {
+    return { kind: "video", handling: video.handling, from: video.source }
   }
-  const encoder = session.videoEncoder
+  const encoder = video.encoder
+  const mapper = video.toneMapper
   return {
     kind: "video",
     handling: "transcode",
-    from,
-    to: [
-      encoder ? encoderOutput(encoder) : null,
-      session.quality ? qualityName(session.quality) : null,
-    ]
+    from: video.source,
+    to: [encoder?.output, session.quality && qualityName(session.quality)]
       .filter(Boolean)
       .join(" "),
     how: [
-      encoder ? encoderDevice(encoder) : null,
-      session.toneMapper
-        ? tr("stats.live.toneMapped", {
-            mapper: toneMapperName(session.toneMapper),
-          })
-        : null,
+      encoder && (encoder.device ?? tr("stats.encoder.cpu")),
+      mapper &&
+        tr("stats.live.toneMapped", {
+          mapper: mapper.cpu
+            ? tr("stats.encoder.onCpu", { name: mapper.label })
+            : mapper.label,
+        }),
     ]
       .filter(Boolean)
       .join(" · "),
   }
 }
 
-/** What happens to the audio: `TrueHD 7.1 → Opus stereo`. */
+/** The server's audio line, worded: `TrueHD 7.1 → Opus stereo`. */
 function audioLine(session: NowPlaying): StreamLine | null {
-  const codec = session.audioCodec
-  if (!codec) return null
-  // The session keeps the codec, not the track; the file's first track in
-  // that codec is the one nearly always.
-  const tracks = session.item?.probe?.audio ?? []
-  const track =
-    tracks.find((entry) => entry.codec === codec && entry.default) ??
-    tracks.find((entry) => entry.codec === codec)
-  const layout = track ? channelLayout(track.layout, track.channels) : null
-  const from = [track?.format ?? audioFormatName(codec), layout]
+  const audio = session.audio
+  if (!audio) return null
+  const from = [audio.source, channelLayout(audio.layout, audio.channels)]
     .filter(Boolean)
     .join(" ")
-  if (!session.audioConverted) {
-    return {
-      kind: "audio",
-      handling: session.method === "direct" ? "direct" : "copy",
-      from,
-    }
+  if (!audio.output) {
+    return { kind: "audio", handling: audio.handling, from }
   }
-  // Converted audio is stereo, or mono from mono.
-  const channels =
-    track?.channels === 1 ? tr("stats.live.mono") : tr("stats.live.stereo")
+  const channels = tr(`stats.live.${audio.output}`)
   return {
     kind: "audio",
     handling: "transcode",
     from,
-    to: session.audioEncoder
-      ? `${audioEncoderName(session.audioEncoder)} ${channels}`
-      : channels,
+    to: audio.encoder ? `${audio.encoder} ${channels}` : channels,
   }
 }
 
@@ -303,9 +262,7 @@ function NowPlayingRow(props: {
     const label = session.item ? itemLabel(session.item) : null
     return {
       poster: art(session.item?.title?.images.poster ?? null),
-      duration:
-        session.item?.durationSeconds ??
-        session.item?.probe?.format.durationSeconds,
+      duration: session.durationSeconds,
       title: label ? (label.code ? label.title : label.show) : null,
       subtitle: label?.code ? `${label.showName} · ${label.code}` : null,
       lines: [videoLine(session), audioLine(session)].filter(

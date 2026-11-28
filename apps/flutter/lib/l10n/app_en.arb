@@ -4015,6 +4015,15 @@
   "@statsRange365d": {
     "description": "strings.xml"
   },
+  "statsLiveChannels": "{count, plural, one{{count} channel} other{{count} channels}}",
+  "@statsLiveChannels": {
+    "description": "An audio track's channel count, when the file names no layout.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "statsRange7d": "7 days",
   "@statsRange7d": {
     "description": "strings.xml"
@@ -10356,5 +10365,174 @@
         "type": "String"
       }
     }
+  },
+  "webStatsEncoderCpu": "CPU",
+  "@webStatsEncoderCpu": {
+    "description": "stats.encoder.cpu"
+  },
+  "webStatsLiveLeft": "{p1} left",
+  "@webStatsLiveLeft": {
+    "description": "stats.live.left",
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "webStatsLiveStreamVideo": "Video",
+  "@webStatsLiveStreamVideo": {
+    "description": "stats.live.stream.video"
+  },
+  "webStatsLiveStreamAudio": "Audio",
+  "@webStatsLiveStreamAudio": {
+    "description": "stats.live.stream.audio"
+  },
+  "webStatsLiveHandlingDirect": "Direct",
+  "@webStatsLiveHandlingDirect": {
+    "description": "stats.live.handling.direct"
+  },
+  "webStatsLiveHandlingCopy": "Copy",
+  "@webStatsLiveHandlingCopy": {
+    "description": "stats.live.handling.copy"
+  },
+  "webStatsLiveHandlingTranscode": "Transcode",
+  "@webStatsLiveHandlingTranscode": {
+    "description": "stats.live.handling.transcode"
+  },
+  "webStatsLiveToneMapped": "tone mapped by {p1}",
+  "@webStatsLiveToneMapped": {
+    "description": "stats.live.toneMapped",
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "webStatsLiveMono": "mono",
+  "@webStatsLiveMono": {
+    "description": "stats.live.mono"
+  },
+  "webStatsLiveStereo": "stereo",
+  "@webStatsLiveStereo": {
+    "description": "stats.live.stereo"
+  },
+  "webConnectionsCardKindMovie": "Films",
+  "@webConnectionsCardKindMovie": {
+    "description": "connections.card.kind.movie"
+  },
+  "webConnectionsCardKindShow": "Shows",
+  "@webConnectionsCardKindShow": {
+    "description": "connections.card.kind.show"
+  },
+  "webConnectionsCardNowhere": "no library",
+  "@webConnectionsCardNowhere": {
+    "description": "connections.card.nowhere"
+  },
+  "webConnectionsCardHidden": "A library you can't see",
+  "@webConnectionsCardHidden": {
+    "description": "connections.card.hidden"
+  },
+  "webConnectionsLibrariesTitle": "What fills each library",
+  "@webConnectionsLibrariesTitle": {
+    "description": "connections.libraries.title"
+  },
+  "webConnectionsLibrariesFilledBy": "Filled by {p1}",
+  "@webConnectionsLibrariesFilledBy": {
+    "description": "connections.libraries.filledBy",
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "webConnectionsLibrariesUnfilled": "Requests wait for a scan",
+  "@webConnectionsLibrariesUnfilled": {
+    "description": "connections.libraries.unfilled"
+  },
+  "webConnectionsLibrariesNoProvider": "No metadata provider",
+  "@webConnectionsLibrariesNoProvider": {
+    "description": "connections.libraries.noProvider"
+  },
+  "webBrandingBackdropTitle": "Login screen",
+  "@webBrandingBackdropTitle": {
+    "description": "branding.backdrop.title"
+  },
+  "webBrandingBackdropEnabled": "Show artwork behind the form",
+  "@webBrandingBackdropEnabled": {
+    "description": "branding.backdrop.enabled"
+  },
+  "webBrandingBackdropSource": "Shows titles from the libraries the Everyone group opens.",
+  "@webBrandingBackdropSource": {
+    "description": "branding.backdrop.source"
+  },
+  "webBrandingBackdropArtwork": "Artwork",
+  "@webBrandingBackdropArtwork": {
+    "description": "branding.backdrop.artwork"
+  },
+  "webBrandingBackdropArtworkMixed": "Posters and thumbs",
+  "@webBrandingBackdropArtworkMixed": {
+    "description": "branding.backdrop.artwork.mixed"
+  },
+  "webBrandingBackdropArtworkPosters": "Posters",
+  "@webBrandingBackdropArtworkPosters": {
+    "description": "branding.backdrop.artwork.posters"
+  },
+  "webBrandingBackdropArtworkThumbs": "Thumbs",
+  "@webBrandingBackdropArtworkThumbs": {
+    "description": "branding.backdrop.artwork.thumbs"
+  },
+  "webBrandingBackdropBlur": "Blur",
+  "@webBrandingBackdropBlur": {
+    "description": "branding.backdrop.blur"
+  },
+  "webBrandingBackdropBlurValue": "{p1} px",
+  "@webBrandingBackdropBlurValue": {
+    "description": "branding.backdrop.blurValue",
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "webBrandingBackdropFade": "Fade",
+  "@webBrandingBackdropFade": {
+    "description": "branding.backdrop.fade"
+  },
+  "webBrandingBackdropFadeValue": "{p1} %",
+  "@webBrandingBackdropFadeValue": {
+    "description": "branding.backdrop.fadeValue",
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "webConnectionsRulesTitle": "Override rules",
+  "@webConnectionsRulesTitle": {
+    "description": "connections.rules.title"
+  },
+  "webConnectionsRulesUsers": "Users",
+  "@webConnectionsRulesUsers": {
+    "description": "connections.rules.users"
+  },
+  "webConnectionsRulesGenres": "Genres",
+  "@webConnectionsRulesGenres": {
+    "description": "connections.rules.genres"
+  },
+  "webConnectionsRulesLanguages": "Languages",
+  "@webConnectionsRulesLanguages": {
+    "description": "connections.rules.languages"
+  },
+  "webConnectionsRulesKeywords": "Keywords",
+  "@webConnectionsRulesKeywords": {
+    "description": "connections.rules.keywords"
+  },
+  "webConnectionsRulesSummaryPending": "Details appear once they load.",
+  "@webConnectionsRulesSummaryPending": {
+    "description": "connections.rules.summaryPending"
+  },
+  "webConnectionsRulesUnknownChoice": "unknown",
+  "@webConnectionsRulesUnknownChoice": {
+    "description": "connections.rules.unknownChoice"
   }
 }

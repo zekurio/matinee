@@ -309,6 +309,65 @@ export const ServerStats = WatchStats.extend({
 export type ServerStats = t.infer<typeof ServerStats>
 
 /**
+ * A video encoder of ffmpeg's, named for people. Product and format names,
+ * the same in every language; a client words "on the CPU" itself.
+ */
+export const VideoEncoderName = t.object({
+  /** `VAAPI H.264` for `h264_vaapi`, `x264` for `libx264`. */
+  label: t.string(),
+  /** What it makes: `H.264` for `h264_qsv` and `libx264`. */
+  output: t.string(),
+  /** Where it runs, like `Quick Sync`. Null on the CPU, or when unknown. */
+  device: t.string().nullable(),
+  /** It encodes in software, so a client adds that it runs on the CPU. */
+  cpu: t.boolean(),
+})
+export type VideoEncoderName = t.infer<typeof VideoEncoderName>
+
+/** Where tone mapping runs, named for people. */
+export const ToneMapperName = t.object({
+  /** `OpenCL` for `opencl`, `tonemapx` as it is. */
+  label: t.string(),
+  /** It runs on the CPU, as `tonemapx` does. */
+  cpu: t.boolean(),
+})
+export type ToneMapperName = t.infer<typeof ToneMapperName>
+
+/**
+ * What the server does with one stream of the file: plays it as it is
+ * (`direct`), copies it into a new container (`copy`), or encodes it.
+ */
+export const StreamHandling = t.enum(["direct", "copy", "transcode"])
+export type StreamHandling = t.infer<typeof StreamHandling>
+
+/** What happens to a session's video: `HEVC 4K HDR10 → H.264 720p`. */
+export const LiveVideoStream = t.object({
+  handling: StreamHandling,
+  /** The video in the file, like `HEVC 4K HDR10`. */
+  source: t.string(),
+  /** The encoder, for a transcode once ffmpeg has said. */
+  encoder: VideoEncoderName.nullable(),
+  toneMapper: ToneMapperName.nullable(),
+})
+export type LiveVideoStream = t.infer<typeof LiveVideoStream>
+
+/** What happens to a session's audio: `TrueHD 7.1 → Opus stereo`. */
+export const LiveAudioStream = t.object({
+  handling: StreamHandling,
+  /** The track's format, like `TrueHD`. */
+  source: t.string(),
+  /** Its layout, like `7.1`. Null when the file names none. */
+  layout: t.string().nullable(),
+  /** Its channel count, for a client to word when there's no layout. */
+  channels: t.number().int().nullable(),
+  /** The converted audio's format, like `Opus`, once ffmpeg has said. */
+  encoder: t.string().nullable(),
+  /** Converted audio is stereo, or mono from mono. Null when copied. */
+  output: t.enum(["mono", "stereo"]).nullable(),
+})
+export type LiveAudioStream = t.infer<typeof LiveAudioStream>
+
+/**
  * A session that's still open: it reported in the last 45 seconds, or in
  * the last two minutes when paused, and hasn't closed.
  */
@@ -348,6 +407,12 @@ export const NowPlaying = t.object({
   startedAt: t.date(),
   /** ffmpeg is running for it right now. */
   streaming: t.boolean(),
+  /** The file's length, for the time left. Null when nothing measured it. */
+  durationSeconds: t.number().nullable(),
+  /** What happens to the video, for a client to draw. Null without video. */
+  video: LiveVideoStream.nullable(),
+  /** What happens to the audio. Null without audio. */
+  audio: LiveAudioStream.nullable(),
 })
 export type NowPlaying = t.infer<typeof NowPlaying>
 
@@ -364,6 +429,12 @@ export const SessionStream = t.object({
   /** Null unless the audio is converted. */
   audioEncoder: t.string().nullable(),
   streaming: t.boolean(),
+  /** `videoEncoder` named for people. */
+  encoderName: VideoEncoderName.nullable(),
+  /** `toneMapper` named for people. */
+  toneMapperName: ToneMapperName.nullable(),
+  /** `audioEncoder`'s format, like `Opus` for `libopus`. */
+  audioEncoderName: t.string().nullable(),
 })
 export type SessionStream = t.infer<typeof SessionStream>
 

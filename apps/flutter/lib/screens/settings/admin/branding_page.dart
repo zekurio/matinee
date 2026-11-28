@@ -47,10 +47,10 @@ Color? _shown(String text) {
   return Color(0xFF000000 | int.parse(match.group(1)!, radix: 16));
 }
 
-/// The accent the Matinee theme uses for everyone on the server, as the web's
-/// branding panel: a preset, or a color per appearance, saved from the save
-/// bar. The login screen's artwork is set on the web, so a save keeps it as it
-/// was.
+/// How the server looks to everyone on it, as the web's branding panel: the
+/// Matinee theme's accent, a preset or a color per appearance, and the
+/// artwork behind the login screen, saved together from the save bar. The
+/// web alone previews the login screen.
 class BrandingPage extends ConsumerWidget {
   const BrandingPage({super.key});
 
@@ -86,6 +86,7 @@ class _BrandingForm extends ConsumerStatefulWidget {
 class _BrandingFormState extends ConsumerState<_BrandingForm> {
   late String _light = widget.saved.themeAccents.light ?? _defaultLight;
   late String _dark = widget.saved.themeAccents.dark ?? _defaultDark;
+  late LoginBackdrop _backdrop = widget.saved.loginBackdrop;
   Map<String, String> _errors = const {};
 
   /// Where the app shows the accents being edited, before they're saved,
@@ -102,6 +103,9 @@ class _BrandingFormState extends ConsumerState<_BrandingForm> {
   @override
   void didUpdateWidget(_BrandingForm old) {
     super.didUpdateWidget(old);
+    if (_sameBackdrop(_backdrop, old.saved.loginBackdrop)) {
+      _backdrop = widget.saved.loginBackdrop;
+    }
     final accents = widget.saved.themeAccents;
     if (accents.light == old.saved.themeAccents.light &&
         accents.dark == old.saved.themeAccents.dark) {
@@ -128,7 +132,7 @@ class _BrandingFormState extends ConsumerState<_BrandingForm> {
   /// the server's again once it matches them.
   void _edit(VoidCallback change) {
     setState(change);
-    _preview.show(_dirty ? _draft : null);
+    _preview.show(_accentsDirty ? _draft : null);
   }
 
   ThemeAccents get _draft => ThemeAccents(
@@ -136,10 +140,23 @@ class _BrandingFormState extends ConsumerState<_BrandingForm> {
     dark: _stored(_dark, _defaultDark),
   );
 
-  bool get _dirty {
+  bool get _accentsDirty {
     final saved = widget.saved.themeAccents;
     return _draft.light != saved.light || _draft.dark != saved.dark;
   }
+
+  bool get _dirty =>
+      _accentsDirty || !_sameBackdrop(_backdrop, widget.saved.loginBackdrop);
+
+  void _setBackdrop({bool? enabled, String? artwork, int? blur, int? fade}) =>
+      setState(
+        () => _backdrop = LoginBackdrop(
+          enabled: enabled ?? _backdrop.enabled,
+          artwork: artwork ?? _backdrop.artwork,
+          blur: blur ?? _backdrop.blur,
+          fade: fade ?? _backdrop.fade,
+        ),
+      );
 
   Future<void> _save() async {
     final api = ref.read(apiProvider);
@@ -147,10 +164,7 @@ class _BrandingFormState extends ConsumerState<_BrandingForm> {
     setState(() => _errors = const {});
     try {
       await api.admin.branding.update(
-        Branding(
-          themeAccents: _draft,
-          loginBackdrop: widget.saved.loginBackdrop,
-        ),
+        Branding(themeAccents: _draft, loginBackdrop: _backdrop),
       );
     } on Object catch (error) {
       if (mounted) {
@@ -178,6 +192,7 @@ class _BrandingFormState extends ConsumerState<_BrandingForm> {
       onReset: () => _edit(() {
         _light = widget.saved.themeAccents.light ?? _defaultLight;
         _dark = widget.saved.themeAccents.dark ?? _defaultDark;
+        _backdrop = widget.saved.loginBackdrop;
         _errors = const {};
       }),
       onSave: _save,
@@ -251,6 +266,132 @@ class _BrandingFormState extends ConsumerState<_BrandingForm> {
                     Note(value, danger: true),
               ],
             ),
+          ),
+          SettingsSection(
+            title: l.webBrandingBackdropTitle,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: 10,
+              children: [
+                Panel(
+                  rows: [
+                    SwitchRow(
+                      title: l.webBrandingBackdropEnabled,
+                      checked: _backdrop.enabled,
+                      onChanged: (enabled) => _setBackdrop(enabled: enabled),
+                    ),
+                    if (_backdrop.enabled) ...[
+                      PickerRow(
+                        title: l.webBrandingBackdropArtwork,
+                        options: [
+                          (
+                            LoginBackdropArtwork.mixed,
+                            l.webBrandingBackdropArtworkMixed,
+                          ),
+                          (
+                            LoginBackdropArtwork.posters,
+                            l.webBrandingBackdropArtworkPosters,
+                          ),
+                          (
+                            LoginBackdropArtwork.thumbs,
+                            l.webBrandingBackdropArtworkThumbs,
+                          ),
+                        ],
+                        current: _backdrop.artwork,
+                        onPicked: (artwork) => _setBackdrop(artwork: artwork),
+                      ),
+                      _SliderRow(
+                        title: l.webBrandingBackdropBlur,
+                        value: _backdrop.blur,
+                        max: _maxBlur,
+                        label: l.webBrandingBackdropBlurValue,
+                        onChanged: (blur) => _setBackdrop(blur: blur),
+                      ),
+                      _SliderRow(
+                        title: l.webBrandingBackdropFade,
+                        value: _backdrop.fade,
+                        max: 100,
+                        label: l.webBrandingBackdropFadeValue,
+                        onChanged: (fade) => _setBackdrop(fade: fade),
+                      ),
+                    ],
+                  ],
+                ),
+                Note(l.webBrandingBackdropSource),
+                for (final MapEntry(:key, :value) in _errors.entries)
+                  if (key.startsWith('loginBackdrop'))
+                    Note(value, danger: true),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The most blur the server takes, `LOGIN_BACKDROP_MAX_BLUR` in the
+/// contract, which the generated client doesn't carry.
+const _maxBlur = 48;
+
+bool _sameBackdrop(LoginBackdrop a, LoginBackdrop b) =>
+    a.enabled == b.enabled &&
+    a.artwork == b.artwork &&
+    a.blur == b.blur &&
+    a.fade == b.fade;
+
+/// A whole number from 0 to [max] on a slider, its title and value above.
+class _SliderRow extends StatelessWidget {
+  const _SliderRow({
+    required this.title,
+    required this.value,
+    required this.max,
+    required this.label,
+    required this.onChanged,
+  });
+
+  final String title;
+  final int value;
+  final int max;
+
+  /// How the value reads, like "12 px".
+  final String Function(String value) label;
+  final ValueChanged<int> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = MatineeTheme.of(context);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 4,
+        children: [
+          ExcludeSemantics(
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    title,
+                    style: KitText.base.style(color: colors.foreground),
+                  ),
+                ),
+                Text(
+                  label('$value'),
+                  style: KitText.sm.style(color: colors.mutedForeground),
+                ),
+              ],
+            ),
+          ),
+          Slider(
+            value: value.toDouble(),
+            max: max.toDouble(),
+            divisions: max,
+            label: title,
+            formatValue: (value) => label('${value.round()}'),
+            onChanged: (next) {
+              if (next.round() != value) onChanged(next.round());
+            },
           ),
         ],
       ),

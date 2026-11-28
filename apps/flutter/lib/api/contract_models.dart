@@ -7673,6 +7673,132 @@ final class Leaderboard {
   };
 }
 
+abstract final class StreamHandling {
+  static const direct = 'direct';
+  static const copy = 'copy';
+  static const transcode = 'transcode';
+
+  static const all = <String>[direct, copy, transcode];
+}
+
+final class VideoEncoderName {
+  const VideoEncoderName({
+    required this.label,
+    required this.output,
+    required this.device,
+    required this.cpu,
+  });
+
+  factory VideoEncoderName.fromJson(Object? json) {
+    final fields = json as JsonMap;
+    return VideoEncoderName(
+      label: fields['label'] as String,
+      output: fields['output'] as String,
+      device: fields['device'] as String?,
+      cpu: fields['cpu'] as bool,
+    );
+  }
+
+  final String label;
+  final String output;
+  final String? device;
+  final bool cpu;
+
+  JsonMap toJson() => {
+    'label': label,
+    'output': output,
+    'device': device,
+    'cpu': cpu,
+  };
+}
+
+final class ToneMapperName {
+  const ToneMapperName({required this.label, required this.cpu});
+
+  factory ToneMapperName.fromJson(Object? json) {
+    final fields = json as JsonMap;
+    return ToneMapperName(
+      label: fields['label'] as String,
+      cpu: fields['cpu'] as bool,
+    );
+  }
+
+  final String label;
+  final bool cpu;
+
+  JsonMap toJson() => {'label': label, 'cpu': cpu};
+}
+
+final class LiveVideoStream {
+  const LiveVideoStream({
+    required this.handling,
+    required this.source,
+    required this.encoder,
+    required this.toneMapper,
+  });
+
+  factory LiveVideoStream.fromJson(Object? json) {
+    final fields = json as JsonMap;
+    return LiveVideoStream(
+      handling: fields['handling'] as String,
+      source: fields['source'] as String,
+      encoder: readNullable(fields['encoder'], VideoEncoderName.fromJson),
+      toneMapper: readNullable(fields['toneMapper'], ToneMapperName.fromJson),
+    );
+  }
+
+  final String handling;
+  final String source;
+  final VideoEncoderName? encoder;
+  final ToneMapperName? toneMapper;
+
+  JsonMap toJson() => {
+    'handling': handling,
+    'source': source,
+    'encoder': encoder?.toJson(),
+    'toneMapper': toneMapper?.toJson(),
+  };
+}
+
+final class LiveAudioStream {
+  const LiveAudioStream({
+    required this.handling,
+    required this.source,
+    required this.layout,
+    required this.channels,
+    required this.encoder,
+    required this.output,
+  });
+
+  factory LiveAudioStream.fromJson(Object? json) {
+    final fields = json as JsonMap;
+    return LiveAudioStream(
+      handling: fields['handling'] as String,
+      source: fields['source'] as String,
+      layout: fields['layout'] as String?,
+      channels: fields['channels'] as int?,
+      encoder: fields['encoder'] as String?,
+      output: fields['output'] as String?,
+    );
+  }
+
+  final String handling;
+  final String source;
+  final String? layout;
+  final int? channels;
+  final String? encoder;
+  final String? output;
+
+  JsonMap toJson() => {
+    'handling': handling,
+    'source': source,
+    'layout': layout,
+    'channels': channels,
+    'encoder': encoder,
+    'output': output,
+  };
+}
+
 final class NowPlaying {
   const NowPlaying({
     required this.user,
@@ -7693,6 +7819,9 @@ final class NowPlaying {
     required this.client,
     required this.startedAt,
     required this.streaming,
+    required this.durationSeconds,
+    required this.video,
+    required this.audio,
   });
 
   factory NowPlaying.fromJson(Object? json) {
@@ -7716,6 +7845,9 @@ final class NowPlaying {
       client: fields['client'] as String?,
       startedAt: fields['startedAt'] as String,
       streaming: fields['streaming'] as bool,
+      durationSeconds: (fields['durationSeconds'] as num?)?.toDouble(),
+      video: readNullable(fields['video'], LiveVideoStream.fromJson),
+      audio: readNullable(fields['audio'], LiveAudioStream.fromJson),
     );
   }
 
@@ -7737,6 +7869,9 @@ final class NowPlaying {
   final String? client;
   final String startedAt;
   final bool streaming;
+  final double? durationSeconds;
+  final LiveVideoStream? video;
+  final LiveAudioStream? audio;
 
   JsonMap toJson() => {
     'user': user.toJson(),
@@ -7757,6 +7892,9 @@ final class NowPlaying {
     'client': client,
     'startedAt': startedAt,
     'streaming': streaming,
+    'durationSeconds': durationSeconds,
+    'video': video?.toJson(),
+    'audio': audio?.toJson(),
   };
 }
 
@@ -9465,6 +9603,9 @@ final class SessionStream {
     required this.toneMapper,
     required this.audioEncoder,
     required this.streaming,
+    required this.encoderName,
+    required this.toneMapperName,
+    required this.audioEncoderName,
   });
 
   factory SessionStream.fromJson(Object? json) {
@@ -9477,6 +9618,15 @@ final class SessionStream {
       toneMapper: fields['toneMapper'] as String?,
       audioEncoder: fields['audioEncoder'] as String?,
       streaming: fields['streaming'] as bool,
+      encoderName: readNullable(
+        fields['encoderName'],
+        VideoEncoderName.fromJson,
+      ),
+      toneMapperName: readNullable(
+        fields['toneMapperName'],
+        ToneMapperName.fromJson,
+      ),
+      audioEncoderName: fields['audioEncoderName'] as String?,
     );
   }
 
@@ -9487,6 +9637,9 @@ final class SessionStream {
   final String? toneMapper;
   final String? audioEncoder;
   final bool streaming;
+  final VideoEncoderName? encoderName;
+  final ToneMapperName? toneMapperName;
+  final String? audioEncoderName;
 
   JsonMap toJson() => {
     'method': method,
@@ -9496,6 +9649,9 @@ final class SessionStream {
     'toneMapper': toneMapper,
     'audioEncoder': audioEncoder,
     'streaming': streaming,
+    'encoderName': encoderName?.toJson(),
+    'toneMapperName': toneMapperName?.toJson(),
+    'audioEncoderName': audioEncoderName,
   };
 }
 
