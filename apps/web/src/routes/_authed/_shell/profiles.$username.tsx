@@ -206,7 +206,22 @@ function ProfileContent(props: { username: string }) {
               </Show>
               <Show when={data().recent?.length ? data().recent : undefined}>
                 {(recent) => (
-                  <Rail title={tr("profile.recent")}>
+                  <Rail
+                    title={tr("profile.recent")}
+                    heading={
+                      <Link
+                        to="/profiles/$username/recent"
+                        params={{ username: data().user.username }}
+                        class="focus-visible:ring-ring group/heading inline-flex max-w-full items-center gap-1 rounded-sm outline-none focus-visible:ring-2"
+                      >
+                        <span class="truncate">{tr("profile.recent")}</span>
+                        <Icon
+                          icon={ChevronRight}
+                          class="text-muted-foreground group-hover/heading:text-foreground size-5 shrink-0 transition-colors"
+                        />
+                      </Link>
+                    }
+                  >
                     <For each={recent()} keyed={(entry) => entry.item.id}>
                       {(entry) => (
                         <RailItem>

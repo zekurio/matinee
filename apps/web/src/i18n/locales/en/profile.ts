@@ -7,6 +7,11 @@ export default defineMessages("profile", {
   "profile.private": "{name} keeps their profile private",
   "profile.recent": "Recently watched",
 
+  // The recent page behind that row.
+  "profile.recent.loadFailed": "Couldn't load what you watched",
+  "profile.recent.otherLoadFailed": "Couldn't load what they watched",
+  "profile.recent.empty": "Nothing watched yet",
+
   // The header: name, role, and the ways to share or change it.
   "profile.admin": "Admin",
   "profile.joined": "Joined {date}",
