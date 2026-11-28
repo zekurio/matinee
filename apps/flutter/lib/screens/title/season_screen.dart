@@ -106,6 +106,9 @@ class _SeasonScreenState extends ConsumerState<SeasonScreen> with PendingMarks {
     final up = Routes.title(title.id);
     final gaps = watchShowGaps(ref, title);
     final partial = gaps?.partialOf(number);
+    final aired = formatDayRange([
+      for (final item in items ?? const <MediaItem>[]) item.episode?.airDate,
+    ], l);
     final page = TitleScaffold(
       gap: 20,
       parent: title.name,
@@ -169,6 +172,18 @@ class _SeasonScreenState extends ConsumerState<SeasonScreen> with PendingMarks {
           ),
         ),
         if (season.overview case final overview?) Overview(text: overview),
+        if (TitleDetails.any(
+          title,
+          crew: const [CreditKind.creator],
+          aired: aired,
+          airedOnly: true,
+        ))
+          TitleDetails(
+            title: title,
+            crew: const [CreditKind.creator],
+            aired: aired,
+            airedOnly: true,
+          ),
         ActionRow(
           play: next,
           watched: watched,

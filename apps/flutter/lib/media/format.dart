@@ -106,6 +106,22 @@ String? formatDay(String? day, AppLocalizations l) {
   return formatDate(parsed, l);
 }
 
+/// The first and last of [days] as the app's language writes a range, or
+/// the one day when they're the same; null when none parses.
+String? formatDayRange(Iterable<String?> days, AppLocalizations l) {
+  final dates = <DateTime>[];
+  for (final day in days) {
+    if (day == null) continue;
+    if (DateTime.tryParse(day) case final parsed?) dates.add(parsed);
+  }
+  if (dates.isEmpty) return null;
+  dates.sort();
+  final first = dates.first;
+  final last = dates.last;
+  if (first.isAtSameMomentAs(last)) return formatDate(first, l);
+  return '${formatDate(first, l)} – ${formatDate(last, l)}';
+}
+
 /// [date] as the app's language writes a date, or as English does when
 /// the language's date words aren't loaded.
 String formatDate(DateTime date, AppLocalizations l) {
