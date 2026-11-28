@@ -67,9 +67,11 @@ import { createForm } from "@/lib/form"
 import { SubmitButton, TextField } from "@/lib/form-fields"
 import { formatDate, formatRelative } from "@/lib/format"
 import { addPasskey } from "@/lib/passkey"
+import { can } from "@/lib/permissions"
 import { client, errorMessage, orpc } from "@/lib/rpc"
 import { createSettingsPasskeysStore } from "@/stores/settings-passkeys"
 
+import { ApiTokensSection } from "./api-tokens"
 import { SharingRows } from "./profile-sharing"
 import { Sessions } from "./sessions"
 import { RowIcon, SettingsSections, SettingsSubsection } from "./settings-panel"
@@ -88,7 +90,11 @@ export function AccountPanel() {
     <SettingsSections>
       <Show when={session.data?.user}>
         {(user) => (
-          <Profile user={user()} providerName={oidc()?.displayName ?? null} />
+          // Profile and sharing both save with `account.update`, as the
+          // app shows them only with it.
+          <Show when={can(user(), "account.update")}>
+            <Profile user={user()} providerName={oidc()?.displayName ?? null} />
+          </Show>
         )}
       </Show>
       <Show when={config.data?.passkeys}>
@@ -98,6 +104,7 @@ export function AccountPanel() {
         {(provider) => <LinkedAccount displayName={provider().displayName} />}
       </Show>
       <Sessions />
+      <ApiTokensSection />
     </SettingsSections>
   )
 }

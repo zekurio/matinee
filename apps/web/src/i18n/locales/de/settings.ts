@@ -11,9 +11,9 @@ export default {
   "settings.group.admin": "Verwaltung",
   "settings.section.account.label": "Konto",
   "settings.section.account.description":
-    "Profil, Passkeys, Single Sign-on und Sitzungen",
+    "Profil, Passkeys, Single Sign-on, Sitzungen und API-Tokens",
   "settings.section.account.keywords":
-    "Profil, Anzeigename, Bild, Favoriten, Statistiken, Teilen, Privatsphäre, Passkeys, Sicherheitsschlüssel, Anmeldemethoden, Single Sign-on, Verknüpfte Konten, OIDC, Sitzungen, Geräte, Abmelden",
+    "Profil, Anzeigename, Bild, Favoriten, Statistiken, Teilen, Privatsphäre, Passkeys, Sicherheitsschlüssel, Anmeldemethoden, Single Sign-on, Verknüpfte Konten, OIDC, Sitzungen, Geräte, Abmelden, API-Tokens, Tokens",
   "settings.section.appearance.label": "Darstellung",
   "settings.section.appearance.description": "Sprache, Farbschema und Designs",
   "settings.section.appearance.keywords":
@@ -22,11 +22,6 @@ export default {
   "settings.section.playback.description": "Sprachen, Qualität und Codecs",
   "settings.section.playback.keywords":
     "Audiosprache, Untertitel, Erzwungene Untertitel, Sprache, Qualität, Videocodec, Audiocodec, HEVC, AV1, Opus, Passthrough, Dolby, Surround, Specials, Staffel 0",
-  "settings.section.apiTokens.label": "API-Tokens",
-  "settings.section.apiTokens.description":
-    "Tokens für Skripte und Dienste, und was jedes darf",
-  "settings.section.apiTokens.keywords":
-    "API, Token, Schlüssel, API-Schlüssel, Bearer, Skripte, Automatisierung, Home Assistant, Berechtigungen, Widerrufen, Erneuern",
   "settings.section.libraries.label": "Mediatheken",
   "settings.section.libraries.description":
     "Ordner, die Matinee nach Videos durchsucht",
@@ -40,11 +35,11 @@ export default {
   "settings.section.access.description": "Gruppen, Mediatheken und Grenzen",
   "settings.section.access.keywords":
     "Zugriffsgruppen, Gruppen, Berechtigungen, Mediatheken, Bitrate, Limit, Bandbreite, Kodierung, Transkodierung, Downloads, Streams, Geräte, Anbietergruppen, Kinder",
-  "settings.section.requests.label": "Anfragen",
+  "settings.section.requests.label": "Verbindungen",
   "settings.section.requests.description":
-    "Verbindungen und was jede Mediathek befüllt",
+    "Wohin Anfragen gehen und was jede Mediathek befüllt",
   "settings.section.requests.keywords":
-    "Wünsche, Verbindungen, Radarr, Sonarr, API-Schlüssel, Befüllen über, Qualität, Speichern in, Stammordner, Qualitätsprofil, Anime, Serientyp",
+    "Anfragen, Wünsche, Verbindungen, Radarr, Sonarr, API-Schlüssel, Befüllen über, Qualität, Speichern in, Stammordner, Qualitätsprofil, Anime, Serientyp",
   "settings.section.authentication.label": "Authentifizierung",
   "settings.section.authentication.description": "Passkeys und Single Sign-on",
   "settings.section.authentication.keywords":
