@@ -7,6 +7,7 @@ export default {
   "stats.view.playback": "Wiedergabe",
   "stats.view.library": "Mediathek",
   "stats.view.leaderboard": "Bestenliste",
+  "stats.notAllowed": "Nicht erlaubt",
   "stats.showAllTime": "Gesamten Zeitraum zeigen",
 
   "stats.range.label": "Zeitraum",

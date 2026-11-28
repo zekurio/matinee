@@ -26,6 +26,7 @@ import { Icon, type IconNode } from "@/kit/icon"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/kit/tooltip"
 import { useHistorySteps } from "@/lib/history-steps"
 import { usePartyRole } from "@/lib/party"
+import { canAny } from "@/lib/permissions"
 import { useOpenSettings, useSettingsLocation } from "@/lib/settings"
 import { useSignOut } from "@/lib/sign-out"
 import { isPhone } from "@/lib/viewport"
@@ -344,9 +345,11 @@ function AccountMenu(props: { user: User; class?: string }) {
               />
             </Show>
           </DropdownMenuItem>
-          <DropdownMenuItem onSelect={() => void navigate({ to: "/stats" })}>
-            {item(ChartColumn, tr("shell.statistics"))}
-          </DropdownMenuItem>
+          <Show when={canAny(props.user, ["serverStats.read", "stats.read"])}>
+            <DropdownMenuItem onSelect={() => void navigate({ to: "/stats" })}>
+              {item(ChartColumn, tr("shell.statistics"))}
+            </DropdownMenuItem>
+          </Show>
           <DropdownMenuSeparator />
           <DropdownMenuItem
             variant="destructive"
