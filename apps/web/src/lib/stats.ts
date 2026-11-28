@@ -4,7 +4,6 @@ import {
   type PlaybackQuality,
   type StatsRange,
   type StatsUnit,
-  videoCodecName,
 } from "@matinee/contracts"
 
 import { formatBitrate } from "@/components/player-format"
@@ -29,78 +28,6 @@ export function browserTimeZone(): string {
 
 export function methodName(method: PlaybackMethod): string {
   return tr(`stats.method.${method}`)
-}
-
-const ACCELERATIONS = new Map([
-  ["vaapi", "VAAPI"],
-  ["qsv", "Quick Sync"],
-  ["nvenc", "NVENC"],
-  ["videotoolbox", "VideoToolbox"],
-])
-
-const SOFTWARE_ENCODERS = new Map([
-  ["libx264", "x264"],
-  ["libx265", "x265"],
-  ["libsvtav1", "SVT-AV1"],
-])
-
-/** `VAAPI H.264` for `h264_vaapi`, `x264 (CPU)` for `libx264`. */
-export function encoderName(encoder: string): string {
-  const software = SOFTWARE_ENCODERS.get(encoder)
-  if (software) return tr("stats.encoder.onCpu", { name: software })
-  const [codec = encoder, acceleration = ""] = encoder.split("_")
-  const name = ACCELERATIONS.get(acceleration)
-  return name ? `${name} ${videoCodecName(codec)}` : encoder
-}
-
-const SOFTWARE_CODECS = new Map([
-  ["libx264", "h264"],
-  ["libx265", "hevc"],
-  ["libsvtav1", "av1"],
-])
-
-/** What an encoder makes: `H.264` for `h264_qsv` and `libx264`. */
-export function encoderOutput(encoder: string): string {
-  return videoCodecName(
-    SOFTWARE_CODECS.get(encoder) ?? encoder.split("_")[0] ?? encoder,
-  )
-}
-
-/** Where an encoder runs: `Quick Sync` for `h264_qsv`, `CPU` for `libx264`. */
-export function encoderDevice(encoder: string): string {
-  return (
-    ACCELERATIONS.get(encoder.split("_")[1] ?? "") ?? tr("stats.encoder.cpu")
-  )
-}
-
-/** Whether an encoder runs in software, as `libx264` does. */
-export function encoderOnCpu(encoder: string): boolean {
-  return !ACCELERATIONS.has(encoder.split("_")[1] ?? "")
-}
-
-const AUDIO_ENCODERS = new Map([
-  ["libopus", "Opus"],
-  ["aac", "AAC"],
-  ["aac_at", "AAC"],
-  ["libfdk_aac", "AAC"],
-])
-
-/** `Opus` for `libopus`. */
-export function audioEncoderName(encoder: string): string {
-  return AUDIO_ENCODERS.get(encoder) ?? encoder
-}
-
-const TONE_MAPPERS = new Map([
-  ["opencl", "OpenCL"],
-  ["vpp", "Intel VPP"],
-  ["cuda", "CUDA"],
-  ["videotoolbox", "VideoToolbox"],
-  ["metal", "Metal"],
-])
-
-export function toneMapperName(mapper: string): string {
-  if (mapper === "tonemapx") return tr("stats.encoder.onCpu", { name: mapper })
-  return TONE_MAPPERS.get(mapper) ?? mapper
 }
 
 /**

@@ -3,7 +3,9 @@ import {
   type EncoderCount,
   type NamedCount,
   type QualityStat,
+  type ToneMapperName,
   videoCodecName,
+  type VideoEncoderName,
 } from "@matinee/contracts"
 
 /*
@@ -26,18 +28,64 @@ const SOFTWARE_ENCODERS = new Map([
   ["libsvtav1", "SVT-AV1"],
 ])
 
+const SOFTWARE_CODECS = new Map([
+  ["libx264", "h264"],
+  ["libx265", "hevc"],
+  ["libsvtav1", "av1"],
+])
+
+/**
+ * `VAAPI H.264` made on Quick Sync for `h264_vaapi`, `x264` on the CPU for
+ * `libx264`, and ffmpeg's name for one the server doesn't know.
+ */
+export function videoEncoderName(encoder: string): VideoEncoderName {
+  const [codec = encoder, acceleration = ""] = encoder.split("_")
+  const output = videoCodecName(SOFTWARE_CODECS.get(encoder) ?? codec)
+  const software = SOFTWARE_ENCODERS.get(encoder)
+  if (software) return { label: software, output, device: null, cpu: true }
+  const device = ACCELERATIONS.get(acceleration) ?? null
+  return {
+    label: device ? `${device} ${videoCodecName(codec)}` : encoder,
+    output,
+    device,
+    cpu: false,
+  }
+}
+
 /** `VAAPI H.264` for `h264_vaapi`, `x264` on the CPU for `libx264`. */
 export function encoderLabel(
   encoder: string,
 ): Pick<EncoderCount, "label" | "cpu"> {
-  const software = SOFTWARE_ENCODERS.get(encoder)
-  if (software) return { label: software, cpu: true }
-  const [codec = encoder, acceleration = ""] = encoder.split("_")
-  const name = ACCELERATIONS.get(acceleration)
+  const { label, cpu } = videoEncoderName(encoder)
+  return { label, cpu }
+}
+
+const TONE_MAPPERS = new Map([
+  ["opencl", "OpenCL"],
+  ["vpp", "Intel VPP"],
+  ["cuda", "CUDA"],
+  ["videotoolbox", "VideoToolbox"],
+  ["metal", "Metal"],
+])
+
+/** `OpenCL` for `opencl`; `tonemapx` runs on the CPU. */
+export function toneMapperName(mapper: string): ToneMapperName {
   return {
-    label: name ? `${name} ${videoCodecName(codec)}` : encoder,
-    cpu: false,
+    label: TONE_MAPPERS.get(mapper) ?? mapper,
+    cpu: mapper === "tonemapx",
   }
+}
+
+const AUDIO_ENCODERS = new Map([
+  ["libopus", "Opus"],
+  ["aac", "AAC"],
+  ["aac_at", "AAC"],
+  ["libfdk_aac", "AAC"],
+])
+
+/** `Opus` for `libopus`. */
+export function audioEncoderName(encoder: string): string {
+  return AUDIO_ENCODERS.get(encoder) ?? encoder
 }
 
 export function encoderCounts(rows: NamedCount[]): EncoderCount[] {

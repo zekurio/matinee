@@ -725,6 +725,7 @@
   "statsPlays": "Wiedergaben",
   "statsRange30d": "30 Tage",
   "statsRange365d": "Jahr",
+  "statsLiveChannels": "{count, plural, one{{count} Kanal} other{{count} Kanäle}}",
   "statsRange7d": "7 Tage",
   "statsRange90d": "90 Tage",
   "statsRangeAll": "Gesamt",
@@ -1953,5 +1954,15 @@
   "webAppearanceLanguageTitle": "Sprache der Oberfläche",
   "webStatsPrivateNote": "Nur du",
   "webStatsPrivateHint": "Nur du siehst das. Teilen kannst du es unter Konto in den Einstellungen.",
-  "webStatsEncoderOnCpu": "{p1} (CPU)"
+  "webStatsEncoderOnCpu": "{p1} (CPU)",
+  "webStatsEncoderCpu": "CPU",
+  "webStatsLiveLeft": "noch {p1}",
+  "webStatsLiveStreamVideo": "Video",
+  "webStatsLiveStreamAudio": "Audio",
+  "webStatsLiveHandlingDirect": "Direkt",
+  "webStatsLiveHandlingCopy": "Kopie",
+  "webStatsLiveHandlingTranscode": "Transkodiert",
+  "webStatsLiveToneMapped": "Tone-Mapping per {p1}",
+  "webStatsLiveMono": "Mono",
+  "webStatsLiveStereo": "Stereo"
 }
