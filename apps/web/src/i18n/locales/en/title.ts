@@ -34,6 +34,8 @@ export default defineMessages("title", {
   // title-header.tsx: the button beside Play, which opens YouTube.
   "title.trailer": "Trailer",
   "title.trailerHint": "Watch the trailer on YouTube",
+  // A movie with several files: the button and menu that pick the one Play starts.
+  "title.filePick": "Choose a file",
 
   // title-menu.tsx
   "title.menu.fixMatch": "Fix match",
