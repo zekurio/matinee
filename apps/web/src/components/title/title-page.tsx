@@ -1,9 +1,11 @@
-import type { Season, Title } from "@matinee/contracts"
+import type { CatalogRef, Season, Title } from "@matinee/contracts"
 import { useQueryClient } from "@tanstack/solid-query"
 import { Link } from "@tanstack/solid-router"
 import { createEffect, createSignal, Show } from "solid-js"
 
 import { pageGutter } from "@/components/app-shell"
+import { useLiveAvailability } from "@/components/catalog/catalog-data"
+import { RelatedRails, useRelated } from "@/components/catalog/related-rails"
 import { CastRail } from "@/components/credits"
 import { ItemTopBar } from "@/components/phone-nav"
 import { useTitleWatched } from "@/components/watched-menu"
@@ -70,8 +72,38 @@ function TitleContent(props: { title: Title }) {
         <ShowSections title={props.title} watched={watched.pending()} />
       </Show>
       <CastRail credits={props.title.credits} />
+      <Show when={relatedRef(props.title)} keyed>
+        {(ref) => (
+          <TitleRelated titleRef={ref} libraryId={props.title.libraryId} />
+        )}
+      </Show>
     </div>
   )
+}
+
+/**
+ * The title as the catalog knows it, by the provider and id the server
+ * matched it to, which `catalog.related` takes for a library title too.
+ * Null for a title with no match.
+ */
+function relatedRef(title: Title): CatalogRef | null {
+  return title.provider && title.providerId
+    ? {
+        kind: title.kind,
+        provider: title.provider,
+        providerId: title.providerId,
+      }
+    : null
+}
+
+/** The catalog's rows of titles related to this one, as its page has them. */
+function TitleRelated(props: { titleRef: CatalogRef; libraryId: string }) {
+  const related = useRelated(
+    () => props.titleRef,
+    () => props.libraryId,
+  )
+  const live = useLiveAvailability(related.followed)
+  return <RelatedRails related={related} live={live()} />
 }
 
 function ShowSections(props: { title: Title; watched: boolean | undefined }) {
