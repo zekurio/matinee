@@ -67,6 +67,7 @@ final _emptyStats = <String, Object?>{
     'shows': 0,
   },
   'buckets': <Object?>[],
+  'scaleTop': 60,
   'activity': <Object?>[],
   'genres': <Object?>[],
   'titles': <Object?>[],

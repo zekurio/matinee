@@ -9899,5 +9899,14 @@
   "webServerRequestsFilmHere": "This film is already here, so there's nothing to request.",
   "@webServerRequestsFilmHere": {
     "description": "server.requests.filmHere"
+  },
+  "webStatsEncoderOnCpu": "{p1} (CPU)",
+  "@webStatsEncoderOnCpu": {
+    "description": "stats.encoder.onCpu",
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
   }
 }

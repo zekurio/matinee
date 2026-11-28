@@ -40,6 +40,12 @@ void main() {
                 durationSeconds: 0,
               ),
               growth: [],
+              growthScale: const GrowthScale(bottom: 0, top: 1),
+              arrived: const LibraryArrivals(
+                movies: 0,
+                episodes: 0,
+                sizeBytes: 0,
+              ),
               resolutions: [],
               videoCodecs: [],
               dynamicRange: [],

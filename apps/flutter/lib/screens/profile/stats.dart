@@ -98,12 +98,16 @@ class WatchTimeCard extends StatelessWidget {
     required this.unit,
     required this.watchSeconds,
     required this.buckets,
+    required this.scaleTop,
   });
 
   final String range;
   final String unit;
   final double watchSeconds;
   final List<StatsBucket> buckets;
+
+  /// The server's top of the scale, in seconds.
+  final double scaleTop;
 
   @override
   Widget build(BuildContext context) {
@@ -112,6 +116,7 @@ class WatchTimeCard extends StatelessWidget {
     return StatsTrendCard(
       label: '${l.statsWatchTime} · ${rangeName(range, l)}',
       total: formatWatchTime(watchSeconds, l),
+      top: scaleTop,
       points: [
         for (final bucket in buckets)
           (
@@ -132,18 +137,27 @@ typedef StatsPoint = ({
   String? note,
 });
 
+/// A trend over the range, drawn on the scale the server sent: bars from
+/// zero, or with [line], a line from [bottom], as a count that only grows
+/// reads best.
 class StatsTrendCard extends StatefulWidget {
   const StatsTrendCard({
     super.key,
     required this.label,
     required this.total,
     required this.points,
+    required this.top,
+    this.bottom = 0,
+    this.line = false,
     this.totalNote,
   });
 
   final String label;
   final String total;
   final List<StatsPoint> points;
+  final double top;
+  final double bottom;
+  final bool line;
   final String? totalNote;
 
   @override
@@ -217,12 +231,27 @@ class _StatsTrendCardState extends State<StatsTrendCard> {
                         height: 120,
                         width: width,
                         child: CustomPaint(
-                          painter: _BarsPainter(
-                            values: [for (final point in points) point.value],
-                            active: active,
-                            accent: colors.accent,
-                            baseline: colors.border,
-                          ),
+                          painter: widget.line
+                              ? _LinePainter(
+                                  values: [
+                                    for (final point in points) point.value,
+                                  ],
+                                  bottom: widget.bottom,
+                                  top: widget.top,
+                                  active: active,
+                                  accent: colors.accent,
+                                  baseline: colors.border,
+                                  mark: colors.foreground,
+                                )
+                              : _BarsPainter(
+                                  values: [
+                                    for (final point in points) point.value,
+                                  ],
+                                  top: widget.top,
+                                  active: active,
+                                  accent: colors.accent,
+                                  baseline: colors.border,
+                                ),
                         ),
                       ),
                     );
@@ -241,12 +270,14 @@ class _StatsTrendCardState extends State<StatsTrendCard> {
 class _BarsPainter extends CustomPainter {
   _BarsPainter({
     required this.values,
+    required this.top,
     required this.active,
     required this.accent,
     required this.baseline,
   });
 
   final List<double> values;
+  final double top;
   final int? active;
   final Color accent;
   final Color baseline;
@@ -260,8 +291,7 @@ class _BarsPainter extends CustomPainter {
         ..color = baseline
         ..strokeWidth = 1,
     );
-    if (values.isEmpty) return;
-    final top = scaleTop(values.reduce(math.max));
+    if (values.isEmpty || top <= 0) return;
     final slot = size.width / values.length;
     final gap = math.min(slot * .25, 4.0);
     final width = slot - gap;
@@ -289,9 +319,95 @@ class _BarsPainter extends CustomPainter {
   @override
   bool shouldRepaint(_BarsPainter old) =>
       !listEquals(old.values, values) ||
+      old.top != top ||
       old.active != active ||
       old.accent != accent ||
       old.baseline != baseline;
+}
+
+/// A line through [values] from [bottom] to [top], over a faint fill,
+/// with a dot on the [active] point. A single value runs flat across.
+class _LinePainter extends CustomPainter {
+  _LinePainter({
+    required this.values,
+    required this.bottom,
+    required this.top,
+    required this.active,
+    required this.accent,
+    required this.baseline,
+    required this.mark,
+  });
+
+  final List<double> values;
+  final double bottom;
+  final double top;
+  final int? active;
+  final Color accent;
+  final Color baseline;
+  final Color mark;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.drawLine(
+      Offset(0, size.height),
+      Offset(size.width, size.height),
+      Paint()
+        ..color = baseline
+        ..strokeWidth = 1,
+    );
+    if (values.isEmpty || top <= bottom) return;
+    // Points sit at the middle of each slot, as the bars do, so a touch
+    // picks the one under the finger.
+    final slot = size.width / values.length;
+    Offset at(int index) => Offset(
+      values.length == 1 ? size.width / 2 : (index + .5) * slot,
+      size.height -
+          ((values[index] - bottom) / (top - bottom)).clamp(0, 1) * size.height,
+    );
+    final points = values.length == 1
+        ? [Offset(0, at(0).dy), Offset(size.width, at(0).dy)]
+        : [for (var i = 0; i < values.length; i++) at(i)];
+    final line = Path()..moveTo(points.first.dx, points.first.dy);
+    for (final point in points.skip(1)) {
+      line.lineTo(point.dx, point.dy);
+    }
+    final area = Path.from(line)
+      ..lineTo(points.last.dx, size.height)
+      ..lineTo(points.first.dx, size.height)
+      ..close();
+    canvas.drawPath(area, Paint()..color = accent.withValues(alpha: .12));
+    canvas.drawPath(
+      line,
+      Paint()
+        ..color = accent
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2
+        ..strokeJoin = StrokeJoin.round
+        ..strokeCap = StrokeCap.round,
+    );
+    final active = this.active;
+    if (active != null && active < values.length) {
+      final point = at(active);
+      canvas.drawLine(
+        Offset(point.dx, 0),
+        Offset(point.dx, size.height),
+        Paint()
+          ..color = mark.withValues(alpha: .2)
+          ..strokeWidth = 1,
+      );
+      canvas.drawCircle(point, 4, Paint()..color = accent);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_LinePainter old) =>
+      !listEquals(old.values, values) ||
+      old.bottom != bottom ||
+      old.top != top ||
+      old.active != active ||
+      old.accent != accent ||
+      old.baseline != baseline ||
+      old.mark != mark;
 }
 
 /// Plays and what was finished, a row each: an icon, what it counts, and

@@ -1899,5 +1899,6 @@
   "webPeopleMore": "{count, plural, one{{count} weitere} other{{count} weitere}}",
   "webTitleDetailsGenres": "{count, plural, one{Genre} other{Genres}}",
   "webTitleDetailsReleased": "Erschienen",
-  "webServerRequestsFilmHere": "Dieser Film ist schon da, es gibt also nichts anzufragen."
+  "webServerRequestsFilmHere": "Dieser Film ist schon da, es gibt also nichts anzufragen.",
+  "webStatsEncoderOnCpu": "{p1} (CPU)"
 }
