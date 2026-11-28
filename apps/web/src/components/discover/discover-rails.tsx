@@ -4,11 +4,7 @@ import type {
 } from "@matinee/contracts"
 import type { t } from "@matinee/contracts/schema"
 import type { JSX } from "@solidjs/web"
-import {
-  type QueryObserverResult,
-  useQuery,
-  useQueryClient,
-} from "@tanstack/solid-query"
+import { type QueryObserverResult, useQuery } from "@tanstack/solid-query"
 import { Link, useRouteContext } from "@tanstack/solid-router"
 import { ChevronRight, CloudOff, Compass, RefreshCw } from "lucide"
 import { createMemo, For, Match, Repeat, Show, Switch } from "solid-js"
@@ -31,7 +27,7 @@ import {
 } from "@/kit/empty"
 import { Icon } from "@/kit/icon"
 import { Skeleton } from "@/kit/skeleton"
-import { useDismissedStore } from "@/stores/recommendations"
+import { useRailDismiss } from "@/stores/recommendations"
 import { useSendHeldOnLeave } from "@/stores/request-actions"
 
 import { BrowseCard, type BrowseEntry, cardDetail } from "./browse-card"
@@ -245,25 +241,6 @@ function DiscoverRow(props: {
       </Switch>
     </Rail>
   )
-}
-
-/**
- * "Not interested" for the cards of a recommendation row, and the titles
- * already hidden from it. Other rows offer none.
- */
-export function useRailDismiss(rail: () => Pick<RailInfo, "id">) {
-  const queryClient = useQueryClient()
-  const store = useDismissedStore((state) => state)
-  const recommended = () =>
-    rail().id === "forYou" || rail().id === "becauseWatched"
-  const none: ReadonlySet<string> = new Set()
-  return {
-    hidden: () => (recommended() ? store().hidden : none),
-    of: (item: BrowseEntry) =>
-      recommended()
-        ? () => store().dismiss(queryClient, item.ref, item.name)
-        : undefined,
-  }
 }
 
 /** A row's cards on their way, the size of the cards they stand in for. */

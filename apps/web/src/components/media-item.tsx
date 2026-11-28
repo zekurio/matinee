@@ -586,6 +586,8 @@ export function PosterCard(props: {
   to?: PosterTarget
   /** The file Play starts, when the card knows it. */
   play?: MediaItem
+  /** "Not interested", for a title the viewer was recommended. */
+  dismiss?: () => void
 }) {
   const poster = () =>
     props.poster === undefined ? art(props.title.images.poster) : props.poster
@@ -643,6 +645,7 @@ export function PosterCard(props: {
             <ActionsMenu
               target={{ kind: "title", title: props.title, file: props.play }}
               look="card"
+              dismiss={props.dismiss}
             />
           }
           touch
