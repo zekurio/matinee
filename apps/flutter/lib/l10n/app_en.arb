@@ -10272,5 +10272,42 @@
   "webStatsLiveStereo": "stereo",
   "@webStatsLiveStereo": {
     "description": "stats.live.stereo"
+  },
+  "webConnectionsCardKindMovie": "Films",
+  "@webConnectionsCardKindMovie": {
+    "description": "connections.card.kind.movie"
+  },
+  "webConnectionsCardKindShow": "Shows",
+  "@webConnectionsCardKindShow": {
+    "description": "connections.card.kind.show"
+  },
+  "webConnectionsCardNowhere": "no library",
+  "@webConnectionsCardNowhere": {
+    "description": "connections.card.nowhere"
+  },
+  "webConnectionsCardHidden": "A library you can't see",
+  "@webConnectionsCardHidden": {
+    "description": "connections.card.hidden"
+  },
+  "webConnectionsLibrariesTitle": "What fills each library",
+  "@webConnectionsLibrariesTitle": {
+    "description": "connections.libraries.title"
+  },
+  "webConnectionsLibrariesFilledBy": "Filled by {p1}",
+  "@webConnectionsLibrariesFilledBy": {
+    "description": "connections.libraries.filledBy",
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "webConnectionsLibrariesUnfilled": "Requests wait for a scan",
+  "@webConnectionsLibrariesUnfilled": {
+    "description": "connections.libraries.unfilled"
+  },
+  "webConnectionsLibrariesNoProvider": "No metadata provider",
+  "@webConnectionsLibrariesNoProvider": {
+    "description": "connections.libraries.noProvider"
   }
 }

@@ -1964,5 +1964,13 @@
   "webStatsLiveHandlingTranscode": "Transkodiert",
   "webStatsLiveToneMapped": "Tone-Mapping per {p1}",
   "webStatsLiveMono": "Mono",
-  "webStatsLiveStereo": "Stereo"
+  "webStatsLiveStereo": "Stereo",
+  "webConnectionsCardKindMovie": "Filme",
+  "webConnectionsCardKindShow": "Serien",
+  "webConnectionsCardNowhere": "keine Mediathek",
+  "webConnectionsCardHidden": "Eine Mediathek, die du nicht sehen kannst",
+  "webConnectionsLibrariesTitle": "Was jede Mediathek befüllt",
+  "webConnectionsLibrariesFilledBy": "Befüllt über {p1}",
+  "webConnectionsLibrariesUnfilled": "Anfragen warten auf einen Scan",
+  "webConnectionsLibrariesNoProvider": "Kein Metadatenanbieter"
 }

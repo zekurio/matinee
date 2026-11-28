@@ -13,15 +13,18 @@ import '../../../kit/kit.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../l10n/server_text.dart';
 import '../../../query/failure_view.dart';
+import '../../../query/server_data.dart';
 import '../../../router.dart';
+import '../../requests/request_words.dart' show formatList;
 import '../settings_rows.dart';
 import 'admin_data.dart';
 import 'admin_parts.dart';
 
 /// The services requests go through, as the web's Requests settings: each
 /// connection tested, edited, or removed by an account whose permissions
-/// allow it, and Add connection opens the editor. Routing rules are set on
-/// the web, since their ordered conditions want a wide screen.
+/// allow it, and Add connection opens the editor. Each says where it sends
+/// titles, and the page ends with what fills each library. Routing rules
+/// are set on the web, since their ordered conditions want a wide screen.
 class ConnectionsPage extends ConsumerWidget {
   const ConnectionsPage({super.key});
 
@@ -30,6 +33,7 @@ class ConnectionsPage extends ConsumerWidget {
     final l = AppLocalizations.of(context);
     final sources = ref.watch(fulfilmentSourcesProvider);
     final connections = ref.watch(adminConnectionsProvider);
+    final libraries = ref.watch(adminLibrariesProvider).value;
     final sourceList = sources.value;
     final list = connections.value;
     final may = (
@@ -76,6 +80,11 @@ class ConnectionsPage extends ConsumerWidget {
                       _ConnectionRow(
                         connection: connection,
                         source: _sourceOf(sourceList, connection.source),
+                        choices: may.edit
+                            ? ref
+                                  .watch(_connectionChoicesProvider(connection))
+                                  .value
+                            : null,
                         onPressed: _canAct(connection, may)
                             ? () =>
                                   unawaited(_act(context, ref, connection, may))
@@ -85,6 +94,8 @@ class ConnectionsPage extends ConsumerWidget {
                 ),
             ],
           ),
+          if (libraries != null && libraries.isNotEmpty)
+            _LibraryCoverage(libraries: libraries, connections: list),
         ],
       );
     } else if ((sources.error ?? connections.error) case final error?) {
@@ -116,6 +127,18 @@ class ConnectionsPage extends ConsumerWidget {
     );
   }
 }
+
+/// What the service behind a connection offers, to name its quality
+/// profiles. Keyed by the connection as it was read, so an edit asks again.
+final _connectionChoicesProvider =
+    serverQueryFamily<FulfilmentOptions, FulfilmentConnection>(
+      (api, connection) => api.admin.fulfilment.options(
+        id: connection.id,
+        source: connection.source,
+        slug: connection.slug,
+        settings: connection.settings,
+      ),
+    );
 
 FulfilmentSourceDescription? _sourceOf(
   List<FulfilmentSourceDescription> sources,
@@ -236,12 +259,31 @@ class _ConnectionRow extends StatelessWidget {
   const _ConnectionRow({
     required this.connection,
     required this.source,
+    required this.choices,
     required this.onPressed,
   });
 
   final FulfilmentConnection connection;
   final FulfilmentSourceDescription? source;
+
+  /// The service's choices, once it answers, to name the quality.
+  final FulfilmentOptions? choices;
   final VoidCallback? onPressed;
+
+  /// The quality profile a setting [key] picks, as the service names it.
+  String? _quality(String key, AppLocalizations l) {
+    final value = connection.options[key];
+    if (value == null) return null;
+    final text = '$value';
+    for (final field in choices?.fields ?? const <DescribedField>[]) {
+      if (field.key != key) continue;
+      for (final choice in field.choices) {
+        if (choice.value == text) return choice.label.serverWords(l);
+      }
+      return text;
+    }
+    return null;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -282,6 +324,18 @@ class _ConnectionRow extends StatelessWidget {
                         overflow: TextOverflow.ellipsis,
                         style: KitText.sm.style(color: colors.mutedForeground),
                       ),
+                      for (final landing in connection.landings)
+                        if (landing.from != 'rule')
+                          _LandingLine(
+                            landing: landing,
+                            quality: _quality(
+                              landing.from == 'anime'
+                                  ? 'animeQualityProfileId'
+                                  : 'qualityProfileId',
+                              l,
+                            ),
+                            byKind: (source?.kinds.length ?? 1) > 1,
+                          ),
                       if (!connection.editable)
                         Text(
                           l.webConnectionsCardReadOnly,
@@ -312,3 +366,109 @@ String _defaultLabel(AppLocalizations l, String kind) => switch (kind) {
   TitleKind.show => l.webConnectionsCardDefaultShow,
   _ => kind,
 };
+
+/// Where one of a connection's setups lands: named as the editor's section,
+/// or by kind for a source that takes both, then the library, its folder,
+/// and the quality, as the web's card lists them.
+class _LandingLine extends StatelessWidget {
+  const _LandingLine({
+    required this.landing,
+    required this.quality,
+    required this.byKind,
+  });
+
+  final FulfilmentLanding landing;
+  final String? quality;
+
+  /// The connection takes films and shows, so each line names its kind.
+  final bool byKind;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context);
+    final colors = MatineeTheme.of(context);
+    final muted = KitText.sm.style(color: colors.mutedForeground);
+    final setup = byKind && landing.from == 'default'
+        ? switch (landing.kind) {
+            TitleKind.show => l.webConnectionsCardKindShow,
+            _ => l.webConnectionsCardKindMovie,
+          }
+        : landing.from == 'anime'
+        ? l.webConnectionsSectionAnime
+        : l.webConnectionsSectionDefaults;
+    final library = landing.library;
+    final rest = [landing.folder, ?quality].where((part) => part.isNotEmpty);
+    return Padding(
+      padding: const EdgeInsets.only(top: 2),
+      child: Text.rich(
+        TextSpan(
+          children: [
+            TextSpan(text: '$setup · '),
+            if (library != null)
+              TextSpan(
+                text: library.name,
+                style: TextStyle(
+                  color: colors.foreground,
+                  fontWeight: FontWeight.w500,
+                ),
+              )
+            else if (landing.hidden)
+              TextSpan(
+                text: l.webConnectionsCardHidden,
+                style: const TextStyle(fontWeight: FontWeight.w500),
+              )
+            else
+              TextSpan(
+                text: l.webConnectionsCardNowhere,
+                style: TextStyle(color: colors.warning),
+              ),
+            for (final part in rest) TextSpan(text: ' · $part'),
+          ],
+        ),
+        style: muted,
+      ),
+    );
+  }
+}
+
+/// For each library, the connections whose settings or rules land in it.
+class _LibraryCoverage extends StatelessWidget {
+  const _LibraryCoverage({required this.libraries, required this.connections});
+
+  final List<Library> libraries;
+  final List<FulfilmentConnection> connections;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context);
+    return SettingsSection(
+      title: l.webConnectionsLibrariesTitle,
+      child: Panel(
+        rows: [
+          for (final library in libraries)
+            InfoRow(
+              icon: library.kind == LibraryKind.shows ? Lucide.tv : Lucide.film,
+              title: library.name,
+              lines: [_coverage(library, l)],
+            ),
+        ],
+      ),
+    );
+  }
+
+  String _coverage(Library library, AppLocalizations l) {
+    if (library.metadataProvider == null) {
+      return l.webConnectionsLibrariesNoProvider;
+    }
+    final filling = [
+      for (final connection in connections)
+        if (connection.landings.any(
+          (landing) => landing.library?.id == library.id,
+        ))
+          connection.name,
+    ];
+    return filling.isEmpty
+        ? l.webConnectionsLibrariesUnfilled
+        : l.webConnectionsLibrariesFilledBy(formatList(filling, l));
+  }
+}
