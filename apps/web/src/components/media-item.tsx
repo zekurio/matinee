@@ -851,8 +851,10 @@ export function SeasonEpisodeRow(props: { item: MediaItem }) {
   const favorite = useItemFavorite(() => props.item)
   const resume = () =>
     props.item.progress !== null && !props.item.progress.completed
+  // On a phone the row is one target, as a list's rows are: a tap anywhere
+  // opens the episode, where Play is.
   return (
-    <div class="flex items-center gap-3 sm:gap-4">
+    <div class="relative flex items-center gap-3 max-sm:items-start sm:gap-4">
       <div class="group/card relative w-36 shrink-0 sm:w-56">
         <ItemLink item={props.item} hidden class="block rounded-md">
           <Thumb
@@ -866,10 +868,12 @@ export function SeasonEpisodeRow(props: { item: MediaItem }) {
             />
           </Thumb>
         </ItemLink>
+        {/* On a touch screen the still stays clear, as the app's rows are:
+            a tap opens the episode, whose page has these, and the badge
+            alone says it's watched. */}
         <UnwatchBadge
           name={name()}
           watched={watched}
-          touch
           class="absolute top-1.5 right-1.5"
         />
         <CardActions
@@ -882,15 +886,14 @@ export function SeasonEpisodeRow(props: { item: MediaItem }) {
               look="card"
             />
           }
-          touch
           class="absolute right-1 bottom-1"
         />
       </div>
       <span class="block min-w-0 flex-1">
-        <EpisodeText item={props.item} />
+        <EpisodeText item={props.item} stretch />
         <Show when={props.item.episode?.overview}>
           {(overview) => (
-            <span class="text-muted-foreground/80 mt-0.5 line-clamp-2 text-xs">
+            <span class="text-muted-foreground/80 mt-0.5 line-clamp-2 text-xs max-sm:line-clamp-3">
               {overview()}
             </span>
           )}
@@ -907,7 +910,7 @@ export function SeasonEpisodeRow(props: { item: MediaItem }) {
         class={buttonVariants({
           variant: "ghost",
           size: "icon",
-          className: "shrink-0",
+          className: "shrink-0 max-sm:hidden",
         })}
       >
         <Icon icon={Play} fill="currentColor" class="size-4" />
@@ -920,7 +923,11 @@ export function SeasonEpisodeRow(props: { item: MediaItem }) {
  * The episode's name, then "Episode 4 · 24m" or the time left, and its
  * score.
  */
-function EpisodeText(props: { item: MediaItem }) {
+function EpisodeText(props: {
+  item: MediaItem
+  /** On a phone, the name's link covers the whole row around it. */
+  stretch?: boolean
+}) {
   const label = () => itemLabel(props.item)
   const detail = () => {
     const item = props.item
@@ -953,7 +960,14 @@ function EpisodeText(props: { item: MediaItem }) {
           label().untitled ? "font-normal" : "font-medium",
         )}
       >
-        <ItemLink item={props.item} label={label().title} class={textLink}>
+        <ItemLink
+          item={props.item}
+          label={label().title}
+          class={cn(
+            textLink,
+            props.stretch && "max-sm:after:absolute max-sm:after:inset-0",
+          )}
+        >
           {label().title}
         </ItemLink>
       </span>

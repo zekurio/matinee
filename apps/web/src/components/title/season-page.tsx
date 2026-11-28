@@ -21,6 +21,7 @@ import { buttonVariants } from "@/kit/button"
 import { Skeleton } from "@/kit/skeleton"
 import { art, type ImageSource, present, seasonName } from "@/lib/media"
 import { errorMessage, orpc } from "@/lib/rpc"
+import { isPhone } from "@/lib/viewport"
 
 import { RestOfSeasonCard } from "./rest-of-season"
 import { Score } from "./score"
@@ -216,7 +217,11 @@ function SeasonContent(props: {
             />
           )}
         </Show>
-        <MoreSeasons title={props.title} current={props.season} />
+        {/* A phone's page ends with the list; the show's pill in the top
+            bar leads to its other seasons. */}
+        <Show when={!isPhone()}>
+          <MoreSeasons title={props.title} current={props.season} />
+        </Show>
       </div>
     </div>
   )
