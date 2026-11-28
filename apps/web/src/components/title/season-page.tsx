@@ -6,18 +6,8 @@ import { createMemo, For, Match, Repeat, Show, Switch, untrack } from "solid-js"
 
 import { ActionsMenu } from "@/components/actions-menu"
 import { pageGutter } from "@/components/app-shell"
-import { CardActions, CardScrim } from "@/components/card-actions"
-import {
-  SeasonFavoriteButton,
-  useSeasonFavorite,
-} from "@/components/favorite-button"
-import {
-  CardText,
-  cardClass,
-  PosterArt,
-  SeasonEpisodeCard,
-  UnwatchBadge,
-} from "@/components/media-item"
+import { SeasonFavoriteButton } from "@/components/favorite-button"
+import { PosterArt, SeasonEpisodeCard } from "@/components/media-item"
 import { useDocumentTitle } from "@/components/page-header"
 import { ItemTopBar, parentLink } from "@/components/phone-nav"
 import { Picture } from "@/components/picture"
@@ -26,7 +16,6 @@ import {
   parseSeasonParam,
   seasonKey,
   seasonNext,
-  seasonParams,
 } from "@/components/title/seasons"
 import { useSeasonWatched, WatchedButton } from "@/components/watched-menu"
 import { tr } from "@/i18n"
@@ -38,6 +27,7 @@ import { errorMessage, orpc } from "@/lib/rpc"
 import { railStart } from "./rail-start"
 import { RestOfSeasonCard } from "./rest-of-season"
 import { Score } from "./score"
+import { SeasonsRail } from "./seasons-rail"
 import { useShowGaps } from "./show-gaps"
 import { airedBetween, TitleDetails } from "./title-details"
 import {
@@ -481,137 +471,18 @@ function EpisodesRail(props: {
 
 /**
  * The show's other seasons by their posters, each opening the season's
- * page.
+ * page, then the seasons the server lacks.
  */
 function MoreSeasons(props: { title: Title; current: Season }) {
   const gaps = useShowGaps(() => props.title)
-  const seasons = createMemo(() =>
-    props.title.seasons.filter(
-      (season) => seasonKey(season) !== seasonKey(props.current),
-    ),
-  )
   return (
-    <Show when={seasons().length > 0}>
-      <Rail title={tr("title.seasons.more")}>
-        <For each={seasons()} keyed={seasonKey}>
-          {(season) => (
-            <RailItem artwork="poster">
-              <SeasonCard
-                title={props.title}
-                season={season()}
-                partial={gaps()?.partial.find(
-                  (entry) => entry.number === season().number,
-                )}
-              />
-            </RailItem>
-          )}
-        </For>
-      </Rail>
-    </Show>
-  )
-}
-
-/**
- * A season's poster, or the show's when it has none, with how many
- * episodes are left to watch in its corner, or a check once none are,
- * which marks it unwatched again. As on a poster, hovering or focusing it
- * shows the icons that mark it watched or a favorite and its "⋯" menu,
- * which touch screens always show.
- */
-function SeasonCard(props: {
-  title: Title
-  season: Season
-  /** What the server says of the season when only part of it is here. */
-  partial?: { availability: { episodesHere: number; episodesAired: number } }
-}) {
-  const watched = useSeasonWatched(
-    () => props.title,
-    () => props.season,
-    () => undefined,
-  )
-  const favorite = useSeasonFavorite(
-    () => props.title,
-    () => props.season,
-  )
-  const name = () =>
-    tr("title.seasonOf", {
-      show: props.title.name,
-      season: seasonName(props.season.number),
-    })
-  // Marked unwatched, the counts catch up once the server answers; until
-  // then every episode is left.
-  const left = () => {
-    const counted = props.season.itemCount - props.season.watchedCount
-    return counted > 0 ? counted : props.season.itemCount
-  }
-  return (
-    <div class="group/card relative">
-      <Link
-        to="/titles/$titleId/seasons/$season"
-        params={seasonParams(props.title, props.season)}
-        title={name()}
-        class={cardClass}
-      >
-        <PosterArt
-          name={name()}
-          toneKey={props.title.id}
-          poster={art(props.season.poster ?? props.title.images.poster)}
-        >
-          <CardScrim />
-        </PosterArt>
-        <CardText
-          primary={seasonName(props.season.number)}
-          secondary={
-            props.partial
-              ? tr("title.seasons.partial", {
-                  here: props.partial.availability.episodesHere,
-                  count: props.partial.availability.episodesAired,
-                })
-              : tr("title.episodeCount", { count: props.season.itemCount })
-          }
-        />
-      </Link>
-      {/* The buttons can't sit in the link, so this box lies over the
-          poster to put them on it: the count or the check at the top, the
-          icons at the bottom, clear of each other. */}
-      <div class="pointer-events-none absolute inset-x-0 top-0 aspect-[2/3]">
-        <Show
-          when={watched.on()}
-          fallback={
-            <span
-              role="img"
-              aria-label={tr("title.seasons.left", { count: left() })}
-              class="bg-primary text-primary-foreground text-11px absolute top-1.5 right-1.5 grid h-5 min-w-5 place-items-center rounded-full px-1.5 leading-none font-semibold shadow-sm"
-            >
-              {left()}
-            </span>
-          }
-        >
-          <UnwatchBadge
-            name={name()}
-            watched={watched}
-            touch
-            class="pointer-events-auto absolute top-1.5 right-1.5"
-          />
-        </Show>
-        <CardActions
-          name={name()}
-          watched={watched}
-          favorite={props.season.number === null ? null : favorite}
-          menu={
-            <ActionsMenu
-              target={{
-                kind: "season",
-                title: props.title,
-                season: props.season,
-              }}
-              look="card"
-            />
-          }
-          touch
-          class="pointer-events-auto absolute right-1 bottom-1"
-        />
-      </div>
-    </div>
+    <SeasonsRail
+      title={props.title}
+      heading={tr("title.seasons.more")}
+      seasons={props.title.seasons.filter(
+        (season) => seasonKey(season) !== seasonKey(props.current),
+      )}
+      gaps={gaps()}
+    />
   )
 }
