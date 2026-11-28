@@ -427,8 +427,9 @@ function SeasonEpisodes(props: {
                 {(found) => (
                   <Show when={partial()}>
                     {(season) => (
-                      <li class="w-36 sm:w-56">
+                      <li class="mt-1 xl:col-span-2">
                         <RestOfSeasonCard
+                          row
                           title={props.title}
                           gaps={found()}
                           season={season()}
