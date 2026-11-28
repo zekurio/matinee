@@ -1,32 +1,19 @@
 import type { MediaItem, Season, Title } from "@matinee/contracts"
-import type { JSX } from "@solidjs/web"
 import { skipToken, useQuery } from "@tanstack/solid-query"
 import { getRouteApi, Link, Navigate } from "@tanstack/solid-router"
-import { createMemo, For, Match, Repeat, Show, Switch, untrack } from "solid-js"
+import { createMemo, For, Match, Repeat, Show, Switch } from "solid-js"
 
 import { ActionsMenu } from "@/components/actions-menu"
 import { pageGutter } from "@/components/app-shell"
-import { CardActions, CardScrim } from "@/components/card-actions"
-import {
-  SeasonFavoriteButton,
-  useSeasonFavorite,
-} from "@/components/favorite-button"
-import {
-  CardText,
-  cardClass,
-  PosterArt,
-  SeasonEpisodeCard,
-  UnwatchBadge,
-} from "@/components/media-item"
+import { SeasonFavoriteButton } from "@/components/favorite-button"
+import { PosterArt, SeasonEpisodeRow } from "@/components/media-item"
 import { useDocumentTitle } from "@/components/page-header"
 import { ItemTopBar, parentLink } from "@/components/phone-nav"
 import { Picture } from "@/components/picture"
-import { Rail, RailItem } from "@/components/rail"
 import {
   parseSeasonParam,
   seasonKey,
   seasonNext,
-  seasonParams,
 } from "@/components/title/seasons"
 import { useSeasonWatched, WatchedButton } from "@/components/watched-menu"
 import { tr } from "@/i18n"
@@ -35,9 +22,9 @@ import { Skeleton } from "@/kit/skeleton"
 import { art, type ImageSource, present, seasonName } from "@/lib/media"
 import { errorMessage, orpc } from "@/lib/rpc"
 
-import { railStart } from "./rail-start"
 import { RestOfSeasonCard } from "./rest-of-season"
 import { Score } from "./score"
+import { SeasonsRail } from "./seasons-rail"
 import { useShowGaps } from "./show-gaps"
 import { airedBetween, TitleDetails } from "./title-details"
 import {
@@ -376,10 +363,10 @@ function BlurredPoster(props: { poster: ImageSource | null }) {
 }
 
 /**
- * A season's episodes as a row of stills, or skeletons while they load.
- * A still or a name opens the episode's page, and the round button on the
- * still plays it. When only some of the season is here, a card for the
- * rest ends the row.
+ * A season's episodes as a list, one row each, or skeletons while they
+ * load. A still or a name opens the episode's page, and the button at the
+ * end of a row plays it. When only some of the season is here, a card for
+ * the rest ends the list.
  */
 function SeasonEpisodes(props: {
   title: Title
@@ -393,225 +380,86 @@ function SeasonEpisodes(props: {
   const partial = () =>
     gaps()?.partial.find((entry) => entry.number === props.season)
   return (
-    <Switch>
-      <Match when={props.error}>
-        {(error) => (
-          <section aria-labelledby="episodes-heading">
-            <h2
-              id="episodes-heading"
-              class="mb-3 text-xl font-semibold tracking-tight"
-            >
-              {tr("title.episodes")}
-            </h2>
+    <section aria-labelledby="episodes-heading">
+      <h2
+        id="episodes-heading"
+        class="mb-3 text-xl font-semibold tracking-tight"
+      >
+        {tr("title.episodes")}
+      </h2>
+      <Switch>
+        <Match when={props.error}>
+          {(error) => (
             <p class="text-muted-foreground text-sm">
               {tr("title.episodes.error", { error: error() })}
             </p>
-          </section>
-        )}
-      </Match>
-      <Match when={props.items === undefined}>
-        <Rail title={tr("title.episodes")}>
-          <Repeat count={6}>
-            {() => (
-              <RailItem>
-                <Skeleton class="aspect-video rounded-md" />
-                <Skeleton class="mt-2.5 h-3.5 w-2/3" />
-                <Skeleton class="mt-2 h-3 w-1/3" />
-              </RailItem>
-            )}
-          </Repeat>
-        </Rail>
-      </Match>
-      <Match when={props.items}>
-        {(items) => (
-          <EpisodesRail
-            items={items()}
-            start={seasonNext(props.title, items())}
-            rest={
+          )}
+        </Match>
+        <Match when={props.items === undefined}>
+          <ul aria-hidden="true" class={episodeList}>
+            <Repeat count={6}>
+              {() => (
+                <li class="flex items-center gap-3 sm:gap-4">
+                  <Skeleton class="aspect-video w-36 shrink-0 rounded-md sm:w-56" />
+                  <div class="min-w-0 flex-1">
+                    <Skeleton class="h-3.5 w-2/3" />
+                    <Skeleton class="mt-2 h-3 w-1/3" />
+                  </div>
+                </li>
+              )}
+            </Repeat>
+          </ul>
+        </Match>
+        <Match when={props.items}>
+          {(items) => (
+            <ul class={episodeList}>
+              <For each={items()} keyed={(item) => item.id}>
+                {(item) => (
+                  <li>
+                    <SeasonEpisodeRow item={item()} />
+                  </li>
+                )}
+              </For>
               <Show when={gaps()}>
                 {(found) => (
                   <Show when={partial()}>
                     {(season) => (
-                      <RailItem>
+                      <li class="w-36 sm:w-56">
                         <RestOfSeasonCard
                           title={props.title}
                           gaps={found()}
                           season={season()}
                         />
-                      </RailItem>
+                      </li>
                     )}
                   </Show>
                 )}
               </Show>
-            }
-          />
-        )}
-      </Match>
-    </Switch>
+            </ul>
+          )}
+        </Match>
+      </Switch>
+    </section>
   )
 }
 
-/** The loaded row, which starts on `start`. */
-function EpisodesRail(props: {
-  items: MediaItem[]
-  start: MediaItem | undefined
-  rest: JSX.Element
-}) {
-  // Kept from the first render: marking an episode watched moves Play on,
-  // and the row shouldn't scroll away under the pointer.
-  const startIndex = untrack(() =>
-    Math.max(
-      0,
-      props.items.findIndex((item) => item.id === props.start?.id),
-    ),
-  )
-  return (
-    <Rail title={tr("title.episodes")} ref={railStart(startIndex)}>
-      <For each={props.items} keyed={(item) => item.id}>
-        {(item) => (
-          <RailItem>
-            <SeasonEpisodeCard item={item()} />
-          </RailItem>
-        )}
-      </For>
-      {props.rest}
-    </Rail>
-  )
-}
+// One column, two once there's room for both.
+const episodeList = "grid gap-3 xl:grid-cols-2 xl:gap-x-8"
 
 /**
  * The show's other seasons by their posters, each opening the season's
- * page.
+ * page, then the seasons the server lacks.
  */
 function MoreSeasons(props: { title: Title; current: Season }) {
   const gaps = useShowGaps(() => props.title)
-  const seasons = createMemo(() =>
-    props.title.seasons.filter(
-      (season) => seasonKey(season) !== seasonKey(props.current),
-    ),
-  )
   return (
-    <Show when={seasons().length > 0}>
-      <Rail title={tr("title.seasons.more")}>
-        <For each={seasons()} keyed={seasonKey}>
-          {(season) => (
-            <RailItem artwork="poster">
-              <SeasonCard
-                title={props.title}
-                season={season()}
-                partial={gaps()?.partial.find(
-                  (entry) => entry.number === season().number,
-                )}
-              />
-            </RailItem>
-          )}
-        </For>
-      </Rail>
-    </Show>
-  )
-}
-
-/**
- * A season's poster, or the show's when it has none, with how many
- * episodes are left to watch in its corner, or a check once none are,
- * which marks it unwatched again. As on a poster, hovering or focusing it
- * shows the icons that mark it watched or a favorite and its "⋯" menu,
- * which touch screens always show.
- */
-function SeasonCard(props: {
-  title: Title
-  season: Season
-  /** What the server says of the season when only part of it is here. */
-  partial?: { availability: { episodesHere: number; episodesAired: number } }
-}) {
-  const watched = useSeasonWatched(
-    () => props.title,
-    () => props.season,
-    () => undefined,
-  )
-  const favorite = useSeasonFavorite(
-    () => props.title,
-    () => props.season,
-  )
-  const name = () =>
-    tr("title.seasonOf", {
-      show: props.title.name,
-      season: seasonName(props.season.number),
-    })
-  // Marked unwatched, the counts catch up once the server answers; until
-  // then every episode is left.
-  const left = () => {
-    const counted = props.season.itemCount - props.season.watchedCount
-    return counted > 0 ? counted : props.season.itemCount
-  }
-  return (
-    <div class="group/card relative">
-      <Link
-        to="/titles/$titleId/seasons/$season"
-        params={seasonParams(props.title, props.season)}
-        title={name()}
-        class={cardClass}
-      >
-        <PosterArt
-          name={name()}
-          toneKey={props.title.id}
-          poster={art(props.season.poster ?? props.title.images.poster)}
-        >
-          <CardScrim />
-        </PosterArt>
-        <CardText
-          primary={seasonName(props.season.number)}
-          secondary={
-            props.partial
-              ? tr("title.seasons.partial", {
-                  here: props.partial.availability.episodesHere,
-                  count: props.partial.availability.episodesAired,
-                })
-              : tr("title.episodeCount", { count: props.season.itemCount })
-          }
-        />
-      </Link>
-      {/* The buttons can't sit in the link, so this box lies over the
-          poster to put them on it: the count or the check at the top, the
-          icons at the bottom, clear of each other. */}
-      <div class="pointer-events-none absolute inset-x-0 top-0 aspect-[2/3]">
-        <Show
-          when={watched.on()}
-          fallback={
-            <span
-              role="img"
-              aria-label={tr("title.seasons.left", { count: left() })}
-              class="bg-primary text-primary-foreground text-11px absolute top-1.5 right-1.5 grid h-5 min-w-5 place-items-center rounded-full px-1.5 leading-none font-semibold shadow-sm"
-            >
-              {left()}
-            </span>
-          }
-        >
-          <UnwatchBadge
-            name={name()}
-            watched={watched}
-            touch
-            class="pointer-events-auto absolute top-1.5 right-1.5"
-          />
-        </Show>
-        <CardActions
-          name={name()}
-          watched={watched}
-          favorite={props.season.number === null ? null : favorite}
-          menu={
-            <ActionsMenu
-              target={{
-                kind: "season",
-                title: props.title,
-                season: props.season,
-              }}
-              look="card"
-            />
-          }
-          touch
-          class="pointer-events-auto absolute right-1 bottom-1"
-        />
-      </div>
-    </div>
+    <SeasonsRail
+      title={props.title}
+      heading={tr("title.seasons.more")}
+      seasons={props.title.seasons.filter(
+        (season) => seasonKey(season) !== seasonKey(props.current),
+      )}
+      gaps={gaps()}
+    />
   )
 }

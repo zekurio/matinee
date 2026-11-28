@@ -1,4 +1,4 @@
-import { type Availability, CatalogRef, type Trailer } from "@matinee/contracts"
+import { type Availability, CatalogRef } from "@matinee/contracts"
 import { cn } from "@matinee/ui/lib/utils"
 import {
   QueryObserver,
@@ -6,7 +6,6 @@ import {
   useQueryClient,
 } from "@tanstack/solid-query"
 import { getRouteApi, Link, useNavigate } from "@tanstack/solid-router"
-import { Clapperboard } from "lucide"
 import {
   createEffect,
   createMemo,
@@ -33,9 +32,9 @@ import { Score } from "@/components/title/score"
 import { headingPoster, headingTop } from "@/components/title/title-header"
 import { TitleSkeleton } from "@/components/title/title-page"
 import { titleOptions } from "@/components/title/title-queries"
-import { getLocale, tr } from "@/i18n"
+import { TrailerButton } from "@/components/title/trailer-button"
+import { tr } from "@/i18n"
 import { buttonVariants } from "@/kit/button"
-import { Icon } from "@/kit/icon"
 import { art, present } from "@/lib/media"
 import { errorMessage } from "@/lib/rpc"
 
@@ -418,47 +417,6 @@ function RequestControl(props: {
           libraryId={props.libraryId}
         />
       </Show>
-    </Show>
-  )
-}
-
-function baseLanguage(tag: string): string {
-  return tag.split("-")[0]?.toLowerCase() ?? tag
-}
-
-/**
- * The title's first trailer in the interface's language, else the
- * server's first, on YouTube in a new tab. Just the icon on phones, where
- * the request takes the row.
- */
-function TrailerButton(props: { trailers: Trailer[] }) {
-  const trailer = () => {
-    const language = baseLanguage(getLocale())
-    return (
-      props.trailers.find(
-        (entry) => entry.language && baseLanguage(entry.language) === language,
-      ) ?? props.trailers[0]
-    )
-  }
-  return (
-    <Show when={trailer()}>
-      {(shown) => (
-        <a
-          href={shown().url}
-          target="_blank"
-          rel="noopener noreferrer"
-          title={tr("title.trailerHint")}
-          class={buttonVariants({
-            variant: "secondary",
-            size: "lg",
-            className:
-              "border-foreground/10 bg-foreground/15 hover:bg-foreground/25 max-sm:size-11 max-sm:rounded-full max-sm:px-0",
-          })}
-        >
-          <Icon icon={Clapperboard} class="max-sm:size-5" />
-          <span class="max-sm:sr-only">{tr("title.trailer")}</span>
-        </a>
-      )}
     </Show>
   )
 }

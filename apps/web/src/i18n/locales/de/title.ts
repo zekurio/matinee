@@ -25,6 +25,7 @@ export default {
   "title.details.aired": "Ausgestrahlt",
   "title.trailer": "Trailer",
   "title.trailerHint": "Trailer auf YouTube ansehen",
+  "title.filePick": "Datei wählen",
   "title.menu.fixMatch": "Zuordnung korrigieren",
   "title.menu.refresh": "Metadaten aktualisieren",
   "title.menu.editImages": "Bilder bearbeiten",

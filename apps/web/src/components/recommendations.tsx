@@ -6,9 +6,12 @@ import type { t } from "@matinee/contracts/schema"
 import { useQuery } from "@tanstack/solid-query"
 import { For, Show } from "solid-js"
 
+import { refKey } from "@/components/catalog/catalog-data"
+import { yearKind } from "@/components/catalog/words"
 import { railKey, railName } from "@/components/discover/discover-data"
 import { tr } from "@/i18n"
 import { enabledWhile, homeQueries } from "@/lib/home-queries"
+import { useRailDismiss } from "@/stores/recommendations"
 
 import { PosterCard } from "./media-item"
 import { holdRail, Rail, RailItem, type RailReveal } from "./rail"
@@ -30,9 +33,8 @@ export function reasonLine(reason: RecommendationReason | null): string {
  * watched: "Recommended for you", then a row or two of what's like
  * something they watched. Nothing shows until the server has worked them
  * out, so a new account's Home doesn't hold empty places for them, and
- * they never hold the rows around them.
- *
- * "Not interested" lives in the cards' menus, which come later.
+ * they never hold the rows around them. Each card's menu offers "Not
+ * interested".
  */
 export function RecommendationRails(props: { reveal: RailReveal }) {
   const enabled = enabledWhile(() => props.reveal.showing())
@@ -57,14 +59,23 @@ function RecommendationRail(props: {
   rail: t.infer<typeof HomeRecommendationRail>
   reveal: RailReveal
 }) {
-  const hold = holdRail(props.reveal, () => props.rail.items)
+  const dismiss = useRailDismiss(() => props.rail)
+  const items = () =>
+    props.rail.items.filter((item) => !dismiss.hidden().has(refKey(item.ref)))
+  const hold = holdRail(props.reveal, items)
   return (
     <Rail ref={hold.ref} title={railName(props.rail)}>
-      <For each={hold.cards(props.rail.items)} keyed={(item) => item.title.id}>
+      <For each={hold.cards(items())} keyed={(item) => item.title.id}>
         {(item) => (
           <RailItem artwork="poster">
             <PosterCard
               title={item().title}
+              // The row mixes movies and shows, so each card says which.
+              detail={yearKind(item().title.year, item().title.kind)}
+              dismiss={dismiss.of({
+                ref: item().ref,
+                name: item().title.name,
+              })}
               label={
                 props.rail.id === "forYou"
                   ? `${item().title.name} · ${reasonLine(item().reason)}`

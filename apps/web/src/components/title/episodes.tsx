@@ -1,4 +1,5 @@
 import type { MediaItem, Season, Title } from "@matinee/contracts"
+import type { JSX } from "@solidjs/web"
 import { useQuery } from "@tanstack/solid-query"
 import {
   type ComponentProps,
@@ -34,18 +35,21 @@ import { errorMessage } from "@/lib/rpc"
 
 import { seasonItemsOptions } from "./title-queries"
 
+/**
+ * A one-season show's episodes as a row of stills, under the season's
+ * name, as the library's one season may be any of the show's. `rest`
+ * ends the row.
+ */
 export function ShowEpisodes(props: {
   title: Title
   season: Season
   watched: boolean | undefined
+  rest?: JSX.Element
 }) {
   const season = createMemo(() => ({ number: props.season.number }), {
     equals: (a, b) => a.number === b.number,
   })
-  const heading = () =>
-    props.title.seasons.length > 1
-      ? seasonName(props.season.number)
-      : tr("title.episodes")
+  const heading = () => seasonName(props.season.number)
   return (
     <div id="title-episodes">
       <Show when={season()} keyed>
@@ -64,6 +68,7 @@ export function ShowEpisodes(props: {
                 season={season.number}
                 heading={heading()}
                 watched={props.watched}
+                rest={props.rest}
               />
             </Loading>
           </Errored>
@@ -78,6 +83,7 @@ function EpisodeList(props: {
   season: number | null
   heading: string
   watched: boolean | undefined
+  rest: JSX.Element
 }) {
   const titleId = createMemo(() => props.titleId)
   const items = useQuery(() => seasonItemsOptions(titleId(), props.season))
@@ -90,6 +96,7 @@ function EpisodeList(props: {
           </RailItem>
         )}
       </For>
+      {props.rest}
     </Rail>
   )
 }

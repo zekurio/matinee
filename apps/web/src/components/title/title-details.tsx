@@ -72,6 +72,9 @@ export function TitleDetails(props: {
       .filter((group) => group.names.length > 0),
   )
   const genres = createMemo(() => unitList().formatToParts(props.genres))
+  const studios = createMemo(() =>
+    conjunctionList().formatToParts(props.studios),
+  )
   const any = () =>
     props.genres.length > 0 ||
     crew().length > 0 ||
@@ -112,7 +115,19 @@ export function TitleDetails(props: {
         </For>
         <Show when={props.studios.length}>
           <Row label={tr("people.studio", { count: props.studios.length })}>
-            {conjunctionList().format(props.studios)}
+            <For each={studios()} keyed={false}>
+              {(part) => (
+                <Show when={part().type === "element"} fallback={part().value}>
+                  <Link
+                    to="/studios/$studio"
+                    params={{ studio: part().value }}
+                    class={textLink}
+                  >
+                    {part().value}
+                  </Link>
+                </Show>
+              )}
+            </For>
           </Row>
         </Show>
         <Show when={props.dates}>

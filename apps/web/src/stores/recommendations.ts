@@ -1,5 +1,5 @@
 import type { CatalogRef } from "@matinee/contracts"
-import type { QueryClient } from "@tanstack/solid-query"
+import { type QueryClient, useQueryClient } from "@tanstack/solid-query"
 import { createSignal } from "solid-js"
 
 import { refKey } from "@/components/catalog/catalog-data"
@@ -70,4 +70,23 @@ export function useDismissedStore<Value>(
   select: (state: DismissedState) => Value,
 ) {
   return () => select({ hidden: hidden(), dismiss })
+}
+
+/**
+ * "Not interested" for the cards of a recommendation row, and the titles
+ * already hidden from it. Other rows offer none.
+ */
+export function useRailDismiss(rail: () => { id: string }) {
+  const queryClient = useQueryClient()
+  const store = useDismissedStore((state) => state)
+  const recommended = () =>
+    rail().id === "forYou" || rail().id === "becauseWatched"
+  const none: ReadonlySet<string> = new Set()
+  return {
+    hidden: () => (recommended() ? store().hidden : none),
+    of: (item: { ref: CatalogRef; name: string }) =>
+      recommended()
+        ? () => store().dismiss(queryClient, item.ref, item.name)
+        : undefined,
+  }
 }
