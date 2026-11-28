@@ -23,8 +23,8 @@ import 'admin_parts.dart';
 /// The services requests go through, as the web's Requests settings: each
 /// connection tested, edited, or removed by an account whose permissions
 /// allow it, and Add connection opens the editor. Each says where it sends
-/// titles, and the page ends with what fills each library. Routing rules
-/// are set on the web, since their ordered conditions want a wide screen.
+/// titles and lists its override rules, and the page ends with what fills
+/// each library. Rules are added and edited on the web for now.
 class ConnectionsPage extends ConsumerWidget {
   const ConnectionsPage({super.key});
 
@@ -139,6 +139,14 @@ final _connectionChoicesProvider =
         settings: connection.settings,
       ),
     );
+
+final _rulesProvider = serverQueryFamily<List<FulfilmentRule>, String>(
+  (api, connectionId) => api.admin.fulfilment.rules(connectionId),
+);
+
+final _ruleChoicesProvider = serverQueryFamily<FulfilmentRuleChoices, String>(
+  (api, kind) => api.admin.fulfilment.ruleChoices(kind: kind),
+);
 
 FulfilmentSourceDescription? _sourceOf(
   List<FulfilmentSourceDescription> sources,
@@ -294,7 +302,7 @@ class _ConnectionRow extends StatelessWidget {
     final defaults = [
       for (final kind in connection.defaultFor) _defaultLabel(l, kind),
     ];
-    return PressIndication(
+    final row = PressIndication(
       onPressed: onPressed,
       label: l.webConnectionsActions(connection.name),
       builder: (context, state) => PressFill(
@@ -357,6 +365,19 @@ class _ConnectionRow extends StatelessWidget {
           ),
         ),
       ),
+    );
+    final described = source;
+    if (described == null || !described.rules) return row;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        row,
+        _ConnectionRules(
+          connection: connection,
+          kind: described.kinds.firstOrNull ?? TitleKind.movie,
+          fields: choices?.rule,
+        ),
+      ],
     );
   }
 }
@@ -471,4 +492,222 @@ class _LibraryCoverage extends StatelessWidget {
         ? l.webConnectionsLibrariesUnfilled
         : l.webConnectionsLibrariesFilledBy(formatList(filling, l));
   }
+}
+
+/// A connection's override rules, in the order they win a tie, each its
+/// conditions and then what it changes, as the web's card lists them.
+class _ConnectionRules extends ConsumerWidget {
+  const _ConnectionRules({
+    required this.connection,
+    required this.kind,
+    required this.fields,
+  });
+
+  final FulfilmentConnection connection;
+
+  /// The kind of title the rule choices are for.
+  final String kind;
+
+  /// The settings a rule can change. Null until the service answers.
+  final List<DescribedField>? fields;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final rules = ref.watch(_rulesProvider(connection.id)).value;
+    if (rules == null || rules.isEmpty) return const SizedBox();
+    final l = AppLocalizations.of(context);
+    final colors = MatineeTheme.of(context);
+    final choices = ref.watch(_ruleChoicesProvider(kind)).value;
+    final muted = KitText.sm.style(color: colors.mutedForeground);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(50, 0, 16, 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 6,
+        children: [
+          Text(
+            l.webConnectionsRulesTitle,
+            style: KitText.sm.style(
+              color: colors.foreground,
+              weight: FontWeight.w500,
+            ),
+          ),
+          for (final (index, rule) in rules.indexed)
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: 8,
+              children: [
+                SizedBox(width: 16, child: Text('${index + 1}', style: muted)),
+                Expanded(
+                  child: choices == null
+                      ? Text(l.webConnectionsRulesSummaryPending, style: muted)
+                      : _RuleSummary(
+                          rule: rule,
+                          choices: choices,
+                          fields: fields,
+                          landings: connection.landings,
+                        ),
+                ),
+              ],
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _RuleSummary extends StatelessWidget {
+  const _RuleSummary({
+    required this.rule,
+    required this.choices,
+    required this.fields,
+    required this.landings,
+  });
+
+  final FulfilmentRule rule;
+  final FulfilmentRuleChoices choices;
+  final List<DescribedField>? fields;
+  final List<FulfilmentLanding> landings;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context);
+    final colors = MatineeTheme.of(context);
+    final muted = KitText.sm.style(color: colors.mutedForeground);
+    String named<T>(List<T> ids, Map<T, String> names) => formatList([
+      for (final id in ids) names[id] ?? l.webConnectionsRulesUnknownChoice,
+    ], l);
+    final conditions = [
+      if (rule.users.isNotEmpty)
+        (
+          l.webConnectionsRulesUsers,
+          named(rule.users, {
+            for (final user in choices.users) user.id: user.name,
+          }),
+        ),
+      if (rule.genres.isNotEmpty)
+        (
+          l.webConnectionsRulesGenres,
+          named(rule.genres, {
+            for (final genre in choices.genres) genre.id: genre.name,
+          }),
+        ),
+      if (rule.languages.isNotEmpty)
+        (
+          l.webConnectionsRulesLanguages,
+          named(rule.languages, {
+            for (final language in choices.languages)
+              language.id: language.name,
+          }),
+        ),
+      if (rule.keywords.isNotEmpty)
+        (
+          l.webConnectionsRulesKeywords,
+          formatList([for (final keyword in rule.keywords) keyword.name], l),
+        ),
+    ];
+    final fields = this.fields;
+    // In the order the form lists them, and only the ones it knows.
+    final known = [
+      for (final field in fields ?? const <DescribedField>[])
+        if (rule.settings.containsKey(field.key)) field,
+    ];
+    final folderField = known
+        .where((field) => field.folder != null)
+        .firstOrNull;
+    final folder = folderField == null
+        ? null
+        : landings
+              .where(
+                (landing) =>
+                    landing.folder == '${rule.settings[folderField.key]}' &&
+                    landing.kind == folderField.folder,
+              )
+              .firstOrNull;
+    final settings = <InlineSpan>[
+      for (final field in known)
+        if (field.folder != null || field.key == 'qualityProfileId')
+          TextSpan(text: _shown(field, rule.settings[field.key], l))
+        else
+          TextSpan(
+            children: [
+              TextSpan(text: '${field.label.serverWords(l)} '),
+              TextSpan(
+                text: _shown(field, rule.settings[field.key], l),
+                style: TextStyle(color: colors.foreground),
+              ),
+            ],
+          ),
+    ];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 2,
+      children: [
+        if (conditions.isNotEmpty)
+          Text.rich(
+            TextSpan(
+              children: [
+                for (final (index, (label, value)) in conditions.indexed) ...[
+                  if (index > 0) TextSpan(text: ' · ', style: muted),
+                  TextSpan(text: '$label ', style: muted),
+                  TextSpan(text: value),
+                ],
+              ],
+            ),
+            style: KitText.sm.style(color: colors.foreground),
+          ),
+        if (fields == null)
+          Text(l.webConnectionsRulesSummaryPending, style: muted)
+        else if (settings.isNotEmpty)
+          Text.rich(
+            TextSpan(
+              children: [
+                if (folderField != null) ...[
+                  if (folder?.library case final library?)
+                    TextSpan(
+                      text: library.name,
+                      style: TextStyle(
+                        color: colors.foreground,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    )
+                  else if (folder?.hidden ?? false)
+                    TextSpan(
+                      text: l.webConnectionsCardHidden,
+                      style: const TextStyle(fontWeight: FontWeight.w500),
+                    )
+                  else
+                    TextSpan(
+                      text: l.webConnectionsCardNowhere,
+                      style: TextStyle(color: colors.warning),
+                    ),
+                  const TextSpan(text: ' · '),
+                ],
+                for (final (index, part) in settings.indexed) ...[
+                  if (index > 0) const TextSpan(text: ' · '),
+                  part,
+                ],
+              ],
+            ),
+            style: muted,
+          ),
+      ],
+    );
+  }
+}
+
+/// A saved value as words: the labels of the choices it holds, or the
+/// value itself where it isn't one of them.
+String _shown(DescribedField field, Object? value, AppLocalizations l) {
+  String labelOf(Object? entry) {
+    final text = '$entry';
+    for (final choice in field.choices) {
+      if (choice.value == text) return choice.label.serverWords(l);
+    }
+    return text;
+  }
+
+  return value is List
+      ? formatList([for (final entry in value) labelOf(entry)], l)
+      : labelOf(value);
 }

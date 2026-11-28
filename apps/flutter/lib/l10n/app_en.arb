@@ -10363,5 +10363,33 @@
         "type": "String"
       }
     }
+  },
+  "webConnectionsRulesTitle": "Override rules",
+  "@webConnectionsRulesTitle": {
+    "description": "connections.rules.title"
+  },
+  "webConnectionsRulesUsers": "Users",
+  "@webConnectionsRulesUsers": {
+    "description": "connections.rules.users"
+  },
+  "webConnectionsRulesGenres": "Genres",
+  "@webConnectionsRulesGenres": {
+    "description": "connections.rules.genres"
+  },
+  "webConnectionsRulesLanguages": "Languages",
+  "@webConnectionsRulesLanguages": {
+    "description": "connections.rules.languages"
+  },
+  "webConnectionsRulesKeywords": "Keywords",
+  "@webConnectionsRulesKeywords": {
+    "description": "connections.rules.keywords"
+  },
+  "webConnectionsRulesSummaryPending": "Details appear once they load.",
+  "@webConnectionsRulesSummaryPending": {
+    "description": "connections.rules.summaryPending"
+  },
+  "webConnectionsRulesUnknownChoice": "unknown",
+  "@webConnectionsRulesUnknownChoice": {
+    "description": "connections.rules.unknownChoice"
   }
 }

@@ -1983,5 +1983,12 @@
   "webBrandingBackdropBlur": "Unschärfe",
   "webBrandingBackdropBlurValue": "{p1} px",
   "webBrandingBackdropFade": "Ausblenden",
-  "webBrandingBackdropFadeValue": "{p1} %"
+  "webBrandingBackdropFadeValue": "{p1} %",
+  "webConnectionsRulesTitle": "Überschreibungsregeln",
+  "webConnectionsRulesUsers": "Benutzer",
+  "webConnectionsRulesGenres": "Genres",
+  "webConnectionsRulesLanguages": "Sprachen",
+  "webConnectionsRulesKeywords": "Schlagwörter",
+  "webConnectionsRulesSummaryPending": "Details erscheinen, sobald sie geladen sind.",
+  "webConnectionsRulesUnknownChoice": "unbekannt"
 }
