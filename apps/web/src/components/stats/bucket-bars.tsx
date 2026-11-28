@@ -5,20 +5,6 @@ import { createMemo, For, Show } from "solid-js"
 
 import { bucketAxisLabel } from "@/lib/stats"
 
-const NICE_STEPS = [1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10]
-
-/**
- * The smallest round number at or above `value`, for the top of a scale:
- * 1, 1.5, 2, 2.5, 3, 4, 5, 6, or 8 times a power of ten. A whole number
- * gets a whole number back.
- */
-export function niceCeiling(value: number): number {
-  if (value <= 0) return 1
-  const magnitude = 10 ** Math.floor(Math.log10(value))
-  const step = NICE_STEPS.find((s) => s * magnitude >= value) ?? 10
-  return step * magnitude
-}
-
 type Tick = {
   align: "start" | "center" | "end"
   /** Shown on phones too, not only from `sm` up. */

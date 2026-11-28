@@ -24,8 +24,6 @@ export default {
   "stats.method.direct": "Originaldatei",
   "stats.method.remux": "Umgewandelt, Video unverändert",
   "stats.method.transcode": "Umgewandelt, Video neu kodiert",
-  "stats.quality.original": "Original",
-  "stats.quality.preset": "{height}p {bitrate} Mbit/s",
   "stats.notRead": "Noch nicht ausgelesen",
   "stats.encoder.onCpu": "{name} (CPU)",
   "stats.encoder.cpu": "CPU",

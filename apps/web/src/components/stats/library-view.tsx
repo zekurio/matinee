@@ -1,10 +1,4 @@
-import {
-  audioFormatName,
-  type LibraryStats,
-  type QualityStat,
-  type StatsRange,
-  videoCodecName,
-} from "@matinee/contracts"
+import type { LibraryStats, QualityStat, StatsRange } from "@matinee/contracts"
 import { keepPreviousData, useQuery } from "@tanstack/solid-query"
 import { Link } from "@tanstack/solid-router"
 import {
@@ -23,12 +17,7 @@ import { Icon } from "@/kit/icon"
 import { formatBytes, formatCount, formatWatchTime } from "@/lib/format"
 import { errorMessage, orpc } from "@/lib/rpc"
 import { useOpenSettings } from "@/lib/settings"
-import {
-  browserTimeZone,
-  dynamicRangeName,
-  RESOLUTION_ORDER,
-  resolutionName,
-} from "@/lib/stats"
+import { browserTimeZone } from "@/lib/stats"
 
 import { GrowthChart } from "./growth-chart"
 import {
@@ -45,30 +34,18 @@ import { WatchStatsSkeleton } from "./watch-stats"
 
 const TIME_ZONE = browserTimeZone()
 
-const DYNAMIC_RANGE_ORDER = ["dolby-vision", "hdr10", "hlg", "sdr", "unknown"]
-
-/** `order` first, in its order, then anything else. */
-function inOrder(rows: QualityStat[], order: string[]): QualityStat[] {
-  const place = (name: string) => {
-    const index = order.indexOf(name)
-    return index === -1 ? order.length : index
-  }
-  return [...rows].sort((a, b) => place(a.name) - place(b.name))
-}
-
-/** A trait's files, as bars: its size at the end, how many files under its name. */
-function QualitySection(props: {
-  title: string
-  rows: QualityStat[]
-  name: (value: string) => string
-}) {
+/**
+ * A trait's files, as bars: its size at the end, how many files under its
+ * name. The rows come in the server's order, under its names.
+ */
+function QualitySection(props: { title: string; rows: QualityStat[] }) {
   return (
     <Show when={props.rows.length > 0}>
       <StatsSection title={props.title}>
         <RankedBars
           rows={props.rows.map((row) => ({
             key: row.name,
-            label: props.name(row.name),
+            label: row.label ?? tr("stats.notRead"),
             value: row.files,
             detail: formatBytes(row.sizeBytes),
             note: tr("stats.files", { count: row.files }),
@@ -147,6 +124,8 @@ function LibrarySections(props: { stats: LibraryStats }) {
           <GrowthChart
             buckets={props.stats.growth}
             unit={props.stats.unit}
+            scale={props.stats.growthScale}
+            arrived={props.stats.arrived}
             class="flex-1"
           />
         </StatsSection>
@@ -208,27 +187,19 @@ function LibrarySections(props: { stats: LibraryStats }) {
         </StatsSection>
         <QualitySection
           title={tr("stats.library.resolution")}
-          rows={inOrder(props.stats.resolutions, RESOLUTION_ORDER)}
-          name={resolutionName}
+          rows={props.stats.resolutions}
         />
         <QualitySection
           title={tr("stats.library.dynamicRange")}
-          rows={inOrder(props.stats.dynamicRange, DYNAMIC_RANGE_ORDER)}
-          name={dynamicRangeName}
+          rows={props.stats.dynamicRange}
         />
         <QualitySection
           title={tr("stats.library.videoCodecs")}
           rows={props.stats.videoCodecs}
-          name={(codec) =>
-            codec === "unknown" ? tr("stats.notRead") : videoCodecName(codec)
-          }
         />
         <QualitySection
           title={tr("stats.library.audioCodecs")}
           rows={props.stats.audioCodecs}
-          name={(codec) =>
-            codec === "unknown" ? tr("stats.notRead") : audioFormatName(codec)
-          }
         />
       </StatsGrid>
     </div>

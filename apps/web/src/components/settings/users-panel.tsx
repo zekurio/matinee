@@ -45,10 +45,6 @@ import { SettingsSections, SettingsSubsection } from "./settings-panel"
 import { UserAccessDialog } from "./user-access-dialog"
 import { confirmCopy, ConfirmDialog } from "./user-dialogs"
 
-// The server moves a session's last-seen time at most hourly, so anything
-// more recent than that only says "within the last hour".
-const LAST_SEEN_PRECISION_MS = 60 * 60 * 1000
-
 const displayName = (user: AdminUser) => user.displayName ?? user.username
 
 /** A passkey or linked account, whether or not it signs in now. */
@@ -497,7 +493,7 @@ function UserDetails(props: {
   oidcName: string | null
   passkeysOn: boolean
 }) {
-  const presence = () => activity(props.user, props.self)
+  const presence = () => activity(props.user)
   // A service can still call the API with a token of an account nobody
   // signs in to.
   const tokens = () => (
@@ -614,14 +610,23 @@ function StatusDot(props: { tone: Tone }) {
 /** What a user's presence reads as, and the dot that goes with it. */
 type Activity = { label: string; tone: Tone }
 
-function activity(user: AdminUser, self: boolean): Activity {
-  if (self) return { label: tr("users.activeNow"), tone: "live" }
-  if (!user.lastSeenAt) return { label: tr("users.signedOut"), tone: "idle" }
-  if (Date.now() - user.lastSeenAt.getTime() < LAST_SEEN_PRECISION_MS) {
-    return { label: tr("users.activeRecently"), tone: "live" }
-  }
-  return {
-    label: tr("users.lastSeen", { when: formatRelative(user.lastSeenAt) }),
-    tone: "idle",
+/** The server decides how recent `user` was; this only words it. */
+function activity(user: AdminUser): Activity {
+  switch (user.presence) {
+    case "now":
+      return { label: tr("users.activeNow"), tone: "live" }
+    case "recent":
+      return { label: tr("users.activeRecently"), tone: "live" }
+    case "since":
+      return user.lastSeenAt
+        ? {
+            label: tr("users.lastSeen", {
+              when: formatRelative(user.lastSeenAt),
+            }),
+            tone: "idle",
+          }
+        : { label: tr("users.signedOut"), tone: "idle" }
+    case "signedOut":
+      return { label: tr("users.signedOut"), tone: "idle" }
   }
 }

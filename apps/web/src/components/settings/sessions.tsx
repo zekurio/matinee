@@ -29,10 +29,6 @@ import { createSettingsSessionsStore } from "@/stores/settings-sessions"
 import { LinkDeviceButton } from "./link-device"
 import { RowIcon, SettingsSubsection } from "./settings-panel"
 
-// The server moves a session's last use at most hourly, so anything more
-// recent only says "within the last hour".
-const LAST_SEEN_STEP_MS = 60 * 60 * 1000
-
 // A device signed in by its code gets its session on its next poll, up to
 // the server's five seconds after the approval.
 const DEVICE_POLL_MS = 6000
@@ -250,12 +246,17 @@ function SessionRow(props: { session: Session; onSignOut: () => void }) {
   )
 }
 
+/** The server decides how recent the session was; this only words it. */
 function lastActive(session: Session): string {
-  if (session.current) return tr("account.sessions.activeNow")
-  if (Date.now() - session.lastSeenAt.getTime() < LAST_SEEN_STEP_MS) {
-    return tr("account.sessions.activeLastHour")
+  switch (session.presence) {
+    case "now":
+      return tr("account.sessions.activeNow")
+    case "recent":
+      return tr("account.sessions.activeLastHour")
+    case "since":
+    case "signedOut":
+      return tr("account.sessions.active", {
+        time: formatRelative(session.lastSeenAt),
+      })
   }
-  return tr("account.sessions.active", {
-    time: formatRelative(session.lastSeenAt),
-  })
 }

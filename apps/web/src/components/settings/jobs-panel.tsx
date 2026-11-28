@@ -561,8 +561,7 @@ function TaskFacts(props: { task: ScheduledTask }) {
     const last = props.task.lastRun
     return last ? lastRunDetail(last) : undefined
   }
-  const percent = () =>
-    props.task.progress === null ? null : Math.round(props.task.progress * 100)
+  const percent = () => props.task.percent
   // A memo, so the bar is built once and its transition runs.
   const hasProgress = createMemo(() => percent() !== null)
 
