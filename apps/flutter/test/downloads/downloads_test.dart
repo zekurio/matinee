@@ -32,6 +32,11 @@ AudioTrack _audio(
   format: codec.toUpperCase(),
   channels: channels,
   layout: null,
+  detail: AudioTrackDetail(
+    format: codec.toUpperCase(),
+    layout: null,
+    channels: null,
+  ),
   primary: primary,
 );
 

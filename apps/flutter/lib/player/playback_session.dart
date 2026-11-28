@@ -15,7 +15,7 @@ import 'player.dart';
 import 'player_sitting.dart';
 import 'web_vtt.dart';
 
-export 'player_sitting.dart' show PlaybackNotice, PlayerSitting;
+export 'player_sitting.dart' show PlayerNotice, PlayerSitting;
 
 typedef _Picks = ({int? audio, SubtitlePick? subtitle, String? quality});
 
@@ -71,7 +71,7 @@ class PlaybackSession extends ChangeNotifier implements PlayerSitting {
   @override
   bool waiting = false;
   @override
-  (PlaybackNotice, Object?)? notice;
+  (PlayerNotice, Object?)? notice;
   @override
   WebVtt? captions;
 
@@ -323,6 +323,7 @@ class PlaybackSession extends ChangeNotifier implements PlayerSitting {
       final reuse =
           !forceReload && previous != null && _sameSource(previous, next);
       final settled = _settle(wants, lost, next);
+      _tell(next);
       final inPlayer = _playerCaptions;
       final tracks = _tracks(next, reuse ? _offset : next.offset);
       final caption = _captionFor(next);
@@ -380,7 +381,7 @@ class PlaybackSession extends ChangeNotifier implements PlayerSitting {
         !(failure is ApiException &&
             (failure.code == playbackBusy ||
                 failure.code == playbackRestricted))) {
-      notice = (PlaybackNotice.switchFailed, failure);
+      notice = (PlayerNotice.switchFailed, failure);
       return;
     }
     error = failure;
@@ -396,11 +397,31 @@ class PlaybackSession extends ChangeNotifier implements PlayerSitting {
     }
   }
 
+  /// What the last notice from the server said, so an answer that says it
+  /// again shows none.
+  String? _told;
+
+  /// Shows what the server does to play [next], unless a failure's notice
+  /// shows, or it says what the last one did.
+  void _tell(PlaybackStart next) {
+    if (notice != null) return;
+    final told = next.notice == null
+        ? null
+        : jsonEncode([
+            next.notice!.toJson(),
+            next.audio?.format,
+            next.standIn?.label,
+          ]);
+    if (told == _told) return;
+    _told = told;
+    if (told != null) notice = (PlayerNotice.server, next);
+  }
+
   _Picks _settle(_Picks picks, PlaybackStart? lost, PlaybackStart next) {
     if (lost == null) return picks;
     if (lost.subtitleMode == PlaybackSubtitleMode.burnIn &&
         next.subtitleMode != PlaybackSubtitleMode.burnIn) {
-      notice = (PlaybackNotice.burnInFailed, null);
+      notice = (PlayerNotice.burnInFailed, null);
       return (
         audio: picks.audio,
         subtitle: const SubtitlePick(trackId: null),
@@ -411,7 +432,7 @@ class PlaybackSession extends ChangeNotifier implements PlayerSitting {
         picks.quality != PlaybackQuality.original &&
         lost.quality != PlaybackQuality.original &&
         next.quality == PlaybackQuality.original) {
-      notice = (PlaybackNotice.qualityFailed, null);
+      notice = (PlayerNotice.qualityFailed, null);
       return (
         audio: picks.audio,
         subtitle: picks.subtitle,
@@ -545,7 +566,7 @@ class PlaybackSession extends ChangeNotifier implements PlayerSitting {
       captions = cues;
     } on Exception {
       if (_closed || _captionUrl != url) return;
-      notice = (PlaybackNotice.subtitleFailed, null);
+      notice = (PlayerNotice.subtitleFailed, null);
       diagnostics?.note(DiagnosticsNote.subtitleLoadFailed);
     }
     notifyListeners();
@@ -829,7 +850,7 @@ class PlaybackSession extends ChangeNotifier implements PlayerSitting {
       return true;
     } on Exception catch (failure) {
       if (!_closed) {
-        notice = (PlaybackNotice.switchFailed, failure);
+        notice = (PlayerNotice.switchFailed, failure);
         notifyListeners();
       }
       return false;

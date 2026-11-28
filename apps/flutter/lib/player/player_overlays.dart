@@ -29,7 +29,7 @@ class SkipSegmentButton extends StatelessWidget {
       spacing: 8,
       children: [
         Flexible(child: Text(label)),
-        const KitIcon(Lucide.fastForward, size: 14),
+        const KitIcon(Lucide.skipForward, size: 14),
       ],
     ),
   );

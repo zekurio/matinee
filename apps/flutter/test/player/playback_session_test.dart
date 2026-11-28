@@ -352,7 +352,7 @@ void main() {
     player.emit(PlaybackPhase.error, 8);
     await flush();
     expect(backend.starts.last.failed, [PlaybackMethod.transcode]);
-    expect(session.notice?.$1, PlaybackNotice.burnInFailed);
+    expect(session.notice?.$1, PlayerNotice.burnInFailed);
     await session.pickAudio(audioTwo);
     expect(backend.starts.last.subtitle?.toJson(), {'trackId': null});
   });
@@ -366,7 +366,7 @@ void main() {
       await session.start();
       await session.pickAudio(audioTwo);
       expect(session.plan?.audio?.index, audioOne.index);
-      expect(session.notice?.$1, PlaybackNotice.switchFailed);
+      expect(session.notice?.$1, PlayerNotice.switchFailed);
       expect(player.trackChanges, isEmpty);
       await session.pickQuality(quality.id);
       expect(backend.starts.last.audio, isNull);

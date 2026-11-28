@@ -2739,6 +2739,15 @@
   "@playbackVideoCodecTitle": {
     "description": "strings.xml"
   },
+  "playerAudioChannels": "{count, plural, one{{count} channel} other{{count} channels}}",
+  "@playerAudioChannels": {
+    "description": "An audio track's speakers when no layout's name fits",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "playerAudioNoTracks": "This file has no audio tracks",
   "@playerAudioNoTracks": {
     "description": "strings.xml"
@@ -2847,6 +2856,34 @@
   "@playerNextEpisode": {
     "description": "strings.xml"
   },
+  "playerNoticeAudio": "{p1} audio to {p2}",
+  "@playerNoticeAudio": {
+    "description": "player.notice.audio: a codec, like TrueHD, and what it converts to, like Opus stereo",
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      },
+      "p2": {
+        "type": "String"
+      }
+    }
+  },
+  "playerNoticeAudioTitle": "Transcoding {p1} audio to {p2}",
+  "@playerNoticeAudioTitle": {
+    "description": "player.notice.audioTitle",
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      },
+      "p2": {
+        "type": "String"
+      }
+    }
+  },
+  "playerNoticeBurnIn": "Burning in subtitles",
+  "@playerNoticeBurnIn": {
+    "description": "player.notice.burnIn"
+  },
   "playerNoticeBurnInFailed": "Couldn't burn in those subtitles",
   "@playerNoticeBurnInFailed": {
     "description": "strings.xml"
@@ -2855,13 +2892,119 @@
   "@playerNoticeBurnInFailedDetail": {
     "description": "strings.xml"
   },
+  "playerNoticeBurnInVideo": "Transcoding {p1} video to {p2}.",
+  "@playerNoticeBurnInVideo": {
+    "description": "player.notice.burnInVideo: a codec, like HEVC, and the encode, like H.264 1080p",
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      },
+      "p2": {
+        "type": "String"
+      }
+    }
+  },
+  "playerNoticeBurnInVideoAudio": "Transcoding {p1} video to {p2} and {p3} audio to {p4}.",
+  "@playerNoticeBurnInVideoAudio": {
+    "description": "player.notice.burnInVideoAudio",
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      },
+      "p2": {
+        "type": "String"
+      },
+      "p3": {
+        "type": "String"
+      },
+      "p4": {
+        "type": "String"
+      }
+    }
+  },
+  "playerNoticeBurnInVideoTo": "Transcoding the video to {p1}.",
+  "@playerNoticeBurnInVideoTo": {
+    "description": "player.notice.burnInVideoTo",
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "playerNoticeBurnInVideoToAudio": "Transcoding the video to {p1} and {p2} audio to {p3}.",
+  "@playerNoticeBurnInVideoToAudio": {
+    "description": "player.notice.burnInVideoToAudio",
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      },
+      "p2": {
+        "type": "String"
+      },
+      "p3": {
+        "type": "String"
+      }
+    }
+  },
+  "playerNoticeOriginalSize": "at original size",
+  "@playerNoticeOriginalSize": {
+    "description": "player.notice.originalSize: the size an encode keeps, as in H.264 at original size"
+  },
   "playerNoticeQualityFailedDetail": "Back to the original quality.",
   "@playerNoticeQualityFailedDetail": {
     "description": "strings.xml"
   },
+  "playerNoticeStandIn": "Switched to {p1} audio",
+  "@playerNoticeStandIn": {
+    "description": "player.notice.standIn: a format, like AAC",
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "playerNoticeStandInDetail": "This device can't play {p1}. Pick it in the audio menu to transcode it.",
+  "@playerNoticeStandInDetail": {
+    "description": "player.notice.standInDetail: an audio track's name",
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "playerNoticeStereo": "{p1} stereo",
+  "@playerNoticeStereo": {
+    "description": "player.notice.stereo: the codec audio converts to, when it goes down to two channels",
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
   "playerNoticeSwitchFailed": "Couldn't play that",
   "@playerNoticeSwitchFailed": {
     "description": "strings.xml"
+  },
+  "playerNoticeVideo": "Transcoding {p1} video to {p2}",
+  "@playerNoticeVideo": {
+    "description": "player.notice.video: a codec, like HEVC, and the encode, like H.264 1080p",
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      },
+      "p2": {
+        "type": "String"
+      }
+    }
+  },
+  "playerNoticeVideoTo": "Transcoding the video to {p1}",
+  "@playerNoticeVideoTo": {
+    "description": "player.notice.videoTo",
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
   },
   "playerPause": "Pause",
   "@playerPause": {

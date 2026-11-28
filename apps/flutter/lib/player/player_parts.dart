@@ -54,34 +54,106 @@ import 'player_system.dart';
   }
 }
 
-/// The note for a [PlaybackNotice], over the video, [margin] off its
+/// The note for a [PlayerNotice], over the video, [margin] off its
 /// edges.
 PlayerNote playbackNoticeNote(
   AppLocalizations l,
-  PlaybackNotice notice,
+  PlayerNotice notice,
   Object? detail, {
   EdgeInsets margin = PlayerNote.phoneMargin,
 }) => switch (notice) {
-  PlaybackNotice.burnInFailed => PlayerNote(
+  PlayerNotice.server => _serverNote(
+    l,
+    detail is PlaybackStart ? detail : null,
+    margin,
+  ),
+  PlayerNotice.burnInFailed => PlayerNote(
     margin: margin,
     title: l.playerNoticeBurnInFailed,
     detail: l.playerNoticeBurnInFailedDetail,
   ),
-  PlaybackNotice.qualityFailed => PlayerNote(
+  PlayerNotice.qualityFailed => PlayerNote(
     margin: margin,
     title: l.playerNoticeSwitchFailed,
     detail: l.playerNoticeQualityFailedDetail,
   ),
-  PlaybackNotice.switchFailed => PlayerNote(
+  PlayerNotice.switchFailed => PlayerNote(
     margin: margin,
     title: l.playerNoticeSwitchFailed,
     detail: detail == null ? null : playbackErrorText(l, detail).$2,
   ),
-  PlaybackNotice.subtitleFailed => PlayerNote(
+  PlayerNotice.subtitleFailed => PlayerNote(
     margin: margin,
     title: l.playerErrorSubtitles,
   ),
 };
+
+/// `Opus stereo`, or `Opus` for a mono track.
+String _audioTo(AppLocalizations l, PlaybackNoticeAudio audio) =>
+    audio.stereo ? l.playerNoticeStereo(audio.codec) : audio.codec;
+
+/// `H.264 1080p`, or `H.264 at original size`.
+String _videoTo(AppLocalizations l, PlaybackNoticeVideo video) =>
+    '${video.codec} ${switch (video.height) {
+      null => l.playerNoticeOriginalSize,
+      final height => '${height}p',
+    }}';
+
+/// The note for what the server does to play [plan], as the web says it.
+PlayerNote _serverNote(
+  AppLocalizations l,
+  PlaybackStart? plan,
+  EdgeInsets margin,
+) {
+  final notice = plan?.notice;
+  final video = notice?.video;
+  final audio = notice?.audio;
+  final (title, detail) = switch (notice?.kind) {
+    PlaybackNoticeKind.burnIn when video != null => (
+      l.playerNoticeBurnIn,
+      switch ((video.from, audio)) {
+        (null, null) => l.playerNoticeBurnInVideoTo(_videoTo(l, video)),
+        (final from?, null) => l.playerNoticeBurnInVideo(
+          from,
+          _videoTo(l, video),
+        ),
+        (null, final audio?) => l.playerNoticeBurnInVideoToAudio(
+          _videoTo(l, video),
+          audio.from,
+          _audioTo(l, audio),
+        ),
+        (final from?, final audio?) => l.playerNoticeBurnInVideoAudio(
+          from,
+          _videoTo(l, video),
+          audio.from,
+          _audioTo(l, audio),
+        ),
+      },
+    ),
+    PlaybackNoticeKind.standIn => (
+      l.playerNoticeStandIn(plan?.audio?.format ?? ''),
+      switch (plan?.standIn) {
+        final track? => l.playerNoticeStandInDetail(track.label),
+        null => null,
+      },
+    ),
+    PlaybackNoticeKind.transcode when video != null => (
+      switch (video.from) {
+        final from? => l.playerNoticeVideo(from, _videoTo(l, video)),
+        null => l.playerNoticeVideoTo(_videoTo(l, video)),
+      },
+      audio == null
+          ? null
+          : l.playerNoticeAudio(audio.from, _audioTo(l, audio)),
+    ),
+    PlaybackNoticeKind.audio when audio != null => (
+      l.playerNoticeAudioTitle(audio.from, _audioTo(l, audio)),
+      null,
+    ),
+    _ => ('', null),
+  };
+  return PlayerNote(margin: margin, title: title, detail: detail);
+}
 
 /// What the button that skips [segment] says.
 String skipSegmentLabel(AppLocalizations l, MediaSegment segment) =>
@@ -96,8 +168,21 @@ String skipSegmentLabel(AppLocalizations l, MediaSegment segment) =>
 /// puts quality and speed together under its settings button.
 enum PlayerMenu { audio, subtitles, speed, quality }
 
-/// The speeds the speed menu offers, from half to double.
-const playerSpeeds = [.5, .75, 1.0, 1.25, 1.5, 2.0];
+/// The speeds the speed menu offers until `playback.options` answers, and
+/// for a download, with no server to ask: the server's own list.
+const playerSpeeds = [.5, .75, 1.0, 1.25, 1.5, 1.75, 2.0];
+
+/// `E-AC-3 · 5.1`, from the server's [AudioTrack.detail], which leaves out
+/// what the track's title says, with a count no layout fits in [l]'s words.
+/// Null when the title says it all.
+String? audioTrackDetail(AppLocalizations l, AudioTrack track) {
+  final AudioTrackDetail(:format, :layout, :channels) = track.detail;
+  final parts = [
+    ?format,
+    ?(layout ?? (channels == null ? null : l.playerAudioChannels(channels))),
+  ];
+  return parts.isEmpty ? null : parts.join(' · ');
+}
 
 /// Whether [sitting] offers the quality menu: only a stream does, and only
 /// with a choice.
@@ -125,7 +210,7 @@ List<PanelEntry> playerMenuEntries(
         for (final track in sitting.audioTracks)
           PanelChoice(
             track.label,
-            detail: [track.format, ?track.layout].join(' · '),
+            detail: audioTrackDetail(l, track),
             selected: track.index == sitting.audio?.index,
             pick: () => run(() => sitting.pickAudio(track)),
           ),
@@ -155,7 +240,11 @@ List<PanelEntry> playerMenuEntries(
     case PlayerMenu.speed:
       return [
         PanelHeading(l.playerSpeed),
-        for (final speed in playerSpeeds)
+        for (final speed in switch (sitting) {
+          PlaybackSession(:final options?) when options.speeds.isNotEmpty =>
+            options.speeds,
+          _ => playerSpeeds,
+        })
           PanelChoice(
             speed == 1
                 ? l.playerSpeedNormal
@@ -174,18 +263,19 @@ List<PanelEntry> playerMenuEntries(
         if (plan.original)
           PanelChoice(
             l.playerQualityOriginal,
+            detail: plan.item.probe?.video?.resolution,
             selected: plan.quality == PlaybackQuality.original,
             pick: () =>
                 run(() => session.pickQuality(PlaybackQuality.original)),
           ),
         for (final preset in session.qualities)
           PanelChoice(
-            l.playbackQualityPreset(
-              preset.height,
-              l.playerBitrateMbpsExact(
-                decimal.format(preset.bitrate / 1000000),
-              ),
-            ),
+            '${preset.height}p',
+            detail: preset.bitrate >= 1000000
+                ? l.playerBitrateMbpsExact(
+                    decimal.format((preset.bitrate / 100000).round() / 10),
+                  )
+                : l.playerBitrateKbps((preset.bitrate / 1000).round()),
             selected: plan.quality == preset.id,
             pick: () => run(() => session.pickQuality(preset.id)),
           ),

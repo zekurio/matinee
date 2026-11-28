@@ -960,7 +960,6 @@ class _PlaybackControlsState extends ConsumerState<PlaybackControls> {
     PlayerPrefs prefs,
   ) {
     final names = itemNames(item, l);
-    final code = item.label.code;
     final subtitle = _session.subtitle;
     final previous = _session.previousEpisode;
     final following = _session.nextEpisode;
@@ -992,7 +991,7 @@ class _PlaybackControlsState extends ConsumerState<PlaybackControls> {
         : null;
     return PlayerControls(
       title: names.title,
-      subtitle: code == null ? null : '$code · ${names.showName}',
+      subtitle: _subtitleLine(l, item, names),
       backLabel: l.playerBack,
       onBack: widget.back,
       moreLabel: l.playerMore,
@@ -1122,15 +1121,32 @@ class _PlaybackControlsState extends ConsumerState<PlaybackControls> {
     );
   }
 
+  /// The line under the title: an episode's code and show, a movie's year,
+  /// or for a file without a title, the folders it sits in.
+  String? _subtitleLine(AppLocalizations l, MediaItem item, ItemNames names) {
+    final line = switch (item.label.code) {
+      final code? => '$code · ${names.showName}',
+      null when item.title != null => names.year,
+      null => [
+        for (final folder in item.label.groupLabel)
+          switch (folder.seasonNumber) {
+            null => folder.name ?? '',
+            final number => seasonName(number, l),
+          },
+      ].where((part) => part.isNotEmpty).join(' · '),
+    };
+    return line == null || line.isEmpty ? null : line;
+  }
+
   Widget _upNext(AppLocalizations l, MediaItem item, bool enabled) {
     final cancelled = _countdown.cancelled;
     final left = _countdown.secondsLeft(_session);
     final words = cancelled ? l.playerPlay : l.playerUpNextIn(left);
     final title = itemNames(item, l).title;
-    final code = episodeCode(item, l);
+    final code = item.label.code;
     return UpNextCard(
       heading: l.playerUpNext,
-      title: code == null ? title : l.mediaCodeTitle(code, title),
+      title: code == null ? title : '$code · $title',
       playLabel: words,
       playWords: words,
       onPlay: _action(() => _next(item), enabled: enabled),

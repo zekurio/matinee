@@ -23,6 +23,7 @@ const audioOne = AudioTrack(
   format: 'AAC',
   channels: 2,
   layout: 'Stereo',
+  detail: AudioTrackDetail(format: 'AAC', layout: 'Stereo', channels: null),
   primary: true,
 );
 const audioTwo = AudioTrack(
@@ -34,6 +35,7 @@ const audioTwo = AudioTrack(
   format: 'AAC',
   channels: 2,
   layout: 'Stereo',
+  detail: AudioTrackDetail(format: 'AAC', layout: 'Stereo', channels: null),
   primary: false,
 );
 const captions = SubtitleTrack(
@@ -126,6 +128,7 @@ PlaybackStart plan({
   ],
   original: true,
   reasons: const [],
+  notice: null,
   previous: null,
   next: null,
   upNextAt: null,
@@ -178,6 +181,7 @@ class FakePlaybackApi {
     downloads: false,
     downloadVideoPresets: [],
     skipSteps: [5, 15, 30],
+    speeds: [.5, 1, 2],
     videoCodecs: [],
     audioCodecs: [],
     audioLanguages: [],

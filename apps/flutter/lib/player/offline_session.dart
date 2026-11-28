@@ -106,7 +106,7 @@ class OfflinePlaybackSession extends ChangeNotifier
   @override
   WebVtt? captions;
   @override
-  (PlaybackNotice, Object?)? notice;
+  (PlayerNotice, Object?)? notice;
 
   /// The episodes either side, from the server while it answers, and from
   /// the downloads on the device when it doesn't.
@@ -334,7 +334,7 @@ class OfflinePlaybackSession extends ChangeNotifier
       captions = cues;
     } on Exception {
       if (_closed || request != _captionRequest) return;
-      notice = (PlaybackNotice.subtitleFailed, null);
+      notice = (PlayerNotice.subtitleFailed, null);
       diagnostics?.note(DiagnosticsNote.subtitleLoadFailed);
     }
     notifyListeners();

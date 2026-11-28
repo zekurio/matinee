@@ -4,8 +4,11 @@ import '../api/matinee_api.dart';
 import 'player.dart';
 import 'web_vtt.dart';
 
-/// A note the player shows for a few seconds, over the video.
-enum PlaybackNotice {
+/// A note the player shows for a few seconds, over the video. [server]
+/// says what the server does to play the file, from its answer
+/// ([PlaybackStart.notice]), which goes with it.
+enum PlayerNotice {
+  server,
   switchFailed,
   burnInFailed,
   qualityFailed,
@@ -53,7 +56,7 @@ abstract interface class PlayerSitting implements Listenable {
   /// The app then leaves them out.
   Future<void> drawCaptionsInPlayer(bool on);
 
-  (PlaybackNotice, Object?)? get notice;
+  (PlayerNotice, Object?)? get notice;
   void dismissNotice();
 
   /// Seconds a skip button or a double tap moves, or null for none.
