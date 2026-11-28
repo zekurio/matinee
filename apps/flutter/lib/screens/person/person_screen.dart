@@ -287,10 +287,15 @@ class _Header extends StatelessWidget {
     final colors = MatineeTheme.of(context);
     final photo = person.photo;
     final profile = person.profile;
+    final kinds = creditKinds(person);
     final line = profile != null
         ? profileLine(profile, l)
         : [
-            creditKindWord(person.kind, l, 1),
+            // Every kind of credit they have here, as the web lists them.
+            [
+              for (final kind in kinds.isEmpty ? [person.kind] : kinds)
+                creditKindWord(kind, l, 1),
+            ].join(', '),
             l.browseTitleCount(person.titleCount),
           ].join(' · ');
     return Row(
