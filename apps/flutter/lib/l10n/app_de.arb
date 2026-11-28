@@ -178,6 +178,7 @@
   "adminTimeNow": "gerade eben",
   "adminTimeSoon": "gleich",
   "appName": "Matinee",
+  "appearanceLanguageAuto": "Wie dieses Gerät ({p1})",
   "appearanceMaterialYou": "Material You",
   "appearanceMaterialYouHint": "Farben aus deinem Hintergrundbild",
   "askedLoadFailed": "Deine Anfragen konnten nicht geladen werden",
@@ -1934,5 +1935,7 @@
   "webPeopleMore": "{count, plural, one{{count} weitere} other{{count} weitere}}",
   "webTitleDetailsGenres": "{count, plural, one{Genre} other{Genres}}",
   "webTitleDetailsReleased": "Erschienen",
-  "webServerRequestsFilmHere": "Dieser Film ist schon da, es gibt also nichts anzufragen."
+  "webServerRequestsFilmHere": "Dieser Film ist schon da, es gibt also nichts anzufragen.",
+  "webAppearanceLanguage": "Sprache",
+  "webAppearanceLanguageTitle": "Sprache der Oberfläche"
 }

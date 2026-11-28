@@ -1000,6 +1000,15 @@
   "@appName": {
     "description": "strings.xml. The app's name, never translated."
   },
+  "appearanceLanguageAuto": "Same as this device ({p1})",
+  "@appearanceLanguageAuto": {
+    "description": "appearance.language.auto, for a device rather than a browser",
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
   "appearanceMaterialYou": "Material You",
   "@appearanceMaterialYou": {
     "description": "Appearance: the switch that colors the app from the wallpaper, on Android 12 and later"
@@ -10104,5 +10113,13 @@
   "webServerRequestsFilmHere": "This film is already here, so there's nothing to request.",
   "@webServerRequestsFilmHere": {
     "description": "server.requests.filmHere"
+  },
+  "webAppearanceLanguage": "Language",
+  "@webAppearanceLanguage": {
+    "description": "appearance.language"
+  },
+  "webAppearanceLanguageTitle": "Interface language",
+  "@webAppearanceLanguageTitle": {
+    "description": "appearance.language.title"
   }
 }
