@@ -6,8 +6,9 @@ import { pageGutter } from "@/components/app-shell"
 import { useLiveAvailability } from "@/components/catalog/catalog-data"
 import { RelatedRails, useRelated } from "@/components/catalog/related-rails"
 import { CastRail } from "@/components/credits"
+import { EpisodeRow } from "@/components/media-item"
 import { ItemTopBar } from "@/components/phone-nav"
-import { RailItem } from "@/components/rail"
+import { RailItem, sectionTitle } from "@/components/rail"
 import { useTitleWatched } from "@/components/watched-menu"
 import { tr } from "@/i18n"
 import { buttonVariants } from "@/kit/button"
@@ -15,7 +16,6 @@ import { Skeleton } from "@/kit/skeleton"
 import { errorMessage } from "@/lib/rpc"
 
 import { ShowEpisodes } from "./episodes"
-import { NextUp } from "./next-up"
 import { RestOfSeasonCard } from "./rest-of-season"
 import { onlySeason } from "./seasons"
 import { SeasonsRail } from "./seasons-rail"
@@ -72,7 +72,7 @@ function TitleContent(props: { title: Title }) {
     <div class="flex flex-col gap-6 sm:gap-8">
       <TitleHeader title={props.title} watched={watched} />
       <Show when={props.title.kind === "show"}>
-        <ShowSections title={props.title} watched={watched.pending()} />
+        <ShowSections title={props.title} />
       </Show>
       <CastRail credits={props.title.credits} />
       <Show when={relatedRef(props.title)} keyed>
@@ -114,7 +114,7 @@ function TitleRelated(props: { titleRef: CatalogRef; libraryId: string }) {
  * one lists that season's episodes here, starting there. Then its seasons,
  * each opening its own page, and the seasons the server lacks.
  */
-function ShowSections(props: { title: Title; watched: boolean | undefined }) {
+function ShowSections(props: { title: Title }) {
   const gaps = useShowGaps(() => props.title)
   const only = () => onlySeason(props.title)
   return (
@@ -127,14 +127,22 @@ function ShowSections(props: { title: Title; watched: boolean | undefined }) {
           props.title.next
         }
       >
-        {(item) => <NextUp item={item()} />}
+        {(item) => (
+          <section aria-labelledby="next-up-heading" class="max-w-4xl">
+            <h2 id="next-up-heading" class={[sectionTitle, "mb-3"]}>
+              {tr(
+                item().progress ? "title.nextUp.continue" : "title.nextUp.next",
+              )}
+            </h2>
+            <EpisodeRow item={item()} featured />
+          </section>
+        )}
       </Show>
       <Show when={only()}>
         {(season) => (
           <ShowEpisodes
             title={props.title}
             season={season()}
-            watched={props.watched}
             rest={
               <Show when={gaps()}>
                 {(found) => (

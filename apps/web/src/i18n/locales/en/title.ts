@@ -123,7 +123,6 @@ export default defineMessages("title", {
   "title.episodes": "Episodes",
   "title.episodes.error": "Couldn't load the episodes. {error}",
   // An episode's number before its name, like "S1E2: Pilot".
-  "title.episodes.codedName": "{code}: {name}",
 
   // seasons-rail.tsx
   "title.seasons": "Seasons",

@@ -93,7 +93,6 @@ export default {
   "title.rest.name": "Rest von {name}",
   "title.episodes": "Folgen",
   "title.episodes.error": "Die Folgen konnten nicht geladen werden. {error}",
-  "title.episodes.codedName": "{code}: {name}",
   "title.seasons": "Staffeln",
   "title.seasons.more": "Weitere Staffeln",
   "title.seasons.partial": plural({
