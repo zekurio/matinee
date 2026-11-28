@@ -86,8 +86,23 @@ async function toTitle(row: TitleRow, viewer: SessionUser): Promise<Title> {
     .select({ n: count() })
     .from(mediaItem)
     .where(and(eq(mediaItem.titleId, row.id), hidden ? notSpecial : undefined))
+  const summary = toSummary(row, art, states)
+  const numbered = seasons.filter(
+    (season) => season.number !== null && season.number > 0,
+  ).length
+  const files = total?.n ?? 0
+  const seconds = next?.durationSeconds
   return {
-    ...toSummary(row, art, states),
+    ...summary,
+    runtimeMinutes:
+      summary.runtimeMinutes ??
+      (row.kind === "movie" && seconds ? Math.round(seconds / 60) : null),
+    extent:
+      row.kind === "show"
+        ? numbered > 1
+          ? { unit: "seasons", count: numbered }
+          : { unit: "episodes", count: files }
+        : null,
     originalName: row.originalName,
     tagline: row.tagline,
     releaseDate: row.releaseDate,
@@ -104,7 +119,7 @@ async function toTitle(row: TitleRow, viewer: SessionUser): Promise<Title> {
       name: trailer.name,
       language: trailer.language,
     })),
-    itemCount: total?.n ?? 0,
+    itemCount: files,
     seasons,
     specials: hidden,
     next,

@@ -291,6 +291,7 @@ export const LibraryStats = t.object({
   /** The codec of each file's default audio track. */
   audioCodecs: t.array(QualityStat),
   /** By name. */
+  /** Largest first. */
   libraries: t.array(LibraryShare),
 })
 export type LibraryStats = t.infer<typeof LibraryStats>
@@ -549,6 +550,17 @@ export const LeaderboardEntry = t.object({
   value: t.number(),
   /** The signed-in user. */
   self: t.boolean(),
+  /**
+   * Where the signed-in user stands: their place or one just above or
+   * below it, what a profile shows of the board.
+   */
+  standing: t.boolean(),
+  /**
+   * The first place after the top 10 that doesn't carry straight on from
+   * them, where the signed-in user's neighborhood starts, so a client
+   * sets it apart.
+   */
+  apart: t.boolean(),
 })
 export type LeaderboardEntry = t.infer<typeof LeaderboardEntry>
 

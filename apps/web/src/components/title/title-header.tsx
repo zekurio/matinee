@@ -245,19 +245,14 @@ export function OverviewAndDetails(props: {
 function TitleFacts(props: { title: Title; file: MediaItem | null }) {
   const facts = createMemo(() => {
     const title = props.title
-    const numbered = title.seasons.filter(
-      (season) => season.number !== null && season.number > 0,
-    )
-    const seconds = props.file?.durationSeconds
+    const extent = title.extent
     return [
       title.year,
-      title.kind === "movie"
-        ? formatRuntime(
-            title.runtimeMinutes ?? (seconds ? Math.round(seconds / 60) : null),
-          )
-        : numbered.length > 1
-          ? tr("title.seasonCount", { count: numbered.length })
-          : tr("title.episodeCount", { count: title.itemCount }),
+      extent === null
+        ? formatRuntime(title.runtimeMinutes)
+        : extent.unit === "seasons"
+          ? tr("title.seasonCount", { count: extent.count })
+          : tr("title.episodeCount", { count: extent.count }),
       title.kind === "show" && title.status
         ? tr(`metadata.status.${title.status}`)
         : null,

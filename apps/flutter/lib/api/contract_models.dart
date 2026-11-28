@@ -7601,6 +7601,8 @@ final class LeaderboardEntry {
     required this.user,
     required this.value,
     required this.self,
+    required this.standing,
+    required this.apart,
   });
 
   factory LeaderboardEntry.fromJson(Object? json) {
@@ -7610,6 +7612,8 @@ final class LeaderboardEntry {
       user: ProfileUser.fromJson(fields['user']),
       value: (fields['value'] as num).toDouble(),
       self: fields['self'] as bool,
+      standing: fields['standing'] as bool,
+      apart: fields['apart'] as bool,
     );
   }
 
@@ -7617,12 +7621,16 @@ final class LeaderboardEntry {
   final ProfileUser user;
   final double value;
   final bool self;
+  final bool standing;
+  final bool apart;
 
   JsonMap toJson() => {
     'rank': rank,
     'user': user.toJson(),
     'value': value,
     'self': self,
+    'standing': standing,
+    'apart': apart,
   };
 }
 
@@ -8138,6 +8146,8 @@ final class Season {
     required this.rating,
     required this.itemCount,
     required this.watchedCount,
+    required this.firstAired,
+    required this.lastAired,
     required this.favorite,
   });
 
@@ -8151,6 +8161,8 @@ final class Season {
       rating: (fields['rating'] as num?)?.toDouble(),
       itemCount: fields['itemCount'] as int,
       watchedCount: fields['watchedCount'] as int,
+      firstAired: fields['firstAired'] as String?,
+      lastAired: fields['lastAired'] as String?,
       favorite: fields['favorite'] as bool,
     );
   }
@@ -8162,6 +8174,8 @@ final class Season {
   final double? rating;
   final int itemCount;
   final int watchedCount;
+  final String? firstAired;
+  final String? lastAired;
   final bool favorite;
 
   JsonMap toJson() => {
@@ -8172,6 +8186,8 @@ final class Season {
     'rating': rating,
     'itemCount': itemCount,
     'watchedCount': watchedCount,
+    'firstAired': firstAired,
+    'lastAired': lastAired,
     'favorite': favorite,
   };
 }
@@ -9271,9 +9287,11 @@ final class SearchResults {
   const SearchResults({
     required this.users,
     required this.titles,
+    required this.libraries,
     required this.people,
     required this.genres,
     required this.studios,
+    required this.cappedAt,
   });
 
   factory SearchResults.fromJson(Object? json) {
@@ -9281,24 +9299,30 @@ final class SearchResults {
     return SearchResults(
       users: readList(fields['users'], ProfileUser.fromJson),
       titles: readList(fields['titles'], TitleSummary.fromJson),
+      libraries: readList(fields['libraries'], (value) => value as String),
       people: readList(fields['people'], PersonSummary.fromJson),
       genres: readList(fields['genres'], Facet.fromJson),
       studios: readList(fields['studios'], Facet.fromJson),
+      cappedAt: fields['cappedAt'] as int?,
     );
   }
 
   final List<ProfileUser> users;
   final List<TitleSummary> titles;
+  final List<String> libraries;
   final List<PersonSummary> people;
   final List<Facet> genres;
   final List<Facet> studios;
+  final int? cappedAt;
 
   JsonMap toJson() => {
     'users': users.map((item) => item.toJson()).toList(),
     'titles': titles.map((item) => item.toJson()).toList(),
+    'libraries': libraries,
     'people': people.map((item) => item.toJson()).toList(),
     'genres': genres.map((item) => item.toJson()).toList(),
     'studios': studios.map((item) => item.toJson()).toList(),
+    'cappedAt': cappedAt,
   };
 }
 
@@ -9758,6 +9782,23 @@ abstract final class ThemeMode {
   static const all = <String>[system, light, dark];
 }
 
+final class TitleExtent {
+  const TitleExtent({required this.unit, required this.count});
+
+  factory TitleExtent.fromJson(Object? json) {
+    final fields = json as JsonMap;
+    return TitleExtent(
+      unit: fields['unit'] as String,
+      count: fields['count'] as int,
+    );
+  }
+
+  final String unit;
+  final int count;
+
+  JsonMap toJson() => {'unit': unit, 'count': count};
+}
+
 abstract final class TitleStatus {
   static const continuing = 'continuing';
   static const ended = 'ended';
@@ -9782,6 +9823,7 @@ final class Title {
     required this.originalLanguage,
     required this.favorite,
     required this.watched,
+    required this.extent,
     required this.originalName,
     required this.tagline,
     required this.releaseDate,
@@ -9817,6 +9859,7 @@ final class Title {
       originalLanguage: fields['originalLanguage'] as String?,
       favorite: fields['favorite'] as bool,
       watched: fields['watched'] as bool,
+      extent: readNullable(fields['extent'], TitleExtent.fromJson),
       originalName: fields['originalName'] as String?,
       tagline: fields['tagline'] as String?,
       releaseDate: fields['releaseDate'] as String?,
@@ -9850,6 +9893,7 @@ final class Title {
   final String? originalLanguage;
   final bool favorite;
   final bool watched;
+  final TitleExtent? extent;
   final String? originalName;
   final String? tagline;
   final String? releaseDate;
@@ -9882,6 +9926,7 @@ final class Title {
     'originalLanguage': originalLanguage,
     'favorite': favorite,
     'watched': watched,
+    'extent': extent?.toJson(),
     'originalName': originalName,
     'tagline': tagline,
     'releaseDate': releaseDate,

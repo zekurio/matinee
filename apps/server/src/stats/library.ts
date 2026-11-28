@@ -196,7 +196,7 @@ async function librariesOf(viewer: Seer): Promise<LibraryShare[]> {
     .leftJoin(mediaItem, eq(mediaItem.libraryId, library.id))
     .where(visibleLibraries(viewer))
     .groupBy(library.id)
-    .orderBy(asc(library.name))
+    .orderBy(desc(sizeSum()), asc(library.name))
   return rows
 }
 

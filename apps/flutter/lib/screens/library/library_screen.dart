@@ -12,6 +12,7 @@ import '../../media/actions.dart' show mediaChangesProvider;
 import '../../query/refresh.dart';
 import '../../router.dart';
 import '../home/home_data.dart' show librariesProvider;
+import '../requests/request_words.dart' show formatCount;
 import '../shell/header.dart';
 import '../shell/offline_note.dart';
 import '../shell/shell.dart' show tabReselectProvider;
@@ -264,6 +265,10 @@ class _BrowseScreenState extends ConsumerState<BrowseScreen> {
   TitleListRequest? _request;
   FilterScope? _scope;
 
+  /// The last kind counts, which stay up while another kind loads, so the
+  /// chips don't leave and come back.
+  BrowsedTitlesKinds? _kinds;
+
   ListKey get _list => (kind: null, genre: widget.genre, studio: widget.studio);
 
   void _returned() {
@@ -319,14 +324,25 @@ class _BrowseScreenState extends ConsumerState<BrowseScreen> {
       ]);
       body = TitleGrid(
         request: request,
-        header: (context, shown) => [
-          SliverToBoxAdapter(
-            child: _BrowseHeading(
-              label: genre != null ? l.browseGenre : l.browseStudio,
-              total: shown.total,
+        header: (context, shown) {
+          final kinds = _kinds = shown.kinds ?? _kinds;
+          return [
+            SliverToBoxAdapter(
+              child: _BrowseHeading(
+                label: genre != null ? l.browseGenre : l.browseStudio,
+                total: kinds == null ? shown.total : kinds.movie + kinds.show,
+              ),
             ),
-          ),
-        ],
+            if (kinds != null && kinds.movie > 0 && kinds.show > 0)
+              SliverToBoxAdapter(
+                child: _KindChips(
+                  counts: kinds,
+                  kind: kind,
+                  onChanged: notifier.kind,
+                ),
+              ),
+          ];
+        },
         empty: EmptyState(
           icon: filtered ? Lucide.searchX : Lucide.popcorn,
           title: filtered
@@ -398,6 +414,50 @@ class _BrowseHeading extends StatelessWidget {
       child: Text(
         [label, if (total != null) l.browseTitleCount(total)].join(' · '),
         style: KitText.sm.style(color: colors.mutedForeground),
+      ),
+    );
+  }
+}
+
+/// All, Movies, and Shows, each with how many titles it has, under a
+/// genre's or a studio's heading, as the web has them.
+class _KindChips extends StatelessWidget {
+  const _KindChips({
+    required this.counts,
+    required this.kind,
+    required this.onChanged,
+  });
+
+  final BrowsedTitlesKinds counts;
+  final String? kind;
+  final ValueChanged<String?> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        CardMetrics.gutter,
+        0,
+        CardMetrics.gutter,
+        16,
+      ),
+      child: Wrap(
+        spacing: 6,
+        runSpacing: 6,
+        children: [
+          for (final (option, label, n) in [
+            (null, l.browseKindAll, counts.movie + counts.show),
+            (TitleKind.movie, l.browseKindMovie, counts.movie),
+            (TitleKind.show, l.browseKindShow, counts.show),
+          ])
+            ChoiceChip(
+              label: label,
+              count: formatCount(n, l),
+              selected: kind == option,
+              onPressed: () => onChanged(option),
+            ),
+        ],
       ),
     );
   }

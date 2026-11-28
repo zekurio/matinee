@@ -44,15 +44,18 @@ export function hitName(hit: SearchHit): string {
 }
 
 /**
- * The results as sections: profiles, each library in the bar's order, cast
- * and crew, genres, then studios. Sections with nothing in them are left
- * out. `perSection` caps each, for the spotlight's short list.
+ * The results as sections: profiles, each library in the server's order,
+ * the one with the best match first, cast and crew, genres, then studios.
+ * Sections with nothing in them are left out. `perSection` caps each, for
+ * the spotlight's short list.
  */
 export function searchSections(
   results: SearchResults,
   libraries: Library[],
   perSection = Infinity,
 ): SearchSection[] {
+  const byId = new Map(libraries.map((library) => [library.id, library]))
+  const ranked = results.libraries.flatMap((id) => byId.get(id) ?? [])
   const sections: SearchSection[] = [
     {
       key: "profiles",
@@ -60,7 +63,7 @@ export function searchSections(
       kind: "profiles",
       hits: results.users.map((user) => ({ kind: "user", id: user.id, user })),
     },
-    ...libraries.map((library): SearchSection => ({
+    ...ranked.map((library): SearchSection => ({
       key: library.id,
       label: library.name,
       kind: library.kind,

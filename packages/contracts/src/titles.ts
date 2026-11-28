@@ -203,6 +203,12 @@ export const Season = t.object({
   /** Files the signed-in user finished. */
   watchedCount: t.number().int(),
   /**
+   * The first and last day its files aired, YYYY-MM-DD, from the
+   * provider's episodes. Null when none has a date.
+   */
+  firstAired: t.string().nullable(),
+  lastAired: t.string().nullable(),
+  /**
    * The signed-in user marked the season as a favorite. Always false for
    * the files without a season number, which aren't a season to mark.
    */
@@ -561,7 +567,24 @@ export const TitleFacets = t.object({
 })
 export type TitleFacets = t.infer<typeof TitleFacets>
 
+/**
+ * What a show's facts count: its numbered seasons when it has more than
+ * one, else its files.
+ */
+export const TitleExtent = t.object({
+  unit: t.enum(["seasons", "episodes"]),
+  count: t.number().int().min(0),
+})
+export type TitleExtent = t.infer<typeof TitleExtent>
+
 export const Title = TitleSummary.extend({
+  /**
+   * A movie's length, or a show's episodes', in minutes. A movie the
+   * provider has none for takes the length of the file Play starts.
+   */
+  runtimeMinutes: t.number().int().nullable(),
+  /** What its facts count, for a show. Null for a movie. */
+  extent: TitleExtent.nullable(),
   originalName: t.string().nullable(),
   tagline: t.string().nullable(),
   /** First release or air date, YYYY-MM-DD. */

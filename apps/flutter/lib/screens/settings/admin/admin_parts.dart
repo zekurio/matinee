@@ -489,26 +489,48 @@ Future<void> pickFrom(
   picked?.call();
 }
 
-/// "just now", "5 minutes ago", "in 2 hours", "3 days ago": how far [at]
-/// is from [now], in the app's language, lowercase, as it stands inside a
-/// sentence.
+/// "just now", "5 minutes ago", "in 2 hours", "yesterday", "last month":
+/// how far [at] is from [now] in its largest whole unit, in the app's
+/// language, lowercase, as it stands inside a sentence. The units and the
+/// rounding are the web's `formatRelative`.
 String relativeTime(AppLocalizations l, DateTime at, {DateTime? now}) {
-  final seconds = at.difference(now ?? DateTime.now()).inSeconds;
-  final ahead = seconds > 0;
-  final span = seconds.abs();
-  if (span < 60) return l.adminTimeNow;
-  if (span < 3600) {
-    final minutes = span ~/ 60;
-    return ahead
-        ? l.adminTimeInMinutes(minutes)
-        : l.adminTimeMinutesAgo(minutes);
+  final seconds = at.difference(now ?? DateTime.now()).inMilliseconds / 1000;
+  return _relativeSpan(l, seconds) ?? l.adminTimeNow;
+}
+
+typedef _TimeStep = ({
+  int seconds,
+  String Function(int count) ago,
+  String Function(int count) ahead,
+});
+
+/// The units, largest first, as the web's `Intl.RelativeTimeFormat` steps.
+List<_TimeStep> _timeSteps(AppLocalizations l) => [
+  (seconds: 365 * 86400, ago: l.adminTimeYearsAgo, ahead: l.adminTimeInYears),
+  (seconds: 30 * 86400, ago: l.adminTimeMonthsAgo, ahead: l.adminTimeInMonths),
+  (seconds: 7 * 86400, ago: l.adminTimeWeeksAgo, ahead: l.adminTimeInWeeks),
+  (seconds: 86400, ago: l.adminTimeDaysAgo, ahead: l.adminTimeInDays),
+  (seconds: 3600, ago: l.adminTimeHoursAgo, ahead: l.adminTimeInHours),
+  (seconds: 60, ago: l.adminTimeMinutesAgo, ahead: l.adminTimeInMinutes),
+];
+
+/// [seconds] in its largest whole unit, or null under a minute.
+String? _relativeSpan(AppLocalizations l, double seconds) {
+  final steps = _timeSteps(l);
+  for (final (index, step) in steps.indexed) {
+    if (seconds.abs() < step.seconds) continue;
+    // Halves round up, as JavaScript's Math.round does on the web.
+    final count = (seconds / step.seconds + .5).floor();
+    // Rounding can reach a whole larger unit: 59.6 minutes is an hour.
+    if (index > 0 && count.abs() * step.seconds >= steps[index - 1].seconds) {
+      return _relativeSpan(
+        l,
+        seconds.sign * steps[index - 1].seconds.toDouble(),
+      );
+    }
+    return count < 0 ? step.ago(-count) : step.ahead(count);
   }
-  if (span < 86400) {
-    final hours = span ~/ 3600;
-    return ahead ? l.adminTimeInHours(hours) : l.adminTimeHoursAgo(hours);
-  }
-  final days = span ~/ 86400;
-  return ahead ? l.adminTimeInDays(days) : l.adminTimeDaysAgo(days);
+  return null;
 }
 
 /// The same, for a time the server sent as text, or the text itself when

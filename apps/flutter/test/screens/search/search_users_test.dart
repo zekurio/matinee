@@ -30,9 +30,11 @@ MockClient _client(List<JsonMap> users) => MockClient((request) async {
     '/api/v1/search' => jsonResponse({
       'users': users,
       'titles': <Object?>[],
+      'libraries': <Object?>[],
       'people': <Object?>[],
       'genres': <Object?>[],
       'studios': <Object?>[],
+      'cappedAt': null,
     }),
     '/api/v1/libraries' => jsonResponse(<Object?>[]),
     '/api/v1/catalog/search' => jsonResponse({
