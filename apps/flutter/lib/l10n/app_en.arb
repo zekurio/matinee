@@ -10664,5 +10664,142 @@
   "webTitleSeasonWatched": "Watched",
   "@webTitleSeasonWatched": {
     "description": "title.season.watched"
+  },
+  "accountPictureUseProvider": "Use {p1} picture",
+  "@accountPictureUseProvider": {
+    "description": "account.picture.useProvider",
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "playerEndsAt": "Ends at {p1}",
+  "@playerEndsAt": {
+    "description": "player.endsAt",
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "playerSubtitlesNoTracks": "This file has no subtitles",
+  "@playerSubtitlesNoTracks": {
+    "description": "player.subtitles.noTracks"
+  },
+  "playerSubtitlesSdh": "SDH",
+  "@playerSubtitlesSdh": {
+    "description": "player.subtitles.sdh"
+  },
+  "webAccessLibrariesAllHint": "Includes libraries added later.",
+  "@webAccessLibrariesAllHint": {
+    "description": "access.libraries.allHint"
+  },
+  "webAccessBitrateHint": "A file over the limit streams as an encode under it. Downloads aren't limited.",
+  "@webAccessBitrateHint": {
+    "description": "access.bitrate.hint"
+  },
+  "webAccessTranscodeHint": "The server may encode video to fit the limit or a device. Off, a file plays as it is or with its video copied, and one that needs an encode doesn't play.",
+  "@webAccessTranscodeHint": {
+    "description": "access.transcode.hint"
+  },
+  "webAccessDownloadsHint": "Files as they are, and versions made for a device.",
+  "@webAccessDownloadsHint": {
+    "description": "access.downloads.hint"
+  },
+  "webAccessApiTokensHint": "Tokens for scripts and services that use the API as the account.",
+  "@webAccessApiTokensHint": {
+    "description": "access.apiTokens.hint"
+  },
+  "webOidcAccessTitle": "Groups and access",
+  "@webOidcAccessTitle": {
+    "description": "oidc.access.title"
+  },
+  "webOidcAdvancedShow": "Show",
+  "@webOidcAdvancedShow": {
+    "description": "oidc.advanced.show"
+  },
+  "webOidcAdvancedHide": "Hide",
+  "@webOidcAdvancedHide": {
+    "description": "oidc.advanced.hide"
+  },
+  "webStatsLeaderboardJoin": "Share my statistics",
+  "@webStatsLeaderboardJoin": {
+    "description": "stats.leaderboard.join"
+  },
+  "webStatsLeaderboardOnlyYou": "Only you see yourself here. {p1} to take part.",
+  "@webStatsLeaderboardOnlyYou": {
+    "description": "stats.leaderboard.onlyYou",
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "webStatsLeaderboardShare": "Share your statistics",
+  "@webStatsLeaderboardShare": {
+    "description": "stats.leaderboard.share"
+  },
+  "webTranscodingFfmpegPauseKeys": "pause keys",
+  "@webTranscodingFfmpegPauseKeys": {
+    "description": "transcoding.ffmpeg.pauseKeys"
+  },
+  "webTranscodingFfmpegDoviRemoval": "Dolby Vision removal",
+  "@webTranscodingFfmpegDoviRemoval": {
+    "description": "transcoding.ffmpeg.doviRemoval"
+  },
+  "webTranscodingFfmpegTonemapx": "tone mapping (tonemapx)",
+  "@webTranscodingFfmpegTonemapx": {
+    "description": "transcoding.ffmpeg.tonemapx"
+  },
+  "webTranscodingFfmpegLacks": "This build lacks {p1}. Use jellyfin-ffmpeg.",
+  "@webTranscodingFfmpegLacks": {
+    "description": "transcoding.ffmpeg.lacks",
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "webTranscodingEncodingHevcUnavailable": "No HEVC encoder works on this server.",
+  "@webTranscodingEncodingHevcUnavailable": {
+    "description": "transcoding.encoding.hevc.unavailable"
+  },
+  "webTranscodingEncodingAv1Unavailable": "No AV1 encoder works on this server.",
+  "@webTranscodingEncodingAv1Unavailable": {
+    "description": "transcoding.encoding.av1.unavailable"
+  },
+  "webTranscodingToneMappingNoTonemapx": "This ffmpeg lacks tonemapx, so HDR looks washed out without GPU tone mapping. Install jellyfin-ffmpeg.",
+  "@webTranscodingToneMappingNoTonemapx": {
+    "description": "transcoding.toneMapping.noTonemapx"
+  },
+  "webTranscodingAudioNoOpus": "Players get a track as it is when they decode it. The rest becomes AAC, since this ffmpeg lacks libopus.",
+  "@webTranscodingAudioNoOpus": {
+    "description": "transcoding.audio.noOpus"
+  },
+  "webTranscodingAudioVbrUnavailable": "Needs aac_at or libfdk_aac, which this ffmpeg lacks.",
+  "@webTranscodingAudioVbrUnavailable": {
+    "description": "transcoding.audio.vbr.unavailable"
+  },
+  "webTranscodingSegmentsThrottleUnavailable": "Needs jellyfin-ffmpeg.",
+  "@webTranscodingSegmentsThrottleUnavailable": {
+    "description": "transcoding.segments.throttle.unavailable"
+  },
+  "webUsersInvitesExpiresAt": "Expires {p1}",
+  "@webUsersInvitesExpiresAt": {
+    "description": "users.invites.expiresAt",
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "webUsersInvitesDialogDescription": "They open the link, pick a username, and create a passkey.",
+  "@webUsersInvitesDialogDescription": {
+    "description": "users.invites.dialog.description"
+  },
+  "webUsersInvitesDialogGroupsHint": "The new account starts in these groups, and in Everyone.",
+  "@webUsersInvitesDialogGroupsHint": {
+    "description": "users.invites.dialog.groupsHint"
   }
 }

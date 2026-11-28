@@ -44,14 +44,7 @@ class AuthenticationPage extends ConsumerWidget {
 }
 
 /// The OIDC fields behind Advanced, by the key the server names them with.
-const _advanced = {
-  'scopes',
-  'usernameClaim',
-  'nameClaim',
-  'roleClaim',
-  'groupsClaim',
-  'policyClaim',
-};
+const _advanced = {'scopes', 'usernameClaim', 'nameClaim', 'roleClaim'};
 
 class _AuthForm extends ConsumerStatefulWidget {
   const _AuthForm({required this.saved});
@@ -207,6 +200,8 @@ class _AuthFormState extends ConsumerState<_AuthForm> {
       'oidc.issuerUrl',
       'oidc.clientId',
       'oidc.clientSecret',
+      'oidc.groupsClaim',
+      'oidc.policyClaim',
       for (final field in _advanced) 'oidc.$field',
     };
     final others = [
@@ -358,16 +353,47 @@ class _AuthFormState extends ConsumerState<_AuthForm> {
                     ),
                   ],
                 ),
-                const SizedBox(height: 4),
-                Panel(
-                  rows: [
-                    SwitchRow(
-                      title: l.webOidcAdvanced,
-                      icon: Lucide.settings,
-                      checked: _showAdvanced,
-                      onChanged: (on) => setState(() => _showAdvanced = on),
-                    ),
-                    if (_showAdvanced) ...[
+                for (final message in others) Note(message, danger: true),
+              ],
+            ),
+          ),
+          SettingsSection(
+            title: l.webOidcAccessTitle,
+            child: Panel(
+              rows: [
+                _field(
+                  'groupsClaim',
+                  l.webOidcFieldGroupsClaim,
+                  placeholder: l.webOidcClaimOff,
+                  hint: l.webOidcGroupsClaimDescription,
+                ),
+                _field(
+                  'policyClaim',
+                  l.webOidcFieldPolicyClaim,
+                  placeholder: l.webOidcClaimOff,
+                  hint: l.webOidcPolicyClaimDescription,
+                ),
+                SwitchRow(
+                  title: l.webOidcSignOutRefused,
+                  description: l.webOidcSignOutRefusedDescription,
+                  checked: _bool('signOutRefused'),
+                  onChanged: (on) => _set('signOutRefused', on),
+                ),
+              ],
+            ),
+          ),
+          SettingsSection(
+            title: l.webOidcAdvanced,
+            action: SectionAction(
+              icon: Lucide.chevronDown,
+              label: _showAdvanced
+                  ? l.webOidcAdvancedHide
+                  : l.webOidcAdvancedShow,
+              onPressed: () => setState(() => _showAdvanced = !_showAdvanced),
+            ),
+            child: _showAdvanced
+                ? Panel(
+                    rows: [
                       _field(
                         'scopes',
                         l.webOidcFieldScopes,
@@ -389,30 +415,9 @@ class _AuthFormState extends ConsumerState<_AuthForm> {
                         l.webOidcFieldRoleClaim,
                         placeholder: l.webOidcClaimOff,
                       ),
-                      _field(
-                        'groupsClaim',
-                        l.webOidcFieldGroupsClaim,
-                        placeholder: l.webOidcClaimOff,
-                        hint: l.webOidcGroupsClaimDescription,
-                      ),
-                      _field(
-                        'policyClaim',
-                        l.webOidcFieldPolicyClaim,
-                        placeholder: l.webOidcClaimOff,
-                        hint: l.webOidcPolicyClaimDescription,
-                      ),
-                      SwitchRow(
-                        title: l.webOidcSignOutRefused,
-                        checked: _bool('signOutRefused'),
-                        onChanged: (on) => _set('signOutRefused', on),
-                      ),
                     ],
-                  ],
-                ),
-                if (_showAdvanced) Note(l.webOidcSignOutRefusedDescription),
-                for (final message in others) Note(message, danger: true),
-              ],
-            ),
+                  )
+                : const SizedBox.shrink(),
           ),
         ],
       ),

@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 import 'package:intl/intl.dart';
 
 import '../api/matinee_api.dart';
+import '../core/display_names.dart';
 import '../core/failure_text.dart';
 import '../l10n/app_localizations.dart';
 import '../l10n/server_text.dart';
@@ -192,13 +193,15 @@ bool offersQuality(PlayerSitting sitting) =>
     (sitting.plan!.original || sitting.qualities.isNotEmpty);
 
 /// What [menu] lists for [sitting], headed by its name. [rate] is the
-/// speed in force and [onRate] picks another.
+/// speed in force and [onRate] picks another. [names] is the platform's
+/// names of languages, for the tracks' labels.
 List<PanelEntry> playerMenuEntries(
   AppLocalizations l,
   PlayerSitting sitting,
   PlayerMenu menu, {
   required double rate,
   required ValueChanged<double> onRate,
+  DisplayNames names = DisplayNames.none,
 }) {
   void run(Future<void> Function() pick) => unawaited(pick());
   final decimal = NumberFormat.decimalPattern(l.localeName);
@@ -209,7 +212,7 @@ List<PanelEntry> playerMenuEntries(
         if (sitting.audioTracks.isEmpty) PanelNote(l.playerAudioNoTracks),
         for (final track in sitting.audioTracks)
           PanelChoice(
-            track.label,
+            trackName(track.language, track.title, track.label, l, names),
             detail: audioTrackDetail(l, track),
             selected: track.index == sitting.audio?.index,
             pick: () => run(() => sitting.pickAudio(track)),
@@ -218,24 +221,29 @@ List<PanelEntry> playerMenuEntries(
     case PlayerMenu.subtitles:
       return [
         PanelHeading(l.playerMenuSubtitles),
-        PanelChoice(
-          l.playerSubtitlesOff,
-          selected: sitting.subtitle == null,
-          pick: () => run(() => sitting.pickSubtitle(null)),
-        ),
-        for (final track in sitting.subtitleTracks)
+        // A file without any lists none rather than Off alone.
+        if (sitting.subtitleTracks.isEmpty)
+          PanelNote(l.playerSubtitlesNoTracks)
+        else ...[
           PanelChoice(
-            track.label,
-            detail: [
-              if (track.forced) l.playerSubtitlesForced,
-              if (track.sdh) 'SDH',
-              track.format,
-              if (sitting.burnsIn(track)) l.playerSubtitlesBurnedIn,
-            ].join(' · '),
-            selected: track.id == sitting.subtitle?.id,
-            enabled: sitting.canPick(track),
-            pick: () => run(() => sitting.pickSubtitle(track)),
+            l.playerSubtitlesOff,
+            selected: sitting.subtitle == null,
+            pick: () => run(() => sitting.pickSubtitle(null)),
           ),
+          for (final track in sitting.subtitleTracks)
+            PanelChoice(
+              trackName(track.language, track.title, track.label, l, names),
+              detail: [
+                if (track.forced) l.playerSubtitlesForced,
+                if (track.sdh) l.playerSubtitlesSdh,
+                track.format,
+                if (sitting.burnsIn(track)) l.playerSubtitlesBurnedIn,
+              ].join(' · '),
+              selected: track.id == sitting.subtitle?.id,
+              enabled: sitting.canPick(track),
+              pick: () => run(() => sitting.pickSubtitle(track)),
+            ),
+        ],
       ];
     case PlayerMenu.speed:
       return [

@@ -10,6 +10,11 @@ import 'admin_parts.dart';
 /// What the access forms share, a group's and an account's: the choices
 /// they offer and how a policy's settings read.
 
+/// Who put an account in a group, or set its own settings.
+abstract final class AccessSource {
+  static const provider = 'provider';
+}
+
 /// The playback qualities' rates, which are the bit rate limits a form
 /// offers, largest first, as the server sends them.
 final qualitiesProvider = serverQuery((api) => api.playback.options());

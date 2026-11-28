@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:intl/intl.dart';
 
 import '../api/matinee_api.dart';
+import '../core/display_names.dart';
 import '../l10n/app_localizations.dart';
 
 /// What a file is called, as the server worked it out (`MediaItem.label`), with
@@ -132,6 +133,15 @@ String formatDate(DateTime date, AppLocalizations l) {
   }
 }
 
+/// [date] as the app's language writes a date and a time of day.
+String formatDateTime(DateTime date, AppLocalizations l) {
+  try {
+    return DateFormat.yMMMd(l.localeName).add_jm().format(date.toLocal());
+  } on Object {
+    return DateFormat.yMMMd().add_jm().format(date.toLocal());
+  }
+}
+
 /// A rating out of ten, with one decimal, as the app's language writes it.
 String formatRating(double rating, AppLocalizations l) =>
     NumberFormat('0.0', l.localeName).format(rating);
@@ -158,6 +168,27 @@ DisplayAudioStream? mainAudio(MediaItem item) {
 List<String> mediaFlags(MediaItem item) {
   final video = item.probe?.video;
   return [?video?.resolution, ?video?.dynamicRange, ?mainAudio(item)?.layout];
+}
+
+/// A track's name in the app's language: its language, with the track's
+/// own title when that adds something, like "Japanese (Signs & Songs)".
+/// The server words [label] in English, so a track whose language the
+/// platform hasn't named keeps that.
+String trackName(
+  String? language,
+  String? title,
+  String label,
+  AppLocalizations l,
+  DisplayNames names,
+) {
+  final code = language;
+  if (code == null || code.isEmpty) return label;
+  final named = names.nameOf(code);
+  // The code itself means the platform has no name for it, yet or at all.
+  if (named == code) return label;
+  if (title == null || title.isEmpty) return named;
+  if (title.toLowerCase().contains(named.toLowerCase())) return title;
+  return l.playerTrackWithTitle(named, title);
 }
 
 /// "4.2 GB": a file's size, in the app's language's digits.

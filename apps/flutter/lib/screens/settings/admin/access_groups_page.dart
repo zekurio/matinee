@@ -627,6 +627,9 @@ class _GroupFormState extends ConsumerState<_GroupForm> {
               rows: [
                 PickerRow<bool>(
                   title: l.adminAccessLibraries,
+                  description: draft.allLibraries
+                      ? l.webAccessLibrariesAllHint
+                      : null,
                   options: [
                     (true, l.adminAccessLibrariesAll),
                     (false, l.adminAccessLibrariesPicked),
@@ -652,6 +655,7 @@ class _GroupFormState extends ConsumerState<_GroupForm> {
                     ),
                 PickerRow<int?>(
                   title: l.adminAccessBitrate,
+                  description: l.webAccessBitrateHint,
                   options: [
                     (null, words.bitrate(null)),
                     for (final rate in bitrates) (rate, words.bitrate(rate)),
@@ -661,6 +665,7 @@ class _GroupFormState extends ConsumerState<_GroupForm> {
                 ),
                 SwitchRow(
                   title: l.adminAccessTranscode,
+                  description: l.webAccessTranscodeHint,
                   checked: draft.transcode,
                   onChanged: (on) => _edit(draft.copy(transcode: on)),
                 ),
@@ -676,6 +681,7 @@ class _GroupFormState extends ConsumerState<_GroupForm> {
                 ),
                 SwitchRow(
                   title: l.adminAccessDownloads,
+                  description: l.webAccessDownloadsHint,
                   checked: draft.downloads,
                   onChanged: (on) => _edit(draft.copy(downloads: on)),
                 ),
@@ -754,6 +760,7 @@ class _GroupFormState extends ConsumerState<_GroupForm> {
           rows: [
             SwitchRow(
               title: l.webAccessApiTokens,
+              description: l.webAccessApiTokensHint,
               checked: draft.apiTokens,
               onChanged: (on) => _edit(draft.copy(apiTokens: on)),
             ),

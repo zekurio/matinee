@@ -19,6 +19,7 @@ import '../requests/request_words.dart' show formatSpan;
 import '../settings/playback_page.dart'
     show audioFormatName, playbackQualityChoices, videoCodecName;
 import '../settings/settings_rows.dart' show Note;
+import '../settings/settings_screen.dart' show SettingsPage;
 
 List<Widget> activitySections(BuildContext context, ServerStats stats) {
   final l = AppLocalizations.of(context);
@@ -43,6 +44,13 @@ List<Widget> activitySections(BuildContext context, ServerStats stats) {
               amount: entry.watchSeconds,
               value: formatWatchTime(entry.watchSeconds, l),
               note: null,
+              leading: Avatar(
+                url: entry.user.avatarUrl,
+                name: entry.user.name,
+                size: 20,
+              ),
+              onPressed: () =>
+                  context.push(Routes.userProfile(entry.user.username)),
             ),
         ],
       ),
@@ -82,6 +90,8 @@ List<Widget> playbackSections(BuildContext context, ServerStats stats) {
             amount: method.share,
             value: formatWatchTime(method.watchSeconds, l),
             note: _percent(method.share, percent),
+            leading: null,
+            onPressed: null,
           ),
       ],
       // The shares are of the whole already.
@@ -101,6 +111,8 @@ List<Widget> playbackSections(BuildContext context, ServerStats stats) {
               amount: row.plays.toDouble(),
               value: l.webStatsPlays(row.plays),
               note: null,
+              leading: null,
+              onPressed: null,
             ),
         ],
       ),
@@ -135,6 +147,8 @@ _RankedStats _plays(
         amount: row.plays.toDouble(),
         value: l.webStatsPlays(row.plays),
         note: null,
+        leading: null,
+        onPressed: null,
       ),
   ],
 );
@@ -548,6 +562,8 @@ List<Widget> librarySections(BuildContext context, LibraryStats stats) {
               note: library.kind == LibraryKind.movies
                   ? l.statsMovieCount(library.titles)
                   : l.webStatsShows(library.titles),
+              leading: null,
+              onPressed: null,
             ),
         ],
       ),
@@ -598,6 +614,8 @@ _RankedStats _quality(
         amount: row.files.toDouble(),
         value: formatBytes(row.sizeBytes.round(), l),
         note: l.webStatsFiles(row.files),
+        leading: null,
+        onPressed: null,
       ),
   ],
 );
@@ -605,7 +623,11 @@ _RankedStats _quality(
 List<Widget> leaderboardSections(BuildContext context, Leaderboard data) {
   final l = AppLocalizations.of(context);
   return [
-    if (!data.sharing) Note(l.statisticsLeaderboardPrivate),
+    if (!data.sharing)
+      _PrivateNote(
+        onShare: () =>
+            context.push(Routes.settingsPage(SettingsPage.account.key)),
+      ),
     for (final board in data.boards)
       StatsCard(
         label: metricName(board.metric, l),
@@ -636,6 +658,65 @@ List<Widget> leaderboardSections(BuildContext context, Leaderboard data) {
   ];
 }
 
+/// The note over a leaderboard while the account keeps its statistics
+/// private: the lock, the web's words, and Share, which opens the switches
+/// in Account.
+class _PrivateNote extends StatelessWidget {
+  const _PrivateNote({required this.onShare});
+
+  final VoidCallback onShare;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context);
+    final colors = MatineeTheme.of(context);
+    final share = l.webStatsLeaderboardShare;
+    final message = l.webStatsLeaderboardOnlyYou(share);
+    final at = message.indexOf(share);
+    final style = KitText.px13.style(color: colors.mutedForeground);
+    final link = style.copyWith(
+      color: colors.foreground,
+      decoration: TextDecoration.underline,
+      decorationColor: colors.mutedForeground,
+    );
+    return PressIndication(
+      onPressed: onShare,
+      label: share,
+      builder: (context, state) => Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 4),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: 8,
+          children: [
+            Padding(
+              padding: const EdgeInsets.only(top: 2),
+              child: KitIcon(
+                Lucide.lock,
+                size: 14,
+                color: colors.mutedForeground,
+              ),
+            ),
+            Expanded(
+              child: Text.rich(
+                at < 0
+                    ? TextSpan(text: message, style: style)
+                    : TextSpan(
+                        style: style,
+                        children: [
+                          TextSpan(text: message.substring(0, at)),
+                          TextSpan(text: share, style: link),
+                          TextSpan(text: message.substring(at + share.length)),
+                        ],
+                      ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 String _emptyBoard(String metric, AppLocalizations l) => switch (metric) {
   LeaderboardMetric.plays => l.webStatsLeaderboardNonePlays,
   LeaderboardMetric.currentStreak => l.webStatsLeaderboardNoneCurrentStreak,
@@ -650,6 +731,8 @@ typedef _RankedRow = ({
   double amount,
   String value,
   String? note,
+  Widget? leading,
+  VoidCallback? onPressed,
 });
 
 class _RankedStats extends StatelessWidget {
@@ -661,17 +744,27 @@ class _RankedStats extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = MatineeTheme.of(context);
     final scale =
         total ?? rows.fold<double>(0, (top, row) => math.max(top, row.amount));
     return StatsCard(
       label: title,
       children: [
         for (final row in rows)
-          _StatRow(
-            label: row.label,
-            note: row.note,
-            value: row.value,
-            fraction: scale == 0 ? 0 : row.amount / scale,
+          PressIndication(
+            onPressed: row.onPressed,
+            builder: (context, state) => PressFill(
+              color: colors.foreground.withValues(
+                alpha: state == PressState.idle ? 0 : .06,
+              ),
+              child: _StatRow(
+                label: row.label,
+                note: row.note,
+                value: row.value,
+                leading: row.leading,
+                fraction: scale == 0 ? 0 : row.amount / scale,
+              ),
+            ),
           ),
       ],
     );
@@ -679,11 +772,18 @@ class _RankedStats extends StatelessWidget {
 }
 
 class _StatRow extends StatelessWidget {
-  const _StatRow({required this.label, this.value, this.note, this.fraction});
+  const _StatRow({
+    required this.label,
+    this.value,
+    this.note,
+    this.leading,
+    this.fraction,
+  });
 
   final String label;
   final String? value;
   final String? note;
+  final Widget? leading;
   final double? fraction;
 
   @override
@@ -699,10 +799,12 @@ class _StatRow extends StatelessWidget {
           Row(
             spacing: 12,
             children: [
+              ?leading,
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    ?leading,
                     Text(label, style: labelStyle),
                     if (note case final note?)
                       Text(
