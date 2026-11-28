@@ -27,6 +27,7 @@ import { MediaInfo } from "./media-info"
 import { Score } from "./score"
 import { releasedOn, TitleDetails } from "./title-details"
 import { MatchNote } from "./title-menu"
+import { TrailerButton } from "./trailer-button"
 
 export const headingTop =
   "pt-[max(10rem,30vh)] sm:pt-[max(4rem,calc(min(46vh,420px)-150px))]"
@@ -63,6 +64,10 @@ export function TitleHeader(props: {
     ),
   )
   const movie = () => props.title.kind === "movie" && props.title.next
+  const started = () =>
+    Boolean(
+      props.title.next?.progress && !props.title.next.progress.completed,
+    ) || props.title.seasons.some((season) => season.watchedCount > 0)
   return (
     <DetailHero
       labelledBy="title-name"
@@ -97,6 +102,10 @@ export function TitleHeader(props: {
       <div class={heroActions}>
         <Show when={props.title.next}>
           {(item) => <PlayButton item={item()} />}
+        </Show>
+        {/* Until the viewer has started it, as after that they know it. */}
+        <Show when={!started()}>
+          <TrailerButton trailers={props.title.trailers} />
         </Show>
         <Show when={props.title.itemCount > 0}>
           <WatchedButton watched={props.watched} />
