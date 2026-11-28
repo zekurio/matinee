@@ -10,6 +10,7 @@ import type {
 import { cn } from "@matinee/ui/lib/utils"
 import type { JSX } from "@solidjs/web"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/solid-query"
+import { useRouteContext } from "@tanstack/solid-router"
 import {
   ArrowDown,
   ArrowUp,
@@ -47,6 +48,7 @@ import { Icon } from "@/kit/icon"
 import { Skeleton } from "@/kit/skeleton"
 import { Spinner } from "@/kit/spinner"
 import { toast } from "@/kit/toast"
+import { can } from "@/lib/permissions"
 import { client, errorMessage, orpc } from "@/lib/rpc"
 
 import {
@@ -80,6 +82,7 @@ const rowMenuButton = cn(
  * then, for each library, which connection fills it.
  */
 export function RequestsPanel() {
+  const context = useRouteContext({ from: "/_authed" })
   const sources = useQuery(() => orpc.admin.fulfilment.sources.queryOptions())
   const connections = useQuery(() =>
     orpc.admin.fulfilment.connections.queryOptions(),
@@ -88,6 +91,18 @@ export function RequestsPanel() {
   const sourceList = () => (sources.isSuccess ? sources.data : undefined)
   const connectionList = () =>
     connections.isSuccess ? connections.data : undefined
+  // Reading the panel takes `fulfilment.read` alone. Each control follows
+  // the permission its call names, as the app's connections page does.
+  const may = () => ({
+    // The editor asks a source for its choices with `options`, which takes
+    // update too, so adding one needs both.
+    add:
+      can(context().user, "fulfilment.create") &&
+      can(context().user, "fulfilment.update"),
+    test: can(context().user, "fulfilment.update"),
+    edit: can(context().user, "fulfilment.update"),
+    remove: can(context().user, "fulfilment.delete"),
+  })
   // Kept after the dialog closes, so its words stay put as it fades.
   const [editing, setEditing] = createSignal<{
     connection?: FulfilmentConnection
@@ -99,12 +114,13 @@ export function RequestsPanel() {
   }
 
   // Outline beside the section's title, filled as an empty list's one action.
-  const addButton = (variant: "default" | "outline") => (
-    <Button variant={variant} onClick={() => edit()} disabled={!sourceList()}>
-      <Icon icon={Plus} />
-      {tr("connections.add")}
-    </Button>
-  )
+  const addButton = (variant: "default" | "outline") =>
+    may().add ? (
+      <Button variant={variant} onClick={() => edit()} disabled={!sourceList()}>
+        <Icon icon={Plus} />
+        {tr("connections.add")}
+      </Button>
+    ) : undefined
 
   return (
     <SettingsSections>
@@ -144,7 +160,9 @@ export function RequestsPanel() {
                   {tr("connections.empty.description")}
                 </EmptyDescription>
               </EmptyHeader>
-              <EmptyContent>{addButton("default")}</EmptyContent>
+              <Show when={may().add}>
+                <EmptyContent>{addButton("default")}</EmptyContent>
+              </Show>
             </Empty>
           </Match>
           <Match when={true}>
@@ -159,6 +177,7 @@ export function RequestsPanel() {
                     source={sourceList()?.find(
                       (s) => s.id === connection().source,
                     )}
+                    may={may()}
                     onEdit={() => edit(connection())}
                   />
                 )}
@@ -211,6 +230,8 @@ function useConnectionChoices(connection: () => FulfilmentConnection) {
 function ConnectionCard(props: {
   connection: FulfilmentConnection
   source: FulfilmentSourceDescription | undefined
+  /** What this account may do with it. */
+  may: { add: boolean; test: boolean; edit: boolean; remove: boolean }
   onEdit: () => void
 }) {
   const queryClient = useQueryClient()
@@ -222,6 +243,7 @@ function ConnectionCard(props: {
       // A new key for each version of the connection, so an edit tests again.
       queryKey: [CONNECTION_TEST, id, JSON.stringify(props.connection)],
       queryFn: () => client.admin.fulfilment.test({ id }).then(() => true),
+      enabled: props.may.test,
       retry: false,
       staleTime: 60_000,
     }
@@ -264,6 +286,12 @@ function ConnectionCard(props: {
             : "qualityProfileId",
         ),
       }))
+  // Its summary names the settings it changes from `options`, which takes
+  // update, so rules show only to an account that may change one.
+  const ruleSource = () =>
+    props.source?.rules && (props.may.edit || props.may.remove)
+      ? props.source
+      : undefined
 
   return (
     <article class="bg-foreground/[0.02] rounded-xl border">
@@ -285,38 +313,40 @@ function ConnectionCard(props: {
               )}
             </For>
           </span>
-          <span
-            role="status"
-            class={cn(
-              "flex min-w-0 items-start gap-1.5 text-13px leading-5",
-              test.isError ? "text-foreground" : "text-muted-foreground",
-            )}
-          >
-            <Switch>
-              <Match when={fetching(test)}>
-                <Spinner class="mt-0.5 size-3.5 shrink-0" />
-                {tr("connections.testing")}
-              </Match>
-              <Match when={test.isError}>
-                <Icon
-                  icon={OctagonX}
-                  class="text-danger mt-0.5 size-3.5 shrink-0"
-                />
-                <span>
-                  {tr("connections.testFailed.detail", {
-                    error: errorMessage(test.error),
-                  })}
-                </span>
-              </Match>
-              <Match when={test.isSuccess}>
-                <Icon
-                  icon={CircleCheck}
-                  class="text-success mt-0.5 size-3.5 shrink-0"
-                />
-                {tr("connections.connected")}
-              </Match>
-            </Switch>
-          </span>
+          <Show when={props.may.test}>
+            <span
+              role="status"
+              class={cn(
+                "flex min-w-0 items-start gap-1.5 text-13px leading-5",
+                test.isError ? "text-foreground" : "text-muted-foreground",
+              )}
+            >
+              <Switch>
+                <Match when={fetching(test)}>
+                  <Spinner class="mt-0.5 size-3.5 shrink-0" />
+                  {tr("connections.testing")}
+                </Match>
+                <Match when={test.isError}>
+                  <Icon
+                    icon={OctagonX}
+                    class="text-danger mt-0.5 size-3.5 shrink-0"
+                  />
+                  <span>
+                    {tr("connections.testFailed.detail", {
+                      error: errorMessage(test.error),
+                    })}
+                  </span>
+                </Match>
+                <Match when={test.isSuccess}>
+                  <Icon
+                    icon={CircleCheck}
+                    class="text-success mt-0.5 size-3.5 shrink-0"
+                  />
+                  {tr("connections.connected")}
+                </Match>
+              </Switch>
+            </span>
+          </Show>
           <Show when={lines().length > 0}>
             <span class="text-13px grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-0.5 leading-5">
               <For
@@ -350,47 +380,66 @@ function ConnectionCard(props: {
             </span>
           </Show>
         </div>
-        <DropdownMenu>
-          <DropdownMenuTrigger
-            class={rowMenuButton}
-            aria-label={tr("connections.actions", {
-              name: props.connection.name,
-            })}
-          >
-            <Icon icon={Ellipsis} />
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" sideOffset={6} class="min-w-48">
-            <DropdownMenuItem
-              disabled={fetching(test)}
-              onSelect={() => void test.refetch()}
+        <Show
+          when={
+            props.may.test ||
+            (props.connection.editable && (props.may.edit || props.may.remove))
+          }
+        >
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              class={rowMenuButton}
+              aria-label={tr("connections.actions", {
+                name: props.connection.name,
+              })}
             >
-              <Icon icon={RefreshCw} />
-              {tr("connections.test")}
-            </DropdownMenuItem>
-            <Show when={props.connection.editable}>
-              <DropdownMenuItem onSelect={() => props.onEdit()}>
-                <Icon icon={Pencil} />
-                {tr("connections.edit")}
-              </DropdownMenuItem>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem
-                variant="destructive"
-                onSelect={() => setConfirming(true)}
-              >
-                <Icon icon={Trash2} />
-                {tr("connections.delete")}
-              </DropdownMenuItem>
-            </Show>
-          </DropdownMenuContent>
-        </DropdownMenu>
+              <Icon icon={Ellipsis} />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" sideOffset={6} class="min-w-48">
+              <Show when={props.may.test}>
+                <DropdownMenuItem
+                  disabled={fetching(test)}
+                  onSelect={() => void test.refetch()}
+                >
+                  <Icon icon={RefreshCw} />
+                  {tr("connections.test")}
+                </DropdownMenuItem>
+              </Show>
+              <Show when={props.connection.editable && props.may.edit}>
+                <DropdownMenuItem onSelect={() => props.onEdit()}>
+                  <Icon icon={Pencil} />
+                  {tr("connections.edit")}
+                </DropdownMenuItem>
+              </Show>
+              <Show when={props.connection.editable && props.may.remove}>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem
+                  variant="destructive"
+                  onSelect={() => setConfirming(true)}
+                >
+                  <Icon icon={Trash2} />
+                  {tr("connections.delete")}
+                </DropdownMenuItem>
+              </Show>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </Show>
       </div>
 
-      <Show when={props.source?.rules && props.source}>
+      {/* Its summary names the settings it changes from `options`, which
+          takes update, so rules show only to an account that may change
+          one. */}
+      <Show when={ruleSource()}>
         {(source) => (
           <ConnectionRules
             connection={props.connection}
             source={source()}
             fields={choiceData()?.rule}
+            may={{
+              create: props.may.add,
+              update: props.may.edit,
+              remove: props.may.remove,
+            }}
           />
         )}
       </Show>
@@ -485,6 +534,8 @@ function ConnectionRules(props: {
   source: FulfilmentSourceDescription
   /** The settings a rule can change. Unset until the server answers. */
   fields: DescribedField[] | undefined
+  /** What this account may do with the rules. */
+  may: { create: boolean; update: boolean; remove: boolean }
 }) {
   const queryClient = useQueryClient()
   const kind = () => props.source.kinds[0] ?? "movie"
@@ -532,7 +583,7 @@ function ConnectionRules(props: {
     <div class="flex flex-col gap-2 border-t px-4 py-3">
       <div class="flex items-center justify-between gap-3">
         <h5 class="text-13px font-medium">{tr("connections.rules.title")}</h5>
-        <Show when={props.connection.editable}>
+        <Show when={props.connection.editable && props.may.create}>
           <Button
             variant="ghost"
             size="sm"
@@ -561,49 +612,58 @@ function ConnectionRules(props: {
                   choices={choiceData()}
                   landings={props.connection.landings}
                 />
-                <Show when={props.connection.editable}>
+                <Show
+                  when={
+                    props.connection.editable &&
+                    (props.may.update || props.may.remove)
+                  }
+                >
                   <div class="flex shrink-0 items-center self-center">
-                    <Button
-                      variant="ghost"
-                      size="icon-sm"
-                      aria-label={tr("connections.rules.up")}
-                      disabled={index() === 0 || reorder.isPending}
-                      onClick={() => move(index(), -1)}
-                    >
-                      <Icon icon={ArrowUp} />
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="icon-sm"
-                      aria-label={tr("connections.rules.down")}
-                      disabled={
-                        index() === list().length - 1 || reorder.isPending
-                      }
-                      onClick={() => move(index(), 1)}
-                    >
-                      <Icon icon={ArrowDown} />
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="icon-sm"
-                      aria-label={tr("connections.rules.edit")}
-                      disabled={!props.fields}
-                      onClick={() => {
-                        setEditing({ rule: rule() })
-                        setOpen(true)
-                      }}
-                    >
-                      <Icon icon={Pencil} />
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="icon-sm"
-                      aria-label={tr("connections.rules.delete")}
-                      class="text-destructive hover:text-destructive"
-                      onClick={() => setRemoving(rule())}
-                    >
-                      <Icon icon={Trash2} />
-                    </Button>
+                    <Show when={props.may.update}>
+                      <Button
+                        variant="ghost"
+                        size="icon-sm"
+                        aria-label={tr("connections.rules.up")}
+                        disabled={index() === 0 || reorder.isPending}
+                        onClick={() => move(index(), -1)}
+                      >
+                        <Icon icon={ArrowUp} />
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="icon-sm"
+                        aria-label={tr("connections.rules.down")}
+                        disabled={
+                          index() === list().length - 1 || reorder.isPending
+                        }
+                        onClick={() => move(index(), 1)}
+                      >
+                        <Icon icon={ArrowDown} />
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="icon-sm"
+                        aria-label={tr("connections.rules.edit")}
+                        disabled={!props.fields}
+                        onClick={() => {
+                          setEditing({ rule: rule() })
+                          setOpen(true)
+                        }}
+                      >
+                        <Icon icon={Pencil} />
+                      </Button>
+                    </Show>
+                    <Show when={props.may.remove}>
+                      <Button
+                        variant="ghost"
+                        size="icon-sm"
+                        aria-label={tr("connections.rules.delete")}
+                        class="text-destructive hover:text-destructive"
+                        onClick={() => setRemoving(rule())}
+                      >
+                        <Icon icon={Trash2} />
+                      </Button>
+                    </Show>
                   </div>
                 </Show>
               </li>
@@ -611,7 +671,13 @@ function ConnectionRules(props: {
           </For>
         </ol>
       </Show>
-      <Show when={props.connection.editable && props.fields}>
+      <Show
+        when={
+          props.connection.editable &&
+          (props.may.create || props.may.update) &&
+          props.fields
+        }
+      >
         {(fields) => (
           <RuleDialog
             connection={props.connection}
