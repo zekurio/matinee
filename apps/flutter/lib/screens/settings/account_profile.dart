@@ -14,6 +14,8 @@ import '../../core/toasts.dart';
 import '../../kit/kit.dart';
 import '../../l10n/app_localizations.dart';
 import '../../media/avatar.dart';
+import 'account_sign_in.dart' show accountOidcProvider;
+import 'admin/admin_data.dart' show authConfigProvider;
 import 'settings_rows.dart';
 
 /// The picture, the display name, and saving the name to the server.
@@ -110,6 +112,8 @@ class AccountProfileSectionState extends ConsumerState<AccountProfileSection> {
 
   Future<void> _changePicture() async {
     final l = AppLocalizations.of(context);
+    final provider = _providerName;
+    final canUseProvider = _canUseProvider;
     final picked = await Sheet.show<_PictureAction>(
       context,
       dismissLabel: l.commonCancel,
@@ -123,6 +127,13 @@ class AccountProfileSectionState extends ConsumerState<AccountProfileSection> {
               label: l.accountPictureUpload,
               onPressed: () => Navigator.pop(context, _PictureAction.upload),
             ),
+            if (canUseProvider && provider != null)
+              SheetItem(
+                icon: Lucide.userRound,
+                label: l.accountPictureUseProvider(provider),
+                onPressed: () =>
+                    Navigator.pop(context, _PictureAction.useProvider),
+              ),
             if (_user.avatarUrl != null)
               SheetItem(
                 icon: Lucide.trash,
@@ -138,12 +149,29 @@ class AccountProfileSectionState extends ConsumerState<AccountProfileSection> {
     switch (picked) {
       case _PictureAction.upload:
         await _uploadPicture();
+      case _PictureAction.useProvider:
+        await _useProviderPicture();
       case _PictureAction.remove:
         await _removePicture();
       case null:
         break;
     }
   }
+
+  /// The single sign-on provider's name, while it's on.
+  String? get _providerName =>
+      switch (ref.read(authConfigProvider).value?.oidc) {
+        final oidc? => oidc.displayName,
+        null => null,
+      };
+
+  /// Whether the linked account has a picture of its own to take, as the
+  /// web offers it: with single sign-on on, a linked account with a
+  /// picture, and not already using it.
+  bool get _canUseProvider =>
+      _providerName != null &&
+      _user.avatarSource != 'provider' &&
+      (ref.read(accountOidcProvider).value?.hasPicture ?? false);
 
   Future<void> _uploadPicture() async {
     final l = AppLocalizations.of(context);
@@ -186,6 +214,22 @@ class AccountProfileSectionState extends ConsumerState<AccountProfileSection> {
           name: 'avatar.${type.substring(type.indexOf('/') + 1)}',
         ),
       );
+      _savedUser(updated);
+    } on Object catch (error) {
+      if (mounted) _toast(l.accountPictureChangeFailed, error);
+    } finally {
+      if (mounted) setState(() => _changingPicture = false);
+    }
+  }
+
+  /// The single sign-on account's picture, as the server has it.
+  Future<void> _useProviderPicture() async {
+    final l = AppLocalizations.of(context);
+    final api = ref.read(apiProvider);
+    if (api == null) return;
+    setState(() => _changingPicture = true);
+    try {
+      final updated = await api.account.avatar.useProvider();
       _savedUser(updated);
     } on Object catch (error) {
       if (mounted) _toast(l.accountPictureChangeFailed, error);
@@ -282,7 +326,7 @@ class AccountProfileSectionState extends ConsumerState<AccountProfileSection> {
   }
 }
 
-enum _PictureAction { upload, remove }
+enum _PictureAction { upload, useProvider, remove }
 
 /// The switches that say what the profile shows to others.
 class AccountSharingSection extends ConsumerStatefulWidget {
