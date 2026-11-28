@@ -25,8 +25,7 @@ import 'actions.dart';
 bool mayEditMetadata(AuthState auth) =>
     auth is SignedIn && can(auth.user, Permission.titleUpdate);
 
-/// The metadata provider of a library, or null when it has none. For
-/// admins only; the server turns anyone else away.
+/// The metadata provider of a library, or null when it has none.
 final libraryMetadataProvider = serverQueryFamily<MetadataProvider?, String>((
   api,
   String libraryId,
