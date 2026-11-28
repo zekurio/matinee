@@ -140,6 +140,10 @@
   "@accountApiTokensEmpty": {
     "description": "Account: the API token list with none"
   },
+  "accountApiTokensNotAllowed": "Your account may not create API tokens.",
+  "@accountApiTokensNotAllowed": {
+    "description": "Account: in place of the create button, when no group allows one"
+  },
   "accountApiTokensLoadFailed": "Couldn't load your API tokens",
   "@accountApiTokensLoadFailed": {
     "description": "Account: the API token list did not load"
@@ -155,6 +159,10 @@
   "accountApiTokensNeverUsed": "Never used",
   "@accountApiTokensNeverUsed": {
     "description": "Account: an API token no request has used"
+  },
+  "accountApiTokensUsedNow": "Used just now",
+  "@accountApiTokensUsedNow": {
+    "description": "Account: an API token the server saw used within the last minute"
   },
   "accountApiTokensNoMatch": "No permission matches",
   "@accountApiTokensNoMatch": {
@@ -3539,6 +3547,18 @@
   "settingsPagePlayback": "Playback",
   "@settingsPagePlayback": {
     "description": "strings.xml"
+  },
+  "settingsPageSubtitlesDescription": "How captions look",
+  "@settingsPageSubtitlesDescription": {
+    "description": "Settings: the line under Subtitles"
+  },
+  "settingsPageDownloadsDescription": "Videos kept on this device",
+  "@settingsPageDownloadsDescription": {
+    "description": "Settings: the line under Downloads"
+  },
+  "settingsPageAboutDescription": "Version and licenses",
+  "@settingsPageAboutDescription": {
+    "description": "Settings: the line under About"
   },
   "settingsServer": "Server",
   "@settingsServer": {
@@ -10213,5 +10233,57 @@
         "type": "String"
       }
     }
+  },
+  "webSettingsSectionAccountDescription": "Profile, passkeys, single sign-on, sessions, and API tokens",
+  "@webSettingsSectionAccountDescription": {
+    "description": "settings.section.account.description"
+  },
+  "webSettingsSectionAppearanceDescription": "Language, color scheme, and themes",
+  "@webSettingsSectionAppearanceDescription": {
+    "description": "settings.section.appearance.description"
+  },
+  "webSettingsSectionPlaybackDescription": "Languages, quality, and codecs",
+  "@webSettingsSectionPlaybackDescription": {
+    "description": "settings.section.playback.description"
+  },
+  "webSettingsSectionLibrariesDescription": "Folders Matinee scans for video",
+  "@webSettingsSectionLibrariesDescription": {
+    "description": "settings.section.libraries.description"
+  },
+  "webSettingsSectionUsersDescription": "Accounts and roles",
+  "@webSettingsSectionUsersDescription": {
+    "description": "settings.section.users.description"
+  },
+  "webSettingsSectionAccessDescription": "Groups, libraries, and limits",
+  "@webSettingsSectionAccessDescription": {
+    "description": "settings.section.access.description"
+  },
+  "webSettingsSectionRequestsDescription": "Where requests go, and what fills each library",
+  "@webSettingsSectionRequestsDescription": {
+    "description": "settings.section.requests.description"
+  },
+  "webSettingsSectionAuthenticationDescription": "Passkeys and single sign-on",
+  "@webSettingsSectionAuthenticationDescription": {
+    "description": "settings.section.authentication.description"
+  },
+  "webSettingsSectionTranscodingDescription": "FFmpeg, GPUs, and HDR tone mapping",
+  "@webSettingsSectionTranscodingDescription": {
+    "description": "settings.section.transcoding.description"
+  },
+  "webSettingsSectionTrickplayDescription": "Thumbnails on the seek bar",
+  "@webSettingsSectionTrickplayDescription": {
+    "description": "settings.section.trickplay.description"
+  },
+  "webSettingsSectionNetworkDescription": "Local networks, proxies, and upload speed",
+  "@webSettingsSectionNetworkDescription": {
+    "description": "settings.section.network.description"
+  },
+  "webSettingsSectionJobsDescription": "Background queues and scheduled tasks",
+  "@webSettingsSectionJobsDescription": {
+    "description": "settings.section.jobs.description"
+  },
+  "webSettingsSectionBrandingDescription": "Accent color and login screen",
+  "@webSettingsSectionBrandingDescription": {
+    "description": "settings.section.branding.description"
   }
 }

@@ -45,6 +45,18 @@ enum SettingsPage {
     licenses => l.aboutLicenses,
   };
 
+  /// The line under the row, as the web's settings menu has one. The web's
+  /// own sections' lines come from its catalog; these pages are the app's,
+  /// so theirs do too.
+  String description(AppLocalizations l) => switch (this) {
+    account => l.webSettingsSectionAccountDescription,
+    appearance => l.webSettingsSectionAppearanceDescription,
+    playback => l.webSettingsSectionPlaybackDescription,
+    subtitles => l.settingsPageSubtitlesDescription,
+    downloads => l.settingsPageDownloadsDescription,
+    about || licenses => l.settingsPageAboutDescription,
+  };
+
   /// Whether this device has the page: the player's settings, the caption
   /// style subtitles can follow, and the downloads are Android's and iOS's.
   bool get available =>
@@ -112,6 +124,7 @@ class SettingsScreen extends ConsumerWidget {
     Widget row(SettingsPage page) => LinkRow(
       icon: page.icon,
       title: page.title(l),
+      description: page.description(l),
       onPressed: () => context.push(Routes.settingsPage(page.key)),
     );
     return SettingsScaffold(

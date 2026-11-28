@@ -24,6 +24,7 @@ const areas = [
   "people",
   "requests",
   "server",
+  "settings",
   "stats",
   "title",
   "transcoding",
