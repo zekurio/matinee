@@ -118,10 +118,11 @@ String? titleStatusName(String? status, AppLocalizations l) => switch (status) {
   _ => null,
 };
 
-/// An episode's facts: its air date, then its runtime.
+/// An episode's facts: its air date, then the time left while it's in
+/// progress or its runtime.
 List<String> episodeFacts(MediaItem item, AppLocalizations l) => [
   ?formatDay(item.episode?.airDate, l),
-  ?formatRuntime(runtimeMinutes(item), l),
+  ?(timeLeft(item, l) ?? formatRuntime(runtimeMinutes(item), l)),
 ];
 
 /// The trailer to offer: the first in the app's language, else the
