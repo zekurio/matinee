@@ -683,50 +683,62 @@ class LeaderboardPlace extends StatelessWidget {
       3 => colors.accent.withValues(alpha: .3),
       _ => null,
     };
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: place.self ? colors.accentSoft : null,
-        borderRadius: const BorderRadius.all(Radius.circular(KitRadius.md)),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-        child: Row(
-          spacing: 10,
-          children: [
-            Container(
-              width: 24,
-              height: 24,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(color: podium, shape: BoxShape.circle),
-              child: Text(
-                '${place.rank}',
-                style: KitText.xs.style(
-                  color: place.rank == 1
-                      ? colors.accentForeground
-                      : place.rank <= 3
-                      ? colors.foreground
-                      : colors.mutedForeground,
-                  weight: FontWeight.w600,
+    return PressIndication(
+      onPressed: () => context.push(Routes.userProfile(user.username)),
+      label: name,
+      builder: (context, state) => PressFill(
+        color: colors.foreground.withValues(
+          alpha: state == PressState.idle ? 0 : .06,
+        ),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: place.self ? colors.accentSoft : null,
+            borderRadius: const BorderRadius.all(Radius.circular(KitRadius.md)),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+            child: Row(
+              spacing: 10,
+              children: [
+                Container(
+                  width: 24,
+                  height: 24,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: podium,
+                    shape: BoxShape.circle,
+                  ),
+                  child: Text(
+                    '${place.rank}',
+                    style: KitText.xs.style(
+                      color: place.rank == 1
+                          ? colors.accentForeground
+                          : place.rank <= 3
+                          ? colors.foreground
+                          : colors.mutedForeground,
+                      weight: FontWeight.w600,
+                    ),
+                  ),
                 ),
-              ),
+                Avatar(url: user.avatarUrl, name: name, size: 28),
+                Expanded(
+                  child: Text(
+                    place.self ? l.statsNameYou(name) : name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: KitText.base.style(color: colors.foreground),
+                  ),
+                ),
+                Text(
+                  value,
+                  style: KitText.sm.style(
+                    color: colors.foreground,
+                    weight: FontWeight.w600,
+                  ),
+                ),
+              ],
             ),
-            Avatar(url: user.avatarUrl, name: name, size: 28),
-            Expanded(
-              child: Text(
-                place.self ? l.statsNameYou(name) : name,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: KitText.base.style(color: colors.foreground),
-              ),
-            ),
-            Text(
-              value,
-              style: KitText.sm.style(
-                color: colors.foreground,
-                weight: FontWeight.w600,
-              ),
-            ),
-          ],
+          ),
         ),
       ),
     );
