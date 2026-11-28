@@ -89,6 +89,7 @@ class Rail extends StatefulWidget {
     this.seeAllLabel,
     this.empty,
     this.initialIndex = 0,
+    this.titleTrailing,
   }) : assert(itemHeight != null || initialIndex == 0);
 
   final String title;
@@ -100,6 +101,9 @@ class Rail extends StatefulWidget {
   final String? seeAllLabel;
   final String? empty;
   final int initialIndex;
+
+  /// A small note after the title, such as who can see the row.
+  final Widget? titleTrailing;
 
   @override
   State<Rail> createState() => _RailState();
@@ -141,11 +145,26 @@ class _RailState extends State<Rail> {
       children: [
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: CardMetrics.gutter),
-          child: SectionTitle(
-            title: widget.title,
-            onPressed: widget.onSeeAll,
-            seeAllLabel: widget.seeAllLabel,
-          ),
+          child: switch (widget.titleTrailing) {
+            final trailing? => Row(
+              spacing: 10,
+              children: [
+                Flexible(
+                  child: SectionTitle(
+                    title: widget.title,
+                    onPressed: widget.onSeeAll,
+                    seeAllLabel: widget.seeAllLabel,
+                  ),
+                ),
+                trailing,
+              ],
+            ),
+            null => SectionTitle(
+              title: widget.title,
+              onPressed: widget.onSeeAll,
+              seeAllLabel: widget.seeAllLabel,
+            ),
+          },
         ),
         const SizedBox(height: 12),
         if (itemCount == 0 && empty != null)

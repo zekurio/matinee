@@ -186,6 +186,9 @@
   "playbackAudioRemember": "Audioauswahl merken",
   "playbackShowsTitle": "Serien",
   "playbackSubtitlesRememberPicks": "Untertitelauswahl merken",
+  "profileEdit": "Profil bearbeiten",
+  "profileShare": "Teilen",
+  "profileShareTitle": "{p1} auf Matinee",
   "saveBarSave": "Speichern",
   "browseClearFilters": "Filter zurücksetzen",
   "browseCloseFilters": "Filter schließen",
@@ -1937,5 +1940,7 @@
   "webTitleDetailsReleased": "Erschienen",
   "webServerRequestsFilmHere": "Dieser Film ist schon da, es gibt also nichts anzufragen.",
   "webAppearanceLanguage": "Sprache",
-  "webAppearanceLanguageTitle": "Sprache der Oberfläche"
+  "webAppearanceLanguageTitle": "Sprache der Oberfläche",
+  "webStatsPrivateNote": "Nur du",
+  "webStatsPrivateHint": "Nur du siehst das. Teilen kannst du es unter Konto in den Einstellungen."
 }

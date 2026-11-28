@@ -83,6 +83,7 @@ const resources = {
   searchX: "search-x",
   server: "server",
   settings: "settings",
+  share: "share-2",
   shield: "shield",
   shieldCheck: "shield-check",
   skipBack: "skip-back:filled",

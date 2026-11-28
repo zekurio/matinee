@@ -1037,6 +1037,23 @@
   "@playbackSubtitlesRememberPicks": {
     "description": "playback.subtitles.remember"
   },
+  "profileEdit": "Edit profile",
+  "@profileEdit": {
+    "description": "profile.edit"
+  },
+  "profileShare": "Share",
+  "@profileShare": {
+    "description": "profile.share"
+  },
+  "profileShareTitle": "{p1} on Matinee",
+  "@profileShareTitle": {
+    "description": "profile.shareTitle: the subject the share sheet gets",
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
   "saveBarSave": "Save",
   "@saveBarSave": {
     "description": "The save bar under a settings page: its button that saves the unsaved edits. Kept short so the bar fits on one row on a phone"
@@ -10121,5 +10138,13 @@
   "webAppearanceLanguageTitle": "Interface language",
   "@webAppearanceLanguageTitle": {
     "description": "appearance.language.title"
+  },
+  "webStatsPrivateNote": "Only you",
+  "@webStatsPrivateNote": {
+    "description": "stats.private.note"
+  },
+  "webStatsPrivateHint": "Only you can see this. Share it under Account in Settings.",
+  "@webStatsPrivateHint": {
+    "description": "stats.private.hint"
   }
 }
