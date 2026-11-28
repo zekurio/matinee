@@ -823,6 +823,18 @@
   "@brandingPresets": {
     "description": "Branding: the label above the suggested accent color swatches"
   },
+  "playbackAudioRemember": "Remember audio picks",
+  "@playbackAudioRemember": {
+    "description": "playback.audio.remember"
+  },
+  "playbackShowsTitle": "Shows",
+  "@playbackShowsTitle": {
+    "description": "playback.shows.title"
+  },
+  "playbackSubtitlesRememberPicks": "Remember subtitle picks",
+  "@playbackSubtitlesRememberPicks": {
+    "description": "playback.subtitles.remember"
+  },
   "saveBarSave": "Save",
   "@saveBarSave": {
     "description": "The save bar under a settings page: its button that saves the unsaved edits. Kept short so the bar fits on one row on a phone"

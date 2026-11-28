@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -5,6 +7,7 @@ import 'package:intl/intl.dart';
 
 import '../../api/matinee_api.dart';
 import '../../core/device.dart';
+import '../../core/display_names.dart';
 import '../../core/session.dart';
 import '../../kit/kit.dart';
 import '../../l10n/app_localizations.dart';
@@ -13,6 +16,7 @@ import '../../player/playback_device.dart';
 import '../../player/player_preferences.dart';
 import '../../player/player_state.dart';
 import '../../player/player_system.dart';
+import 'account_playback.dart';
 import 'settings_rows.dart';
 import 'settings_screen.dart';
 
@@ -98,9 +102,10 @@ String playbackQualityLimitText(AppLocalizations l, int limit) {
   );
 }
 
-/// Settings, Playback: what this device plays and how. [playerEngineProvider]
-/// keeps the engine and [playerPrefsProvider] the rest; the player reads both
-/// when it opens.
+/// Settings, Playback: the account's languages, skips, and specials, which
+/// every device of the account plays by, then what this device plays and
+/// how. [playerEngineProvider] keeps the engine and [playerPrefsProvider]
+/// the rest; the player reads both when it opens.
 class PlaybackPage extends ConsumerWidget {
   const PlaybackPage({super.key});
 
@@ -116,9 +121,16 @@ class PlaybackPage extends ConsumerWidget {
     void change(PlayerPrefs Function(PlayerPrefs) edit) =>
         ref.read(playerPrefsProvider.notifier).change(edit);
     final passthrough = passthroughCodecs(codecs);
+    // The account's are the server's, so they're away offline.
+    final signedIn = ref.watch(authStateProvider) is SignedIn;
     return SettingsScaffold(
       title: l.settingsPagePlayback,
       sections: [
+        if (signedIn) ...[
+          _LanguagesSection(options: options),
+          _SkipsSection(options: options),
+          const _ShowsSection(),
+        ],
         _DeviceSection(
           engine: engine,
           prefs: prefs,
@@ -414,6 +426,200 @@ class _DeviceSection extends StatelessWidget {
               style: KitText.sm.style(color: colors.textMuted),
             ),
           ],
+        ],
+      ),
+    );
+  }
+}
+
+/// Stands in for null in a picker: the file's default audio, or subtitles in
+/// this device's language.
+const _unset = '';
+
+/// The library's languages after [fixed] choices, with [current] too when
+/// it isn't among them.
+List<String> _languageChoices(
+  List<String> fixed,
+  List<String>? available,
+  String? current,
+) => [
+  ...fixed,
+  if (current != null &&
+      !fixed.contains(current) &&
+      !(available ?? const []).contains(current))
+    current,
+  ...?available,
+];
+
+/// The account's audio and subtitle languages and whether the player keeps
+/// the tracks picked for a show.
+class _LanguagesSection extends ConsumerWidget {
+  const _LanguagesSection({required this.options});
+
+  final PlaybackOptions? options;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l = AppLocalizations.of(context);
+    final playback = accountPlayback(ref);
+    final device = l.localeName.split(RegExp('[-_]')).first;
+    final audio = _languageChoices(
+      [_unset, originalLanguage],
+      options?.audioLanguages,
+      playback.audioLanguage,
+    );
+    final subtitles = _languageChoices(
+      [_unset],
+      options?.subtitleLanguages,
+      playback.subtitleLanguage,
+    );
+    final names = DisplayNames.watch(ref, DisplayNameKind.language, [
+      ...audio.skip(2),
+      ...subtitles.skip(1),
+      device,
+    ], l.localeName);
+    void save(PlaybackPreferences next) =>
+        unawaited(savePlaybackPreferences(ref, l, next));
+    return SettingsSection(
+      title: l.playbackLanguagesTitle,
+      child: Panel(
+        rows: [
+          PickerRow<String>(
+            title: l.playbackAudioTitle,
+            options: [
+              for (final code in audio)
+                (
+                  code,
+                  switch (code) {
+                    _unset => l.playbackAudioFileDefault,
+                    originalLanguage => l.playbackAudioOriginal,
+                    _ => names.nameOf(code),
+                  },
+                ),
+            ],
+            current: playback.audioLanguage ?? _unset,
+            onPicked: (code) => save(
+              withPlayback(
+                playback,
+                audioLanguage: () => code == _unset ? null : code,
+              ),
+            ),
+          ),
+          PickerRow<String>(
+            title: l.playbackSubtitlesTitle,
+            options: [
+              (SubtitleMode.defaultValue, l.playbackSubtitlesModeDefault),
+              (SubtitleMode.always, l.playbackSubtitlesModeAlways),
+              (SubtitleMode.foreign, l.playbackSubtitlesModeForeign),
+              (SubtitleMode.forced, l.playbackSubtitlesModeForced),
+              (SubtitleMode.off, l.playbackSubtitlesModeOff),
+            ],
+            current: playback.subtitleMode,
+            onPicked: (mode) =>
+                save(withPlayback(playback, subtitleMode: mode)),
+          ),
+          // With subtitles off, which language they'd be in doesn't matter.
+          if (playback.subtitleMode != SubtitleMode.off)
+            PickerRow<String>(
+              title: l.playbackSubtitlesLanguage,
+              options: [
+                for (final code in subtitles)
+                  (
+                    code,
+                    code == _unset
+                        ? l.playbackSubtitlesDeviceLanguage(
+                            names.nameOf(device),
+                          )
+                        : names.nameOf(code),
+                  ),
+              ],
+              current: playback.subtitleLanguage ?? _unset,
+              onPicked: (code) => save(
+                withPlayback(
+                  playback,
+                  subtitleLanguage: () => code == _unset ? null : code,
+                ),
+              ),
+            ),
+          SwitchRow(
+            title: l.playbackAudioRemember,
+            // The contract's default, for an account saved before it.
+            checked: playback.rememberAudio ?? true,
+            onChanged: (on) => save(withPlayback(playback, rememberAudio: on)),
+          ),
+          SwitchRow(
+            title: l.playbackSubtitlesRememberPicks,
+            checked: playback.rememberSubtitles,
+            onChanged: (on) =>
+                save(withPlayback(playback, rememberSubtitles: on)),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// How far the skip buttons go each way, which the account keeps.
+class _SkipsSection extends ConsumerWidget {
+  const _SkipsSection({required this.options});
+
+  final PlaybackOptions? options;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l = AppLocalizations.of(context);
+    final playback = accountPlayback(ref);
+    List<(int, String)> steps(int current) => [
+      for (final step in skipChoices(options, current))
+        (step, l.playbackSkipSeconds(step)),
+    ];
+    void save(PlaybackPreferences next) =>
+        unawaited(savePlaybackPreferences(ref, l, next));
+    return SettingsSection(
+      title: l.playbackSkipTitle,
+      child: Panel(
+        rows: [
+          PickerRow<int>(
+            title: l.playbackSkipBack,
+            options: steps(playback.skipBack),
+            current: playback.skipBack,
+            onPicked: (seconds) =>
+                save(withPlayback(playback, skipBack: seconds)),
+          ),
+          PickerRow<int>(
+            title: l.playbackSkipForward,
+            options: steps(playback.skipForward),
+            current: playback.skipForward,
+            onPicked: (seconds) =>
+                save(withPlayback(playback, skipForward: seconds)),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Whether a show's specials list with its seasons, which the account
+/// keeps and the server applies.
+class _ShowsSection extends ConsumerWidget {
+  const _ShowsSection();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l = AppLocalizations.of(context);
+    final user = switch (ref.watch(authStateProvider)) {
+      SignedIn(:final user) => user,
+      _ => null,
+    };
+    return SettingsSection(
+      title: l.playbackShowsTitle,
+      child: Panel(
+        rows: [
+          SwitchRow(
+            title: l.playbackSpecialsTitle,
+            checked: user?.library.showSpecials ?? true,
+            onChanged: (on) => unawaited(saveShowSpecials(ref, l, on)),
+          ),
         ],
       ),
     );
