@@ -441,8 +441,9 @@ function SeasonEpisodes(props: {
   )
 }
 
-// One column, two once there's room for both.
-const episodeList = "grid gap-3 xl:grid-cols-2 xl:gap-x-8"
+// One column, two once there's room for both. A named column, since an
+// implicit one is as wide as its longest line and runs off a phone.
+const episodeList = "grid grid-cols-1 gap-3 xl:grid-cols-2 xl:gap-x-8"
 
 /**
  * The show's other seasons by their posters, each opening the season's
