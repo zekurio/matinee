@@ -93,6 +93,16 @@ class Explore extends ConsumerWidget {
     final List<Widget> body;
     if (discover.hasError && !discover.isLoading && !discover.hasValue) {
       body = [_Message(child: _DiscoverFailed(onRetry: retryAll))];
+    } else if (discover.value?.enabled == false) {
+      body = [
+        _Message(
+          child: EmptyState(
+            icon: Lucide.compass,
+            title: l.webDiscoverOff,
+            message: l.webDiscoverOffHint,
+          ),
+        ),
+      ];
     } else if (rails.isNotEmpty && failed.length == rails.length) {
       body = [_Message(child: _DiscoverFailed(onRetry: retryAll))];
     } else if (rails.isNotEmpty &&
