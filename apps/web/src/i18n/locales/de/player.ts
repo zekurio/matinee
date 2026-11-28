@@ -1,4 +1,4 @@
-import type { TranslationOf } from "../../catalog"
+import { plural, type TranslationOf } from "../../catalog"
 import type source from "../en/player"
 
 export default {
@@ -9,8 +9,24 @@ export default {
     "Dieser Browser unterstützt die Datei oder ihre Codecs nicht, und der Server konnte sie nicht transkodieren. Sieh im Serverprotokoll nach.",
   "player.loadFailed": "Der Titel konnte nicht geladen werden",
   "player.restricted": "Dein Konto kann das nicht abspielen",
+  "player.restricted.original":
+    "Diese Datei liegt über der Bitrate, die dein Konto streamen darf. Wähle eine niedrigere Qualität, um sie anzusehen.",
+  "player.restricted.noTranscode":
+    "Diese Datei liegt über der Bitrate, die dein Konto streamen darf, und der Server darf für dein Konto kein Video umwandeln. Frag die Person, die den Server betreibt.",
+  "player.restricted.failed":
+    "Diese Datei liegt über der Bitrate, die dein Konto streamen darf, und das Umwandeln des Videos ist fehlgeschlagen. Versuch es noch einmal oder frag die Person, die den Server betreibt.",
+  "player.restricted.bitrate":
+    "Diese Datei liegt über der Bitrate, die dein Konto streamen darf, und der Server kann unter diesem Limit keine Version erstellen, die dieses Gerät abspielt. Versuch ein anderes Gerät oder frag die Person, die den Server betreibt.",
+  "player.restricted.transcode":
+    "Dieses Gerät braucht das Video umgewandelt, aber der Server darf für dein Konto kein Video umwandeln. Versuch ein anderes Gerät oder frag die Person, die den Server betreibt.",
   "player.busy": "Auf zu vielen Geräten in Wiedergabe",
-  "player.backHome": "Zurück zur Startseite",
+  "player.busy.detail": plural({
+    one: "Dein Konto spielt auf {count} Gerät ab, mehr sind nicht erlaubt. Beende die Wiedergabe dort, um hier zu schauen.",
+    other:
+      "Dein Konto spielt auf {count} Geräten ab, mehr sind nicht erlaubt. Beende die Wiedergabe auf einem, um hier zu schauen.",
+  }),
+  "player.busy.generic":
+    "Dein Konto spielt auf so vielen Geräten ab, wie es darf. Beende die Wiedergabe auf einem, um hier zu schauen.",
 
   "player.back": "Zurück",
   "player.skipBack": "{seconds} Sekunden zurück (j)",
@@ -151,6 +167,8 @@ export default {
     "Die Untertitel sind aus. Wähle eine andere Spur oder versuch es noch einmal.",
   "player.error.lost": "Das Video ist abgebrochen",
   "player.error.lostDetail": "Der Server sendet es nicht mehr.",
+  "player.waiting": "Warte auf den Server…",
+  "player.error.unreachable": "Der Server antwortet nicht.",
   "player.error.retry": "Erneut versuchen",
   "player.error.revert": "Das ließ sich nicht abspielen",
   "player.error.revertToQuality": "Zurück zur Originalqualität.",

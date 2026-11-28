@@ -15,6 +15,7 @@ export default {
   "browse.home.recentlyAdded": "Neu in {library}",
   "browse.home.scanning": "Wird gescannt…",
   "browse.home.emptyShelf": "Hier ist noch nichts.",
+  "browse.home.failed": "Die Startseite konnte nicht geladen werden",
   "browse.genre": "Genre",
   "browse.studio": "Studio",
   "browse.titleCount": plural({ one: "{count} Titel", other: "{count} Titel" }),

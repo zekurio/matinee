@@ -6,6 +6,11 @@ export default {
   "profile.backHome": "Zurück zur Startseite",
   "profile.private": "{name} hält das Profil privat",
   "profile.recent": "Zuletzt geschaut",
+  "profile.recent.loadFailed":
+    "Was du geschaut hast, konnte nicht geladen werden",
+  "profile.recent.otherLoadFailed":
+    "Was die Person geschaut hat, konnte nicht geladen werden",
+  "profile.recent.empty": "Noch nichts geschaut",
 
   "profile.admin": "Admin",
   "profile.joined": "Dabei seit {date}",

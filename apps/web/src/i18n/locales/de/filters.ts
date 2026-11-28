@@ -48,4 +48,5 @@ export default {
   "filters.card.scoreOnly": "★ {score}",
   "filters.card.runtime": "{runtime} · {year}",
   "filters.card.runtimeOnly": "{runtime}",
+  "filters.card.kind": "{detail} · {kind}",
 } satisfies TranslationOf<typeof source>

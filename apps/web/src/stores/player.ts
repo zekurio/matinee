@@ -47,6 +47,11 @@ export type PlayerState = PlayerStart & {
   ended: boolean
   /** Loading or buffering. */
   waiting: boolean
+  /**
+   * Buffering with nothing arriving for long enough that the player says
+   * it waits on the server.
+   */
+  stalled: boolean
   /** Seconds into the file at the last time update or seek. */
   time: number
   /** How far the file is buffered past where it plays, in its own time. */
@@ -90,6 +95,7 @@ export type PlayerState = PlayerStart & {
   /** For the video's `pause`, when the player wasn't holding it still. */
   paused: () => void
   setWaiting: (waiting: boolean) => void
+  setStalled: (stalled: boolean) => void
   setTime: (time: number) => void
   setDuration: (duration: number) => void
   setBuffered: (buffered: number) => void
@@ -143,6 +149,7 @@ export function createPlayerStore(start: PlayerStart): PlayerStore {
     playing: false,
     ended: false,
     waiting: true,
+    stalled: false,
     time: 0,
     buffered: 0,
     speed: 1,
@@ -161,8 +168,9 @@ export function createPlayerStore(start: PlayerStart): PlayerStore {
 
     setPlaying: (playing) => set({ playing }),
     setEnded: (ended) => set({ ended }),
-    paused: () => set({ playing: false, waiting: false }),
+    paused: () => set({ playing: false, waiting: false, stalled: false }),
     setWaiting: (waiting) => set({ waiting }),
+    setStalled: (stalled) => set({ stalled }),
     setTime: (time) => set({ time }),
     setDuration: (duration) => set({ duration }),
     setBuffered: (buffered) => set({ buffered }),
