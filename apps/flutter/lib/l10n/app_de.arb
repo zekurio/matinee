@@ -165,6 +165,8 @@
   "browseHomeNoLibrariesAdmin": "Füge einen Ordner mit Videos auf diesem Server hinzu, um loszulegen.",
   "browseHomeNothingYet": "Noch nichts zu sehen",
   "browseHomeNothingYetDescription": "Dein Konto kann noch nichts öffnen. Frag, wer diesen Server betreibt, ob du Zugriff bekommst.",
+  "browseHomeScanning": "Wird gescannt…",
+  "browseHomeWelcome": "Willkommen, {name}",
   "browseKindAll": "Alle",
   "browseKindMovie": "Filme",
   "browseKindShow": "Serien",
@@ -316,7 +318,9 @@
   "libraryNoneMovies": "Keine Filme gefunden",
   "libraryNoneMedia": "Keine Filme oder Serien gefunden",
   "libraryNoneShows": "Keine Serien gefunden",
+  "libraryNoVideosHint": "Prüfe, ob die Ordner der Mediathek Videodateien enthalten, die der Server lesen kann.",
   "libraryOffline": "Deine Serien und Filme sind wieder da, sobald der Server erreichbar ist.",
+  "libraryScanRunning": "Der Scan läuft noch.",
   "librarySearchMovies": "Filme durchsuchen",
   "librarySearchShows": "Serien durchsuchen",
   "librarySort": "Sortierung",
@@ -1899,5 +1903,11 @@
   "webPeopleMore": "{count, plural, one{{count} weitere} other{{count} weitere}}",
   "webTitleDetailsGenres": "{count, plural, one{Genre} other{Genres}}",
   "webTitleDetailsReleased": "Erschienen",
-  "webServerRequestsFilmHere": "Dieser Film ist schon da, es gibt also nichts anzufragen."
+  "webServerRequestsFilmHere": "Dieser Film ist schon da, es gibt also nichts anzufragen.",
+  "webRequestsEmptySetupTitle": "Noch keine Anfragen",
+  "webRequestsEmptySetupDescription": "Angenommene Anfragen warten, bis ihre Datei bei einem Scan der Mediathek auftaucht. Füge Radarr oder Sonarr hinzu, um sie stattdessen holen zu lassen.",
+  "webRequestsEmptySetupAction": "Verbindung hinzufügen",
+  "webTitleDetailsAired": "Ausgestrahlt",
+  "webTitleMatchNone": "{p1} hat nichts zu „{p2}“ gefunden, deshalb stammt der Name vom Ordner.",
+  "webTitleMatchWaiting": "Warte auf {p1}. Bis dahin stammt der Name vom Ordner."
 }

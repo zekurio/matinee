@@ -19,11 +19,15 @@ class SectionTitle extends StatelessWidget {
     required this.title,
     this.onPressed,
     this.seeAllLabel,
+    this.action,
   }) : assert(onPressed == null || seeAllLabel != null);
 
   final String title;
   final VoidCallback? onPressed;
   final String? seeAllLabel;
+
+  /// What the heading says beside its name, as a library's "Scanning…".
+  final Widget? action;
 
   @override
   Widget build(BuildContext context) {
@@ -37,29 +41,39 @@ class SectionTitle extends StatelessWidget {
           .copyWith(letterSpacing: KitText.xl.size * -.025),
     );
     final press = onPressed;
-    if (press == null) return Semantics(header: true, child: text);
-    return Align(
-      alignment: AlignmentDirectional.centerStart,
-      child: PressIndication(
-        onPressed: press,
-        shape: const BorderRadius.all(Radius.circular(4)),
-        label: '$title, $seeAllLabel',
-        builder: (context, state) => ExcludeSemantics(
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            spacing: 4,
-            children: [
-              Flexible(child: text),
-              KitIcon(
-                Lucide.chevronRight,
-                color: state == PressState.pressed
-                    ? colors.foreground
-                    : colors.mutedForeground,
+    final heading = press == null
+        ? Semantics(header: true, child: text)
+        : Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: PressIndication(
+              onPressed: press,
+              shape: const BorderRadius.all(Radius.circular(4)),
+              label: '$title, $seeAllLabel',
+              builder: (context, state) => ExcludeSemantics(
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  spacing: 4,
+                  children: [
+                    Flexible(child: text),
+                    KitIcon(
+                      Lucide.chevronRight,
+                      color: state == PressState.pressed
+                          ? colors.foreground
+                          : colors.mutedForeground,
+                    ),
+                  ],
+                ),
               ),
-            ],
-          ),
-        ),
-      ),
+            ),
+          );
+    final action = this.action;
+    if (action == null) return heading;
+    return Row(
+      spacing: 8,
+      children: [
+        Flexible(child: heading),
+        action,
+      ],
     );
   }
 }
@@ -88,6 +102,7 @@ class Rail extends StatefulWidget {
     this.onSeeAll,
     this.seeAllLabel,
     this.empty,
+    this.action,
     this.initialIndex = 0,
   }) : assert(itemHeight != null || initialIndex == 0);
 
@@ -99,6 +114,9 @@ class Rail extends StatefulWidget {
   final VoidCallback? onSeeAll;
   final String? seeAllLabel;
   final String? empty;
+
+  /// What the heading says beside its name, as a library's "Scanning…".
+  final Widget? action;
   final int initialIndex;
 
   @override
@@ -145,6 +163,7 @@ class _RailState extends State<Rail> {
             title: widget.title,
             onPressed: widget.onSeeAll,
             seeAllLabel: widget.seeAllLabel,
+            action: widget.action,
           ),
         ),
         const SizedBox(height: 12),
@@ -219,12 +238,16 @@ class RailSkeleton extends StatelessWidget {
     required this.itemWidth,
     required this.aspectRatio,
     this.title,
+    this.action,
   });
 
   final String label;
   final double itemWidth;
   final double aspectRatio;
   final String? title;
+
+  /// What the heading says beside its name, as a library's "Scanning…".
+  final Widget? action;
 
   static const _cards = 4;
 
@@ -244,7 +267,7 @@ class RailSkeleton extends StatelessWidget {
                 horizontal: CardMetrics.gutter,
               ),
               child: title != null
-                  ? SectionTitle(title: title)
+                  ? SectionTitle(title: title, action: action)
                   : const Align(
                       alignment: AlignmentDirectional.centerStart,
                       child: SkeletonBox(width: 180, height: 24),

@@ -888,6 +888,19 @@
   "@browseHomeNothingYetDescription": {
     "description": "strings.xml"
   },
+  "browseHomeScanning": "Scanning…",
+  "@browseHomeScanning": {
+    "description": "strings.xml"
+  },
+  "browseHomeWelcome": "Welcome, {name}",
+  "@browseHomeWelcome": {
+    "description": "strings.xml: Home's heading above the empty state when there's no library to show.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "browseKindAll": "All",
   "@browseKindAll": {
     "description": "strings.xml"
@@ -1697,6 +1710,10 @@
   "@libraryNoneMedia": {
     "description": "Media, when no title is in any library."
   },
+  "libraryNoVideosHint": "Check that the library folders contain video files the server can read.",
+  "@libraryNoVideosHint": {
+    "description": "strings.xml: The empty list's hint when no scan is running."
+  },
   "libraryNoneShows": "No shows found",
   "@libraryNoneShows": {
     "description": "strings.xml"
@@ -1704,6 +1721,10 @@
   "libraryOffline": "Your shows and movies come back once the server can be reached.",
   "@libraryOffline": {
     "description": "Media, or a genre's or studio's page, while the server can't be reached."
+  },
+  "libraryScanRunning": "The scan is still running.",
+  "@libraryScanRunning": {
+    "description": "strings.xml: The empty list's hint while the library is being scanned."
   },
   "librarySearchMovies": "Search movies",
   "@librarySearchMovies": {
@@ -9899,5 +9920,42 @@
   "webServerRequestsFilmHere": "This film is already here, so there's nothing to request.",
   "@webServerRequestsFilmHere": {
     "description": "server.requests.filmHere"
+  },
+  "webRequestsEmptySetupTitle": "No requests yet",
+  "@webRequestsEmptySetupTitle": {
+    "description": "requests.empty.setup.title"
+  },
+  "webRequestsEmptySetupDescription": "Accepted requests wait for their file to turn up in a library scan. Add Radarr or Sonarr to fetch them instead.",
+  "@webRequestsEmptySetupDescription": {
+    "description": "requests.empty.setup.description"
+  },
+  "webRequestsEmptySetupAction": "Add a connection",
+  "@webRequestsEmptySetupAction": {
+    "description": "requests.empty.setup.action"
+  },
+  "webTitleDetailsAired": "Aired",
+  "@webTitleDetailsAired": {
+    "description": "title.details.aired"
+  },
+  "webTitleMatchNone": "{p1} had no match for “{p2}”, so the name comes from the folder.",
+  "@webTitleMatchNone": {
+    "description": "title.match.none",
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      },
+      "p2": {
+        "type": "String"
+      }
+    }
+  },
+  "webTitleMatchWaiting": "Waiting for {p1}. The name comes from the folder for now.",
+  "@webTitleMatchWaiting": {
+    "description": "title.match.waiting",
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
   }
 }

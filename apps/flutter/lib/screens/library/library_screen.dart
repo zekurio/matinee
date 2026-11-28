@@ -165,6 +165,7 @@ class _MediaScreenState extends ConsumerState<MediaScreen> {
       for (final library in libraries ?? const <Library>[])
         if (type == null || library.kind == _libraryKind(type)) library,
     ];
+    final scanning = ofType.any((library) => library.scanning);
     // A library that's gone, or another kind's, is every library. Until
     // the libraries come, the one picked, so the list isn't asked twice.
     final picked = choices.libraryId;
@@ -222,6 +223,11 @@ class _MediaScreenState extends ConsumerState<MediaScreen> {
                     title: filtered
                         ? l.browseNoFilterMatch
                         : l.libraryNoneMedia,
+                    message: filtered
+                        ? null
+                        : scanning
+                        ? l.libraryScanRunning
+                        : l.libraryNoVideosHint,
                     action: filtered
                         ? MatineeButton(
                             look: ButtonLook.outline,
