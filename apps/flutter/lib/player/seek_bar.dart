@@ -1,9 +1,12 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
+import 'package:intl/intl.dart' show DateFormat;
 
 import '../kit/kit.dart';
+import '../l10n/app_localizations.dart';
 
 /// The time played and the full length over the seek track: the times on their
 /// own row, the track the full width under them, with nothing beside it.
@@ -21,6 +24,8 @@ class SeekBar extends StatelessWidget {
     required this.onScrub,
     required this.onScrubEnd,
     required this.onSeek,
+    this.rate = 1,
+    this.advancing = false,
     this.preview,
   });
 
@@ -36,6 +41,13 @@ class SeekBar extends StatelessWidget {
   final double duration;
   final double? buffered;
   final bool scrubbing;
+
+  /// The speed the video moves at, for when it ends.
+  final double rate;
+
+  /// Whether the picture is advancing. Paused or loading, the time it ends
+  /// moves on with the clock.
+  final bool advancing;
 
   /// How far a left or right key moves the bar, as the skip buttons do.
   final double? back;
@@ -98,7 +110,16 @@ class SeekBar extends StatelessWidget {
         Row(
           children: [
             SeekClock(seconds: position, duration: length, style: style),
-            const Spacer(),
+            Expanded(
+              child: Center(
+                child: SeekEndsAt(
+                  remaining: length - position,
+                  rate: rate,
+                  advancing: advancing,
+                  style: style,
+                ),
+              ),
+            ),
             SeekClock(
               seconds: length,
               duration: length,
@@ -169,6 +190,84 @@ class SeekClock extends StatelessWidget {
           softWrap: false,
         ),
       ],
+    );
+  }
+}
+
+/// When the video would end at the speed it plays, as Jellyfin shows it.
+/// Playing, each time update works it out again; paused or loading, a timer
+/// moves the end on with the clock.
+class SeekEndsAt extends StatefulWidget {
+  const SeekEndsAt({
+    super.key,
+    required this.remaining,
+    required this.rate,
+    required this.advancing,
+    required this.style,
+  });
+
+  /// How much of the file is left, in seconds.
+  final double remaining;
+
+  /// The speed it plays at.
+  final double rate;
+
+  /// Whether the picture is advancing; paused, a timer redraws it.
+  final bool advancing;
+
+  final TextStyle style;
+
+  @override
+  State<SeekEndsAt> createState() => _SeekEndsAtState();
+}
+
+class _SeekEndsAtState extends State<SeekEndsAt> {
+  Timer? _tick;
+
+  @override
+  void initState() {
+    super.initState();
+    _follow();
+  }
+
+  @override
+  void didUpdateWidget(SeekEndsAt old) {
+    super.didUpdateWidget(old);
+    if (old.advancing != widget.advancing) _follow();
+  }
+
+  @override
+  void dispose() {
+    _tick?.cancel();
+    super.dispose();
+  }
+
+  void _follow() {
+    _tick?.cancel();
+    _tick = widget.advancing
+        ? null
+        : Timer.periodic(const Duration(seconds: 1), (_) {
+            if (mounted) setState(() {});
+          });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context);
+    final remaining = widget.remaining;
+    final rate = widget.rate;
+    if (!(remaining > 0) || !(rate > 0)) return const SizedBox.shrink();
+    final ends = DateTime.now().add(
+      Duration(milliseconds: (remaining / rate * 1000).round()),
+    );
+    return Text(
+      l.playerEndsAt(DateFormat.jm(l.localeName).format(ends)),
+      maxLines: 1,
+      softWrap: false,
+      overflow: TextOverflow.ellipsis,
+      style: widget.style.copyWith(
+        color: MatineeTheme.of(context).mutedForeground,
+      ),
     );
   }
 }

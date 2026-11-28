@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 
 import '../api/matinee_api.dart';
 import '../core/device.dart';
+import '../core/display_names.dart';
 import '../core/session.dart';
 import '../kit/kit.dart';
 import '../l10n/app_localizations.dart';
@@ -764,6 +765,12 @@ class _PlaybackControlsState extends ConsumerState<PlaybackControls> {
     final prefs = ref.watch(playerPrefsProvider).value ?? const PlayerPrefs();
     final look = subtitleLook(ref, prefs);
     final small = _small;
+    // The tracks' languages in the app's language, as the panels and the
+    // subtitles button word them.
+    final languages = DisplayNames.watch(ref, DisplayNameKind.language, [
+      for (final track in _session.audioTracks) ?track.language,
+      for (final track in _session.subtitleTracks) ?track.language,
+    ], l.localeName);
 
     // Locked, system Back only shows the unlock button, as a touch does,
     // so a pocket or a stray palm doesn't leave the video. Home still
@@ -880,7 +887,7 @@ class _PlaybackControlsState extends ConsumerState<PlaybackControls> {
             if (item != null)
               PlayerFade(
                 visible: controls && error == null,
-                child: _controls(l, item, enabled, loading, prefs),
+                child: _controls(l, item, enabled, loading, prefs, languages),
               ),
             // Over the controls' scrim, in the play button's empty place, so
             // the scrim can't dim the spinner and its line on a light frame.
@@ -942,6 +949,7 @@ class _PlaybackControlsState extends ConsumerState<PlaybackControls> {
                       menu,
                       rate: _speed.value,
                       onRate: _pickRate,
+                      names: languages,
                     ),
               dismissLabel: l.a11yPlayerCloseMenu,
               onDismiss: _closeMenu,
@@ -958,6 +966,7 @@ class _PlaybackControlsState extends ConsumerState<PlaybackControls> {
     bool enabled,
     bool loading,
     PlayerPrefs prefs,
+    DisplayNames languages,
   ) {
     final names = itemNames(item, l);
     final code = item.label.code;
@@ -1016,7 +1025,15 @@ class _PlaybackControlsState extends ConsumerState<PlaybackControls> {
             icon: Lucide.captions,
             label: l.playerMenuSubtitles,
             active: subtitle != null,
-            state: subtitle?.label ?? l.playerSubtitlesOff,
+            state: subtitle == null
+                ? l.playerSubtitlesOff
+                : trackName(
+                    subtitle.language,
+                    subtitle.title,
+                    subtitle.label,
+                    l,
+                    languages,
+                  ),
             onPressed: enabled ? () => _openMenu(PlayerMenu.subtitles) : null,
           ),
         PlayerMenuButton(
@@ -1095,6 +1112,8 @@ class _PlaybackControlsState extends ConsumerState<PlaybackControls> {
       scrubbing: _scrubbing != null,
       back: _session.skipBack?.toDouble(),
       ahead: _session.skipForward?.toDouble(),
+      rate: _speed.value,
+      advancing: _session.playback.status.playing && _scrubbing == null,
       label: l.a11yPlayerSeek,
       describe: l.a11yPlayerPosition,
       onScrub: seekable
