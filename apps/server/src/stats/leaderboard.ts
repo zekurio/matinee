@@ -38,8 +38,9 @@ const Rows = t.array(
 
 /**
  * Everyone who shares their statistics, and the viewer, ranked on each
- * metric in one statement. Totals and play days come from index-only scans
- * of `playback_session_user_idx`; streaks are runs of consecutive days.
+ * metric in one statement. Totals and play days come from
+ * `playback_session_user_started_idx`, which covers a user's sessions by
+ * the time they started; streaks are runs of consecutive days.
  */
 export async function leaderboard(
   input: StatsInput,

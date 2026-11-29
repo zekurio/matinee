@@ -11,9 +11,10 @@ import {
 import { createMemo, onSettled, Show } from "solid-js"
 
 import { sourceOf } from "@/components/playback-source"
-import { formatDelay, formatPercent } from "@/components/player-format"
+import { formatDelay } from "@/components/player-format"
 import { tr } from "@/i18n"
 import { Icon } from "@/kit/icon"
+import { formatPercent } from "@/lib/format"
 import type { FirstStart } from "@/lib/playback-start"
 import { usePlaybackPreferences } from "@/lib/playback-sync"
 import { cueStyle } from "@/lib/subtitle-look"

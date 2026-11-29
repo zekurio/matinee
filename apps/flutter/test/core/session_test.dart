@@ -1,11 +1,13 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:matinee/core/network_monitor.dart';
+import 'package:matinee/core/server_accents.dart';
 import 'package:matinee/core/session.dart';
 import 'package:matinee/core/unreachability.dart';
+import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
+import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 
 import 'fakes.dart';
 
@@ -382,98 +384,62 @@ void main() {
     });
   });
 
-  group('a user saved before permissions', () {
-    /// [harness]'s saved servers with each user's permissions taken out,
-    /// as an app from before them saved the user.
-    void forgetPermissions(Harness harness) {
-      final servers = [
-        for (final server in jsonDecode(
-          harness.prefs.values['servers']! as String,
-        ) as List<Object?>)
-          if (server case {'user': final String user})
-            {
-              // SAFETY: the store wrote each server as a JSON object.
-              ...server as Map<String, Object?>,
-              'user': jsonEncode(
-                // SAFETY: and its user as one.
-                {...jsonDecode(user) as Map<String, Object?>}
-                  ..remove('permissions'),
-              ),
-            }
-          else
-            server,
-      ];
-      harness.prefs.values['servers'] = jsonEncode(servers);
-    }
-
-    test('still starts offline with the downloads', () async {
-      final first = await signedInOn('a.example');
-      first.session.setOfflineMode(on: true);
-      await first.quit();
-      forgetPermissions(first);
-
-      final again = Harness(prefs: first.prefs, secrets: first.secrets);
-      again.backend
+  group('naming the client', () {
+    test('a failed identify request leaves the session signed in', () async {
+      final harness = Harness();
+      harness.backend
         ..hosts.add('a.example')
+        ..unnamed.add('a.example')
         ..tokens['token-a'] = 'ada';
-      await again.launch();
-      addTearDown(again.quit);
+      await harness.launch();
+      addTearDown(harness.quit);
+      await harness.session.connect('a.example');
+      await harness.until<SignedOut>();
 
-      final offline = again.auth;
-      expect(offline, isA<Offline>());
-      expect((offline as Offline).user.username, 'ada');
-      expect(offline.user.permissions, isEmpty);
-      expect(again.container.read(savedServersProvider).single.user, isNotNull);
+      harness.session.signedIn(appSession('token-a', 'ada'));
+      await harness.until<SignedIn>();
+      await harness.untilRequests(
+        (_) => harness.backend.to('a.example', _identify).isNotEmpty,
+      );
+      await harness.settle();
 
-      again.session.setOfflineMode(on: false);
-      await again.until<SignedIn>();
-    });
-
-    test('stays signed in, and the server\'s answer is saved', () async {
-      final first = await signedInOn('a.example');
-      await first.quit();
-      forgetPermissions(first);
-
-      final again = Harness(prefs: first.prefs, secrets: first.secrets);
-      again.backend
-        ..hosts.add('a.example')
-        ..tokens['token-a'] = 'ada';
-      await again.launch();
-      addTearDown(again.quit);
-
-      // While the check is out, the server list still has the account.
-      expect(again.container.read(savedServersProvider).single.user, isNotNull);
-      final signedIn = await again.until<SignedIn>();
-      expect(signedIn.user.username, 'ada');
-      await again.settle();
-      final saved = jsonDecode(again.prefs.values['servers']! as String);
-      expect(saved, [containsPair('user', contains('"permissions":[]'))]);
+      expect(harness.auth, isA<SignedIn>());
     });
   });
 
-  group('naming the client', () {
-    test(
-      'an older server that doesn\'t know the request stays signed in',
-      () async {
-        final harness = Harness();
-        harness.backend
-          ..hosts.add('a.example')
-          ..unnamed.add('a.example')
-          ..tokens['token-a'] = 'ada';
-        await harness.launch();
-        addTearDown(harness.quit);
-        await harness.session.connect('a.example');
-        await harness.until<SignedOut>();
+  test('a sign-in screen wears the accent of its own server', () async {
+    SharedPreferencesAsyncPlatform.instance =
+        InMemorySharedPreferencesAsync.empty();
+    final harness = Harness();
+    harness.backend
+      ..hosts.addAll(['a.example', 'b.example'])
+      ..tokens['token-a'] = 'ada'
+      ..accents['a.example'] = {'light': '#c8102e', 'dark': '#e0234a'}
+      ..accents['b.example'] = {'light': '#0b7a4b', 'dark': '#2fbf7f'};
+    await harness.launch();
+    addTearDown(harness.quit);
+    final shown = harness.container.listen(serverAccentsProvider, (_, _) {});
+    await harness.until<NoServer>();
+    expect(shown.read(), isNull);
 
-        harness.session.signedIn(appSession('token-a', 'ada'));
-        await harness.until<SignedIn>();
-        await harness.untilRequests(
-          (_) => harness.backend.to('a.example', _identify).isNotEmpty,
-        );
-        await harness.settle();
+    expect(await harness.session.connect('a.example'), isNull);
+    await harness.until<SignedOut>();
+    expect(shown.read()?.dark, '#e0234a');
+    harness.session.signedIn(appSession('token-a', 'ada'));
+    await harness.until<SignedIn>();
+    expect(shown.read()?.dark, '#e0234a');
 
-        expect(harness.auth, isA<SignedIn>());
-      },
+    harness.session.addServer();
+    expect(await harness.session.connect('b.example'), isNull);
+    final adding = await harness.until<SignedOut>();
+    expect(adding.adding, isTrue);
+    expect(shown.read()?.dark, '#2fbf7f');
+
+    harness.session.cancelAdd();
+    await harness.until<SignedIn>();
+    await harness.untilValue(
+      serverAccentsProvider,
+      (accents) => accents?.dark == '#e0234a',
     );
   });
 }

@@ -5154,9 +5154,9 @@ final class PlaybackPreferences {
     required this.subtitleMode,
     required this.subtitleLanguage,
     required this.rememberSubtitles,
-    this.rememberAudio,
-    this.skipBackSeconds,
-    this.skipForwardSeconds,
+    required this.rememberAudio,
+    required this.skipBackSeconds,
+    required this.skipForwardSeconds,
   });
 
   factory PlaybackPreferences.fromJson(Object? json) {
@@ -5166,9 +5166,9 @@ final class PlaybackPreferences {
       subtitleMode: fields['subtitleMode'] as String,
       subtitleLanguage: fields['subtitleLanguage'] as String?,
       rememberSubtitles: fields['rememberSubtitles'] as bool,
-      rememberAudio: fields['rememberAudio'] as bool?,
-      skipBackSeconds: fields['skipBackSeconds'] as int?,
-      skipForwardSeconds: fields['skipForwardSeconds'] as int?,
+      rememberAudio: fields['rememberAudio'] as bool,
+      skipBackSeconds: fields['skipBackSeconds'] as int,
+      skipForwardSeconds: fields['skipForwardSeconds'] as int,
     );
   }
 
@@ -5176,18 +5176,18 @@ final class PlaybackPreferences {
   final String subtitleMode;
   final String? subtitleLanguage;
   final bool rememberSubtitles;
-  final bool? rememberAudio;
-  final int? skipBackSeconds;
-  final int? skipForwardSeconds;
+  final bool rememberAudio;
+  final int skipBackSeconds;
+  final int skipForwardSeconds;
 
   JsonMap toJson() => {
     'audioLanguage': audioLanguage,
     'subtitleMode': subtitleMode,
     'subtitleLanguage': subtitleLanguage,
     'rememberSubtitles': rememberSubtitles,
-    'rememberAudio': ?rememberAudio,
-    'skipBackSeconds': ?skipBackSeconds,
-    'skipForwardSeconds': ?skipForwardSeconds,
+    'rememberAudio': rememberAudio,
+    'skipBackSeconds': skipBackSeconds,
+    'skipForwardSeconds': skipForwardSeconds,
   };
 }
 
@@ -6010,7 +6010,7 @@ final class DownloadPlan {
     required this.segmentSeconds,
     required this.video,
     required this.audio,
-    this.subtitles,
+    required this.subtitles,
     required this.burnIn,
   });
 
@@ -6023,10 +6023,7 @@ final class DownloadPlan {
       segmentSeconds: (fields['segmentSeconds'] as num).toDouble(),
       video: DownloadPlanVideo.fromJson(fields['video']),
       audio: readList(fields['audio'], DownloadPlanAudio.fromJson),
-      subtitles: readNullable(
-        fields['subtitles'],
-        (value) => readList(value, DownloadPlanSubtitle.fromJson),
-      ),
+      subtitles: readList(fields['subtitles'], DownloadPlanSubtitle.fromJson),
       burnIn: readNullable(fields['burnIn'], DownloadPlanBurnIn.fromJson),
     );
   }
@@ -6037,7 +6034,7 @@ final class DownloadPlan {
   final double segmentSeconds;
   final DownloadPlanVideo video;
   final List<DownloadPlanAudio> audio;
-  final List<DownloadPlanSubtitle>? subtitles;
+  final List<DownloadPlanSubtitle> subtitles;
   final DownloadPlanBurnIn? burnIn;
 
   JsonMap toJson() => {
@@ -6047,7 +6044,7 @@ final class DownloadPlan {
     'segmentSeconds': segmentSeconds,
     'video': video.toJson(),
     'audio': audio.map((item) => item.toJson()).toList(),
-    'subtitles': ?subtitles?.map((item) => item.toJson()).toList(),
+    'subtitles': subtitles.map((item) => item.toJson()).toList(),
     'burnIn': burnIn?.toJson(),
   };
 }

@@ -22,7 +22,7 @@
     "apps/web/src/routeTree.gen.ts",
     "packages/db/drizzle/**",
     "data/**",
-    "dist/**",
+    "**/dist/**",
     "node_modules/**",
     "pnpm-lock.yaml"
   ]

@@ -753,8 +753,7 @@ final class SessionNotifier extends Notifier<SessionState> {
   }
 
   /// Tells the server [Device.clientName] for the session, as every client
-  /// does when it starts. It's only ever shown, so a failure, or a server
-  /// from before it asked (a 404), is let go.
+  /// does when it starts. It's only ever shown, so failures are ignored.
   void _identify(MatineeApi client) {
     unawaited(
       client.account.sessions

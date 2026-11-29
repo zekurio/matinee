@@ -1,5 +1,11 @@
 import type { FeaturedTitle } from "@matinee/contracts"
-import { mediaItem, title, type TitleRow, watchProgress } from "@matinee/db"
+import {
+  mediaItem,
+  type MediaItemRow,
+  title,
+  type TitleRow,
+  watchProgress,
+} from "@matinee/db"
 import {
   and,
   asc,
@@ -31,8 +37,10 @@ import {
 import { anyOf, arg, db } from "../db"
 import { releaseSession } from "../media/hls"
 import {
+  episodeOf,
   episodeOrder,
   inSeason,
+  isMainFile,
   nextItem,
   publicItems,
   reverseEpisodeOrder,
@@ -249,7 +257,12 @@ export const playback = {
       if (!row) {
         throw notFound("This title isn't in any library. Reload the page.")
       }
-      const files = and(eq(mediaItem.titleId, row.id), inSeason(input.season))
+      // A title's extras stay as they are; one can be marked on its own.
+      const files = and(
+        eq(mediaItem.titleId, row.id),
+        isMainFile,
+        inSeason(input.season),
+      )
       if (input.watched) {
         await markWatched(context.user.id, files, input.watchedAt)
       } else {
@@ -276,9 +289,9 @@ const inProgress = db
   .limit(arg("limit"))
   .prepare("continue_watching")
 
-// The most recently finished file of each show or folder. Movies have
-// nothing after them. Hidden specials don't count, so the show goes on
-// from the episode before them.
+// The most recently finished episode of each show or folder. Movies have
+// nothing after them. Hidden specials and extras don't count, so the show
+// goes on from the episode before them.
 const lastFinished = db
   .selectDistinctOn([mediaItem.titleId], {
     titleId: mediaItem.titleId,
@@ -296,6 +309,7 @@ const lastFinished = db
       eq(watchProgress.userId, arg("userId")),
       eq(watchProgress.completed, true),
       ne(title.kind, "movie"),
+      isMainFile,
       shownFilesArg,
     ),
   )
@@ -306,8 +320,9 @@ const lastFinished = db
   )
   .prepare("last_finished")
 
-// The files after a position in a title, less hidden specials. A few
-// extra skip over any the user already watched or started.
+// The episodes after a position in a title, less hidden specials. A few
+// extra skip over any the user already watched or started, and other
+// versions of the one at the position.
 // ACCESS: Files are keyed by a visible title from lastFinished.
 const filesAfter = db
   .select()
@@ -316,6 +331,7 @@ const filesAfter = db
     and(
       eq(mediaItem.titleId, arg("titleId")),
       sql`${position} > (${arg("season")}::int, ${arg("episode")}::int, ${arg("path")}::text)`,
+      isMainFile,
       shownFilesArg,
     ),
   )
@@ -463,7 +479,7 @@ export const home = {
 async function* watchedShows(viewer: Viewer): AsyncGenerator<{
   titleId: string
   lastWatchedAt: Date
-  next: typeof mediaItem.$inferSelect | null
+  next: MediaItemRow | null
 }> {
   const finished = await lastFinished.execute({
     userId: viewer.id,
@@ -487,13 +503,28 @@ async function* watchedShows(viewer: Viewer): AsyncGenerator<{
         })
       : []
     const state = new Map(started.map((s) => [s.id, s.completed]))
+    // An episode is watched when any version of it is, and started when
+    // any is started.
+    const episodes = new Map<string, boolean>()
+    for (const candidate of candidates) {
+      const completed = state.get(candidate.id)
+      if (completed === undefined) continue
+      const key = episodeOf(candidate)
+      episodes.set(key, completed || episodes.get(key) === true)
+    }
+    const sameEpisode = (file: MediaItemRow) =>
+      row.seasonNumber !== null &&
+      row.episodeNumber !== null &&
+      file.seasonNumber === row.seasonNumber &&
+      file.episodeNumber === row.episodeNumber
     const next = candidates.find(
-      (candidate) => state.get(candidate.id) !== true,
+      (candidate) =>
+        !sameEpisode(candidate) && episodes.get(episodeOf(candidate)) !== true,
     )
     yield {
       titleId: row.titleId,
       lastWatchedAt: row.updatedAt,
-      next: next && state.get(next.id) === undefined ? next : null,
+      next: next && !episodes.has(episodeOf(next)) ? next : null,
     }
   }
 }

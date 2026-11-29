@@ -8,7 +8,9 @@
 import { writeFileSync } from "node:fs"
 import { join } from "node:path"
 
-import { env, setForWorkflow } from "./lib.mjs"
+import { env, escapePropertiesValue, fail, setForWorkflow } from "./lib.mjs"
+
+if (process.argv.length > 2) fail("Usage: node tools/release/keystore.mjs", 2)
 
 const folder = env("RUNNER_TEMP")
 const keystore = join(folder, "matinee.jks")
@@ -23,10 +25,10 @@ writeFileSync(
 writeFileSync(
   properties,
   [
-    `storeFile=${keystore}`,
-    `storePassword=${env("ANDROID_KEYSTORE_PASSWORD")}`,
-    `keyAlias=${env("ANDROID_KEY_ALIAS")}`,
-    `keyPassword=${env("ANDROID_KEY_PASSWORD")}`,
+    `storeFile=${escapePropertiesValue(keystore)}`,
+    `storePassword=${escapePropertiesValue(env("ANDROID_KEYSTORE_PASSWORD"))}`,
+    `keyAlias=${escapePropertiesValue(env("ANDROID_KEY_ALIAS"))}`,
+    `keyPassword=${escapePropertiesValue(env("ANDROID_KEY_PASSWORD"))}`,
     "",
   ].join("\n"),
   onlyOwner,

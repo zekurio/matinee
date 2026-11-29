@@ -1,7 +1,14 @@
 import type { TitleKind } from "@matinee/contracts"
 import { t } from "@matinee/contracts/schema"
-import { titleFeatures } from "@matinee/db"
-import { and, eq, or } from "drizzle-orm"
+import {
+  recommendation,
+  recommendationDismissal,
+  title,
+  titleFeatures,
+  userTitleSignal,
+} from "@matinee/db"
+import { and, eq, lt, notExists, sql } from "drizzle-orm"
+import type { AnyPgColumn } from "drizzle-orm/pg-core"
 
 import { db } from "../db"
 import { env } from "../env"
@@ -37,7 +44,9 @@ export const Feature = t.object({
 })
 /** How long a title's features stay before they're fetched again. */
 const FRESH_MS = 30 * 86400000
-/** Titles read from `title_features` per query, to stay under Postgres's parameter limit. */
+/** How long features nothing uses stay before they're deleted. */
+const UNUSED_MS = 90 * 86400000
+/** Title keys read from `title_features` per statement, a pair each. */
 const CHUNK = 500
 
 /** Fetches a title's features from TMDB into `title_features`. */
@@ -79,19 +88,17 @@ export async function featuresFor(
   const stored = []
   for (let i = 0; i < unique.length; i += CHUNK) {
     const chunk = unique.slice(i, i + CHUNK)
+    // Row-value `IN`: Postgres reads the composite primary key's index
+    // for it, where an `or` per title grows the statement with the list.
     stored.push(
       ...(await db
         .select()
         .from(titleFeatures)
         .where(
-          or(
-            ...chunk.map((ref) =>
-              and(
-                eq(titleFeatures.kind, ref.kind),
-                eq(titleFeatures.tmdbId, ref.tmdbId),
-              ),
-            ),
-          ),
+          sql`(${titleFeatures.kind}, ${titleFeatures.tmdbId}) in (${sql.join(
+            chunk.map((ref) => sql`(${ref.kind}::text, ${ref.tmdbId}::text)`),
+            sql`, `,
+          )})`,
         )),
     )
   }
@@ -116,4 +123,61 @@ export async function featuresFor(
     }),
   )
   return result
+}
+
+/** Whether a row of another table keys the same title. */
+function sameTitle(kind: AnyPgColumn, tmdbId: AnyPgColumn) {
+  return and(eq(kind, titleFeatures.kind), eq(tmdbId, titleFeatures.tmdbId))
+}
+
+/**
+ * Deletes the features of titles nothing uses any more: not watched, not
+ * recommended, not dismissed, and in no library. `title_features` has no
+ * foreign key to point at, so a title taken out of a library, or one only
+ * a request asked for, would otherwise stay for good.
+ */
+export async function forgetUnusedTitleFeatures(): Promise<void> {
+  const cutoff = new Date(Date.now() - UNUSED_MS)
+  await db.delete(titleFeatures).where(
+    and(
+      lt(titleFeatures.fetchedAt, cutoff),
+      notExists(
+        db
+          .select({ one: sql`1` })
+          .from(userTitleSignal)
+          .where(sameTitle(userTitleSignal.kind, userTitleSignal.tmdbId)),
+      ),
+      notExists(
+        db
+          .select({ one: sql`1` })
+          .from(recommendation)
+          .where(sameTitle(recommendation.kind, recommendation.tmdbId)),
+      ),
+      notExists(
+        db
+          .select({ one: sql`1` })
+          .from(recommendationDismissal)
+          .where(
+            sameTitle(
+              recommendationDismissal.kind,
+              recommendationDismissal.tmdbId,
+            ),
+          ),
+      ),
+      // ACCESS: A sweep, not a request path: it keeps the features of any
+      // title a library has, whoever can see it.
+      notExists(
+        db
+          .select({ one: sql`1` })
+          .from(title)
+          .where(
+            and(
+              eq(title.kind, titleFeatures.kind),
+              eq(title.provider, "tmdb"),
+              eq(title.providerId, titleFeatures.tmdbId),
+            ),
+          ),
+      ),
+    ),
+  )
 }

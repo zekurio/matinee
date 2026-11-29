@@ -577,8 +577,7 @@ function kept(filter: ListFilter) {
 
 /**
  * The rows after `cursor` in `mine`'s order: in flight first, then
- * finished, each newest first. A cursor from before that order counts
- * as in flight.
+ * finished, each newest first.
  */
 function mineAfter(cursor: string | undefined, open: SQL) {
   if (!cursor) return undefined

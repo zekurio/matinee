@@ -4,7 +4,7 @@ import {
   type Person,
   type PersonCredit,
 } from "@matinee/contracts"
-import { credit, title, type TitleRow } from "@matinee/db"
+import { credit, person, title, type TitleRow } from "@matinee/db"
 import { and, asc, eq, isNull, ne, or, sql } from "drizzle-orm"
 
 import { visibleTitles } from "../access/visible"
@@ -31,21 +31,16 @@ const KNOWN_FOR = new Map<string, CreditKind>([
 ])
 
 /**
- * Their credits by name. With their TMDB id, a TMDB title's credits go by
- * the id instead, so a namesake's aren't theirs.
+ * Them by name, in any case. With their TMDB id, the person TMDB knows by
+ * it, and of the rest only those TMDB doesn't know, so a namesake there
+ * isn't them.
  */
 function credited(name: string, tmdbId: string | undefined) {
-  if (!tmdbId) return eq(credit.name, name)
+  const byName = eq(sql`lower(${person.name})`, sql`lower(${name})`)
+  if (!tmdbId) return byName
   return or(
-    and(eq(title.provider, "tmdb"), eq(credit.personId, tmdbId)),
-    and(
-      eq(credit.name, name),
-      or(
-        isNull(title.provider),
-        ne(title.provider, "tmdb"),
-        isNull(credit.personId),
-      ),
-    ),
+    and(eq(person.provider, "tmdb"), eq(person.providerId, tmdbId)),
+    and(byName, or(isNull(person.provider), ne(person.provider, "tmdb"))),
   )
 }
 
@@ -69,8 +64,8 @@ function mainKind(groups: Grouped[]): CreditKind {
 
 export const people = {
   /**
-   * Credits are matched on the name as the provider spells it, which is
-   * what titles link to.
+   * Credits are matched on the name titles link to, in any case, and on
+   * the TMDB id when the link has one.
    */
   get: authed.people.get.handler(
     async ({ context, input }): Promise<Person> => {
@@ -80,10 +75,12 @@ export const people = {
           kind: credit.kind,
           role: credit.role,
           position: credit.position,
-          photoId: credit.photoId,
-          personId: credit.personId,
+          photoId: person.photoId,
+          provider: person.provider,
+          providerId: person.providerId,
         })
         .from(credit)
+        .innerJoin(person, eq(person.id, credit.personId))
         .innerJoin(title, eq(title.id, credit.titleId))
         .where(
           and(visibleTitles(context.user), credited(input.name, input.tmdbId)),
@@ -101,7 +98,7 @@ export const people = {
           provider: row.title.provider,
           providerId: row.title.providerId,
           externalIds: row.title.externalIds,
-          personId: row.personId,
+          personId: row.provider === row.title.provider ? row.providerId : null,
         })),
       }).catch((cause: unknown) => {
         // The library's credits make a page without TMDB.

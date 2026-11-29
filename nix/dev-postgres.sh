@@ -55,7 +55,9 @@ start() {
     >/dev/null \
     3>&- 4>&- 5>&- 6>&- 7>&- 8>&- 9>&-
 
-  createdb -h "$run" -U "$user" "$db" >/dev/null 2>&1 9>&- || true
+  if ! psql -h "$run" -U "$user" -d postgres -tAc "SELECT 1 FROM pg_database WHERE datname = '$db'" 9>&- | grep -qx 1; then
+    createdb -h "$run" -U "$user" "$db" >/dev/null 9>&-
+  fi
 }
 
 stop() {

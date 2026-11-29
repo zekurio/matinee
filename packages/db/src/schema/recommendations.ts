@@ -1,5 +1,7 @@
-import type { TitleKind } from "@matinee/contracts"
+import { TITLE_KINDS, type TitleKind } from "@matinee/contracts"
+import { sql } from "drizzle-orm"
 import {
+  check,
   date,
   doublePrecision,
   index,
@@ -13,7 +15,7 @@ import {
   uuid,
 } from "drizzle-orm/pg-core"
 
-import { createdAt } from "./columns"
+import { createdAt, inValues } from "./columns"
 import { title } from "./library"
 import { user } from "./users"
 
@@ -74,7 +76,11 @@ export const titleFeatures = pgTable(
   },
   (t) => [
     primaryKey({ columns: [t.kind, t.tmdbId] }),
-    index("title_features_fetched_idx").on(t.fetchedAt),
+    check("title_features_kind_check", inValues(t.kind, TITLE_KINDS)),
+    check(
+      "title_features_bounds_check",
+      sql`(${t.rating} is null or (${t.rating} >= 0 and ${t.rating} <= 10)) and ${t.votes} >= 0 and ${t.popularity} >= 0 and (${t.runtimeMinutes} is null or ${t.runtimeMinutes} >= 0)`,
+    ),
   ],
 )
 
@@ -112,7 +118,18 @@ export const userTitleSignal = pgTable(
   },
   (t) => [
     primaryKey({ columns: [t.userId, t.kind, t.tmdbId] }),
-    index("user_title_signal_score_idx").on(t.userId, t.score),
+    index("user_title_signal_title_idx")
+      .on(t.titleId)
+      .where(sql`${t.titleId} is not null`),
+    // Scoring reads the other users' titles they like.
+    index("user_title_signal_positive_idx")
+      .on(t.userId)
+      .where(sql`${t.score} > 0`),
+    check("user_title_signal_kind_check", inValues(t.kind, TITLE_KINDS)),
+    check(
+      "user_title_signal_counts_check",
+      sql`${t.watchedSeconds} >= 0 and ${t.plays} >= 0 and ${t.completions} >= 0`,
+    ),
   ],
 )
 
@@ -155,6 +172,10 @@ export const recommendation = pgTable(
   (t) => [
     primaryKey({ columns: [t.userId, t.kind, t.tmdbId] }),
     index("recommendation_score_idx").on(t.userId, t.score),
+    index("recommendation_title_idx")
+      .on(t.titleId)
+      .where(sql`${t.titleId} is not null`),
+    check("recommendation_kind_check", inValues(t.kind, TITLE_KINDS)),
   ],
 )
 
@@ -169,7 +190,10 @@ export const recommendationDismissal = pgTable(
     tmdbId: text().notNull(),
     createdAt: createdAt(),
   },
-  (t) => [primaryKey({ columns: [t.userId, t.kind, t.tmdbId] })],
+  (t) => [
+    primaryKey({ columns: [t.userId, t.kind, t.tmdbId] }),
+    check("recommendation_dismissal_kind_check", inValues(t.kind, TITLE_KINDS)),
+  ],
 )
 
 /** When each user's recommendations were last worked out, and from what. */
@@ -182,6 +206,10 @@ export const recommendationRun = pgTable("recommendation_run", {
   algorithm: text().notNull(),
   computedAt: timestamp({ withTimezone: true }).notNull(),
 })
+
+/** Where recommendations show. */
+export const RECOMMENDATION_SURFACES = ["home", "discover"] as const
+export type RecommendationSurface = (typeof RECOMMENDATION_SURFACES)[number]
 
 /**
  * A recommendation a user was shown, once a day per title and place. What
@@ -197,7 +225,7 @@ export const recommendationImpression = pgTable(
       .references(() => user.id, { onDelete: "cascade" }),
     kind: text().$type<TitleKind>().notNull(),
     tmdbId: text().notNull(),
-    surface: text().$type<"home" | "discover">().notNull(),
+    surface: text().$type<RecommendationSurface>().notNull(),
     /** The row it was in, like `forYou`. */
     rail: text().notNull(),
     /** Its place in the row, from 0. */
@@ -215,7 +243,17 @@ export const recommendationImpression = pgTable(
       t.surface,
       t.day,
     ),
-    index("recommendation_impression_user_idx").on(t.userId, t.shownAt),
+    // Old impressions are swept by age.
+    index("recommendation_impression_shown_idx").on(t.shownAt),
+    check(
+      "recommendation_impression_kind_check",
+      inValues(t.kind, TITLE_KINDS),
+    ),
+    check(
+      "recommendation_impression_surface_check",
+      inValues(t.surface, RECOMMENDATION_SURFACES),
+    ),
+    check("recommendation_impression_position_check", sql`${t.position} >= 0`),
   ],
 )
 

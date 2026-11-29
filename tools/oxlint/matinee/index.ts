@@ -26,7 +26,11 @@ const owners = new Set([
 
 function statementOf(node: ESTree.Node): ESTree.Node {
   let current = node
-  while (!owners.has(current.type) && current.parent.type !== "Program") {
+  while (
+    !owners.has(current.type) &&
+    current.parent &&
+    current.parent.type !== "Program"
+  ) {
     current = current.parent
   }
   return current
@@ -45,7 +49,11 @@ function hasAccessComment(source: SourceCode, node: ESTree.Node): boolean {
         )
     )
       return true
-    if (owners.has(current.type) || current.parent.type === "Program")
+    if (
+      owners.has(current.type) ||
+      !current.parent ||
+      current.parent.type === "Program"
+    )
       return false
     current = current.parent
   }

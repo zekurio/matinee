@@ -23,6 +23,18 @@ brand:
 check:
     nix flake check
 
+# Generate the Flutter app's API client, themes, icons, logo, and strings again
+codegen:
+    pnpm codegen
+
+# Check the repository's shell scripts with shellcheck
+lint-sh:
+    shellcheck nix/dev-postgres.sh brand/render.sh apps/flutter/ios/version.sh apps/flutter/tvos/scripts/fetch_engine.sh apps/flutter/tvos/scripts/build.sh
+
+# Set pnpmDepsHash in nix/package.nix after pnpm-lock.yaml changes
+update-pnpm-hash:
+    node tools/nix/update-pnpm-hash.mjs
+
 # Set the version, commit and tag it on main, and push, which releases it
-tag version:
-    node tools/release/tag.mjs {{ version }}
+tag *args:
+    node tools/release/tag.mjs {{ args }}

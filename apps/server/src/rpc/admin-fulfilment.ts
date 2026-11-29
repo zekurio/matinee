@@ -5,9 +5,15 @@ import type {
   FulfilmentValues,
 } from "@matinee/contracts"
 import { SchemaError, t } from "@matinee/contracts/schema"
-import { fulfilmentConnection, fulfilmentRule, user } from "@matinee/db"
+import {
+  fulfilmentConnection,
+  fulfilmentConnectionFolder,
+  fulfilmentRule,
+  fulfilmentRuleUser,
+  user,
+} from "@matinee/db"
 import { ORPCError } from "@orpc/server"
-import { and, asc, eq, inArray, ne } from "drizzle-orm"
+import { and, asc, eq, inArray, ne, sql } from "drizzle-orm"
 
 import { type Seer, seesLibrary } from "../access/visible"
 import { languagesIn, withCodes } from "../catalog/browse"
@@ -45,12 +51,17 @@ function connectionFailure(cause: unknown): never {
       code: t.string().optional(),
     })
     .safeParse(cause)
-  if (
-    error.success &&
-    (error.data.code === "23505" || error.data.cause?.code === "23505")
-  )
+  const code = error.success
+    ? (error.data.code ?? error.data.cause?.code)
+    : null
+  if (code === "23505")
     throw new ORPCError("CONFLICT", {
       message: "A connection already uses this slug. Choose another slug.",
+    })
+  // A pick of a library that went between the form loading and the save.
+  if (code === "23503")
+    throw new ORPCError("BAD_REQUEST", {
+      message: "Choose a library that exists.",
     })
   throw cause
 }
@@ -77,6 +88,85 @@ function defaults(source: FulfilmentSource, kinds: CatalogRef["kind"][]) {
     defaultMovies: kinds.includes("movie") && source.kinds.includes("movie"),
     defaultShows: kinds.includes("show") && source.kinds.includes("show"),
   }
+}
+
+/**
+ * Turns each folder of `picks` into `bare`, the form the connection keeps
+ * and looks up, giving the last pick for a folder.
+ */
+function barePicks(picks: Record<string, string>) {
+  const wanted = new Map<string, string>()
+  for (const [folder, libraryId] of Object.entries(picks))
+    wanted.set(bare(folder), libraryId)
+  return wanted
+}
+
+/** Picks the library each folder of `picks` lands in, replacing a pick there. */
+async function placePicks(
+  tx: Transaction,
+  connectionId: string,
+  picks: { folder: string; libraryId: string }[],
+) {
+  if (!picks.length) return
+  await tx
+    .insert(fulfilmentConnectionFolder)
+    .values(picks.map((pick) => ({ connectionId, ...pick })))
+    .onConflictDoUpdate({
+      target: [
+        fulfilmentConnectionFolder.connectionId,
+        fulfilmentConnectionFolder.folder,
+      ],
+      set: { libraryId: sql`excluded.library_id` },
+    })
+}
+
+/** Drops a connection's picks of these folders. */
+async function dropPicks(
+  tx: Transaction,
+  connectionId: string,
+  folders: string[],
+) {
+  if (!folders.length) return
+  await tx
+    .delete(fulfilmentConnectionFolder)
+    .where(
+      and(
+        eq(fulfilmentConnectionFolder.connectionId, connectionId),
+        inArray(fulfilmentConnectionFolder.folder, folders),
+      ),
+    )
+}
+
+/**
+ * Keeps a connection's folder picks in step with the form's. A pick of a
+ * library the viewer can't see was never shown to it, so it stays as it
+ * was rather than being dropped.
+ */
+async function savePicks(
+  tx: Transaction,
+  connectionId: string,
+  picks: Record<string, string>,
+  viewer: Seer,
+) {
+  const wanted = barePicks(picks)
+  const existing = await tx
+    .select()
+    .from(fulfilmentConnectionFolder)
+    .where(eq(fulfilmentConnectionFolder.connectionId, connectionId))
+  await dropPicks(
+    tx,
+    connectionId,
+    existing
+      .filter(
+        (row) => seesLibrary(viewer, row.libraryId) && !wanted.has(row.folder),
+      )
+      .map((row) => row.folder),
+  )
+  await placePicks(
+    tx,
+    connectionId,
+    [...wanted].map(([folder, libraryId]) => ({ folder, libraryId })),
+  )
 }
 
 /**
@@ -115,21 +205,6 @@ async function saveConnection(
     "Choose each of the connection's options.",
   )
   const flags = defaults(source, input.defaultFor)
-  // The viewer was never shown picks of libraries it can't see, so it
-  // can't mean to drop them.
-  const folderLibraries = {
-    ...Object.fromEntries(
-      Object.entries(saved?.folderLibraries ?? {}).filter(
-        ([, library]) => !seesLibrary(viewer, library),
-      ),
-    ),
-    ...Object.fromEntries(
-      Object.entries(input.folderLibraries).map(([folder, library]) => [
-        bare(folder),
-        library,
-      ]),
-    ),
-  }
   const result = await db
     .transaction(async (tx) => {
       const before = await loadRouting(tx)
@@ -155,7 +230,6 @@ async function saveConnection(
         source: input.source,
         settings,
         options,
-        folderLibraries,
         ...flags,
       }
       const [row] = id
@@ -169,6 +243,7 @@ async function saveConnection(
             .values({ ...values, apiKey: apiKey ?? null })
             .returning()
       if (!row) throw new Error("Connection save failed")
+      await savePicks(tx, row.id, input.folderLibraries, viewer)
       const routing = await loadRouting(tx)
       checkLandings(routing, row.id, input.defaultFor, viewer)
       return redactConnection(row, routing, viewer)
@@ -178,11 +253,11 @@ async function saveConnection(
   return result
 }
 
-function ruleOut(row: RuleRow) {
+function ruleOut(row: RuleRow, users: string[]) {
   return {
     id: row.id,
     connectionId: row.connectionId,
-    users: row.users,
+    users,
     genres: row.genres,
     languages: row.languages,
     keywords: row.keywords,
@@ -199,7 +274,23 @@ async function rulesOf(
     .from(fulfilmentRule)
     .where(eq(fulfilmentRule.connectionId, connectionId))
     .orderBy(asc(fulfilmentRule.position), asc(fulfilmentRule.createdAt))
-  return rows.map(ruleOut)
+  if (!rows.length) return []
+  const named = await tx
+    .select()
+    .from(fulfilmentRuleUser)
+    .where(
+      inArray(
+        fulfilmentRuleUser.ruleId,
+        rows.map((row) => row.id),
+      ),
+    )
+  const usersByRule = new Map<string, string[]>()
+  for (const row of named) {
+    const users = usersByRule.get(row.ruleId) ?? []
+    users.push(row.userId)
+    usersByRule.set(row.ruleId, users)
+  }
+  return rows.map((row) => ruleOut(row, usersByRule.get(row.id) ?? []))
 }
 
 /**
@@ -245,61 +336,80 @@ async function saveRule(viewer: Seer, input: FulfilmentRuleInput, id?: string) {
       })
   }
   const folder = source.ruleFolder?.(settings) ?? null
-  const row = await db.transaction(async (tx: Transaction) => {
-    requireEditable(await loadRouting(tx), connection.id, viewer)
-    if (folder && input.folderLibraryId !== undefined) {
-      const picks = { ...connection.folderLibraries }
-      const before = picks[bare(folder)]
-      if (input.folderLibraryId) picks[bare(folder)] = input.folderLibraryId
-      // The viewer wasn't shown a pick of a library it can't see.
-      else if (before && seesLibrary(viewer, before)) delete picks[bare(folder)]
+  const users = [...new Set(input.users)]
+  const result = await db
+    .transaction(async (tx: Transaction) => {
+      requireEditable(await loadRouting(tx), connection.id, viewer)
+      if (folder && input.folderLibraryId !== undefined) {
+        if (input.folderLibraryId)
+          await placePicks(tx, connection.id, [
+            { folder: bare(folder), libraryId: input.folderLibraryId },
+          ])
+        else {
+          const [picked] = await tx
+            .select()
+            .from(fulfilmentConnectionFolder)
+            .where(
+              and(
+                eq(fulfilmentConnectionFolder.connectionId, connection.id),
+                eq(fulfilmentConnectionFolder.folder, bare(folder)),
+              ),
+            )
+          // The viewer wasn't shown a pick of a library it can't see.
+          if (picked && seesLibrary(viewer, picked.libraryId))
+            await dropPicks(tx, connection.id, [picked.folder])
+        }
+      }
+      const values = {
+        matchUsers: users.length > 0,
+        genres: [...new Set(input.genres)],
+        languages: [...new Set(input.languages)],
+        keywords: input.keywords.filter(
+          (keyword, index, all) =>
+            all.findIndex((each) => each.id === keyword.id) === index,
+        ),
+        settings,
+      }
+      let saved: RuleRow | undefined
+      if (id) {
+        ;[saved] = await tx
+          .update(fulfilmentRule)
+          .set({ ...values, updatedAt: new Date() })
+          .where(
+            and(
+              eq(fulfilmentRule.id, id),
+              eq(fulfilmentRule.connectionId, connection.id),
+            ),
+          )
+          .returning()
+        if (!saved)
+          throw new ORPCError("NOT_FOUND", { message: "Rule not found." })
+      } else {
+        const existing = await rulesOf(connection.id, tx)
+        ;[saved] = await tx
+          .insert(fulfilmentRule)
+          .values({
+            ...values,
+            connectionId: connection.id,
+            position: existing.length,
+          })
+          .returning()
+      }
+      if (!saved) throw new Error("Rule save failed")
       await tx
-        .update(fulfilmentConnection)
-        .set({ folderLibraries: picks })
-        .where(eq(fulfilmentConnection.id, connection.id))
-    }
-    const values = {
-      users: [...new Set(input.users)],
-      genres: [...new Set(input.genres)],
-      languages: [...new Set(input.languages)],
-      keywords: input.keywords.filter(
-        (keyword, index, all) =>
-          all.findIndex((each) => each.id === keyword.id) === index,
-      ),
-      settings,
-    }
-    let saved: RuleRow | undefined
-    if (id) {
-      ;[saved] = await tx
-        .update(fulfilmentRule)
-        .set({ ...values, updatedAt: new Date() })
-        .where(
-          and(
-            eq(fulfilmentRule.id, id),
-            eq(fulfilmentRule.connectionId, connection.id),
-          ),
-        )
-        .returning()
-      if (!saved)
-        throw new ORPCError("NOT_FOUND", { message: "Rule not found." })
-    } else {
-      const existing = await rulesOf(connection.id, tx)
-      ;[saved] = await tx
-        .insert(fulfilmentRule)
-        .values({
-          ...values,
-          connectionId: connection.id,
-          position: existing.length,
-        })
-        .returning()
-    }
-    if (!saved) throw new Error("Rule save failed")
-    const routing = await loadRouting(tx)
-    checkLandings(routing, connection.id, [], viewer)
-    return saved
-  })
+        .delete(fulfilmentRuleUser)
+        .where(eq(fulfilmentRuleUser.ruleId, saved.id))
+      if (users.length)
+        await tx
+          .insert(fulfilmentRuleUser)
+          .values(users.map((userId) => ({ ruleId: saved.id, userId })))
+      const routing = await loadRouting(tx)
+      checkLandings(routing, connection.id, [], viewer)
+      return { row: saved, users }
+    })
+    .catch(connectionFailure)
   events.publish("fulfilment", undefined)
-  return ruleOut(row)
+  return ruleOut(result.row, result.users)
 }
 
 /** The language to name genres and languages in: the default library's for a kind. */

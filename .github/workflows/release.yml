@@ -31,6 +31,34 @@ jobs:
       - name: check the tag against package.json and main
         run: node tools/release/version.mjs
 
+  # The checks ci.yml ran on main, again on the tagged commit.
+  verify:
+    name: pnpm verify
+    needs: version
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: set up pnpm
+        uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+
+      - name: set up node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: verify
+        run: pnpm verify
+
   server:
     name: server package
     needs: version
@@ -85,6 +113,14 @@ jobs:
           extra_nix_config: |
             experimental-features = nix-command flakes
 
+      # Pulls only, to fetch the flake's inputs faster. The shell holds the
+      # unfree Android SDK, which mustn't go to the public cache.
+      - name: set up cachix
+        uses: cachix/cachix-action@38b082610b782e7e93e209c35fd730d399dee866 # v17
+        with:
+          name: zekurio
+          skipPush: true
+
       - name: write the keystore
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -94,8 +130,8 @@ jobs:
         run: node tools/release/keystore.mjs
 
       # No Gradle cache: a release builds from the tagged sources alone.
-      - name: test the android side
-        run: nix develop .#flutter -c just flutter android-test
+      - name: check flutter and test android
+        run: nix develop .#flutter -c bash -euo pipefail -c 'just flutter check && just flutter android-test'
 
       - name: build the apks, check their signatures, and name them
         run: nix develop .#flutter -c node tools/release/apk.mjs "$RUNNER_TEMP/release"
@@ -113,11 +149,13 @@ jobs:
 
   publish:
     name: draft github release
-    needs: [version, server, android]
+    needs: [version, verify, server, android]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
       contents: write
+      id-token: write
+      attestations: write
 
     steps:
       - name: download the apks
@@ -126,10 +164,22 @@ jobs:
           name: apks
           path: release
 
-      # A draft: try the APKs on a phone and a TV, then publish it.
+      # Signs where each file was built, for `gh attestation verify`.
+      - name: attest the build provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: release/*
+
+      # A draft: try the APKs on a phone and a TV, then publish it. A rerun
+      # replaces the files of the draft the first run made.
       - name: create the draft release
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           TAG: ${{ github.ref_name }}
-        run: gh release create "$TAG" release/* --draft --verify-tag --generate-notes --title "$TAG"
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" release/* --clobber
+          else
+            gh release create "$TAG" release/* --draft --verify-tag --generate-notes --title "$TAG"
+          fi

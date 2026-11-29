@@ -339,10 +339,6 @@ class PlaybackSession extends ChangeNotifier implements PlayerSitting {
         ),
       );
       if (!_current(request)) return;
-      // A fallback must make progress even if an older server ignores failed.
-      if (_failed.contains(next.method)) {
-        throw const ApiException(status: 422, code: playbackUnplayable);
-      }
       final url = _serverUrl(next.url);
       final reuse =
           !forceReload && previous != null && _sameSource(previous, next);

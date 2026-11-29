@@ -2,6 +2,8 @@ import {
   ACCESS_LEVELS,
   type AccessOverride,
   type AccessPolicy,
+  grantsPermissions,
+  holdsPermission,
   type ManagedAccess,
   type ManagedArea,
   MANAGES_EVERYTHING,
@@ -257,4 +259,25 @@ export function toAccess(policy: AccessPolicy, admin = false): Access {
     transcode: policy.transcode,
     maxStreams: policy.maxStreams,
   }
+}
+
+export type CredentialScope =
+  | { kind: "session" }
+  | { kind: "apiToken"; permissions: readonly Permission[] }
+
+/**
+ * Whether an account with `accessPermissions` authenticating via `credential`
+ * may exercise `permission`. An API token can only narrow the account's
+ * permissions, never expand them.
+ */
+export function allowsPermission(
+  accessPermissions: readonly Permission[],
+  credential: CredentialScope,
+  permission: Permission,
+): boolean {
+  if (!holdsPermission(accessPermissions, permission)) return false
+  return (
+    credential.kind === "session" ||
+    grantsPermissions(credential.permissions, [permission])
+  )
 }

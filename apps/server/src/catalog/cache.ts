@@ -286,6 +286,28 @@ export async function forgetBrowsedPages() {
     )
 }
 
+/** How long any provider answer stays after it was fetched. */
+const CACHE_KEPT_DAYS = 30
+
+/**
+ * Deletes everything the cache holds that nobody will ask for again: the
+ * browsed pages and search results of `forgetBrowsedPages`, and any entry,
+ * details and feeds included, fetched more than a month ago. A month-old
+ * answer is only worth keeping while the provider is down, and without
+ * this, one per title and language stays for good.
+ */
+export async function forgetStaleCache() {
+  await forgetBrowsedPages()
+  await db
+    .delete(providerCache)
+    .where(
+      lt(
+        providerCache.fetchedAt,
+        new Date(Date.now() - CACHE_KEPT_DAYS * 86400000),
+      ),
+    )
+}
+
 /** A kind's genres in a language, kept as long as a lookup. */
 export function genreProvider(kind: CatalogRef["kind"], language: string) {
   return cached(

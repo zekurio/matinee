@@ -15,6 +15,7 @@
   nil,
   jellyfin-ffmpeg,
   just,
+  shellcheck,
 }:
 let
   pnpmPackage = import ./pnpm.nix { inherit pnpm_11; };
@@ -39,6 +40,7 @@ mkShell {
     nil
     jellyfin-ffmpeg
     just
+    shellcheck
     postgres
   ];
 

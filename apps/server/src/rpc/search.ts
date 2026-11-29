@@ -1,5 +1,5 @@
 import type { PersonSummary } from "@matinee/contracts"
-import { credit, title, user } from "@matinee/db"
+import { credit, person, title, user } from "@matinee/db"
 import { and, asc, desc, eq, ilike, or, sql } from "drizzle-orm"
 
 import { type Seer, visibleTitles } from "../access/visible"
@@ -24,9 +24,11 @@ async function findPeople(
   const titleCount = sql<number>`count(distinct ${credit.titleId})`.mapWith(
     Number,
   )
+  const nameKey = sql`lower(${person.name})`
+  const shownName = sql<string>`min(${person.name})`
   const rows = await db
     .select({
-      name: credit.name,
+      name: shownName,
       // Ties go to the first kind in order, which matches `CREDIT_KINDS`.
       kind: sql`mode() within group (order by ${credit.kind})`.mapWith(
         credit.kind,
@@ -34,18 +36,21 @@ async function findPeople(
       // The portrait from the credit billed highest.
       photoId: sql<
         string | null
-      >`(array_agg(${credit.photoId} order by ${credit.position}) filter (where ${credit.photoId} is not null))[1]`,
+      >`(array_agg(${person.photoId} order by ${credit.position}) filter (where ${person.photoId} is not null))[1]`,
       titleCount,
     })
-    .from(credit)
+    .from(person)
+    .innerJoin(credit, eq(credit.personId, person.id))
     .innerJoin(title, eq(title.id, credit.titleId))
-    .where(and(visibleTitles(viewer), ilike(credit.name, `%${escaped}%`)))
-    .groupBy(credit.name)
+    .where(and(visibleTitles(viewer), ilike(person.name, `%${escaped}%`)))
+    // Case-insensitively by name, matching `people.get`, so one person
+    // two providers know is one result.
+    .groupBy(nameKey)
     .orderBy(
-      sql`${credit.name} ilike ${`${escaped}%`} desc`,
-      sql`${credit.name} ilike ${`% ${escaped}%`} desc`,
+      sql`${shownName} ilike ${`${escaped}%`} desc`,
+      sql`${shownName} ilike ${`% ${escaped}%`} desc`,
       desc(titleCount),
-      asc(credit.name),
+      asc(nameKey),
     )
     .limit(limit)
   const art = await placeholders(rows.map((row) => row.photoId))

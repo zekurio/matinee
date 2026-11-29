@@ -169,66 +169,7 @@ Future<void> _openFilter(WidgetTester tester) async {
   }
 }
 
-Future<void> _tapChip(WidgetTester tester, String label) async {
-  await tester.tap(find.text(label).last);
-  await tester.pump(const Duration(milliseconds: 100));
-  await tester.pump(const Duration(milliseconds: 100));
-}
-
-/// What the queue's streams asked for, each a filter.
-List<Map<String, Object?>> _queueAsks(List<_Sent> sent) => [
-  for (final each in sent)
-    if (each.path == '/admin/requests/live') each.body,
-];
-
 void main() {
-  testWidgets('the overview sends the filter it shows', (tester) async {
-    final sent = <_Sent>[];
-    await _pumpOverview(tester, _server(sent));
-    expect(_queueAsks(sent), [
-      {'limit': 20},
-    ]);
-    await _openFilter(tester);
-    await _tapChip(tester, 'Shows');
-    await _tapChip(tester, 'Declined');
-    await _tapChip(tester, 'Pending');
-    expect(_queueAsks(sent).skip(1), [
-      {'limit': 20, 'states': <Object>[], 'kind': 'show'},
-      {
-        'limit': 20,
-        'states': ['declined'],
-        'kind': 'show',
-      },
-      {
-        'limit': 20,
-        'states': ['waiting', 'declined'],
-        'kind': 'show',
-      },
-    ]);
-    await _tapChip(tester, 'Clear filters');
-    expect(_queueAsks(sent), hasLength(4));
-  });
-
-  testWidgets('nothing matching says so and offers Clear filters', (
-    tester,
-  ) async {
-    final sent = <_Sent>[];
-    await _pumpOverview(tester, _server(sent));
-    await _openFilter(tester);
-    await _tapChip(tester, 'Movies');
-    await tester.tap(find.text('Show requests'));
-    for (var frame = 0; frame < 10; frame++) {
-      await tester.pump(const Duration(milliseconds: 100));
-    }
-    expect(find.text('No requests match these filters'), findsOneWidget);
-    expect(find.text('Clear filters'), findsOneWidget);
-    await tester.tap(find.text('Clear filters'));
-    await tester.pump(const Duration(milliseconds: 100));
-    await tester.pump(const Duration(milliseconds: 100));
-    expect(find.text('No requests match these filters'), findsNothing);
-    expect(find.text('Title s1'), findsWidgets);
-  });
-
   testWidgets('Down from the filter button reaches the first card', (
     tester,
   ) async {

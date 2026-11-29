@@ -1,9 +1,4 @@
-import {
-  grantsPermissions,
-  holdsPermission,
-  type Permission,
-  type User,
-} from "@matinee/contracts"
+import type { Permission, User } from "@matinee/contracts"
 import type { UserRow } from "@matinee/db"
 import type { Context } from "hono"
 
@@ -17,7 +12,7 @@ import { connectionOf } from "../network/connection"
 import { networkRules } from "../network/settings"
 import { partyShare } from "../party/state"
 import { accessOf } from "./groups"
-import type { Access } from "./policy"
+import { type Access, allowsPermission } from "./policy"
 
 /**
  * The signed-in user with what they may open. Request code that reads
@@ -36,11 +31,10 @@ export async function viewerOf(user: SessionUser): Promise<Viewer> {
  * does what its account can't, nor what it wasn't given.
  */
 export function can(viewer: Viewer, permission: Permission): boolean {
-  if (!holdsPermission(viewer.access.permissions, permission)) return false
-  const { credential } = viewer
-  return (
-    credential.kind === "session" ||
-    grantsPermissions(credential.permissions, [permission])
+  return allowsPermission(
+    viewer.access.permissions,
+    viewer.credential,
+    permission,
   )
 }
 

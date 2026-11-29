@@ -68,6 +68,9 @@ PlaybackPreferences _prefs(String mode, {String? language}) =>
       subtitleMode: mode,
       subtitleLanguage: language,
       rememberSubtitles: false,
+      rememberAudio: true,
+      skipBackSeconds: defaultSkipSeconds,
+      skipForwardSeconds: defaultSkipSeconds,
     );
 
 const _server = 'https://media.example.com/';

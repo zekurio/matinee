@@ -1,11 +1,15 @@
-import type {
-  PlaybackMethod,
-  PlaybackQuality,
-  TitleKind,
+import {
+  PLAYBACK_METHODS,
+  PLAYBACK_QUALITY_IDS,
+  type PlaybackMethod,
+  type PlaybackQuality,
+  TITLE_KINDS,
+  type TitleKind,
 } from "@matinee/contracts"
 import { sql } from "drizzle-orm"
 import {
   boolean,
+  check,
   doublePrecision,
   index,
   integer,
@@ -16,13 +20,14 @@ import {
   uuid,
 } from "drizzle-orm/pg-core"
 
-import { createdAt } from "./columns"
-
-/** How much of a play's time is known; see `playbackSession.precision`. */
-export type PlayPrecision = "time" | "day" | "none"
+import { createdAt, inValues, nullableInValues } from "./columns"
 import { title } from "./library"
 import { mediaItem } from "./media"
 import { user } from "./users"
+
+/** How much of a play's time is known; see `playbackSession.precision`. */
+export const PLAY_PRECISIONS = ["time", "day", "none"] as const
+export type PlayPrecision = (typeof PLAY_PRECISIONS)[number]
 
 /** Where each user is in each file. One row per user and file. */
 export const watchProgress = pgTable(
@@ -41,6 +46,8 @@ export const watchProgress = pgTable(
   (t) => [
     primaryKey({ columns: [t.userId, t.mediaItemId] }),
     index("watch_progress_recent_idx").on(t.userId, t.updatedAt),
+    index("watch_progress_item_idx").on(t.mediaItemId),
+    check("watch_progress_position_check", sql`${t.positionSeconds} >= 0`),
   ],
 )
 
@@ -66,7 +73,14 @@ export const trackPick = pgTable(
     subtitleTrackId: text(),
     subtitlePickedAt: timestamp({ withTimezone: true }),
   },
-  (t) => [primaryKey({ columns: [t.userId, t.mediaItemId] })],
+  (t) => [
+    primaryKey({ columns: [t.userId, t.mediaItemId] }),
+    index("track_pick_item_idx").on(t.mediaItemId),
+    check(
+      "track_pick_audio_index_check",
+      sql`${t.audioStreamIndex} is null or ${t.audioStreamIndex} >= 0`,
+    ),
+  ],
 )
 
 /** A title a user marked as a favorite. */
@@ -84,6 +98,7 @@ export const favorite = pgTable(
   (t) => [
     primaryKey({ columns: [t.userId, t.titleId] }),
     index("favorite_recent_idx").on(t.userId, t.createdAt),
+    index("favorite_title_idx").on(t.titleId),
   ],
 )
 
@@ -107,6 +122,8 @@ export const favoriteSeason = pgTable(
   (t) => [
     primaryKey({ columns: [t.userId, t.titleId, t.seasonNumber] }),
     index("favorite_season_recent_idx").on(t.userId, t.createdAt),
+    index("favorite_season_title_idx").on(t.titleId),
+    check("favorite_season_number_check", sql`${t.seasonNumber} >= 0`),
   ],
 )
 
@@ -128,6 +145,7 @@ export const favoriteItem = pgTable(
   (t) => [
     primaryKey({ columns: [t.userId, t.mediaItemId] }),
     index("favorite_item_recent_idx").on(t.userId, t.createdAt),
+    index("favorite_item_media_idx").on(t.mediaItemId),
   ],
 )
 
@@ -212,34 +230,45 @@ export const playbackSession = pgTable(
     leftAt: timestamp({ withTimezone: true }),
   },
   (t) => [
-    // The statistics only read these columns, so with them as trailing
-    // keys Postgres answers from the index alone: by time for the server's
-    // statistics, by person and time for profiles and the leaderboard.
-    // Drizzle has no INCLUDE, which would do the same.
-    index("playback_session_started_idx").on(
-      t.startedAt,
-      t.userId,
-      t.watchedSeconds,
-      t.completed,
-      t.titleKind,
-      t.titleId,
-      t.mediaItemId,
-    ),
-    index("playback_session_user_idx").on(
-      t.userId,
-      t.startedAt,
-      t.watchedSeconds,
-      t.completed,
-      t.titleKind,
-      t.titleId,
-      t.mediaItemId,
-    ),
+    // The server's statistics by time, and a person's by time for
+    // profiles and the leaderboard.
+    index("playback_session_started_idx").on(t.startedAt),
+    index("playback_session_user_started_idx").on(t.userId, t.startedAt),
+    index("playback_session_user_updated_idx").on(t.userId, t.updatedAt),
     // Deleting a file or title looks its sessions up by these.
-    index("playback_session_item_idx").on(t.mediaItemId),
-    index("playback_session_title_idx").on(t.titleId),
+    index("playback_session_item_idx")
+      .on(t.mediaItemId)
+      .where(sql`${t.mediaItemId} is not null`),
+    index("playback_session_title_idx")
+      .on(t.titleId)
+      .where(sql`${t.titleId} is not null`),
+    // What's playing now, on the server and for one person.
     index("playback_session_open_idx")
       .on(t.updatedAt)
       .where(sql`${t.endedAt} is null`),
+    index("playback_session_open_user_idx")
+      .on(t.userId, t.updatedAt)
+      .where(sql`${t.endedAt} is null`),
+    check(
+      "playback_session_title_kind_check",
+      nullableInValues(t.titleKind, TITLE_KINDS),
+    ),
+    check(
+      "playback_session_precision_check",
+      inValues(t.precision, PLAY_PRECISIONS),
+    ),
+    check(
+      "playback_session_method_check",
+      inValues(t.method, PLAYBACK_METHODS),
+    ),
+    check(
+      "playback_session_quality_check",
+      nullableInValues(t.quality, PLAYBACK_QUALITY_IDS),
+    ),
+    check(
+      "playback_session_durations_check",
+      sql`${t.positionSeconds} >= 0 and ${t.watchedSeconds} >= 0 and ${t.encodeSeconds} >= 0`,
+    ),
   ],
 )
 
@@ -277,6 +306,11 @@ export const detachedWatchState = pgTable(
   (t) => [
     index("detached_watch_state_keys_idx").using("gin", t.keys),
     index("detached_watch_state_detached_idx").on(t.detachedAt),
+    index("detached_watch_state_user_idx").on(t.userId),
+    check(
+      "detached_watch_state_position_check",
+      sql`${t.positionSeconds} is null or ${t.positionSeconds} >= 0`,
+    ),
   ],
 )
 

@@ -60,24 +60,12 @@ void main() {
     ]);
   });
 
-  group('a saved user', () {
-    test('from before permissions reads with none', () {
-      final old = {...userJson('ada')}..remove('permissions');
-      final user = decodeUser(jsonEncode(old));
+  test('a malformed saved user reads as none', () {
+    final broken = {...userJson('ada')}..remove('username');
 
-      expect(user?.username, 'ada');
-      expect(user?.permissions, isEmpty);
-    });
-
-    test('that lacks anything else still reads as none', () {
-      final broken = {...userJson('ada')}
-        ..remove('permissions')
-        ..remove('username');
-
-      expect(decodeUser(jsonEncode(broken)), isNull);
-      expect(decodeUser('{broken'), isNull);
-      expect(decodeUser('"ada"'), isNull);
-    });
+    expect(decodeUser(jsonEncode(broken)), isNull);
+    expect(decodeUser('{broken'), isNull);
+    expect(decodeUser('"ada"'), isNull);
   });
 
   test('a list that isn\'t JSON reads as none', () async {

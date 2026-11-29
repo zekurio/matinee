@@ -90,7 +90,8 @@ export async function detachWatchState(tx: Tx, items: SQL): Promise<void> {
  * `title`, the parked state that shares a key with them. Each parked row
  * goes to one file, the newest, so other versions of a movie don't turn
  * watched. Where the user has progress on that file too, the later one
- * stays. Returns how many parked rows found their file.
+ * stays. Returns how many parked rows found their file. Parked rows
+ * another call is claiming at the same time stay with it.
  */
 export async function reattachWatchState(scope: SQL): Promise<number> {
   const [parked] = await db
@@ -105,11 +106,19 @@ export async function reattachWatchState(scope: SQL): Promise<number> {
       from ${mediaItem} join ${title} on ${title.id} = ${mediaItem.titleId}
       where ${scope}
     ),
+    -- Refreshes run at once, and two titles can share a key. Each takes
+    -- the parked rows no other has locked, so a row goes to one file.
+    -- Postgres won't lock rows under DISTINCT ON, so this comes first.
+    locked as materialized (
+      select d.* from ${detachedWatchState} as d
+      where exists (select 1 from live where d.keys && live.keys)
+      for update of d skip locked
+    ),
     claims as (
       select distinct on (d.id)
         d.id, d.user_id, live.id as item_id, live.title_id,
         d.position_seconds, d.completed, d.progress_at, d.favorite, d.session_ids
-      from ${detachedWatchState} as d
+      from locked as d
       join live on d.keys && live.keys
       order by d.id, live.created_at desc
     ),

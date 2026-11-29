@@ -79,17 +79,11 @@ export const PlaybackPreferences = t.object({
    * ahead of `subtitleMode` and `subtitleLanguage`. See `playback.tracks`.
    */
   rememberSubtitles: t.boolean(),
-  /**
-   * The same for audio picks, ahead of `audioLanguage`. Saved preferences
-   * from before it existed read as on.
-   */
-  rememberAudio: t.boolean().$default(true),
-  /**
-   * How far back and ahead the skip buttons, keys, and taps move. Saved
-   * preferences from before these existed read with the defaults.
-   */
-  skipBackSeconds: SkipSeconds.$default(DEFAULT_SKIP_SECONDS),
-  skipForwardSeconds: SkipSeconds.$default(DEFAULT_SKIP_SECONDS),
+  /** The same for audio picks, ahead of `audioLanguage`. */
+  rememberAudio: t.boolean(),
+  /** How far back and ahead the skip buttons, keys, and taps move. */
+  skipBackSeconds: SkipSeconds,
+  skipForwardSeconds: SkipSeconds,
 })
 export type PlaybackPreferences = t.infer<typeof PlaybackPreferences>
 

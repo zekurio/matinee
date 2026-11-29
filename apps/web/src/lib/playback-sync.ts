@@ -1,19 +1,13 @@
 import {
   DEFAULT_PLAYBACK_PREFERENCES,
-  DEFAULT_SKIP_SECONDS,
-  LanguageTag,
   type PlaybackPreferences,
-  SkipSeconds,
   type User,
 } from "@matinee/contracts"
-import { t } from "@matinee/contracts/schema"
 import { useQuery } from "@tanstack/solid-query"
-import { createEffect, createMemo } from "solid-js"
 
 import { tr } from "@/i18n"
 import { toast } from "@/kit/toast"
 import { usePendingPlaybackStore } from "@/stores/playback-preferences"
-import { usePlayerPreferencesStore } from "@/stores/player-preferences"
 
 import { client, errorMessage, orpc, queryClient } from "./rpc"
 
@@ -108,107 +102,4 @@ async function flushSave(): Promise<void> {
       saving = null
     })
   await saving
-}
-
-/** Where the player kept the last subtitle pick before the account did. */
-const LEGACY_SUBTITLES_KEY = "matinee.subtitles"
-
-const LegacySubtitles = t.object({
-  enabled: t.boolean(),
-  language: t.string().nullable(),
-})
-
-/** The pick this browser remembered, as preferences, and then forgets it. */
-function takeLegacySubtitles(): Partial<PlaybackPreferences> | null {
-  let stored: string | null = null
-  try {
-    stored = window.localStorage.getItem(LEGACY_SUBTITLES_KEY)
-    window.localStorage.removeItem(LEGACY_SUBTITLES_KEY)
-  } catch {
-    // Storage is off, so there's nothing to bring along.
-  }
-  if (stored === null) return null
-  try {
-    const parsed = LegacySubtitles.safeParse(JSON.parse(stored))
-    if (!parsed.success) return null
-    const language = LanguageTag.safeParse(parsed.data.language)
-    return {
-      // Off kept showing forced tracks, as `forced` does.
-      subtitleMode: parsed.data.enabled ? "always" : "forced",
-      subtitleLanguage: language.success ? language.data : null,
-    }
-  } catch {
-    return null
-  }
-}
-
-/** Where the player kept how far it skipped before the account did. */
-const LEGACY_PLAYER_KEY = "matinee.player"
-
-const LegacySkip = t.object({ skipSeconds: SkipSeconds })
-
-/**
- * How far this browser skipped, and then it forgets it: the player's
- * preferences no longer keep it, so writing them back drops it.
- */
-function takeLegacySkip(): number | null {
-  let stored: string | null = null
-  try {
-    stored = window.localStorage.getItem(LEGACY_PLAYER_KEY)
-  } catch {
-    return null
-  }
-  if (stored === null) return null
-  try {
-    const parsed = LegacySkip.safeParse(JSON.parse(stored))
-    if (!parsed.success) return null
-    // A preference write saves the device settings without the old key.
-    usePlayerPreferencesStore.getState().setDevicePlayback({})
-    return parsed.data.skipSeconds
-  } catch {
-    return null
-  }
-}
-
-/** This browser's old skip, while the account's skips are the defaults. */
-function legacySkip(): number | null {
-  const skip = takeLegacySkip()
-  const current = currentPlaybackPreferences()
-  const untouched =
-    current.skipBackSeconds === DEFAULT_SKIP_SECONDS &&
-    current.skipForwardSeconds === DEFAULT_SKIP_SECONDS
-  return untouched ? skip : null
-}
-
-/**
- * Brings what this browser remembered before the account kept it into the
- * account, as the theme's first sync does: the subtitle pick when the
- * account has no preferences yet, and the skip length when its skips are
- * still the defaults. What the account has already wins, and the browser
- * forgets its own either way.
- */
-export function PlaybackAccountSync() {
-  const session = useQuery(() => orpc.auth.session.queryOptions())
-  const user = () => (session.isSuccess ? session.data?.user : undefined)
-  const userId = createMemo(() => user()?.id ?? null)
-  const unset = createMemo(() => user()?.playback === null)
-
-  createEffect(
-    () => ({ id: userId(), unset: unset() }),
-    ({ id, unset }) => {
-      if (!id) return
-      const legacy = takeLegacySubtitles()
-      const skip = legacySkip()
-      if ((legacy && unset) || skip !== null) {
-        updatePlaybackPreferences({
-          ...(unset ? legacy : null),
-          ...(skip === null
-            ? null
-            : { skipBackSeconds: skip, skipForwardSeconds: skip }),
-        })
-      }
-    },
-  )
-
-  return null
 }

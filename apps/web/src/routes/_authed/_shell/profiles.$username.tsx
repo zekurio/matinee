@@ -56,6 +56,10 @@ import { toast } from "@/kit/toast"
 import { formatMonth } from "@/lib/format"
 import { usePartyRole } from "@/lib/party"
 import { canAny } from "@/lib/permissions"
+import {
+  profileDisplayName as displayName,
+  profileOptions,
+} from "@/lib/profile"
 import { reloadOnEnter } from "@/lib/route-loading"
 import { errorMessage, orpc } from "@/lib/rpc"
 import { useOpenSettings } from "@/lib/settings"
@@ -80,10 +84,6 @@ export const Route = createFileRoute("/_authed/_shell/profiles/$username")({
   component: ProfilePage,
 })
 
-function profileOptions(username: string) {
-  return orpc.profiles.get.queryOptions({ input: { username } })
-}
-
 // The loader runs with the app's code, so the time zone is read when asked
 // for rather than as the app starts.
 function statsOptions(username: string, range: StatsRange) {
@@ -107,10 +107,6 @@ async function preloadProfile(
 /** Whether the page shows the profile's statistics. */
 function statsShown(profile: Profile) {
   return profile.self || profile.sharing.stats
-}
-
-function displayName(profile: Profile): string {
-  return profile.user.displayName ?? profile.user.username
 }
 
 // A profile is never a tab's first page here, so phones always get the bar

@@ -1,16 +1,11 @@
-import { isDeepStrictEqual } from "node:util"
-
 import {
   type TranscodingEnvironmentField,
   TranscodingSettings,
 } from "@matinee/contracts"
-import { setting } from "@matinee/db"
-import { eq } from "drizzle-orm"
 
-import { db } from "../db"
 import { env } from "../env"
-import { log } from "../log"
-import { logOverridden, overridesOf, variableSet } from "../overrides"
+import { variableSet } from "../overrides"
+import { defineSettingStore } from "../settings-store"
 
 /*
  * How the server transcodes, as an admin set it in the app. Jellyfin's
@@ -20,8 +15,6 @@ import { logOverridden, overridesOf, variableSet } from "../overrides"
  * through `saveTranscoding`, so a transcode reads them for free.
  */
 
-const KEY = "transcoding"
-
 const DEVICE_FIELDS = ["vaapiDevice", "qsvDevice"] as const
 
 /** The fields a MATINEE_* variable gives a default for. */
@@ -30,12 +23,6 @@ const VARIABLES = new Map<TranscodingEnvironmentField, string>([
   ["vaapiDevice", "MATINEE_VAAPI_DEVICE"],
   ["qsvDevice", "MATINEE_QSV_DEVICE"],
 ])
-
-const SavedTranscoding = TranscodingSettings.partial()
-type Saved = Partial<TranscodingSettings>
-
-let saved: Saved | null = null
-let loading: Promise<Saved> | null = null
 
 /** Jellyfin's EncodingOptions defaults, and what an empty device means. */
 export function transcodingDefaults(): TranscodingSettings {
@@ -79,13 +66,14 @@ export function transcodingDefaults(): TranscodingSettings {
   }
 }
 
-async function load(): Promise<Saved> {
-  if (saved) return saved
-  loading ??= readSaved().finally(() => {
-    loading = null
-  })
-  return loading
-}
+const store = defineSettingStore<TranscodingSettings>({
+  key: "transcoding",
+  label: "transcoding",
+  schema: TranscodingSettings.partial(),
+  defaults: transcodingDefaults,
+  overridesOnly: true,
+  variables: VARIABLES,
+})
 
 /** The fields the environment sets, which setup doesn't ask for again. */
 export function transcodingFromEnvironment(): TranscodingEnvironmentField[] {
@@ -94,62 +82,21 @@ export function transcodingFromEnvironment(): TranscodingEnvironmentField[] {
     .map(([field]) => field)
 }
 
-async function readSaved(): Promise<Saved> {
-  const [row] = await db.select().from(setting).where(eq(setting.key, KEY))
-  const parsed = SavedTranscoding.safeParse(row?.value ?? {})
-  if (!parsed.success) {
-    log.warn(
-      "Ignoring saved transcoding settings that no longer validate",
-      parsed.error,
-    )
-  }
-  const stored = parsed.success ? parsed.data : {}
-  // Older servers saved the whole form, and a default may have changed to
-  // a saved value since. Neither is an override.
-  const overrides = overridesOf(stored, transcodingDefaults())
-  if (row && !isDeepStrictEqual(overrides, stored)) await write(overrides)
-  logOverridden(overrides, VARIABLES)
-  saved = overrides
-  return saved
-}
-
 /** The settings in use: saved values over the defaults. */
-export async function transcodingSettings(): Promise<TranscodingSettings> {
-  return { ...transcodingDefaults(), ...(await load()) }
+export function transcodingSettings(): Promise<TranscodingSettings> {
+  return store.read()
 }
 
 /**
- * What differs from the defaults saves. An empty device field drops the
+ * Save what differs from the defaults. An empty device field drops the
  * saved one, so the environment's applies.
  */
-function nextSaved(input: TranscodingSettings): Saved {
-  const next: Saved = { ...input }
+export function saveTranscoding(
+  input: TranscodingSettings,
+): Promise<TranscodingSettings> {
+  const next: Partial<TranscodingSettings> = { ...input }
   for (const key of DEVICE_FIELDS) {
     if (!input[key]) delete next[key]
   }
-  return overridesOf(next, transcodingDefaults())
-}
-
-/** Store the overrides; with none left, the row goes. */
-async function write(next: Saved): Promise<void> {
-  if (Object.keys(next).length === 0) {
-    await db.delete(setting).where(eq(setting.key, KEY))
-    return
-  }
-  await db
-    .insert(setting)
-    .values({ key: KEY, value: next })
-    .onConflictDoUpdate({
-      target: setting.key,
-      set: { value: next, updatedAt: new Date() },
-    })
-}
-
-export async function saveTranscoding(
-  input: TranscodingSettings,
-): Promise<TranscodingSettings> {
-  const next = nextSaved(input)
-  await write(next)
-  saved = next
-  return { ...transcodingDefaults(), ...next }
+  return store.save(next)
 }

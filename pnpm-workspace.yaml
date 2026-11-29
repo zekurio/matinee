@@ -18,8 +18,6 @@ catalog:
   typebox: 1.4.2
 
 allowBuilds:
-  # Only prints a request for funding.
-  core-js: false
   esbuild: true
   lfa-ponyfill: false
   # Picks between Vue 2 and 3 on install; its default is already Vue 3.
@@ -30,14 +28,6 @@ overrides:
   # deprecated @esbuild-kit packages. Drop this once drizzle-kit stops.
   esbuild: 0.28.2
 
-auditConfig:
-  ignoreGhsas:
-    # picomatch ReDoS, no patched release yet. It only reaches us through
-    # build tooling (vite, and @unhead/bundler under the API docs page's
-    # @scalar packages), which matches our own config's globs, never input.
-    # Drop this once picomatch ships a fix.
-    - GHSA-fc5q-39xc-vjpf
-
-minimumReleaseAgeExclude:
-  - "@tanstack/query-core@5.106.1"
-  - vite@8.3.6
+# Three days, in minutes: a version has to be out a while before an install
+# picks it up, so a hijacked release has time to be pulled.
+minimumReleaseAge: 4320

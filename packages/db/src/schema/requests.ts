@@ -1,26 +1,31 @@
-import type {
-  CatalogRef,
-  FulfilmentValues,
-  RemoteRef,
+import {
+  type CatalogRef,
+  FULFILMENT_STATES,
+  type FulfilmentState,
+  type FulfilmentValues,
+  METADATA_PROVIDERS,
+  REQUEST_STATUSES,
+  type RemoteRef,
+  type RequestStatus,
+  TITLE_KINDS,
 } from "@matinee/contracts"
 import { sql } from "drizzle-orm"
 import {
   boolean,
+  check,
   index,
   integer,
   jsonb,
   pgTable,
   primaryKey,
   text,
-  timestamp,
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core"
 
-import { createdAt } from "./columns"
+import { createdAt, inValues, instant, nullableInValues } from "./columns"
 import { artworkRef, library } from "./library"
 import { user } from "./users"
-const instant = () => timestamp({ withTimezone: true })
 
 export const fulfilmentConnection = pgTable(
   "fulfilment_connection",
@@ -43,15 +48,6 @@ export const fulfilmentConnection = pgTable(
     defaultMovies: boolean().notNull().default(false),
     /** Requests for shows go through it. At most one connection is. */
     defaultShows: boolean().notNull().default(false),
-    /**
-     * The library a folder lands in, by folder, picked by an admin because
-     * no library's folder holds it, as when the download manager runs in
-     * a container and sees it under another path.
-     */
-    folderLibraries: jsonb()
-      .$type<Record<string, string>>()
-      .notNull()
-      .default({}),
     /** Saved plaintext secret overrides MATINEE_CONNECTION_<SLUG>_API_KEY. */
     apiKey: text(),
     createdAt: createdAt(),
@@ -64,6 +60,29 @@ export const fulfilmentConnection = pgTable(
     uniqueIndex("fulfilment_default_shows")
       .on(t.defaultShows)
       .where(sql`${t.defaultShows}`),
+  ],
+)
+
+/**
+ * The library a connection's folder lands in, picked by an admin because
+ * no library's folder holds it, as when the download manager runs in a
+ * container and sees it under another path.
+ */
+export const fulfilmentConnectionFolder = pgTable(
+  "fulfilment_connection_folder",
+  {
+    connectionId: uuid()
+      .notNull()
+      .references(() => fulfilmentConnection.id, { onDelete: "cascade" }),
+    /** The folder as the connection names it. */
+    folder: text().notNull(),
+    libraryId: uuid()
+      .notNull()
+      .references(() => library.id, { onDelete: "cascade" }),
+  },
+  (t) => [
+    primaryKey({ columns: [t.connectionId, t.folder] }),
+    index("fulfilment_connection_folder_library_idx").on(t.libraryId),
   ],
 )
 
@@ -81,8 +100,11 @@ export const fulfilmentRule = pgTable(
       .references(() => fulfilmentConnection.id, { onDelete: "cascade" }),
     /** Its place among the connection's rules. The first wins a tie. */
     position: integer().notNull().default(0),
-    /** Accounts whose requests it applies to. */
-    users: jsonb().$type<string[]>().notNull().default([]),
+    /**
+     * It applies only to requests of the accounts in
+     * `fulfilmentRuleUser`. Without, it applies to anyone's.
+     */
+    matchUsers: boolean().notNull().default(false),
     /** TMDB genre ids. */
     genres: jsonb().$type<number[]>().notNull().default([]),
     /** ISO 639-1 codes of the language a title was made in. */
@@ -97,7 +119,27 @@ export const fulfilmentRule = pgTable(
     createdAt: createdAt(),
     updatedAt: createdAt(),
   },
-  (t) => [index("fulfilment_rule_connection_idx").on(t.connectionId)],
+  (t) => [
+    index("fulfilment_rule_connection_idx").on(t.connectionId),
+    check("fulfilment_rule_position_check", sql`${t.position} >= 0`),
+  ],
+)
+
+/** An account whose requests a rule with `matchUsers` applies to. */
+export const fulfilmentRuleUser = pgTable(
+  "fulfilment_rule_user",
+  {
+    ruleId: uuid()
+      .notNull()
+      .references(() => fulfilmentRule.id, { onDelete: "cascade" }),
+    userId: uuid()
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+  },
+  (t) => [
+    primaryKey({ columns: [t.ruleId, t.userId] }),
+    index("fulfilment_rule_user_user_idx").on(t.userId),
+  ],
 )
 
 export const request = pgTable(
@@ -115,10 +157,7 @@ export const request = pgTable(
     name: text().notNull(),
     year: integer(),
     posterId: artworkRef(),
-    status: text()
-      .$type<"asked" | "approved" | "declined">()
-      .notNull()
-      .default("asked"),
+    status: text().$type<RequestStatus>().notNull().default("asked"),
     /**
      * "notFound" when an admin gave up on it for want of a copy, so a
      * file that turns up anyway still counts as arrived; null for any
@@ -129,7 +168,7 @@ export const request = pgTable(
     declineNote: text(),
     declinedBy: uuid().references(() => user.id, { onDelete: "set null" }),
     declinedAt: instant(),
-    fulfilmentState: text().$type<"queued" | "sent" | "failed">(),
+    fulfilmentState: text().$type<FulfilmentState>(),
     fulfilmentError: text(),
     /** Adapter-owned reference to what the connection made of it. */
     remoteRef: jsonb().$type<RemoteRef>(),
@@ -153,6 +192,28 @@ export const request = pgTable(
     uniqueIndex("request_identity").on(t.libraryId, t.provider, t.providerId),
     index("request_queue_idx").on(t.status, t.fulfilmentState),
     index("request_arrival_idx").on(t.arrivedAt),
+    index("request_external_ids_idx").using("gin", t.externalIds),
+    // Deleting what a request points at finds it by these.
+    index("request_poster_idx")
+      .on(t.posterId)
+      .where(sql`${t.posterId} is not null`),
+    index("request_declined_by_idx")
+      .on(t.declinedBy)
+      .where(sql`${t.declinedBy} is not null`),
+    index("request_connection_idx")
+      .on(t.connectionId)
+      .where(sql`${t.connectionId} is not null`),
+    check("request_kind_check", inValues(t.kind, TITLE_KINDS)),
+    check("request_provider_check", inValues(t.provider, METADATA_PROVIDERS)),
+    check("request_status_check", inValues(t.status, REQUEST_STATUSES)),
+    check(
+      "request_decline_reason_check",
+      nullableInValues(t.declineReason, ["notFound"]),
+    ),
+    check(
+      "request_fulfilment_state_check",
+      nullableInValues(t.fulfilmentState, FULFILMENT_STATES),
+    ),
   ],
 )
 
@@ -167,7 +228,13 @@ export const requestSeason = pgTable(
     arrivedAt: instant(),
     createdAt: createdAt(),
   },
-  (t) => [primaryKey({ columns: [t.requestId, t.number] })],
+  (t) => [
+    primaryKey({ columns: [t.requestId, t.number] }),
+    index("request_season_pending_idx")
+      .on(t.requestId)
+      .where(sql`${t.arrivedAt} is null`),
+    check("request_season_number_check", sql`${t.number} >= 0`),
+  ],
 )
 
 export const requestFollower = pgTable(
@@ -187,9 +254,18 @@ export const requestFollower = pgTable(
   ],
 )
 
-export const providerCache = pgTable("provider_cache", {
-  /** Includes provider, language, operation and all arguments. */
-  key: text().primaryKey(),
-  body: jsonb().notNull(),
-  fetchedAt: createdAt(),
-})
+export const providerCache = pgTable(
+  "provider_cache",
+  {
+    /** Includes provider, language, operation and all arguments. */
+    key: text().primaryKey(),
+    body: jsonb().notNull(),
+    fetchedAt: createdAt(),
+  },
+  // Sweeping stale entries goes by age.
+  (t) => [index("provider_cache_fetched_idx").on(t.fetchedAt)],
+)
+
+export type FulfilmentConnectionFolderRow =
+  typeof fulfilmentConnectionFolder.$inferSelect
+export type FulfilmentRuleUserRow = typeof fulfilmentRuleUser.$inferSelect

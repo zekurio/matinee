@@ -88,7 +88,7 @@ type PlayerPreferencesState = PlayerPreferences & {
   setDevicePlayback: (change: Partial<DevicePlayback>) => void
 }
 
-/** The bare value in localStorage, as earlier versions kept it. */
+/** Read the device's player preferences from localStorage. */
 function load(): PlayerPreferences {
   try {
     const stored = window.localStorage.getItem(PLAYER_KEY)

@@ -5,6 +5,13 @@ set -euo pipefail
 
 if ! command -v resvg >/dev/null || ! command -v oxipng >/dev/null ||
   ! python3 -c 'import fontTools, uharfbuzz' 2>/dev/null; then
+  if [ "${MATINEE_BRAND_SHELL:-}" = "1" ]; then
+    echo "brand/render.sh: required tools (resvg, oxipng, python3 with fontTools/uharfbuzz) are still unavailable" >&2
+    exit 1
+  fi
+  export MATINEE_BRAND_SHELL=1
+  # Nix interpolation inside --expr is intentional.
+  # shellcheck disable=SC2016
   exec nix shell --impure --expr '
     let pkgs = (builtins.getFlake "nixpkgs").legacyPackages.${builtins.currentSystem};
     in [ pkgs.resvg pkgs.oxipng (pkgs.python3.withPackages (p: [ p.fonttools p.uharfbuzz ])) ]

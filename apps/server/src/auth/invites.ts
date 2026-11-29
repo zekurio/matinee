@@ -14,7 +14,7 @@ import {
   user,
   type UserRow,
 } from "@matinee/db"
-import { and, asc, desc, eq, gt, inArray, lte, sql } from "drizzle-orm"
+import { and, asc, desc, eq, gt, inArray, lt, lte, sql } from "drizzle-orm"
 
 import {
   accessIn,
@@ -178,6 +178,14 @@ export async function revokeInvite(id: string): Promise<boolean> {
     .where(eq(invite.id, id))
     .returning({ id: invite.id })
   return rows.length > 0
+}
+
+/**
+ * Deletes the invites that no longer work. `invite_expires_idx` finds
+ * them by age, so the sweep doesn't read the whole table.
+ */
+export async function deleteExpiredInvites(): Promise<void> {
+  await db.delete(invite).where(lt(invite.expiresAt, new Date()))
 }
 
 /**

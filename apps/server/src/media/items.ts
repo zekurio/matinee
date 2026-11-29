@@ -1,3 +1,5 @@
+import { dirname } from "node:path"
+
 import type { MediaItem, TitleSummary } from "@matinee/contracts"
 import {
   episode,
@@ -23,12 +25,18 @@ import { itemLabel } from "./title"
 // How many folders deep a file sits in its library.
 const depth = sql`length(${mediaItem.relativePath}) - length(replace(${mediaItem.relativePath}, '/', ''))`
 
+/** A title's feature or episode, not an extra beside it. */
+export const isMainFile = sql`${mediaItem.role} = 'main'`
+
+const extrasLast = sql`case when ${isMainFile} then 0 else 1 end`
+
 /**
- * Files in episode order: season, episode, then files directly in the
- * title's folder before those in subfolders (a movie before its extras),
- * then path.
+ * Files in episode order: the title's features and episodes before its
+ * extras, then season, episode, files directly in the title's folder
+ * before those in subfolders, then path.
  */
 export const episodeOrder = [
+  sql`${extrasLast} asc`,
   sql`${mediaItem.seasonNumber} asc nulls last`,
   sql`${mediaItem.episodeNumber} asc nulls last`,
   sql`${depth} asc`,
@@ -40,6 +48,7 @@ export const episodeOrder = [
  * this makes the last of them the latest.
  */
 export const reverseEpisodeOrder = [
+  sql`${extrasLast} desc`,
   sql`${mediaItem.seasonNumber} desc nulls first`,
   sql`${mediaItem.episodeNumber} desc nulls first`,
   sql`${depth} desc`,
@@ -99,17 +108,36 @@ const likedTitles = db
   .prepare("liked_titles")
 
 // For an account that hides specials, a show is watched without them,
-// unless it has nothing else.
+// unless it has nothing else. Extras don't count, unless they're all the
+// title has.
 const finished = sql`coalesce(${watchProgress.completed}, false)`
 const hidesSpecials = sql`exists (select 1 from ${user} where ${user.id} = ${arg("userId")} and not ${user.showSpecials})`
 
+/**
+ * What the versions of one feature or episode share: a movie's features
+ * are versions of it, and a show's episodes match by number. Each extra,
+ * and each episode without numbers, stands alone.
+ */
+const watchedAs = sql`case
+  when not ${isMainFile} then ${mediaItem.id}::text
+  when ${title.kind} = 'movie' then ''
+  when ${mediaItem.episodeNumber} is not null
+    then ${mediaItem.seasonNumber} || 'x' || ${mediaItem.episodeNumber}
+  else ${mediaItem.id}::text
+end`
+
+// One row per feature or episode of each title, watched when any version
+// of it is.
 // ACCESS: The caller supplies ids of visible titles for their own watched state.
-const watchedTitles = db
+const watchedParts = db
   .select({
-    id: mediaItem.titleId,
-    watched: sql<boolean>`coalesce(bool_and(${finished}) filter (where not ${hidesSpecials} or ${notSpecial}), bool_and(${finished}))`,
+    titleId: sql<string>`${mediaItem.titleId}`.as("title_id"),
+    main: sql<boolean>`${isMainFile}`.as("main"),
+    notSpecial: sql<boolean>`${notSpecial}`.as("not_special"),
+    done: sql<boolean>`bool_or(${finished})`.as("done"),
   })
   .from(mediaItem)
+  .innerJoin(title, eq(title.id, mediaItem.titleId))
   .leftJoin(
     watchProgress,
     and(
@@ -118,7 +146,19 @@ const watchedTitles = db
     ),
   )
   .where(anyOf(mediaItem.titleId, arg("ids"), "uuid"))
-  .groupBy(mediaItem.titleId)
+  .groupBy(mediaItem.titleId, isMainFile, notSpecial, watchedAs)
+  .as("parts")
+
+const watchedTitles = db
+  .select({
+    id: watchedParts.titleId,
+    watched: sql<boolean>`coalesce(
+      bool_and(${watchedParts.done}) filter (where ${watchedParts.main} and (not ${hidesSpecials} or ${watchedParts.notSpecial})),
+      bool_and(${watchedParts.done}) filter (where ${watchedParts.main}),
+      bool_and(${watchedParts.done}))`,
+  })
+  .from(watchedParts)
+  .groupBy(watchedParts.titleId)
   .prepare("watched_titles")
 
 const itemProgress = db
@@ -360,9 +400,9 @@ export function showFiles(titleId: string): Promise<MediaItemRow[]> {
 }
 
 /**
- * A show's `files` in the order a player steps through them: a hidden
- * special is left out, though `item` itself stays even when it's one, so
- * the file being played can find its neighbours.
+ * A show's `files` in the order a player steps through them: its episodes,
+ * less hidden specials. `item` itself stays even when it's an extra or a
+ * hidden special, so the file being played can find its neighbours.
  */
 export function playedFiles(
   files: readonly MediaItemRow[],
@@ -371,14 +411,48 @@ export function playedFiles(
 ): MediaItemRow[] {
   return files.filter(
     (file) =>
-      viewer.showSpecials || file.seasonNumber !== 0 || file.id === item.id,
+      file.id === item.id ||
+      (file.role === "main" &&
+        (viewer.showSpecials || file.seasonNumber !== 0)),
+  )
+}
+
+/**
+ * Which episode of a show a file is, so its versions share one: its
+ * numbers, or the file itself without them.
+ */
+export function episodeOf(file: MediaItemRow): string {
+  return file.role === "main" &&
+    file.seasonNumber !== null &&
+    file.episodeNumber !== null
+    ? `${file.seasonNumber}x${file.episodeNumber}`
+    : `file:${file.id}`
+}
+
+/**
+ * The version of `target`'s episode among `files` that a player steps to
+ * from `from`: the first one in the same folder, else the first.
+ */
+function versionNear(
+  files: readonly MediaItemRow[],
+  target: MediaItemRow | undefined,
+  from: MediaItemRow,
+): MediaItemRow | undefined {
+  if (!target) return undefined
+  const episode = episodeOf(target)
+  const versions = files.filter((file) => episodeOf(file) === episode)
+  const folder = dirname(from.relativePath)
+  return (
+    versions.find((file) => dirname(file.relativePath) === folder) ??
+    versions[0]
   )
 }
 
 /**
  * The files either side of `item` among its show's `files`, where a
- * player's Previous and Next go. A hidden special doesn't come before or
- * next, though one opened plays.
+ * player's Previous and Next go. They step a whole episode, past other
+ * versions of this one, and over extras and hidden specials, though one
+ * opened plays.
  */
 export function episodeNeighbours(
   files: readonly MediaItemRow[],
@@ -387,8 +461,16 @@ export function episodeNeighbours(
 ) {
   const shown = playedFiles(files, item, viewer)
   const at = shown.findIndex((file) => file.id === item.id)
-  if (at < 0) return { previous: undefined, next: undefined }
-  return { previous: shown[at - 1], next: shown[at + 1] }
+  const current = shown[at]
+  if (!current) return { previous: undefined, next: undefined }
+  const episode = episodeOf(current)
+  const other = (file: MediaItemRow) => episodeOf(file) !== episode
+  const before = shown.slice(0, at).findLast(other)
+  const after = shown.slice(at + 1).find(other)
+  return {
+    previous: versionNear(shown, before, current),
+    next: versionNear(shown, after, current),
+  }
 }
 
 // The user's progress in the title, latest first.
@@ -411,18 +493,22 @@ const titleProgress = db
 
 /**
  * What Play starts in a title: the file in progress, the one after the
- * last watched, or the first.
+ * last watched, or the first. Versions of one episode, or a movie's
+ * versions, count as one: watching either finishes it.
  */
 export async function nextItem(
   row: TitleRow,
   viewer: { id: string; showSpecials: boolean },
 ): Promise<MediaItem | null> {
   const all = await titleFiles.execute({ titleId: row.id })
-  // Hidden specials don't come next, unless they're all the show has.
+  // Extras and hidden specials don't come next, unless they're all the
+  // title has.
+  const main = all.filter((file) => file.role === "main")
+  const features = main.length > 0 ? main : all
   const shown = viewer.showSpecials
-    ? all
-    : all.filter((file) => file.seasonNumber !== 0)
-  const files = shown.length > 0 ? shown : all
+    ? features
+    : features.filter((file) => file.seasonNumber !== 0)
+  const files = shown.length > 0 ? shown : features
   if (files.length === 0) return null
   const ids = new Set(files.map((file) => file.id))
   const userId = viewer.id
@@ -430,16 +516,21 @@ export async function nextItem(
     await titleProgress.execute({ userId, titleId: row.id })
   ).filter((p) => ids.has(p.id))
   const latest = progress[0]
+  const partOf = (file: MediaItemRow) =>
+    row.kind === "movie" && file.role === "main" ? "movie" : episodeOf(file)
   let pick = files[0]
   if (latest) {
     const index = files.findIndex((file) => file.id === latest.id)
     if (latest.completed) {
       // Files marked watched by hand can sit ahead of the latest one, and
       // unwatched ones behind it.
-      const watched = new Set(
+      const completed = new Set(
         progress.filter((p) => p.completed).map((p) => p.id),
       )
-      const unwatched = (file: { id: string }) => !watched.has(file.id)
+      const watched = new Set(
+        files.filter((file) => completed.has(file.id)).map(partOf),
+      )
+      const unwatched = (file: MediaItemRow) => !watched.has(partOf(file))
       pick =
         files.slice(index + 1).find(unwatched) ??
         files.find(unwatched) ??

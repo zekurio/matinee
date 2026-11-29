@@ -2,32 +2,44 @@
 // Convert the web's theme presets to Dart colors. Run with Node 24; with
 // --check, fail instead of writing when lib/kit/theme_presets.g.dart is stale.
 
-import { existsSync, readFileSync, writeFileSync } from "node:fs"
-import { dirname, join } from "node:path"
-import { fileURLToPath } from "node:url"
+import { readFileSync } from "node:fs"
+import { join } from "node:path"
 
-const root = dirname(dirname(fileURLToPath(import.meta.url)))
-const lib = join(root, "../../packages/ui/src/lib")
-const out = join(root, "lib/kit/theme_presets.g.dart")
+import {
+  parseCodegenArgs,
+  syncGeneratedFiles,
+} from "../../../tools/codegen/lib.mjs"
+import { root } from "../../../tools/lib.mjs"
 
-const { MATINEE_THEME } = await import(join(lib, "theme-presets.ts"))
+const { check } = parseCodegenArgs(process.argv.slice(2), {
+  command: "pnpm themes:dart",
+  description:
+    "Generate apps/flutter/lib/kit/theme_presets.g.dart from packages/ui/src/lib/theme-presets.ts.",
+})
+
+const uiLib = join(root, "packages/ui/src/lib")
+const { MATINEE_THEME } = await import(join(uiLib, "theme-presets.ts"))
 // Read as text: the contract's modules import each other without extensions.
 const contract = readFileSync(
-  join(root, "../../packages/contracts/src/theme.ts"),
+  join(root, "packages/contracts/src/theme.ts"),
   "utf8",
 )
 const THEME_COLOR_ROLES = [
   ...(/THEME_COLOR_ROLES = \[([^\]]*)\]/.exec(contract)?.[1] ?? "").matchAll(
     /"(\w+)"/g,
   ),
-].map(([, role]) => role)
+].map(([, role]) => role ?? "")
 if (THEME_COLOR_ROLES.length === 0)
-  throw new Error("No color roles in the contract")
+  throw new Error("No color roles in packages/contracts/src/theme.ts")
 
-/** sRGB bytes from `#rrggbb` or `oklch(l c h)`, the forms the presets use. */
+/**
+ * sRGB bytes from `#rrggbb` or `oklch(l c h)`, the forms the presets use.
+ *
+ * @param {string} value
+ */
 function parseColor(value) {
   const hexMatch = /^#([0-9a-f]{6})$/i.exec(value.trim())
-  if (hexMatch) {
+  if (hexMatch && hexMatch[1]) {
     const n = Number.parseInt(hexMatch[1], 16)
     return { r: n >> 16, g: (n >> 8) & 255, b: n & 255 }
   }
@@ -35,13 +47,14 @@ function parseColor(value) {
     value.trim(),
   )
   if (!lch) return null
-  const [l, c, h] = lch.slice(1).map(Number)
+  const [l = 0, c = 0, h = 0] = lch.slice(1).map(Number)
   const a = c * Math.cos((h * Math.PI) / 180)
   const b = c * Math.sin((h * Math.PI) / 180)
   // OKLab to linear sRGB, as theme-color-math.ts does it, clipped to sRGB.
   const L = (l + 0.3963377774 * a + 0.2158037573 * b) ** 3
   const M = (l - 0.1055613458 * a - 0.0638541728 * b) ** 3
   const S = (l - 0.0894841775 * a - 1.291485548 * b) ** 3
+  /** @param {number} x */
   const encode = (x) => {
     const v = x <= 0.0031308 ? x * 12.92 : 1.055 * x ** (1 / 2.4) - 0.055
     return Math.round(Math.min(1, Math.max(0, v)) * 255)
@@ -53,14 +66,20 @@ function parseColor(value) {
   }
 }
 
+/**
+ * @param {string} value
+ * @param {string} where
+ */
 function hex(value, where) {
   const color = parseColor(value)
   if (!color) throw new Error(`Can't read ${value} in ${where}`)
+  /** @param {number} n */
   const channel = (n) =>
     Math.round(n).toString(16).padStart(2, "0").toUpperCase()
   return `0xFF${channel(color.r)}${channel(color.g)}${channel(color.b)}`
 }
 
+/** @param {"light" | "dark"} appearance */
 function colorsCode(appearance) {
   const colors = MATINEE_THEME[appearance]
   return [
@@ -81,13 +100,7 @@ const matineeLight = ${colorsCode("light")};
 const matineeDark = ${colorsCode("dark")};
 `
 
-if (process.argv.includes("--check")) {
-  if (!existsSync(out) || readFileSync(out, "utf8") !== source) {
-    process.stderr.write(
-      "lib/kit/theme_presets.g.dart is out of date. Run: pnpm themes:dart\n",
-    )
-    process.exit(1)
-  }
-} else {
-  writeFileSync(out, source)
-}
+await syncGeneratedFiles(
+  [["apps/flutter/lib/kit/theme_presets.g.dart", source]],
+  { check, rerun: "pnpm themes:dart" },
+)

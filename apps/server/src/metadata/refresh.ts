@@ -1,21 +1,25 @@
 import type {
   MetadataProviderId,
-  TitleImageSlot,
   TitleKind,
+  TitleLockableField,
 } from "@matinee/contracts"
 import {
   credit,
   episode,
+  type EpisodeRow,
   type ExternalIds,
   library,
   type LibraryRow,
   mediaItem,
+  person,
   season,
+  type SeasonRow,
   title,
   type TitleRow,
 } from "@matinee/db"
-import { eq } from "drizzle-orm"
+import { and, eq, isNotNull, isNull, sql } from "drizzle-orm"
 
+import type { Tx } from "../auth/users"
 import { lookupProvider, scoresProvider } from "../catalog/cache"
 import { db } from "../db"
 import { ShownError } from "../errors"
@@ -26,11 +30,20 @@ import { log } from "../log"
 import { queueArtwork, saveArtwork } from "../media/artwork"
 import { sortName } from "../media/title"
 import { libraryChanged } from "../requests/arrival"
-import { type Choices, episodeKey, readChoices } from "./choices"
+import {
+  type Choices,
+  EPISODE_LOCK_COLUMNS,
+  episodeKey,
+  keepLocked,
+  readChoices,
+  SEASON_LOCK_COLUMNS,
+  TITLE_LOCK_COLUMNS,
+} from "./choices"
 import { bestMatch } from "./match"
 import { sources } from "./sources"
 import type { Scores } from "./tmdb/details"
 import {
+  type CreditDetails,
   type Lookup,
   type MetadataSource,
   ProviderError,
@@ -163,53 +176,214 @@ function needsRefresh(
   return row.addedAt > row.refreshedAt || age > STALE_AFTER_MS
 }
 
+/** The title's columns a lock can keep, with the locks. */
+type TitleValues = Pick<
+  TitleRow,
+  (typeof TITLE_LOCK_COLUMNS)[TitleLockableField] | "lockedFields"
+>
+
 /**
- * Rows for the seasons and episodes that hold only an admin's image: those
- * the provider doesn't list, or all of them without a provider.
+ * `values` with what the admin set on the title. A name they set sorts by
+ * itself, unless they set the sort name too.
  */
-function chosenOnly(
+function lockTitle(values: TitleValues, current: TitleRow): TitleValues {
+  const kept = keepLocked(values, current, TITLE_LOCK_COLUMNS)
+  return kept.lockedFields.includes("sortName")
+    ? kept
+    : { ...kept, sortName: sortName(kept.name) }
+}
+
+function blankSeason(titleId: string, number: number): SeasonRow {
+  return {
+    titleId,
+    number,
+    overview: null,
+    rating: null,
+    posterId: null,
+    lockedFields: [],
+  }
+}
+
+function blankEpisode(
   titleId: string,
-  choices: Choices,
+  seasonNumber: number,
+  episodeNumber: number,
+): EpisodeRow {
+  return {
+    titleId,
+    seasonNumber,
+    episodeNumber,
+    name: null,
+    overview: null,
+    airDate: null,
+    runtimeMinutes: null,
+    rating: null,
+    stillId: null,
+    lockedFields: [],
+  }
+}
+
+/**
+ * Rows for the seasons and episodes that hold only what an admin set:
+ * those the provider doesn't list, or all of them without a provider.
+ */
+function lockedOnly(
+  titleId: string,
+  kept: Choices,
   listed: { seasons: Set<number>; episodes: Set<string> } = {
     seasons: new Set(),
     episodes: new Set(),
   },
 ) {
-  const seasons = [...choices.seasons]
+  const seasons = [...kept.seasons]
     .filter(([number]) => !listed.seasons.has(number))
-    .map(([number, posterId]) => ({
-      titleId,
-      number,
-      overview: null,
-      posterId,
-      posterChosen: true,
-    }))
-  const episodes = [...choices.episodes]
+    .map(([number, current]) =>
+      keepLocked(blankSeason(titleId, number), current, SEASON_LOCK_COLUMNS),
+    )
+  const episodes = [...kept.episodes]
     .filter(([key]) => !listed.episodes.has(key))
-    .map(([, e]) => ({
-      titleId,
-      seasonNumber: e.season,
-      episodeNumber: e.episode,
-      stillId: e.id,
-      stillChosen: true,
-    }))
+    .map(([, current]) =>
+      keepLocked(
+        blankEpisode(titleId, current.seasonNumber, current.episodeNumber),
+        current,
+        EPISODE_LOCK_COLUMNS,
+      ),
+    )
   return { seasons, episodes }
+}
+
+type Person = { name: string; photoId: string | null }
+
+/**
+ * Each person in `credits` once, by `key`, with the first name and
+ * portrait their credits give, in the key's order so that refreshes
+ * writing the same people lock their rows in the same order.
+ */
+function distinctPeople(
+  credits: CreditDetails[],
+  key: (credit: CreditDetails) => string | null,
+  photo: (url: string | null) => string | null,
+): Map<string, Person> {
+  const people = new Map<string, Person>()
+  for (const c of credits) {
+    const k = key(c)
+    if (k === null) continue
+    const known = people.get(k)
+    if (known) known.photoId ??= photo(c.photo)
+    else people.set(k, { name: c.name, photoId: photo(c.photo) })
+  }
+  return new Map([...people].toSorted(([a], [b]) => (a < b ? -1 : 1)))
+}
+
+/**
+ * Replace the title's credits, keeping each person once: by their id at
+ * the provider when it gives one, else by name. Returns the portraits.
+ */
+async function saveCredits(
+  tx: Tx,
+  titleId: string,
+  provider: MetadataProviderId,
+  credits: CreditDetails[],
+  photo: (url: string | null) => string | null,
+): Promise<(string | null)[]> {
+  await tx.delete(credit).where(eq(credit.titleId, titleId))
+  if (credits.length === 0) return []
+  const known = distinctPeople(credits, (c) => c.personId, photo)
+  const unknown = distinctPeople(
+    credits,
+    (c) => (c.personId === null ? c.name.toLowerCase() : null),
+    photo,
+  )
+  const byProviderId = new Map<string, string>()
+  const byName = new Map<string, string>()
+  const knownRows = [...known].map(([providerId, p]) => ({
+    provider,
+    providerId,
+    ...p,
+  }))
+  for (let i = 0; i < knownRows.length; i += BATCH_SIZE) {
+    const rows = await tx
+      .insert(person)
+      .values(knownRows.slice(i, i + BATCH_SIZE))
+      .onConflictDoUpdate({
+        target: [person.provider, person.providerId],
+        targetWhere: isNotNull(person.provider),
+        set: {
+          name: sql`excluded.name`,
+          photoId: sql`coalesce(excluded.photo_id, ${person.photoId})`,
+        },
+      })
+      .returning({ id: person.id, providerId: person.providerId })
+    for (const row of rows) {
+      if (row.providerId !== null) byProviderId.set(row.providerId, row.id)
+    }
+  }
+  if (unknown.size > 0) {
+    // Their unique index is on an expression, which Drizzle can't name as
+    // a conflict target, so new names are inserted and all read back.
+    const names = [...unknown.values()].map((p) => p.name)
+    await tx
+      .insert(person)
+      .values(
+        [...unknown.values()].map((p) => ({
+          provider: null,
+          providerId: null,
+          ...p,
+        })),
+      )
+      .onConflictDoNothing()
+    const rows = await tx
+      .select({
+        id: person.id,
+        name: person.name,
+        photoId: person.photoId,
+      })
+      .from(person)
+      .where(
+        and(
+          isNull(person.provider),
+          sql`lower(${person.name}) in (select lower(n) from unnest(${sql.param(names)}::text[]) as n)`,
+        ),
+      )
+    for (const row of rows) {
+      const key = row.name.toLowerCase()
+      byName.set(key, row.id)
+      const photoId = unknown.get(key)?.photoId ?? null
+      if (photoId !== null && photoId !== row.photoId) {
+        await tx.update(person).set({ photoId }).where(eq(person.id, row.id))
+      }
+    }
+  }
+  const rows = credits.flatMap((c, position) => {
+    const personId =
+      c.personId === null
+        ? byName.get(c.name.toLowerCase())
+        : byProviderId.get(c.personId)
+    if (personId === undefined) return []
+    return [{ titleId, position, personId, kind: c.kind, role: c.role }]
+  })
+  for (let i = 0; i < rows.length; i += BATCH_SIZE) {
+    await tx.insert(credit).values(rows.slice(i, i + BATCH_SIZE))
+  }
+  return [...known.values(), ...unknown.values()].map((p) => p.photoId)
 }
 
 /**
  * Back to what the scanner read from the path, with no provider data.
- * Uploaded images stay, as they belong to no match.
+ * Uploaded images and the other fields an admin set stay, as they belong
+ * to no match.
  */
 async function reset(
   row: TitleRow,
   provider: MetadataProviderId | null,
 ): Promise<void> {
   const local = localName(row.path, row.kind)
-  await db.transaction(async (tx) => {
+  const done = await db.transaction(async (tx) => {
     const kept = await readChoices(tx, row.id, { onlyUploads: true })
-    await tx
-      .update(title)
-      .set({
+    // A scan regrouped its files meanwhile.
+    if (!kept) return false
+    const values = lockTitle(
+      {
         name: local.name,
         sortName: sortName(local.name),
         originalName: null,
@@ -225,10 +399,17 @@ async function reset(
         runtimeMinutes: null,
         studios: [],
         trailers: [],
-        posterId: kept.title.get("poster") ?? null,
-        backdropId: kept.title.get("backdrop") ?? null,
-        logoId: kept.title.get("logo") ?? null,
-        chosenImages: [...kept.title.keys()],
+        posterId: null,
+        backdropId: null,
+        logoId: null,
+        lockedFields: [],
+      },
+      kept.title,
+    )
+    await tx
+      .update(title)
+      .set({
+        ...values,
         provider,
         providerId: null,
         externalIds: local.ids,
@@ -238,25 +419,30 @@ async function reset(
     await tx.delete(season).where(eq(season.titleId, row.id))
     await tx.delete(episode).where(eq(episode.titleId, row.id))
     await tx.delete(credit).where(eq(credit.titleId, row.id))
-    const { seasons, episodes } = chosenOnly(row.id, kept)
+    const { seasons, episodes } = lockedOnly(row.id, kept)
     if (seasons.length > 0) await tx.insert(season).values(seasons)
     if (episodes.length > 0) await tx.insert(episode).values(episodes)
+    return true
   })
-  libraryChanged(row.libraryId)
+  if (done) libraryChanged(row.libraryId)
 }
 
+/** Whether the title was still there to save to. */
 async function save(
   row: TitleRow,
   provider: MetadataProviderId,
   details: TitleDetails,
   folderIds: ExternalIds,
-): Promise<void> {
+): Promise<boolean> {
   const local = localName(row.path, row.kind)
   const name = details.name.trim() || local.name
   // Images picked from the provider show the old match after a new one.
   const rematched = row.provider !== provider || row.providerId !== details.id
   const downloads = await db.transaction(async (tx) => {
     const kept = await readChoices(tx, row.id, { onlyUploads: rematched })
+    // A scan regrouped its files meanwhile, and its seasons, episodes,
+    // and credits would have no title to belong to.
+    if (!kept) return null
     const art = await saveArtwork(
       [
         details.images.poster,
@@ -269,19 +455,9 @@ async function save(
       tx,
     )
     const id = (url: string | null) => (url ? (art.get(url) ?? null) : null)
-    // The admin's choice where there is one, else the provider's.
-    const titleImage = (slot: TitleImageSlot) =>
-      kept.title.has(slot)
-        ? (kept.title.get(slot) ?? null)
-        : id(details.images[slot])
-    const images = {
-      posterId: titleImage("poster"),
-      backdropId: titleImage("backdrop"),
-      logoId: titleImage("logo"),
-    }
-    await tx
-      .update(title)
-      .set({
+    // The admin's value where they set one, else the provider's.
+    const values = lockTitle(
+      {
         name,
         sortName: sortName(name),
         originalName:
@@ -300,8 +476,17 @@ async function save(
         runtimeMinutes: details.runtimeMinutes,
         studios: details.studios,
         trailers: details.trailers,
-        ...images,
-        chosenImages: [...kept.title.keys()],
+        posterId: id(details.images.poster),
+        backdropId: id(details.images.backdrop),
+        logoId: id(details.images.logo),
+        lockedFields: [],
+      },
+      kept.title,
+    )
+    await tx
+      .update(title)
+      .set({
+        ...values,
         provider,
         providerId: details.id,
         externalIds: { ...folderIds, ...details.externalIds },
@@ -310,26 +495,25 @@ async function save(
       .where(eq(title.id, row.id))
 
     await tx.delete(season).where(eq(season.titleId, row.id))
-    const extra = chosenOnly(row.id, kept, {
+    const extra = lockedOnly(row.id, kept, {
       seasons: new Set(details.seasons.map((s) => s.number)),
       episodes: new Set(
         details.episodes.map((e) => episodeKey(e.season, e.episode)),
       ),
     })
     const seasons = [
-      ...details.seasons.map((s) => {
-        const chosen = kept.seasons.has(s.number)
-        return {
-          titleId: row.id,
-          number: s.number,
-          overview: s.overview,
-          rating: s.rating,
-          posterId: chosen
-            ? (kept.seasons.get(s.number) ?? null)
-            : id(s.poster),
-          posterChosen: chosen,
-        }
-      }),
+      ...details.seasons.map((s) =>
+        keepLocked(
+          {
+            ...blankSeason(row.id, s.number),
+            overview: s.overview,
+            rating: s.rating,
+            posterId: id(s.poster),
+          },
+          kept.seasons.get(s.number),
+          SEASON_LOCK_COLUMNS,
+        ),
+      ),
       ...extra.seasons,
     ]
     for (let i = 0; i < seasons.length; i += BATCH_SIZE) {
@@ -341,21 +525,21 @@ async function save(
 
     await tx.delete(episode).where(eq(episode.titleId, row.id))
     const episodes = [
-      ...details.episodes.map((e) => {
-        const choice = kept.episodes.get(episodeKey(e.season, e.episode))
-        return {
-          titleId: row.id,
-          seasonNumber: e.season,
-          episodeNumber: e.episode,
-          name: e.name,
-          overview: e.overview,
-          airDate: e.airDate,
-          runtimeMinutes: e.runtimeMinutes,
-          rating: e.rating,
-          stillId: choice ? choice.id : id(e.still),
-          stillChosen: choice !== undefined,
-        }
-      }),
+      ...details.episodes.map((e) =>
+        keepLocked(
+          {
+            ...blankEpisode(row.id, e.season, e.episode),
+            name: e.name,
+            overview: e.overview,
+            airDate: e.airDate,
+            runtimeMinutes: e.runtimeMinutes,
+            rating: e.rating,
+            stillId: id(e.still),
+          },
+          kept.episodes.get(episodeKey(e.season, e.episode)),
+          EPISODE_LOCK_COLUMNS,
+        ),
+      ),
       ...extra.episodes,
     ]
     for (let i = 0; i < episodes.length; i += BATCH_SIZE) {
@@ -366,32 +550,24 @@ async function save(
         .onConflictDoNothing()
     }
 
-    await tx.delete(credit).where(eq(credit.titleId, row.id))
-    const credits = details.credits.map((c, position) => ({
-      titleId: row.id,
-      position,
-      kind: c.kind,
-      name: c.name,
-      role: c.role,
-      personId: c.personId,
-      photoId: id(c.photo),
-    }))
-    if (credits.length > 0) await tx.insert(credit).values(credits)
+    const photos = await saveCredits(tx, row.id, provider, details.credits, id)
     return {
-      covers: [images.posterId, images.backdropId],
+      covers: [values.posterId, values.backdropId],
       rest: [
-        images.logoId,
+        values.logoId,
         ...seasons.map((s) => s.posterId),
         ...episodes.map((e) => e.stillId),
-        ...credits.map((c) => c.photoId),
+        ...photos,
       ],
     }
   })
+  if (!downloads) return false
   // Every image downloads now, as in Jellyfin, so the placeholders are
   // there before anyone looks. Posters and backdrops go first, since the
   // library and Home show them.
   queueArtwork(downloads.covers, "normal")
   queueArtwork(downloads.rest, "low")
+  return true
 }
 
 /**
@@ -473,7 +649,7 @@ async function refreshTitle(
       log.debug(`Couldn't read TMDB scores for ${row.path}`, cause)
     }
   }
-  await save(row, source.id, filled, local.ids)
+  if (!(await save(row, source.id, filled, local.ids))) return
   // Files that replaced others take back what users had on those.
   await reattachWatchState(eq(mediaItem.titleId, row.id))
   libraryChanged(row.libraryId)

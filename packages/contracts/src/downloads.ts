@@ -198,17 +198,15 @@ export const DownloadPlan = t.object({
       bitrate: t.number().int().nullable(),
     }),
   ),
-  /** The text subtitles in the file, in order. Older plans lack them. */
-  subtitles: t
-    .array(
-      t.object({
-        id: t.string(),
-        label: t.string(),
-        /** BCP 47 tag, like `en`. Null when the track doesn't say. */
-        language: t.string().nullable(),
-      }),
-    )
-    .$default([]),
+  /** The text subtitles in the file, in order. */
+  subtitles: t.array(
+    t.object({
+      id: t.string(),
+      label: t.string(),
+      /** BCP 47 tag, like `en`. Null when the track doesn't say. */
+      language: t.string().nullable(),
+    }),
+  ),
   /** The subtitle drawn into the video. */
   burnIn: t.object({ id: t.string(), label: t.string() }).nullable(),
 })

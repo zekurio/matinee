@@ -1,11 +1,26 @@
+#!/usr/bin/env node
 // Generate the shared Flutter strings and the English server-message lookup.
-// Run pnpm strings:dart after changing a web catalog.
-import { globSync, readFileSync, writeFileSync } from "node:fs"
-import { join, resolve } from "node:path"
+// Run `pnpm strings:dart` after changing a web catalog.
 
-const flutter = resolve(import.meta.dirname, "..")
-const locales = join(flutter, "../web/src/i18n/locales")
+import { globSync, readdirSync, readFileSync } from "node:fs"
+import { join } from "node:path"
+
+import {
+  parseCodegenArgs,
+  syncGeneratedFiles,
+} from "../../../tools/codegen/lib.mjs"
+import { root } from "../../../tools/lib.mjs"
+
+const { check } = parseCodegenArgs(process.argv.slice(2), {
+  command: "pnpm strings:dart",
+  description:
+    "Sync shared web i18n catalogs into apps/flutter/lib/l10n ARB files and server_messages.g.dart.",
+})
+
+const flutter = join(root, "apps/flutter")
+const locales = join(root, "apps/web/src/i18n/locales")
 const l10n = join(flutter, "lib/l10n")
+
 const areas = [
   "access",
   "appearance",
@@ -32,13 +47,54 @@ const areas = [
   "users",
   "validation",
 ]
+
+// Areas owned exclusively by the web app. Listing them explicitly ensures a
+// newly added locale file is consciously classified as shared or web-only.
+const webOnlyAreas = new Set([
+  "account",
+  "auth",
+  "browse",
+  "downloads",
+  "format",
+  "library",
+  "link",
+  "media",
+  "party",
+  "playback",
+  "player",
+  "profile",
+  "search",
+  "shell",
+  "ui",
+])
+
+const sharedAreas = new Set(areas)
+const localeFiles = readdirSync(join(locales, "en"))
+  .filter((file) => file.endsWith(".ts") && file !== "index.ts")
+  .map((file) => file.slice(0, -3))
+for (const area of localeFiles) {
+  if (!sharedAreas.has(area) && !webOnlyAreas.has(area)) {
+    throw new Error(
+      `Locale area "${area}" in apps/web/src/i18n/locales/en/${area}.ts is neither in areas nor webOnlyAreas in apps/flutter/scripts/web_strings.mjs`,
+    )
+  }
+}
+
 const forms = ["zero", "one", "two", "few", "many", "other"]
 const placeholder = /\{(\w+)\}/g
 
-// Read the object literal after the export. Values are strings or plural({...}).
-// Reject unfamiliar syntax so a catalog edit can't silently drop later entries.
+/** @typedef {string | Map<string, string>} Message */
+
+/**
+ * Read the object literal after the export. Values are strings or plural({...}).
+ * Reject unfamiliar syntax so a catalog edit can't silently drop later entries.
+ *
+ * @param {"en" | "de"} lang
+ * @param {string} area
+ * @returns {Map<string, Message>}
+ */
 function readCatalog(lang, area) {
-  const file = join(locales, lang, area + ".ts")
+  const file = join(locales, lang, `${area}.ts`)
   const source = readFileSync(file, "utf8")
   const header =
     lang === "en"
@@ -47,6 +103,7 @@ function readCatalog(lang, area) {
   const start = header.exec(source)
   if (!start) throw new Error(`Missing catalog export in ${file}`)
   let at = start.index + start[0].length
+  /** @param {RegExp} pattern */
   function take(pattern) {
     const trivia = /(?:\s+|\/\/[^\n]*|\/\*[\s\S]*?\*\/)*/y
     trivia.lastIndex = at
@@ -57,6 +114,7 @@ function readCatalog(lang, area) {
     if (match) at = pattern.lastIndex
     return match?.[0]
   }
+  /** @param {RegExp} pattern */
   function need(pattern) {
     const value = take(pattern)
     if (value === undefined)
@@ -66,9 +124,17 @@ function readCatalog(lang, area) {
     return value
   }
   const quoted = /"(?:[^"\\]|\\.)*"/y
-  const string = () => JSON.parse(need(quoted).replaceAll("\\'", "'"))
+  /** @returns {string} */
+  const string = () => String(JSON.parse(need(quoted).replaceAll("\\'", "'")))
+  /**
+   * @template T
+   * @param {() => string} key
+   * @param {() => T} value
+   * @returns {Map<string, T>}
+   */
   function object(key, value) {
     need(/\{/y)
+    /** @type {Map<string, T>} */
     const entries = new Map()
     while (!take(/\}/y)) {
       const name = key()
@@ -82,6 +148,7 @@ function readCatalog(lang, area) {
     }
     return entries
   }
+  /** @type {Map<string, Message>} */
   const entries = object(string, () => {
     if (!take(/plural\s*\(/y)) return string()
     const plural = object(() => need(/\w+/y), string)
@@ -100,6 +167,7 @@ function readCatalog(lang, area) {
   return entries
 }
 
+/** @param {string} key */
 function dartKey(key) {
   return (
     "web" +
@@ -107,47 +175,72 @@ function dartKey(key) {
   )
 }
 
+/** @param {string} text */
 function names(text) {
-  return Array.from(text.matchAll(placeholder), (m) => m[1])
+  return Array.from(text.matchAll(placeholder), (m) => m[1] ?? "")
 }
 
-// Flutter draws the score's star with a kit icon. Red Hat Text also lacks
-// the navigation arrow, so spell out these settings paths in both languages.
-function flutterText(key, text) {
+/**
+ * Flutter draws the score's star with a kit icon. Red Hat Text also lacks
+ * the navigation arrow, so spell out these settings paths in both languages.
+ * Fails loudly if a configured rewrite no longer matches the source copy.
+ *
+ * @param {string} key
+ * @param {"en" | "de"} lang
+ * @param {string} text
+ * @returns {string}
+ */
+function flutterText(key, lang, text) {
+  /** @param {string} from @param {string} to */
+  function replaceExact(from, to) {
+    if (!text.includes(from)) {
+      throw new Error(
+        `web_strings.mjs rewrite for ${key} (${lang}) expected "${from}" in "${text}"`,
+      )
+    }
+    return text.replaceAll(from, to)
+  }
+
   switch (key) {
     case "filters.card.score":
     case "filters.card.scoreOnly":
-      return text.replace(/^★ /, "")
+      if (!text.startsWith("★ ")) {
+        throw new Error(
+          `web_strings.mjs rewrite for ${key} (${lang}) expected leading "★ " in "${text}"`,
+        )
+      }
+      return text.slice(2)
     case "oidc.passkeys.unlinked":
     case "stats.private.hint":
     case "server.adminAuth.passkeysOffLink":
     case "server.adminAuth.passkeysOffSaveFirst":
-      return text
-        .replaceAll("Settings → Account", "Account in Settings")
-        .replaceAll("Einstellungen → Konto", "Konto in den Einstellungen")
+      return lang === "en"
+        ? replaceExact("Settings → Account", "Account in Settings")
+        : replaceExact("Einstellungen → Konto", "Konto in den Einstellungen")
     case "access.group.providerGroupHintNoClaim":
-      return text
-        .replaceAll("Settings → Authentication", "Authentication in Settings")
-        .replaceAll(
-          "Einstellungen → Authentifizierung",
-          "Authentifizierung in den Einstellungen",
-        )
-    case "oidc.passkeys.allowSignUpHint":
-      return text
-        .replaceAll("Settings → Users", "Users in Settings")
-        .replaceAll("Einstellungen → Benutzer", "Benutzer in den Einstellungen")
     case "users.invites.passkeysOff":
-      return text
-        .replaceAll("Settings → Authentication", "Authentication in Settings")
-        .replaceAll(
-          "Einstellungen → Authentifizierung",
-          "Authentifizierung in den Einstellungen",
-        )
+      return lang === "en"
+        ? replaceExact(
+            "Settings → Authentication",
+            "Authentication in Settings",
+          )
+        : replaceExact(
+            "Einstellungen → Authentifizierung",
+            "Authentifizierung in den Einstellungen",
+          )
+    case "oidc.passkeys.allowSignUpHint":
+      return lang === "en"
+        ? replaceExact("Settings → Users", "Users in Settings")
+        : replaceExact(
+            "Einstellungen → Benutzer",
+            "Benutzer in den Einstellungen",
+          )
     default:
       return text
   }
 }
 
+/** @param {string} value */
 function dartString(value) {
   const quoted = JSON.stringify(value).replaceAll("$", "\\$")
   return value.includes("'")
@@ -155,12 +248,12 @@ function dartString(value) {
     : "'" + quoted.slice(1, -1).replaceAll('\\"', '"') + "'"
 }
 
-const arbs = Object.fromEntries(
-  ["en", "de"].map((lang) => [
-    lang,
-    JSON.parse(readFileSync(join(l10n, `app_${lang}.arb`), "utf8")),
-  ]),
-)
+/** @type {{ en: { [k: string]: any }; de: { [k: string]: any } }} */
+const arbs = {
+  en: JSON.parse(readFileSync(join(l10n, "app_en.arb"), "utf8")),
+  de: JSON.parse(readFileSync(join(l10n, "app_de.arb"), "utf8")),
+}
+/** @type {string[]} */
 const table = []
 const shared = new Set()
 
@@ -187,9 +280,12 @@ for (const area of areas) {
   const english = readCatalog("en", area)
   const german = readCatalog("de", area)
   for (const [key, en] of english) {
-    const de = german.get(key) ?? en
+    const de = german.get(key)
+    if (de === undefined) {
+      throw new Error(`German catalog de/${area}.ts is missing key ${key}`)
+    }
     const id = dartKey(key)
-    if (!key.startsWith(area + ".") || shared.has(id))
+    if (!key.startsWith(`${area}.`) || shared.has(id))
       throw new Error(`Invalid or duplicate key: ${key}`)
     if (area !== "server" && area !== "validation" && !named.has(id)) continue
     shared.add(id)
@@ -198,9 +294,12 @@ for (const area of areas) {
 
     // Preserve Flutter's positional API. Count is the first plural argument;
     // other positions follow the first occurrence in English, then German.
+    /** @type {Set<string>} */
     const found = new Set()
     for (const message of [en, de]) {
-      for (const text of plural ? message.values() : [message]) {
+      for (const text of message instanceof Map
+        ? message.values()
+        : [message]) {
         for (const name of names(text)) found.add(name)
       }
     }
@@ -212,40 +311,51 @@ for (const area of areas) {
         ? "count"
         : `p${i + (plural && !found.has("count") ? 0 : 1)}`,
     )
-    const positions = new Map([...args].map((name, i) => [name, params[i]]))
-    const convert = (text) =>
-      flutterText(key, text).replace(
+    const positions = new Map(args.map((name, i) => [name, params[i] ?? ""]))
+    /**
+     * @param {"en" | "de"} lang
+     * @param {string} text
+     */
+    const convert = (lang, text) =>
+      flutterText(key, lang, text).replace(
         placeholder,
         (_, name) => `{${positions.get(name)}}`,
       )
-    for (const [lang, message] of [
+    /** @type {readonly (readonly ["en" | "de", Message])[]} */
+    const localesForKey = [
       ["en", en],
       ["de", de],
-    ]) {
-      arbs[lang][id] = plural
-        ? "{count, plural, " +
-          forms
-            .filter((form) => message.has(form))
-            .map(
-              (form) =>
-                `${form === "zero" ? "=0" : form}{${convert(message.get(form))}}`,
-            )
-            .join(" ") +
-          "}"
-        : convert(message)
+    ]
+    for (const [lang, message] of localesForKey) {
+      arbs[lang][id] =
+        message instanceof Map
+          ? "{count, plural, " +
+            forms
+              .filter((form) => message.has(form))
+              .map(
+                (form) =>
+                  `${form === "zero" ? "=0" : form}{${convert(lang, message.get(form) ?? "")}}`,
+              )
+              .join(" ") +
+            "}"
+          : convert(lang, message)
     }
-    const attr = "@" + id
+    const attr = `@${id}`
     // Existing descriptions identify the original import. New ones name the web key.
-    arbs.en[attr] = { description: arbs.en[attr]?.description ?? key }
-    if (params.length)
-      arbs.en[attr].placeholders = Object.fromEntries(
+    /** @type {{ description: string; placeholders?: { [k: string]: { type: string } } }} */
+    const meta = { description: arbs.en[attr]?.description ?? key }
+    if (params.length) {
+      meta.placeholders = Object.fromEntries(
         params.map((p) => [p, { type: p === "count" ? "int" : "String" }]),
       )
+    }
+    arbs.en[attr] = meta
 
     if (area !== "server" && area !== "validation") continue
-    const text = plural ? (en.get("one") ?? en.get("other")) : en
+    const text =
+      en instanceof Map ? (en.get("one") ?? en.get("other") ?? "") : en
     const captures = names(text)
-    const values = [...args].map((name) => {
+    const values = args.map((name) => {
       if (plural && name === "count") return "count"
       if (!captures.includes(name))
         throw new Error(`${key}: no English capture for ${name}`)
@@ -270,7 +380,7 @@ for (const [attr, metadata] of Object.entries(arbs.en)) {
     !areas.some(
       (area) =>
         metadata.description === `strings_web_${area}.xml` ||
-        metadata.description?.startsWith(area + "."),
+        metadata.description?.startsWith(`${area}.`),
     )
   )
     continue
@@ -286,16 +396,13 @@ for (const [attr, metadata] of Object.entries(arbs.en)) {
   )
   if (uses.length)
     throw new Error(`Removed web key ${id} is still used by ${uses.join(", ")}`)
-  for (const arb of Object.values(arbs)) {
-    delete arb[id]
-    delete arb[attr]
-  }
+  delete arbs.en[id]
+  delete arbs.en[attr]
+  delete arbs.de[id]
+  delete arbs.de[attr]
 }
 
-const outputs = {
-  "app_en.arb": JSON.stringify(arbs.en, null, 2) + "\n",
-  "app_de.arb": JSON.stringify(arbs.de, null, 2) + "\n",
-  "server_messages.g.dart": `// Generated by scripts/web_strings.mjs. Don't edit.
+const serverMessagesSource = `// Generated by scripts/web_strings.mjs. Don't edit.
 // Run pnpm strings:dart after changing the web catalog.
 import 'app_localizations.dart';
 
@@ -311,14 +418,19 @@ class ServerMessage {
 final serverMessages = <ServerMessage>[
 ${table.join("\n")}
 ];
-`,
-}
-for (const [name, source] of Object.entries(outputs)) {
-  const file = join(l10n, name)
-  if (process.argv.includes("--check")) {
-    if (readFileSync(file, "utf8") !== source) {
-      process.stderr.write(`${name} is out of date. Run pnpm strings:dart\n`)
-      process.exitCode = 1
-    }
-  } else writeFileSync(file, source)
-}
+`
+
+await syncGeneratedFiles(
+  [
+    [
+      "apps/flutter/lib/l10n/app_en.arb",
+      `${JSON.stringify(arbs.en, null, 2)}\n`,
+    ],
+    [
+      "apps/flutter/lib/l10n/app_de.arb",
+      `${JSON.stringify(arbs.de, null, 2)}\n`,
+    ],
+    ["apps/flutter/lib/l10n/server_messages.g.dart", serverMessagesSource],
+  ],
+  { check, rerun: "pnpm strings:dart" },
+)

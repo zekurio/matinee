@@ -13,7 +13,6 @@ import { libraryChanged } from "../requests/arrival"
 import { reattachWatchState } from "./detached"
 import {
   BATCH_SIZE,
-  dateFiles,
   flush,
   type HeldFile,
   type KnownFile,
@@ -95,8 +94,6 @@ async function walkTargets(
   const moveIndex = indexMoves([...known.values()])
   // New files that may be a known one moved here, written after matching.
   const held: HeldFile[] = []
-  // Known files that were read before birth times were, to date.
-  let undated: { id: string; fileCreatedAt: Date }[] = []
   for (const [dir, deep] of targets) {
     const folder = folderOf(folders, dir)
     if (!folder) continue
@@ -106,16 +103,7 @@ async function walkTargets(
       const before = known.get(file.path)
       if (before) {
         known.delete(file.path)
-        if (unchanged(before, folder.id, file)) {
-          if (!before.fileCreatedAt) {
-            undated.push({ id: before.id, fileCreatedAt: file.fileCreatedAt })
-            if (undated.length >= BATCH_SIZE) {
-              await dateFiles(undated)
-              undated = []
-            }
-          }
-          continue
-        }
+        if (unchanged(before, folder.id, file)) continue
       } else if (mayBeMoved(file, moveIndex, (row) => known.has(row.path))) {
         held.push({ ...file, folderId: folder.id })
         continue
@@ -133,7 +121,6 @@ async function walkTargets(
     await flush(libraryId, folder.id, seenAt, batch)
     counts.written += batch.length
   }
-  await dateFiles(undated)
   return held
 }
 

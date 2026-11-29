@@ -8,21 +8,32 @@
 // starts where it's placed, and keeps it at the bottom, where the round
 // letters dip below the baseline.
 
-import { readFile, writeFile } from "node:fs/promises"
-import { dirname, join } from "node:path"
-import { fileURLToPath } from "node:url"
+import { readFile } from "node:fs/promises"
+import { join } from "node:path"
 
-const root = dirname(dirname(fileURLToPath(import.meta.url)))
-const brand = join(root, "../../brand")
-const out = join(root, "lib/kit/logo.g.dart")
+import {
+  parseCodegenArgs,
+  syncGeneratedFiles,
+} from "../../../tools/codegen/lib.mjs"
+import { root } from "../../../tools/lib.mjs"
 
+const { check } = parseCodegenArgs(process.argv.slice(2), {
+  command: "pnpm logo:dart",
+  description:
+    "Generate apps/flutter/lib/kit/logo.g.dart from brand/logo-light.svg and brand/logo-dark.svg.",
+})
+
+const brand = join(root, "brand")
+
+/** @param {number} value */
 const number = (value) => String(Number(value.toFixed(2)))
 
+/** @param {string} name */
 async function logo(name) {
   const svg = await readFile(join(brand, name), "utf8")
   const box = svg.match(/viewBox="([^"]+)"/)
-  if (!box) throw new Error(`${name} has no viewBox`)
-  const [x, y, width, height] = box[1].split(/\s+/).map(Number)
+  if (!box || !box[1]) throw new Error(`${name} has no viewBox`)
+  const [x = 0, y = 0, width = 0, height = 0] = box[1].split(/\s+/).map(Number)
   // wordmark.py: viewBox (-pad, -pad, w + 2 pad, h + 2 pad), pad = 0.08 h.
   const pad = -x
   if (pad <= 0 || y !== x) throw new Error(`${name} isn't padded as expected`)
@@ -36,7 +47,8 @@ async function logo(name) {
     .trim()
   // The word is the one flat fill; the mark's is the sunset gradient.
   const inks = [...cropped.matchAll(/fill="(#[0-9a-f]{6})"/gi)]
-  if (inks.length !== 1) throw new Error(`${name} has no single word fill`)
+  if (inks.length !== 1 || !inks[0]?.[1])
+    throw new Error(`${name} has no single word fill`)
   return {
     svg: cropped,
     ink: inks[0][1],
@@ -73,14 +85,7 @@ ${dark.svg}''';
 }
 `
 
-if (process.argv.includes("--check")) {
-  const current = await readFile(out, "utf8").catch(() => null)
-  if (current !== source) {
-    process.stderr.write(
-      "lib/kit/logo.g.dart is out of date. Run: pnpm logo:dart\n",
-    )
-    process.exit(1)
-  }
-} else {
-  await writeFile(out, source)
-}
+await syncGeneratedFiles([["apps/flutter/lib/kit/logo.g.dart", source]], {
+  check,
+  rerun: "pnpm logo:dart",
+})

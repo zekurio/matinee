@@ -6,6 +6,7 @@ import { eq } from "drizzle-orm"
 
 import { db } from "../db"
 import { log } from "../log"
+import { cachedLoader, upsertSetting } from "../settings-store"
 
 /*
  * The network as an admin described it, see `NetworkSettings`. Loaded
@@ -14,7 +15,6 @@ import { log } from "../log"
  */
 
 const KEY = "network"
-
 const SavedNetwork = NetworkSettings.partial()
 
 const NETWORK_DEFAULTS: NetworkSettings = {
@@ -55,7 +55,6 @@ function listOf(ranges: readonly string[]): BlockList {
   const list = new BlockList()
   for (const text of ranges) {
     const range = parseRange(text)
-    // Saving checks them, so this only skips what an older version kept.
     if (range) list.addSubnet(range.address, range.prefix, range.family)
   }
   return list
@@ -69,10 +68,7 @@ function rulesOf(settings: NetworkSettings): NetworkRules {
   }
 }
 
-let rules: NetworkRules | null = null
-let loading: Promise<NetworkRules> | null = null
-
-async function readSaved(): Promise<NetworkRules> {
+const cache = cachedLoader<NetworkRules>(async () => {
   const [row] = await db.select().from(setting).where(eq(setting.key, KEY))
   const parsed = SavedNetwork.safeParse(row?.value ?? {})
   if (!parsed.success) {
@@ -81,31 +77,21 @@ async function readSaved(): Promise<NetworkRules> {
       parsed.error,
     )
   }
-  rules = rulesOf(
+  return rulesOf(
     parsed.success ? { ...NETWORK_DEFAULTS, ...parsed.data } : NETWORK_DEFAULTS,
   )
-  return rules
-}
+})
 
 /** The settings in use, with their ranges ready to check addresses against. */
-export async function networkRules(): Promise<NetworkRules> {
-  if (rules) return rules
-  loading ??= readSaved().finally(() => {
-    loading = null
-  })
-  return loading
+export function networkRules(): Promise<NetworkRules> {
+  return cache.load()
 }
 
 export async function saveNetwork(
   input: NetworkSettings,
 ): Promise<NetworkRules> {
-  await db
-    .insert(setting)
-    .values({ key: KEY, value: input })
-    .onConflictDoUpdate({
-      target: setting.key,
-      set: { value: input, updatedAt: new Date() },
-    })
-  rules = rulesOf(input)
+  await upsertSetting(KEY, input)
+  const rules = rulesOf(input)
+  cache.set(rules)
   return rules
 }

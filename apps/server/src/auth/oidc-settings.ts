@@ -7,12 +7,13 @@ import {
 } from "@matinee/contracts"
 import { t } from "@matinee/contracts/schema"
 import { setting } from "@matinee/db"
-import { eq, inArray } from "drizzle-orm"
+import { inArray } from "drizzle-orm"
 
 import { db } from "../db"
 import { env } from "../env"
 import { log } from "../log"
 import { logOverridden, overridesOf, variableSet } from "../overrides"
+import { cachedLoader, deleteSetting, upsertSetting } from "../settings-store"
 
 /*
  * The OIDC provider an admin set up in the app, over the MATINEE_OIDC_*
@@ -60,15 +61,14 @@ const VARIABLES = new Map<keyof OidcSettings, string>([
 ])
 
 const SavedOidc = OidcSettings.partial()
-/** Rows from before secrets were bound have only the value. */
-const SavedSecret = t.object({
+const BoundSecret = t.object({
   value: t.string().min(1),
-  issuerUrl: t.string().optional(),
-  clientId: t.string().optional(),
+  issuerUrl: t.string(),
+  clientId: t.string(),
 })
 
 /** A client secret and the client it was given for. */
-type BoundSecret = { value: string; issuerUrl: string; clientId: string }
+type BoundSecret = t.infer<typeof BoundSecret>
 
 type Saved = { oidc: Partial<OidcSettings>; secret: BoundSecret | null }
 
@@ -84,8 +84,6 @@ export type OidcState = {
   version: number
 }
 
-let saved: Saved | null = null
-let loading: Promise<Saved> | null = null
 let version = 0
 
 /** What the environment sets, and what an empty field in the form means. */
@@ -106,13 +104,7 @@ export function oidcDefaults(): OidcSettings {
   }
 }
 
-async function load(): Promise<Saved> {
-  if (saved) return saved
-  loading ??= readSaved().finally(() => {
-    loading = null
-  })
-  return loading
-}
+const cache = cachedLoader<Saved>(readSaved)
 
 async function readSaved(): Promise<Saved> {
   const rows = await db
@@ -124,36 +116,15 @@ async function readSaved(): Promise<Saved> {
   if (!oidc.success) {
     log.warn("Ignoring saved OIDC settings that no longer validate", oidc.error)
   }
-  const secret = SavedSecret.safeParse(byKey.get(SECRET_KEY))
+  const secret = BoundSecret.safeParse(byKey.get(SECRET_KEY))
   const overrides = oidc.success ? oidc.data : {}
-  const unbound =
-    secret.success &&
-    (secret.data.issuerUrl === undefined || secret.data.clientId === undefined)
-  if (unbound) {
-    // An older row doesn't say which environment-backed issuer and client
-    // were active when the secret was saved. Binding it to today's settings
-    // could send it to a provider the operator changed to since then.
-    log.warn(
-      "The client secret saved by an older Matinee release wasn't bound to an issuer and client ID, so it was removed. Enter it again in Settings → Authentication.",
-    )
-  }
   const stored: Saved = {
     oidc: overrides,
-    secret:
-      secret.success && !unbound
-        ? {
-            value: secret.data.value,
-            // `unbound` proves both are present in this branch.
-            issuerUrl: secret.data.issuerUrl ?? "",
-            clientId: secret.data.clientId ?? "",
-          }
-        : null,
+    secret: secret.success ? secret.data : null,
   }
-  // Older servers saved both switches every time, and a default may have
-  // changed to a saved value since. Neither is an override. An old unbound
-  // secret is deleted rather than guessed at.
+  // Drop overrides that now match the environment defaults.
   const next = trimmed(stored)
-  if (unbound || !isDeepStrictEqual(next, stored)) await write(next)
+  if (!isDeepStrictEqual(next, stored)) await write(next)
   logOverridden(next.oidc, VARIABLES)
   const current = { ...oidcDefaults(), ...next.oidc }
   if (next.secret && !secretFits(next.secret, current)) {
@@ -165,8 +136,7 @@ async function readSaved(): Promise<Saved> {
       "MATINEE_OIDC_CLIENT_SECRET is set, but a secret saved in the admin settings overrides it.",
     )
   }
-  saved = next
-  return saved
+  return next
 }
 
 /** Whether a secret was given for the client these settings name. */
@@ -256,7 +226,7 @@ export function sameIssuer(a: string, b: string): boolean {
 }
 
 export async function oidcState(): Promise<OidcState> {
-  return resolve(await load())
+  return resolve(await cache.load())
 }
 
 /** The provider, or null while sign-in through it is off or incomplete. */
@@ -300,42 +270,29 @@ function nextSaved(current: Saved, input: OidcSettingsInput): Saved {
 export async function previewOidc(
   input: OidcSettingsInput,
 ): Promise<OidcState> {
-  return resolve(nextSaved(await load(), input))
+  return resolve(nextSaved(await cache.load(), input))
 }
 
 /** Store the overrides; a part with none has no row. */
 async function write(next: Saved): Promise<void> {
   await db.transaction(async (tx) => {
     if (Object.keys(next.oidc).length > 0) {
-      await tx
-        .insert(setting)
-        .values({ key: OIDC_KEY, value: next.oidc })
-        .onConflictDoUpdate({
-          target: setting.key,
-          set: { value: next.oidc, updatedAt: new Date() },
-        })
+      await upsertSetting(OIDC_KEY, next.oidc, tx)
     } else {
-      await tx.delete(setting).where(eq(setting.key, OIDC_KEY))
+      await deleteSetting(OIDC_KEY, tx)
     }
     if (next.secret) {
-      const value = next.secret
-      await tx
-        .insert(setting)
-        .values({ key: SECRET_KEY, value })
-        .onConflictDoUpdate({
-          target: setting.key,
-          set: { value, updatedAt: new Date() },
-        })
+      await upsertSetting(SECRET_KEY, next.secret, tx)
     } else {
-      await tx.delete(setting).where(eq(setting.key, SECRET_KEY))
+      await deleteSetting(SECRET_KEY, tx)
     }
   })
 }
 
 export async function saveOidc(input: OidcSettingsInput): Promise<OidcState> {
-  const next = nextSaved(await load(), input)
+  const next = nextSaved(await cache.load(), input)
   await write(next)
-  saved = next
+  cache.set(next)
   version += 1
   return resolve(next)
 }

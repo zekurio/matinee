@@ -92,6 +92,9 @@ stdenvNoCC.mkDerivation (finalAttrs: {
     description = "Self-hosted media server";
     license = lib.licenses.mit;
     mainProgram = "matinee";
-    platforms = [ "x86_64-linux" ];
+    platforms = [
+      "x86_64-linux"
+      "aarch64-linux"
+    ];
   };
 })

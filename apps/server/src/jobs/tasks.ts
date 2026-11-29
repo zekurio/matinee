@@ -2,16 +2,17 @@ import { library } from "@matinee/db"
 import { sql } from "drizzle-orm"
 
 import { deleteAllExpired } from "../auth/expired"
+import { deleteExpiredInvites } from "../auth/invites"
 import { syncOidcAccounts } from "../auth/oidc-refresh"
 import { deleteExpiredSessions } from "../auth/session"
-import { CACHE_HOURS, forgetBrowsedPages } from "../catalog/cache"
+import { CACHE_HOURS, forgetStaleCache } from "../catalog/cache"
 import { prepareDiscover } from "../catalog/discover"
 import { db } from "../db"
 import { env } from "../env"
 import { DETACHED_DAYS, forgetDetachedWatchState } from "../library/detached"
 import { scans } from "../library/scanner"
 import { log } from "../log"
-import { prefetchArtwork } from "../media/artwork"
+import { prefetchArtwork, sweepUnusedArtwork } from "../media/artwork"
 import { sweepDownloads } from "../media/downloads"
 import { sweepTranscodes } from "../media/hls"
 import { probeMissing } from "../media/probe"
@@ -21,6 +22,7 @@ import { makeMissingTrickplay, sweepTrickplay } from "../media/trickplay"
 import { refreshMetadata } from "../metadata/refresh"
 import { events } from "../realtime/events"
 import { queueStaleRecommendations } from "../recommendations/compute"
+import { forgetUnusedTitleFeatures } from "../recommendations/features"
 import { forgetOldImpressions } from "../recommendations/read"
 import { arrivals } from "../requests/arrival"
 import { dispatchQueued, retryUnreachable } from "../requests/dispatch"
@@ -116,6 +118,7 @@ const recommendTitles: TaskDefinition = {
   intervalMs: 6 * HOUR_MS,
   run: async () => {
     await forgetOldImpressions()
+    await forgetUnusedTitleFeatures()
     await queueStaleRecommendations()
   },
 }
@@ -124,12 +127,15 @@ const fetchArtwork: TaskDefinition = {
   id: "prefetch-artwork",
   name: "Fetch artwork",
   description:
-    "Download images the server has no blurred placeholder for yet, posters and backdrops first. Metadata fetches queue their images on their own; this catches up after a restart or a failed download.",
+    "Download images the server has no blurred placeholder for yet, posters and backdrops first. Metadata fetches queue their images on their own; this catches up after a restart or a failed download. Also removes uncredited people and old unused provider images.",
   queue: "artwork",
   // After the startup metadata fetch has had a head start.
   startupDelayMs: MINUTE_MS,
   intervalMs: 24 * HOUR_MS,
-  run: (context) => prefetchArtwork(context),
+  run: async (context) => {
+    await sweepUnusedArtwork()
+    await prefetchArtwork(context)
+  },
 }
 
 const prepareSubtitles: TaskDefinition = {
@@ -185,14 +191,16 @@ const cleanTranscodes: TaskDefinition = {
 const cleanSessions: TaskDefinition = {
   id: "clean-sessions",
   name: "Delete expired sessions",
-  description: "Remove sign-ins that expired from the database.",
+  description:
+    "Remove expired sign-ins, challenges, device codes, and invites from the database.",
   queue: null,
   startupDelayMs: 0,
   intervalMs: 6 * HOUR_MS,
   run: async () => {
     await deleteExpiredSessions()
-    // Sign-in challenges and device codes too, which expire in minutes.
+    // Sign-in challenges, device codes, and expired invites too.
     await deleteAllExpired()
+    await deleteExpiredInvites()
   },
 }
 
@@ -210,11 +218,11 @@ const forgetBrowsed: TaskDefinition = {
   id: "forget-browsed-pages",
   name: "Forget browsed catalog pages",
   description:
-    "Delete pages of the filtered catalog and search results that nobody opened for a week.",
+    "Delete browsed catalog pages and searches older than a week, and older cached provider responses after a month.",
   queue: null,
   startupDelayMs: 5 * MINUTE_MS,
   intervalMs: 24 * HOUR_MS,
-  run: () => forgetBrowsedPages(),
+  run: () => forgetStaleCache(),
 }
 
 const syncProviderAccounts: TaskDefinition = {

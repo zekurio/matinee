@@ -21,13 +21,12 @@ async function activeRequests() {
       and(eq(request.status, "approved"), eq(request.fulfilmentState, "sent")),
     )
   const pending = await db
-    .select()
+    .select({ requestId: requestSeason.requestId })
     .from(requestSeason)
     .where(isNull(requestSeason.arrivedAt))
+  const withPending = new Set(pending.map((row) => row.requestId))
   return rows.filter((row) =>
-    row.kind === "movie"
-      ? !row.arrivedAt
-      : pending.some((season) => season.requestId === row.id),
+    row.kind === "movie" ? !row.arrivedAt : withPending.has(row.id),
   )
 }
 
