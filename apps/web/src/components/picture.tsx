@@ -96,6 +96,7 @@ function PictureSources(props: PictureProps) {
             {(placeholder) => (
               <Blurhash
                 placeholder={placeholder()}
+                eager={props.eager}
                 class={cn(fill, props.class)}
               />
             )}
