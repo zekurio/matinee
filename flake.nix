@@ -21,6 +21,7 @@
       forAllSystems = f: lib.genAttrs systems (system: f nixpkgs.legacyPackages.${system});
       packagesFor = pkgs: {
         matinee = pkgs.callPackage ./nix/package.nix { };
+        matinee-desktop = pkgs.callPackage ./nix/desktop.nix { };
       };
     in
     {

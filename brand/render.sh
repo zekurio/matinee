@@ -22,6 +22,9 @@ brand="$(cd "$(dirname "$0")" && pwd)"
 web="$brand/../apps/web/public"
 ios="$brand/../apps/flutter/ios/Runner/Assets.xcassets/AppIcon.appiconset"
 tv="$brand/../apps/flutter/tvos/Runner/Assets.xcassets/AppIcon.brandassets"
+linux="$brand/../apps/flutter/linux/icons/hicolor"
+macos="$brand/../apps/flutter/macos/Runner/Assets.xcassets/AppIcon.appiconset"
+windows="$brand/../apps/flutter/windows/runner/resources"
 
 python3 "$brand/wordmark.py"
 
@@ -35,6 +38,17 @@ render app-icon-tinted.svg 1024 "$ios/AppIcon-Tinted.png"
 render app-icon.svg 512 "$brand/android/play-store.png"
 render app-icon.svg 180 "$web/apple-touch-icon.png"
 resvg --width 1280 "$brand/social-preview.svg" "$brand/social-preview.png"
+
+# Desktop app icons (Linux hicolor, macOS AppIcon, Windows .ico) from
+# app-icon-desktop.svg, which carries its own rounded corners and margin.
+for size in 16 24 32 48 64 128 256 512; do
+  dir="$linux/${size}x${size}/apps"
+  mkdir -p "$dir"
+  render app-icon-desktop.svg "$size" "$dir/io.github.zekurio.matinee.png"
+done
+for size in 16 32 64 128 256 512 1024; do
+  render app-icon-desktop.svg "$size" "$macos/app_icon_${size}.png"
+done
 
 # The Apple TV's icon is two layers, the mark over the sky, at 400 by 240
 # for the Home screen and 1280 by 768 for the App Store, and its top shelf
@@ -58,6 +72,29 @@ install -m 644 "$brand/mark.svg" "$web/favicon.svg"
 # Lossless. It also drops the alpha channel from the opaque icons, which App
 # Store Connect requires of an app icon.
 oxipng --quiet --opt 4 --strip safe \
-  "$ios"/*.png "$brand/android/play-store.png" "$web/apple-touch-icon.png" \
-  "$brand/social-preview.png"
-find "$tv" -name '*.png' -exec oxipng --quiet --opt 4 --strip safe {} +
+  "$ios"/*.png "$macos"/*.png "$brand/android/play-store.png" \
+  "$web/apple-touch-icon.png" "$brand/social-preview.png"
+find "$tv" "$linux" -name '*.png' -exec oxipng --quiet --opt 4 --strip safe {} +
+
+# Pack the optimized desktop PNGs into Windows' multi-resolution app_icon.ico.
+python3 - "$linux" "$windows/app_icon.ico" <<'PY'
+import pathlib, struct, sys
+
+hicolor = pathlib.Path(sys.argv[1])
+output = pathlib.Path(sys.argv[2])
+sizes = [16, 24, 32, 48, 64, 128, 256]
+frames = [
+    (size, (hicolor / f"{size}x{size}/apps/io.github.zekurio.matinee.png").read_bytes())
+    for size in sizes
+]
+
+header = struct.pack("<HHH", 0, 1, len(frames))
+offset = 6 + 16 * len(frames)
+entries = []
+for size, data in frames:
+    dim = 0 if size == 256 else size
+    entries.append(struct.pack("<BBBBHHII", dim, dim, 0, 0, 1, 32, len(data), offset))
+    offset += len(data)
+
+output.write_bytes(header + b"".join(entries) + b"".join(data for _, data in frames))
+PY

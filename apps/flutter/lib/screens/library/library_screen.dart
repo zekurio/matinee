@@ -134,24 +134,39 @@ class _MediaScreenState extends ConsumerState<MediaScreen> {
     ref.listen(mediaChangesProvider, (_, _) => _changed());
     final colors = MatineeTheme.of(context);
     final l = AppLocalizations.of(context);
+    final desktop = PageGutter.isDesktop(context);
     if (ref.watch(authStateProvider) is Offline) {
       return ColoredBox(
         color: colors.background,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            TabHeader(
-              title: l.tabMedia,
-              actions: [
-                PageBarButton(
-                  icon: Lucide.search,
-                  label: l.searchTitle,
-                  onPressed: () => context.push(Routes.search),
+        child: Padding(
+          padding: EdgeInsets.only(
+            top: desktop ? MediaQuery.paddingOf(context).top : 0,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (desktop)
+                DesktopPageHeader(
+                  title: switch (widget.initialKind) {
+                    TitleKind.show => l.browseKindShow,
+                    TitleKind.movie => l.browseKindMovie,
+                    _ => l.tabMedia,
+                  },
+                )
+              else
+                TabHeader(
+                  title: l.tabMedia,
+                  actions: [
+                    PageBarButton(
+                      icon: Lucide.search,
+                      label: l.searchTitle,
+                      onPressed: () => context.push(Routes.search),
+                    ),
+                  ],
                 ),
-              ],
-            ),
-            const Expanded(child: _Offline()),
-          ],
+              const Expanded(child: _Offline()),
+            ],
+          ),
         ),
       );
     }
@@ -190,57 +205,93 @@ class _MediaScreenState extends ConsumerState<MediaScreen> {
     _scope = scope;
     final notifier = ref.read(choicesProvider(list).notifier);
     final filtered = choices.filterCount > 0;
+    final count = ref.watch(titlePagesProvider(request)).total;
 
     return ReturnWatcher(
-      path: Routes.media,
+      path: switch (widget.initialKind) {
+        TitleKind.show => Routes.shows,
+        TitleKind.movie => Routes.movies,
+        _ => Routes.media,
+      },
       onReturn: _returned,
       child: ColoredBox(
         color: colors.background,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            TabHeader(
-              title: l.tabMedia,
-              actions: [
-                FilterButton(list: list, scope: scope),
-                SortButton(list: list, current: order, offered: options?.sorts),
-                PageBarButton(
-                  icon: Lucide.search,
-                  label: l.searchTitle,
-                  onPressed: () => context.push(Routes.search),
+        // Under the desktop's bar, which the frame gives as top padding.
+        child: Padding(
+          padding: EdgeInsets.only(
+            top: desktop ? MediaQuery.paddingOf(context).top : 0,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (desktop)
+                DesktopPageHeader(
+                  title: switch (type) {
+                    TitleKind.show => l.browseKindShow,
+                    TitleKind.movie => l.browseKindMovie,
+                    _ => l.tabMedia,
+                  },
+                  description: count == null
+                      ? null
+                      : Text(l.browseTitleCount(count)),
+                  actions: [
+                    FilterButton(list: list, scope: scope, desktop: true),
+                    SortButton(
+                      list: list,
+                      current: order,
+                      offered: options?.sorts,
+                      desktop: true,
+                    ),
+                  ],
+                )
+              else
+                TabHeader(
+                  title: l.tabMedia,
+                  actions: [
+                    FilterButton(list: list, scope: scope),
+                    SortButton(
+                      list: list,
+                      current: order,
+                      offered: options?.sorts,
+                    ),
+                    PageBarButton(
+                      icon: Lucide.search,
+                      label: l.searchTitle,
+                      onPressed: () => context.push(Routes.search),
+                    ),
+                  ],
                 ),
-              ],
-            ),
-            Expanded(
-              child: MediaQuery.removePadding(
-                context: context,
-                removeTop: true,
-                child: TitleGrid(
-                  request: request,
-                  controller: _scroll,
-                  header: (context, shown) => const [],
-                  empty: EmptyState(
-                    icon: filtered ? Lucide.searchX : Lucide.libraryBig,
-                    title: filtered
-                        ? l.browseNoFilterMatch
-                        : l.libraryNoneMedia,
-                    message: filtered
-                        ? null
-                        : scanning
-                        ? l.libraryScanRunning
-                        : l.libraryNoVideosHint,
-                    action: filtered
-                        ? MatineeButton(
-                            look: ButtonLook.outline,
-                            onPressed: notifier.clearFilters,
-                            child: Text(l.browseClearFilters),
-                          )
-                        : null,
+              Expanded(
+                child: MediaQuery.removePadding(
+                  context: context,
+                  removeTop: true,
+                  child: TitleGrid(
+                    request: request,
+                    controller: _scroll,
+                    header: (context, shown) => const [],
+                    empty: EmptyState(
+                      icon: filtered ? Lucide.searchX : Lucide.libraryBig,
+                      title: filtered
+                          ? l.browseNoFilterMatch
+                          : l.libraryNoneMedia,
+                      message: filtered
+                          ? null
+                          : scanning
+                          ? l.libraryScanRunning
+                          : l.libraryNoVideosHint,
+                      action: filtered
+                          ? MatineeButton(
+                              look: ButtonLook.outline,
+                              onPressed: notifier.clearFilters,
+                              child: Text(l.browseClearFilters),
+                            )
+                          : null,
+                    ),
                   ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -318,9 +369,15 @@ class _BrowseScreenState extends ConsumerState<BrowseScreen> {
       _scope = scope;
       final notifier = ref.read(choicesProvider(list).notifier);
       final filtered = choices.filterCount > 0;
+      final desktop = PageGutter.isDesktop(context);
       actions.addAll([
-        FilterButton(list: list, scope: scope),
-        SortButton(list: list, current: order, offered: options?.sorts),
+        FilterButton(list: list, scope: scope, desktop: desktop),
+        SortButton(
+          list: list,
+          current: order,
+          offered: options?.sorts,
+          desktop: desktop,
+        ),
       ]);
       body = TitleGrid(
         request: request,
@@ -403,14 +460,10 @@ class _BrowseHeading extends StatelessWidget {
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
     final colors = MatineeTheme.of(context);
+    final gutter = PageGutter.of(context);
     final total = this.total;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(
-        CardMetrics.gutter,
-        4,
-        CardMetrics.gutter,
-        12,
-      ),
+      padding: EdgeInsets.fromLTRB(gutter, 4, gutter, 12),
       child: Text(
         [label, if (total != null) l.browseTitleCount(total)].join(' · '),
         style: KitText.sm.style(color: colors.mutedForeground),
@@ -435,13 +488,9 @@ class _KindChips extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
+    final gutter = PageGutter.of(context);
     return Padding(
-      padding: const EdgeInsets.fromLTRB(
-        CardMetrics.gutter,
-        0,
-        CardMetrics.gutter,
-        16,
-      ),
+      padding: EdgeInsets.fromLTRB(gutter, 0, gutter, 16),
       child: Wrap(
         spacing: 6,
         runSpacing: 6,

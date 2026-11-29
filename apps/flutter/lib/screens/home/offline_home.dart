@@ -277,10 +277,14 @@ class OfflineHome extends ConsumerWidget {
       watched: watched,
       served: ref.watch(homeSnapshotProvider),
     );
+    final desktop = PageGutter.isDesktop(context);
     if (rows.isEmpty) {
       return Center(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(vertical: 48),
+          padding: EdgeInsets.only(
+            top: 48 + (desktop ? MediaQuery.paddingOf(context).top : 0),
+            bottom: 48,
+          ),
           child: EmptyState(
             icon: Lucide.download,
             title: l.downloadsEmpty,
@@ -308,9 +312,13 @@ class OfflineHome extends ConsumerWidget {
         ),
     ];
     return ListView.separated(
-      padding: const EdgeInsets.only(top: 16, bottom: 24),
+      // A desktop's list starts under its bar, which it scrolls beneath.
+      padding: EdgeInsets.only(
+        top: 16 + (desktop ? MediaQuery.paddingOf(context).top : 0),
+        bottom: desktop ? 32 : 24,
+      ),
       itemCount: sections.length,
-      separatorBuilder: (context, index) => const SizedBox(height: 24),
+      separatorBuilder: (context, index) => SizedBox(height: desktop ? 32 : 24),
       itemBuilder: (context, index) => sections[index],
     );
   }

@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart';
 
 import 'cards.dart';
 import 'list_motion.dart';
+import 'page_gutter.dart';
 import 'staggered.dart';
 
 /// Cards in rows across the page, as a sliver: [columns] says how many fit the
@@ -100,7 +101,7 @@ class CardGrid extends StatelessWidget {
       );
     }
     return SliverPadding(
-      padding: const EdgeInsets.symmetric(horizontal: CardMetrics.gutter),
+      padding: EdgeInsets.symmetric(horizontal: PageGutter.of(context)),
       sliver: grid,
     );
   }

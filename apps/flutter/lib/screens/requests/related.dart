@@ -107,13 +107,11 @@ class _CatalogRelatedRowsState extends ConsumerState<CatalogRelatedRows>
       titles: FollowedTitles(loading ? const [] : followed),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: 24,
+        spacing: PageGutter.isDesktop(context) ? 32 : 24,
         children: [
           if (stale)
             Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: CardMetrics.gutter,
-              ),
+              padding: EdgeInsets.symmetric(horizontal: PageGutter.of(context)),
               child: Text(
                 l.webCatalogRelatedStale,
                 style: KitText.sm.style(color: colors.mutedForeground),

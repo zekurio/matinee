@@ -57,7 +57,7 @@ class _CardRows extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => SliverPadding(
-    padding: const EdgeInsets.symmetric(horizontal: CardMetrics.gutter),
+    padding: EdgeInsets.symmetric(horizontal: PageGutter.of(context)),
     sliver: SliverWidthBuilder(
       builder: (width) {
         final count = requestColumns(width);
@@ -221,13 +221,18 @@ class _QueuePageState extends ConsumerState<_QueuePage> {
         RequestFilterButton(filter: _filter),
         if (waiting.length > 1 &&
             ref.watch(canProvider(Permission.adminRequestApprove)))
-          // The bar's end is set for icons; a button with words keeps
-          // the gutter the back button has at the start.
+          // The bar's end is set for icons on mobile; a button with words keeps
+          // the gutter the back button has at the start. On a desktop,
+          // DesktopPageHeader already pads by the page gutter.
           Padding(
-            padding: const EdgeInsetsDirectional.only(start: 4, end: 12),
+            padding: PageGutter.isDesktop(context)
+                ? EdgeInsets.zero
+                : const EdgeInsetsDirectional.only(start: 4, end: 12),
             child: MatineeButton(
               look: ButtonLook.outline,
-              size: ButtonSize.sm,
+              size: PageGutter.isDesktop(context)
+                  ? ButtonSize.standard
+                  : ButtonSize.sm,
               leading: Lucide.listChecks,
               onPressed: () => unawaited(
                 ref.read(requestsProvider.notifier).answerAll(l, waiting),

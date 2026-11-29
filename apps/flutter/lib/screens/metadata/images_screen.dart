@@ -16,6 +16,7 @@ import '../../l10n/app_localizations.dart';
 import '../../media/actions.dart' show mediaChangesProvider;
 import '../../media/artwork.dart';
 import '../../media/format.dart';
+import '../../media/layout.dart' show desktopPosterColumns;
 import '../../query/failure_view.dart';
 import '../../router.dart';
 import '../title/title_parts.dart' show isWide;
@@ -328,82 +329,84 @@ class _ImageEditorState extends ConsumerState<_ImageEditor> {
       );
     }
 
-    final columns = _slot == ImageSlot.poster ? 3 : 2;
+    final desktop = PageGutter.isDesktop(context);
+    final gutter = PageGutter.of(context);
     final aspect = _aspect(_slot);
     final scaler = MediaQuery.textScalerOf(context);
-    return CustomScrollView(
+    final content = SliverMainAxisGroup(
       slivers: [
-        // No wider than a phone's column on a tablet, as Settings, so the
-        // posters keep a size to pick from.
-        SliverConstrainedCrossAxis(
-          maxExtent: 720,
-          sliver: SliverMainAxisGroup(
-            slivers: [
-              SliverPadding(
-                padding: const EdgeInsets.fromLTRB(
-                  CardMetrics.gutter,
-                  0,
-                  CardMetrics.gutter,
-                  16,
-                ),
-                sliver: SliverList.separated(
-                  itemCount: header.length,
-                  separatorBuilder: (context, index) =>
-                      const SizedBox(height: 16),
-                  itemBuilder: (context, index) => header[index],
-                ),
-              ),
-              if (note != null)
-                SliverPadding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: CardMetrics.gutter,
-                  ),
-                  sliver: SliverToBoxAdapter(child: note),
-                ),
-              if (choices != null && choices.isNotEmpty)
-                SliverPadding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: CardMetrics.gutter,
-                  ),
-                  sliver: SliverWidthBuilder(
-                    builder: (extent) {
-                      const spacing = 12.0;
-                      final width = math.max(
-                        0.0,
-                        (extent - spacing * (columns - 1)) / columns,
-                      );
-                      return SliverGrid.builder(
-                        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                          crossAxisCount: columns,
-                          crossAxisSpacing: spacing,
-                          mainAxisSpacing: 16,
-                          mainAxisExtent:
-                              width / aspect +
-                              6 +
-                              2 * scaler.scale(KitText.px13.lineHeight),
-                        ),
-                        itemCount: choices!.length,
-                        itemBuilder: (context, index) {
-                          final image = choices![index];
-                          return ImageChoice(
-                            image: image,
-                            slot: _slot,
-                            toneKey: title.id,
-                            inUse: image.id == inUse?.image?.id,
-                            pending: _busy == _Pick(image.id),
-                            caption: _caption(l, image, languages),
-                            onPressed: _busy == null
-                                ? () => _change(_Pick(image.id))
-                                : null,
-                          );
-                        },
-                      );
-                    },
-                  ),
-                ),
-            ],
+        SliverPadding(
+          padding: EdgeInsets.fromLTRB(gutter, 0, gutter, 16),
+          sliver: SliverList.separated(
+            itemCount: header.length,
+            separatorBuilder: (context, index) => const SizedBox(height: 16),
+            itemBuilder: (context, index) => header[index],
           ),
         ),
+        if (note != null)
+          SliverPadding(
+            padding: EdgeInsets.symmetric(horizontal: gutter),
+            sliver: SliverToBoxAdapter(child: note),
+          ),
+        if (choices != null && choices.isNotEmpty)
+          SliverPadding(
+            padding: EdgeInsets.symmetric(horizontal: gutter),
+            sliver: SliverWidthBuilder(
+              builder: (extent) {
+                const spacing = 12.0;
+                final columns = desktop
+                    ? _slot == ImageSlot.poster
+                          ? desktopPosterColumns(extent)
+                          : math.max(
+                              2,
+                              ((extent + spacing) / (260 + spacing)).floor(),
+                            )
+                    : _slot == ImageSlot.poster
+                    ? 3
+                    : 2;
+                final width = math.max(
+                  0.0,
+                  (extent - spacing * (columns - 1)) / columns,
+                );
+                return SliverGrid.builder(
+                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: columns,
+                    crossAxisSpacing: spacing,
+                    mainAxisSpacing: 16,
+                    mainAxisExtent:
+                        width / aspect +
+                        6 +
+                        2 * scaler.scale(KitText.px13.lineHeight),
+                  ),
+                  itemCount: choices!.length,
+                  itemBuilder: (context, index) {
+                    final image = choices![index];
+                    return ImageChoice(
+                      image: image,
+                      slot: _slot,
+                      toneKey: title.id,
+                      inUse: image.id == inUse?.image?.id,
+                      pending: _busy == _Pick(image.id),
+                      caption: _caption(l, image, languages),
+                      onPressed: _busy == null
+                          ? () => _change(_Pick(image.id))
+                          : null,
+                    );
+                  },
+                );
+              },
+            ),
+          ),
+      ],
+    );
+    return CustomScrollView(
+      slivers: [
+        // Desktop uses the full width inside PageGutter; tablets stay in a
+        // 720 column as Settings, so posters keep a size to pick from.
+        if (desktop)
+          content
+        else
+          SliverConstrainedCrossAxis(maxExtent: 720, sliver: content),
         SliverToBoxAdapter(
           child: SizedBox(height: MediaQuery.paddingOf(context).bottom + 24),
         ),
@@ -420,6 +423,7 @@ class _ImageEditorState extends ConsumerState<_ImageEditor> {
     String? providerName,
     bool allLanguages,
   ) {
+    final desktop = PageGutter.isDesktop(context);
     final enabled = _busy == null;
     Widget busyOr(bool busy, String icon) =>
         busy ? const Spinner(size: 16) : KitIcon(icon, size: 16);
@@ -431,7 +435,7 @@ class _ImageEditorState extends ConsumerState<_ImageEditor> {
       String text,
     ) => MatineeButton(
       look: look,
-      size: ButtonSize.lg,
+      size: desktop ? ButtonSize.standard : ButtonSize.lg,
       onPressed: enabled ? onPressed : null,
       label: text,
       child: Row(
@@ -468,6 +472,50 @@ class _ImageEditorState extends ConsumerState<_ImageEditor> {
             Lucide.rotateCcw,
             l.titleImagesReset(providerName ?? ''),
           );
+    if (desktop) {
+      return Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        spacing: 16,
+        children: [
+          Expanded(
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [upload, ?remove, ?reset],
+            ),
+          ),
+          if (lists)
+            PressIndication(
+              onPressed: () =>
+                  setState(() => _allLanguages[_slot] = !allLanguages),
+              label: l.titleImagesAllLanguages,
+              checked: allLanguages,
+              shape: KitRadius.control,
+              builder: (context, state) => ExcludeSemantics(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 4,
+                    vertical: 6,
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    spacing: 10,
+                    children: [
+                      Text(
+                        l.titleImagesAllLanguages,
+                        style: KitText.sm.style(
+                          color: MatineeTheme.of(context).mutedForeground,
+                        ),
+                      ),
+                      SwitchTrack(checked: allLanguages),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+        ],
+      );
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [

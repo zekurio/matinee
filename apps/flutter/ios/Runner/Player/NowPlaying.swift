@@ -1,7 +1,13 @@
 import Foundation
 import ImageIO
 import MediaPlayer
-import UIKit
+#if os(macOS)
+  import AppKit
+  private typealias PlatformImage = NSImage
+#else
+  import UIKit
+  private typealias PlatformImage = UIImage
+#endif
 
 /// The video on the lock screen, in Control Center, and to headsets and
 /// AirPlay, as Android's `MediaControls` and the SwiftUI app's
@@ -115,7 +121,7 @@ final class NowPlaying {
   }
 }
 
-private func thumbnail(_ data: Data) -> UIImage? {
+private func thumbnail(_ data: Data) -> PlatformImage? {
   guard let source = CGImageSourceCreateWithData(data as CFData, nil),
     let image = CGImageSourceCreateThumbnailAtIndex(
       source, 0,
@@ -125,11 +131,15 @@ private func thumbnail(_ data: Data) -> UIImage? {
         kCGImageSourceCreateThumbnailWithTransform: true,
       ] as CFDictionary)
   else { return nil }
-  return UIImage(cgImage: image)
+  #if os(macOS)
+    return NSImage(cgImage: image, size: NSSize(width: image.width, height: image.height))
+  #else
+    return UIImage(cgImage: image)
+  #endif
 }
 
 /// MediaPlayer asks for the picture on a queue of its own, so the closure
 /// is made outside the main actor's code.
-private func artworkOf(_ image: UIImage) -> MPMediaItemArtwork {
+private func artworkOf(_ image: PlatformImage) -> MPMediaItemArtwork {
   MPMediaItemArtwork(boundsSize: image.size) { _ in image }
 }

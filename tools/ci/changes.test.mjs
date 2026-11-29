@@ -154,13 +154,17 @@ test("ci.yml runs the nix check only for what the package's source holds", () =>
 test("ci.yml runs the flutter checks for the app and the strings it generates", () => {
   const flutter = ciPatterns("PATHS_FLUTTER")
   const ios = ciPatterns("PATHS_FLUTTER_IOS")
+  const macos = ciPatterns("PATHS_FLUTTER_MACOS")
+  const windows = ciPatterns("PATHS_FLUTTER_WINDOWS")
   assert.equal(matchChanges(["apps/flutter/lib/app.dart"], flutter), true)
+  assert.equal(matchChanges(["apps/flutter/lib/app.dart"], macos), true)
+  assert.equal(matchChanges(["apps/flutter/lib/app.dart"], windows), true)
   assert.equal(
     matchChanges(["apps/web/src/i18n/locales/de/player.ts"], flutter),
     true,
   )
   assert.equal(matchChanges(["apps/web/src/routes/index.tsx"], flutter), false)
-  // Android-only and test-only changes skip the macOS builds.
+  // Platform-specific runners stay isolated to their own build jobs.
   assert.equal(
     matchChanges(["apps/flutter/android/app/build.gradle.kts"], flutter),
     true,
@@ -170,11 +174,74 @@ test("ci.yml runs the flutter checks for the app and the strings it generates", 
     false,
   )
   assert.equal(
+    matchChanges(["apps/flutter/android/app/build.gradle.kts"], macos),
+    false,
+  )
+  assert.equal(
+    matchChanges(["apps/flutter/android/app/build.gradle.kts"], windows),
+    false,
+  )
+  assert.equal(
     matchChanges(["apps/flutter/test/kit_boundary_test.dart"], ios),
+    false,
+  )
+  assert.equal(
+    matchChanges(["apps/flutter/test/kit_boundary_test.dart"], macos),
+    false,
+  )
+  assert.equal(
+    matchChanges(["apps/flutter/test/kit_boundary_test.dart"], windows),
     false,
   )
   assert.equal(
     matchChanges(["apps/flutter/ios/Runner/AppDelegate.swift"], ios),
     true,
+  )
+  assert.equal(
+    matchChanges(["apps/flutter/ios/Runner/Player/MpvEngine.swift"], macos),
+    true,
+  )
+  assert.equal(
+    matchChanges(["apps/flutter/macos/Runner/MainFlutterWindow.swift"], macos),
+    true,
+  )
+  assert.equal(
+    matchChanges(["apps/flutter/macos/Runner/MainFlutterWindow.swift"], ios),
+    false,
+  )
+  assert.equal(
+    matchChanges(
+      ["apps/flutter/macos/Runner/MainFlutterWindow.swift"],
+      windows,
+    ),
+    false,
+  )
+  assert.equal(
+    matchChanges(["apps/flutter/windows/runner/mpv_video.cpp"], windows),
+    true,
+  )
+  assert.equal(
+    matchChanges(["apps/flutter/windows/runner/mpv_video.cpp"], ios),
+    false,
+  )
+  assert.equal(
+    matchChanges(["apps/flutter/windows/runner/mpv_video.cpp"], macos),
+    false,
+  )
+  assert.equal(
+    matchChanges(["apps/flutter/linux/runner/mpv_video.cc"], flutter),
+    true,
+  )
+  assert.equal(
+    matchChanges(["apps/flutter/linux/runner/mpv_video.cc"], ios),
+    false,
+  )
+  assert.equal(
+    matchChanges(["apps/flutter/linux/runner/mpv_video.cc"], macos),
+    false,
+  )
+  assert.equal(
+    matchChanges(["apps/flutter/linux/runner/mpv_video.cc"], windows),
+    false,
   )
 })

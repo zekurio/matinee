@@ -34,6 +34,9 @@ Rect? videoViewport({
 /// drawn over this widget with their own backgrounds transparent where the
 /// picture should show.
 ///
+/// A [TexturePlayer] draws into a texture instead, which this widget shows
+/// filling itself.
+///
 /// The native views follow this widget's rectangle once per frame Flutter
 /// draws, so a moving widget trails by a frame. They hide while it's covered
 /// by an opaque route, since Flutter then stops ticking its subtree.
@@ -110,5 +113,14 @@ class _VideoViewState extends State<VideoView> {
   }
 
   @override
-  Widget build(BuildContext context) => const SizedBox.expand();
+  Widget build(BuildContext context) {
+    final player = widget.player;
+    if (player is! TexturePlayer) return const SizedBox.expand();
+    return ValueListenableBuilder<int?>(
+      valueListenable: player.videoTexture,
+      builder: (context, textureId, _) => textureId == null
+          ? const SizedBox.expand()
+          : Texture(textureId: textureId, filterQuality: FilterQuality.low),
+    );
+  }
 }

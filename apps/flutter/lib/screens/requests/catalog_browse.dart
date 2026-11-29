@@ -12,6 +12,8 @@ import '../../query/failure_view.dart';
 import '../library/filter_sheet.dart'
     show FilterSection, OptionRow, OptionSheet, RangeField;
 import '../library/list_words.dart';
+import '../library/title_grid.dart'
+    show DesktopFilterButton, DesktopSortTrigger;
 import 'catalog_cards.dart';
 import 'follow_window.dart';
 import 'request_sheet.dart';
@@ -191,26 +193,42 @@ class _CatalogBrowseScreenState extends ConsumerState<CatalogBrowseScreen> {
       body = LoadingState(label: l.loadingInProgress);
     }
     final active = filterCount(choices.filters);
+    final desktop = PageGutter.isDesktop(context);
+    final currentSort = sortWord(choices.sort, l);
+    final sortLabel = l.browseSortCurrent(currentSort);
     return PageFrame(
       title: browseName(kind, l),
       onBack: () => context.pop(),
       backLabel: l.commonBack,
       actions: [
         if (ready != null) ...[
-          PageBarButton(
-            icon: Lucide.listFilter,
-            label: active > 0 ? l.browseFiltersOn(active) : l.webFiltersTitle,
-            count: active,
-            onPressed: () => _showFilters(context, kind, ready, _choices),
-          ),
+          if (desktop)
+            DesktopFilterButton(
+              active: active,
+              onPressed: () => _showFilters(context, kind, ready, _choices),
+            )
+          else
+            PageBarButton(
+              icon: Lucide.listFilter,
+              label: active > 0 ? l.browseFiltersOn(active) : l.webFiltersTitle,
+              count: active,
+              onPressed: () => _showFilters(context, kind, ready, _choices),
+            ),
           Menu(
             side: MenuSide.end,
-            trigger: (context, toggle, open, focusNode) => PageBarButton(
-              icon: Lucide.arrowUpDown,
-              label: l.browseSortCurrent(sortWord(choices.sort, l)),
-              focusNode: focusNode,
-              onPressed: toggle,
-            ),
+            trigger: (context, toggle, open, focusNode) => desktop
+                ? DesktopSortTrigger(
+                    current: currentSort,
+                    label: sortLabel,
+                    focusNode: focusNode,
+                    onPressed: toggle,
+                  )
+                : PageBarButton(
+                    icon: Lucide.arrowUpDown,
+                    label: sortLabel,
+                    focusNode: focusNode,
+                    onPressed: toggle,
+                  ),
             children: [
               for (final sort in ready.sorts)
                 if (sortFits(sort, choices.filters))
@@ -359,10 +377,10 @@ class _BrowseGridState extends ConsumerState<_BrowseGrid> {
             if (pages.stale)
               SliverToBoxAdapter(
                 child: Padding(
-                  padding: const EdgeInsets.fromLTRB(
-                    CardMetrics.gutter,
+                  padding: EdgeInsets.fromLTRB(
+                    PageGutter.of(context),
                     0,
-                    CardMetrics.gutter,
+                    PageGutter.of(context),
                     16,
                   ),
                   child: Row(
@@ -398,7 +416,9 @@ class _BrowseGridState extends ConsumerState<_BrowseGrid> {
             else ...[
               const SliverToBoxAdapter(child: SizedBox(height: 4)),
               CardGrid(
-                columns: posterColumns,
+                columns: PageGutter.isDesktop(context)
+                    ? desktopPosterColumns
+                    : posterColumns,
                 aspectRatio: CardMetrics.poster,
                 itemCount: shown.length,
                 itemId: (index) => refKey(shown[index].ref),

@@ -85,6 +85,9 @@ class _PersonScreenState extends ConsumerState<PersonScreen> {
 
   Widget _page(BuildContext context, Person person) {
     final l = AppLocalizations.of(context);
+    final desktop = PageGutter.isDesktop(context);
+    final gutter = PageGutter.of(context);
+    final columns = desktop ? desktopPosterColumns : posterColumns;
     final counts = personKindCounts(person);
     // A kind they have nothing of would leave the page empty with no chip
     // to undo it.
@@ -108,6 +111,32 @@ class _PersonScreenState extends ConsumerState<PersonScreen> {
       for (final kind in creditKinds(person))
         if (_credits(credits, kind).isNotEmpty) kind,
     ];
+    final biography = person.profile?.biography;
+    final hasKinds = counts.movie > 0 && counts.show > 0;
+    Widget kindPicker() => Wrap(
+      spacing: 6,
+      runSpacing: 6,
+      children: [
+        ChoiceChip(
+          label: l.browseKindAll,
+          count: formatCount(counts.movie + counts.show, l),
+          selected: kind == null,
+          onPressed: () => setState(() => _kind = null),
+        ),
+        ChoiceChip(
+          label: l.browseKindMovie,
+          count: formatCount(counts.movie, l),
+          selected: kind == TitleKind.movie,
+          onPressed: () => setState(() => _kind = TitleKind.movie),
+        ),
+        ChoiceChip(
+          label: l.browseKindShow,
+          count: formatCount(counts.show, l),
+          selected: kind == TitleKind.show,
+          onPressed: () => setState(() => _kind = TitleKind.show),
+        ),
+      ],
+    );
     return ListenableBuilder(
       listenable: _shown,
       builder: (context, child) {
@@ -120,64 +149,38 @@ class _PersonScreenState extends ConsumerState<PersonScreen> {
           child: CustomScrollView(
             slivers: [
               SliverPadding(
-                padding: const EdgeInsets.fromLTRB(
-                  CardMetrics.gutter,
-                  8,
-                  CardMetrics.gutter,
-                  12,
+                padding: EdgeInsets.fromLTRB(
+                  gutter,
+                  desktop ? 32 : 8,
+                  gutter,
+                  desktop ? 40 : 12,
                 ),
-                sliver: SliverToBoxAdapter(child: _Header(person: person)),
+                sliver: SliverToBoxAdapter(
+                  child: _Header(
+                    person: person,
+                    biography: desktop ? biography : null,
+                    picker: desktop && hasKinds ? kindPicker() : null,
+                  ),
+                ),
               ),
-              if (person.profile?.biography case final biography?)
+              if (!desktop && biography != null)
                 SliverPadding(
                   padding: const EdgeInsets.only(top: 4, bottom: 20),
                   sliver: SliverToBoxAdapter(child: Overview(text: biography)),
                 ),
-              if (counts.movie > 0 && counts.show > 0)
+              if (!desktop && hasKinds)
                 SliverPadding(
-                  padding: const EdgeInsets.fromLTRB(
-                    CardMetrics.gutter,
-                    0,
-                    CardMetrics.gutter,
-                    20,
-                  ),
-                  sliver: SliverToBoxAdapter(
-                    child: Wrap(
-                      spacing: 6,
-                      runSpacing: 6,
-                      children: [
-                        ChoiceChip(
-                          label: l.browseKindAll,
-                          count: formatCount(counts.movie + counts.show, l),
-                          selected: kind == null,
-                          onPressed: () => setState(() => _kind = null),
-                        ),
-                        ChoiceChip(
-                          label: l.browseKindMovie,
-                          count: formatCount(counts.movie, l),
-                          selected: kind == TitleKind.movie,
-                          onPressed: () =>
-                              setState(() => _kind = TitleKind.movie),
-                        ),
-                        ChoiceChip(
-                          label: l.browseKindShow,
-                          count: formatCount(counts.show, l),
-                          selected: kind == TitleKind.show,
-                          onPressed: () =>
-                              setState(() => _kind = TitleKind.show),
-                        ),
-                      ],
-                    ),
-                  ),
+                  padding: EdgeInsets.fromLTRB(gutter, 0, gutter, 20),
+                  sliver: SliverToBoxAdapter(child: kindPicker()),
                 ),
               for (final (index, kind) in kinds.indexed) ...[
                 _sectionHeading(
                   title: creditSectionWord(kind, l),
                   count: _credits(credits, kind).length,
-                  top: index == 0 ? 0 : 32,
+                  top: index == 0 ? 0 : (desktop ? 40 : 32),
                 ),
                 CardGrid(
-                  columns: posterColumns,
+                  columns: columns,
                   aspectRatio: CardMetrics.poster,
                   itemCount: _credits(credits, kind).length,
                   itemBuilder: (context, index) {
@@ -197,11 +200,11 @@ class _PersonScreenState extends ConsumerState<PersonScreen> {
                 _sectionHeading(
                   title: l.webCatalogNotHere,
                   count: catalog.length,
-                  top: credits.isEmpty ? 0 : 32,
+                  top: credits.isEmpty ? 0 : (desktop ? 40 : 32),
                   note: person.stale ? l.webDiscoverStale : null,
                 ),
                 CardGrid(
-                  columns: posterColumns,
+                  columns: columns,
                   aspectRatio: CardMetrics.poster,
                   itemCount: catalog.length,
                   itemBuilder: (context, index) => FollowedCard(
@@ -238,13 +241,10 @@ class _PersonScreenState extends ConsumerState<PersonScreen> {
   }) {
     final l = AppLocalizations.of(context);
     final colors = MatineeTheme.of(context);
+    final gutter = PageGutter.of(context);
+    final desktop = PageGutter.isDesktop(context);
     return SliverPadding(
-      padding: EdgeInsets.fromLTRB(
-        CardMetrics.gutter,
-        top,
-        CardMetrics.gutter,
-        20,
-      ),
+      padding: EdgeInsets.fromLTRB(gutter, top, gutter, desktop ? 12 : 20),
       sliver: SliverToBoxAdapter(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -275,19 +275,26 @@ class _PersonScreenState extends ConsumerState<PersonScreen> {
 }
 
 /// The photo, the name, and what they're known for, or with nothing from
-/// TMDB, what they do here and in how many titles.
+/// TMDB, what they do here and in how many titles. On desktop, the biography
+/// and kind picker sit in the column beside the portrait as the web lays
+/// them out.
 class _Header extends StatelessWidget {
-  const _Header({required this.person});
+  const _Header({required this.person, this.biography, this.picker});
 
   final Person person;
+  final String? biography;
+  final Widget? picker;
 
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
     final colors = MatineeTheme.of(context);
+    final desktop = PageGutter.isDesktop(context);
     final photo = person.photo;
     final profile = person.profile;
     final kinds = creditKinds(person);
+    final biography = this.biography;
+    final picker = this.picker;
     final line = profile != null
         ? profileLine(profile, l)
         : [
@@ -299,7 +306,10 @@ class _Header extends StatelessWidget {
             l.browseTitleCount(person.titleCount),
           ].join(' · ');
     return Row(
-      spacing: 20,
+      crossAxisAlignment: biography != null
+          ? CrossAxisAlignment.start
+          : CrossAxisAlignment.center,
+      spacing: desktop ? 24 : 20,
       children: [
         SizedBox.square(
           dimension: 112,
@@ -334,15 +344,35 @@ class _Header extends StatelessWidget {
                 header: true,
                 child: Text(
                   person.name,
-                  style: KitText.px26
-                      .style(color: colors.foreground, weight: FontWeight.w700)
-                      .copyWith(letterSpacing: KitText.px26.size * -.025),
+                  style: desktop
+                      ? KitText.px32
+                            .style(
+                              color: colors.foreground,
+                              weight: FontWeight.w600,
+                            )
+                            .copyWith(letterSpacing: KitText.px32.size * -.025)
+                      : KitText.px26
+                            .style(
+                              color: colors.foreground,
+                              weight: FontWeight.w700,
+                            )
+                            .copyWith(letterSpacing: KitText.px26.size * -.025),
                 ),
               ),
               if (line.isNotEmpty)
                 Text(
                   line,
                   style: KitText.sm.style(color: colors.mutedForeground),
+                ),
+              if (biography != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 12),
+                  child: Overview(text: biography, padding: EdgeInsets.zero),
+                ),
+              if (picker != null)
+                Padding(
+                  padding: EdgeInsets.only(top: biography != null ? 16 : 12),
+                  child: picker,
                 ),
             ],
           ),

@@ -62,6 +62,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     if (user == null) return ColoredBox(color: colors.background);
     ref.listen(mediaChangesProvider, (_, _) => _returned(user.username));
     final offline = auth is Offline;
+    final desktop = PageGutter.isDesktop(context);
     final l = AppLocalizations.of(context);
     final sections = offline
         ? [
@@ -76,7 +77,17 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
               child: OfflineNote(message: l.profileOffline),
             ),
           ]
-        : _online(context, user);
+        : _online(context, user, desktop: desktop);
+    if (desktop) {
+      return ReturnWatcher(
+        path: Routes.profile,
+        onReturn: () => _returned(user.username),
+        child: ColoredBox(
+          color: colors.background,
+          child: ProfileColumn(sections: sections),
+        ),
+      );
+    }
     return ReturnWatcher(
       path: Routes.profile,
       onReturn: () => _returned(user.username),
@@ -102,16 +113,24 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     );
   }
 
-  List<Widget> _online(BuildContext context, User user) {
+  List<Widget> _online(
+    BuildContext context,
+    User user, {
+    required bool desktop,
+  }) {
     final l = AppLocalizations.of(context);
     final profile = ref.watch(profileProvider(user.username));
     final loaded = profile.value;
+    final origin = desktop ? ref.watch(activeServerProvider) : null;
     final header = ProfileHeader(
       name: user.name,
       username: user.username,
       avatarUrl: user.avatarUrl,
       isAdmin: user.isAdmin,
       joined: loaded?.user.createdAt,
+      actions: desktop && loaded != null
+          ? _profileActionButtons(context, ref, user, origin)
+          : const [],
     );
     if (loaded == null) {
       return [
@@ -132,7 +151,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     final recent = loaded.recent ?? const <WatchedEntry>[];
     return [
       header,
-      _ProfileActions(user: user),
+      if (!desktop) _ProfileActions(user: user),
       ProfileFavoritesRail(
         favorites: loaded.favorites ?? const <Favorite>[],
         onSeeAll: () => context.push(Routes.favorites),
@@ -155,6 +174,41 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   }
 }
 
+/// Edit profile and Share buttons for [user], used inline in [ProfileHeader]
+/// on a desktop and in a full-width row beneath it on a phone.
+List<Widget> _profileActionButtons(
+  BuildContext context,
+  WidgetRef ref,
+  User user,
+  String? origin,
+) {
+  final l = AppLocalizations.of(context);
+  return [
+    if (can(user, Permission.accountUpdate))
+      MatineeButton(
+        look: ButtonLook.secondary,
+        leading: Lucide.pencil,
+        onPressed: () =>
+            context.push(Routes.settingsPage(SettingsPage.account.key)),
+        child: Text(l.profileEdit),
+      ),
+    if (origin != null)
+      MatineeButton(
+        look: ButtonLook.secondary,
+        leading: Lucide.share,
+        onPressed: () => unawaited(
+          ref.read(textSharerProvider)(
+            l.profileShareTitle(user.name),
+            Uri.parse(origin)
+                .resolve('/profiles/${Uri.encodeComponent(user.username)}')
+                .toString(),
+          ),
+        ),
+        child: Text(l.profileShare),
+      ),
+  ];
+}
+
 /// Under one's own name: Edit, which opens Account in Settings, and Share,
 /// which hands the profile's address on the server to the system's share
 /// sheet. Only people with an account there can open it.
@@ -165,42 +219,14 @@ class _ProfileActions extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final l = AppLocalizations.of(context);
     final origin = ref.watch(activeServerProvider);
+    final buttons = _profileActionButtons(context, ref, user, origin);
+    if (buttons.isEmpty) return const SizedBox.shrink();
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: CardMetrics.gutter),
+      padding: EdgeInsets.symmetric(horizontal: PageGutter.of(context)),
       child: Row(
         spacing: 8,
-        children: [
-          if (can(user, Permission.accountUpdate))
-            Expanded(
-              child: MatineeButton(
-                look: ButtonLook.secondary,
-                leading: Lucide.pencil,
-                onPressed: () =>
-                    context.push(Routes.settingsPage(SettingsPage.account.key)),
-                child: Text(l.profileEdit),
-              ),
-            ),
-          if (origin != null)
-            Expanded(
-              child: MatineeButton(
-                look: ButtonLook.secondary,
-                leading: Lucide.share,
-                onPressed: () => unawaited(
-                  ref.read(textSharerProvider)(
-                    l.profileShareTitle(user.name),
-                    Uri.parse(origin)
-                        .resolve(
-                          '/profiles/${Uri.encodeComponent(user.username)}',
-                        )
-                        .toString(),
-                  ),
-                ),
-                child: Text(l.profileShare),
-              ),
-            ),
-        ],
+        children: [for (final button in buttons) Expanded(child: button)],
       ),
     );
   }

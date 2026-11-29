@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../platform/device.g.dart';
+import 'desktop_display_names.dart';
 
 export '../platform/device.g.dart' show DisplayNameKind;
 
@@ -32,10 +33,16 @@ final class PlatformDisplayNames implements DisplayNameSource {
     DisplayNameKind kind,
     String language,
   ) async {
+    if (defaultTargetPlatform == TargetPlatform.linux ||
+        defaultTargetPlatform == TargetPlatform.windows) {
+      return desktopDisplayNames(codes, kind, language);
+    }
     try {
       return await DeviceApi().displayNames(codes, kind, language);
     } on MissingPluginException {
-      return const {};
+      return defaultTargetPlatform == TargetPlatform.macOS
+          ? desktopDisplayNames(codes, kind, language)
+          : const {};
     } on PlatformException {
       return const {};
     }

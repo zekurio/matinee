@@ -135,7 +135,7 @@ class _TitleScreenState extends ConsumerState<TitleScreen> with PendingMarks {
       // A movie's file: what it holds. A show's differ by episode.
       if (file != null)
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
+          padding: EdgeInsets.symmetric(horizontal: PageGutter.of(context)),
           child: MediaInfo(item: file),
         ),
       if (file != null && files.length > 1)
@@ -146,11 +146,14 @@ class _TitleScreenState extends ConsumerState<TitleScreen> with PendingMarks {
         ),
     ];
     final page = TitleScaffold(
+      gap: PageGutter.isDesktop(context) ? 32 : 24,
       sections: [
         if (wide)
           // The poster beside it all, the column a section a frame.
           TitleAside(
-            title: title,
+            toneKey: title.id,
+            poster: title.images.poster,
+            posterName: title.name,
             sources: sources,
             sections: [
               heading,
@@ -216,7 +219,7 @@ class _MatchNote extends ConsumerWidget {
         ? l.webTitleMatchNone(provider.name, title.path)
         : l.webTitleMatchWaiting(provider.name);
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: CardMetrics.gutter),
+      padding: EdgeInsets.symmetric(horizontal: PageGutter.of(context)),
       child: Text(
         note,
         style: KitText.sm.style(
@@ -228,8 +231,8 @@ class _MatchNote extends ConsumerWidget {
 }
 
 /// A one-season show's episodes as a row of stills, starting at the one up
-/// next, under the season's name, as the library's one season may be any of
-/// the show's; nothing while they load or when they fail.
+/// next; desktop calls the row "Episodes" as the web does, while touch screens
+/// keep the season's name. Nothing while they load or when they fail.
 class _OnlySeason extends ConsumerWidget {
   const _OnlySeason({
     required this.title,
@@ -253,7 +256,9 @@ class _OnlySeason extends ConsumerWidget {
     final gaps = this.gaps;
     final partial = gaps?.partialOf(season.number);
     return EpisodesRail(
-      title: seasonName(season.number, l),
+      title: PageGutter.isDesktop(context)
+          ? l.titleEpisodes
+          : seasonName(season.number, l),
       items: items,
       next: next,
       // The ask for the episodes the server lacks, after the last.

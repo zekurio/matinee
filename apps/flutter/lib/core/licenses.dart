@@ -24,6 +24,7 @@ typedef BundledLicense = ({
 
 const _gpl = 'LICENSE';
 const _apache = 'assets/licenses/apache-2.0.txt';
+const _lgpl = 'assets/licenses/lgpl-2.1.txt';
 
 /// What every build carries: the project's license, the fonts, and the
 /// icons drawn from lucide.
@@ -104,8 +105,9 @@ const androidLicenses = <BundledLicense>[
   ),
 ];
 
-/// The native libraries the iOS build links, from the MPVKit Swift package
-/// in `ios/Runner.xcodeproj`, a GPL build like Android's.
+/// The native libraries the iOS and macOS builds link, from the MPVKit Swift
+/// package in `ios/Runner.xcodeproj` and `macos/Runner.xcodeproj`, a GPL build
+/// like Android's.
 const iosLicenses = <BundledLicense>[
   (
     packages: ['libmpv (MPVKit)'],
@@ -113,6 +115,59 @@ const iosLicenses = <BundledLicense>[
         'Copyright © mpv contributors. Built by edde746/mpv-build, with '
         'FFmpeg, libass, and the other libraries it carries notices for, '
         'under the GNU General Public License, version 3.',
+    asset: _gpl,
+  ),
+];
+
+/// The native libraries the Linux build links: the distribution's libmpv,
+/// a GPL build with FFmpeg, and the GTK and libsecret libraries under the
+/// LGPL.
+const linuxLicenses = <BundledLicense>[
+  (
+    packages: ['libmpv (mpv)'],
+    copyright:
+        'Copyright © mpv contributors, built with FFmpeg, libass, and the '
+        'other libraries it carries notices for, under the GNU General '
+        'Public License, version 3.',
+    asset: _gpl,
+  ),
+  (
+    packages: ['FFmpeg'],
+    copyright:
+        'Copyright © the FFmpeg developers. The libmpv this build links is '
+        'built with a GPL build of FFmpeg, under the GNU General Public '
+        'License, version 3.',
+    asset: _gpl,
+  ),
+  (
+    packages: ['GTK', 'GLib'],
+    copyright: 'Copyright © The GTK and GLib contributors',
+    asset: _lgpl,
+  ),
+  (
+    packages: ['libsecret'],
+    copyright: 'Copyright © Red Hat, Inc. and libsecret contributors',
+    asset: _lgpl,
+  ),
+];
+
+/// The native libraries the Windows build bundles: libmpv with FFmpeg from
+/// edde746/mpv-build under the GPL.
+const windowsLicenses = <BundledLicense>[
+  (
+    packages: ['libmpv (mpv)'],
+    copyright:
+        'Copyright © mpv contributors. Built by edde746/mpv-build, with '
+        'FFmpeg, libass, and the other libraries it carries notices for, '
+        'under the GNU General Public License, version 3.',
+    asset: _gpl,
+  ),
+  (
+    packages: ['FFmpeg'],
+    copyright:
+        'Copyright © the FFmpeg developers. The libmpv this build bundles is '
+        'built with a GPL build of FFmpeg, under the GNU General Public '
+        'License, version 3.',
     asset: _gpl,
   ),
 ];
@@ -149,7 +204,9 @@ Future<String> loadAssetText(String asset) async {
 Stream<LicenseEntry> bundledLicenses(TargetPlatform platform) async* {
   final native = switch (platform) {
     TargetPlatform.android => androidLicenses,
-    TargetPlatform.iOS => iosLicenses,
+    TargetPlatform.iOS || TargetPlatform.macOS => iosLicenses,
+    TargetPlatform.linux => linuxLicenses,
+    TargetPlatform.windows => windowsLicenses,
     _ => const <BundledLicense>[],
   };
   for (final license in [...commonLicenses, ...native]) {

@@ -63,28 +63,47 @@ class _ExploreScreenState extends ConsumerState<ExploreScreen> {
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
+    final desktop = PageGutter.isDesktop(context);
+    final offline = ref.watch(authStateProvider) is Offline;
     ref.listen(tabReselectProvider, (_, tap) {
       if (tap?.path == Routes.explore) _toTop();
     });
+    final offlineBody = Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 48),
+        child: OfflineNote(message: l.discoverFailed),
+      ),
+    );
     return ReturnWatcher(
       path: Routes.explore,
       onReturn: _returned,
       child: ColoredBox(
         color: MatineeTheme.of(context).background,
-        child: MediaQuery.removePadding(
-          context: context,
-          removeTop: true,
-          child: ref.watch(authStateProvider) is Offline
-              ? Center(
-                  child: SingleChildScrollView(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 32,
-                      vertical: 48,
-                    ),
-                    child: OfflineNote(message: l.discoverFailed),
+        // Under the desktop's bar, which the frame gives as top padding.
+        child: Padding(
+          padding: EdgeInsets.only(
+            top: desktop ? MediaQuery.paddingOf(context).top : 0,
+          ),
+          child: MediaQuery.removePadding(
+            context: context,
+            removeTop: true,
+            child: offline
+                ? desktop
+                      ? Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            DesktopPageHeader(title: l.webDiscoverTitle),
+                            Expanded(child: offlineBody),
+                          ],
+                        )
+                      : offlineBody
+                : Explore(
+                    controller: _scroll,
+                    header: desktop
+                        ? DesktopPageHeader(title: l.webDiscoverTitle)
+                        : null,
                   ),
-                )
-              : Explore(controller: _scroll),
+          ),
         ),
       ),
     );

@@ -117,7 +117,11 @@ enum KitText {
   xxl(24, 32),
   px26(26, 32),
   px28(28, 32),
-  xxxl(30, 36);
+  xxxl(30, 36),
+  px32(32, 40),
+  // The web's `text-4xl leading-tight`, its big statistics.
+  px36(36, 44),
+  px48(48, 52);
 
   const KitText(this.size, this.lineHeight);
 

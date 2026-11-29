@@ -1,12 +1,15 @@
 import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../api/matinee_api.dart';
 import '../kit/kit.dart';
 import '../l10n/app_localizations.dart';
 import '../router.dart';
+import '../screens/title/title_data.dart' show TitlePreload;
 import 'actions.dart';
 import 'artwork.dart';
+import 'card_actions.dart';
 import 'format.dart';
 
 /// The page a file opens: a movie's title page, or an episode's own.
@@ -20,8 +23,11 @@ String itemRoute(MediaItem item) {
 /// A movie or show as its poster, opening its page, or [route] when set.
 /// [poster] stands in for the title's own, as a season's. A long press
 /// opens its menu, with "Not interested" when a recommendation row offered
-/// it as [recommended].
-class TitleCard extends StatelessWidget {
+/// it as [recommended]. A pointer resting on it asks for the title's page
+/// ahead. On a desktop, Play on the poster starts [play], when the card
+/// knows the file, or what the title's page would, and its corner holds
+/// the tick, the heart, and the menu, as the web's poster cards.
+class TitleCard extends ConsumerStatefulWidget {
   const TitleCard({
     super.key,
     required this.title,
@@ -31,6 +37,7 @@ class TitleCard extends StatelessWidget {
     this.poster,
     this.route,
     this.recommended,
+    this.play,
   });
 
   /// [detail]'s parts as [TitleCard] takes them.
@@ -53,10 +60,36 @@ class TitleCard extends StatelessWidget {
   final Artwork? poster;
   final String? route;
   final CatalogRef? recommended;
+  final MediaItem? play;
+
+  @override
+  ConsumerState<TitleCard> createState() => _TitleCardState();
+}
+
+class _TitleCardState extends ConsumerState<TitleCard> {
+  late final _preload = TitlePreload(ref);
+
+  @override
+  void dispose() {
+    _preload.close();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
+    final TitleCard(
+      :title,
+      :poster,
+      :detail,
+      :detailIcon,
+      :detailLabel,
+      :route,
+      :recommended,
+      :play,
+    ) = widget;
+    final l = AppLocalizations.of(context);
     final art = poster ?? title.images.poster;
+    final target = TitleActions(title, file: play, recommended: recommended);
     return PosterCard(
       name: title.name,
       // The title's own, as the web's cards, its page, and its seasons
@@ -67,13 +100,20 @@ class TitleCard extends StatelessWidget {
       detailLabel: detailLabel,
       art: art == null ? null : Picture([ArtSource(art)]),
       artCovers: art?.placeholder != null,
-      watchedLabel: title.watched
-          ? AppLocalizations.of(context).mediaWatched
-          : null,
+      watchedLabel: title.watched ? l.mediaWatched : null,
       onPressed: () => context.push(route ?? Routes.title(title.id)),
-      onLongPress: () =>
-          showActions(context, TitleActions(title, recommended: recommended)),
-      longPressLabel: AppLocalizations.of(context).titleMoreActions,
+      // Only the title's own page; a card leading elsewhere, as a season's,
+      // has nothing here to ask for.
+      onHover: route == null ? (on) => _preload.hover(title, on: on) : null,
+      onLongPress: () => showActions(context, target),
+      longPressLabel: l.titleMoreActions,
+      onPlay: () => play == null
+          ? playTitle(context, title)
+          : context.push(Routes.play(play.id)),
+      playLabel: isResuming(play)
+          ? l.mediaResumeNamed(title.name)
+          : l.mediaPlayNamed(title.name),
+      actions: cardActions(context, target, name: title.name),
     );
   }
 }
@@ -122,6 +162,7 @@ class ShelfCard extends StatelessWidget {
       return TitleCard(
         title: title,
         detail: yearLine(context, title.year, title.kind),
+        play: entry.item,
       );
     }
     if (added == null) {
@@ -136,6 +177,7 @@ class ShelfCard extends StatelessWidget {
         poster: poster,
         detail: code == null ? name : l.mediaCodeTitle(code, name),
         route: Routes.episode(added.item.id),
+        play: added.item,
       );
     }
     final fresh = l.mediaNewEpisodes(added.count);
@@ -203,6 +245,7 @@ class EpisodeCard extends StatelessWidget {
           : l.mediaResumeNamed(name),
       onLongPress: () => showActions(context, ItemActions(item)),
       longPressLabel: l.titleMoreActions,
+      actions: cardActions(context, ItemActions(item), name: name),
     );
   }
 }

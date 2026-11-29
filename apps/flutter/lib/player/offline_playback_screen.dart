@@ -104,7 +104,6 @@ class OfflinePlaybackScreen extends ConsumerStatefulWidget {
 class _OfflinePlaybackScreenState extends ConsumerState<OfflinePlaybackScreen> {
   static int _lastOwner = 1 << 20;
   late final int _owner;
-  late final Future<void> Function(int, bool) _fullscreen;
 
   /// The download as it was when the player opened.
   late final OfflineItem? _download = ref.read(
@@ -120,23 +119,18 @@ class _OfflinePlaybackScreenState extends ConsumerState<OfflinePlaybackScreen> {
   void initState() {
     super.initState();
     _owner = ++_lastOwner;
-    _fullscreen = ref.read(playbackFullscreenProvider);
-    unawaited(_window(true));
+    scheduleMicrotask(() {
+      if (mounted) ref.read(playbackWindowProvider.notifier).adopt(_owner);
+    });
     unawaited(_ask());
   }
 
   @override
   void dispose() {
-    unawaited(_window(false));
+    final window = ref.read(playbackWindowProvider.notifier);
+    final owner = _owner;
+    scheduleMicrotask(() => window.release(owner));
     super.dispose();
-  }
-
-  Future<void> _window(bool enabled) async {
-    try {
-      await _fullscreen(_owner, enabled);
-    } on Exception {
-      // Playback can still show in a window.
-    }
   }
 
   Future<void> _ask() async {

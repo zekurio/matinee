@@ -81,6 +81,15 @@ abstract final class Lucide {
     <path d="M7 15h4M15 15h2M7 11h2M13 11h4"/>
   </svg>''';
 
+  static const chartColumn = '''
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none"
+    stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M3 3v16a2 2 0 0 0 2 2h16"/>
+    <path d="M18 17V9"/>
+    <path d="M13 17V5"/>
+    <path d="M8 17v-3"/>
+  </svg>''';
+
   static const check = '''
   <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none"
     stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -247,6 +256,15 @@ abstract final class Lucide {
     <circle cx="12" cy="12" r="10"/>
     <path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/>
     <path d="M2 12h20"/>
+  </svg>''';
+
+  static const hardDrive = '''
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none"
+    stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M10 16h.01"/>
+    <path d="M2.212 11.577a2 2 0 0 0-.212.896V18a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-5.527a2 2 0 0 0-.212-.896L18.55 5.11A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/>
+    <path d="M21.946 12.013H2.054"/>
+    <path d="M6 16h.01"/>
   </svg>''';
 
   static const heart = '''
@@ -643,6 +661,13 @@ abstract final class Lucide {
     stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
     <path d="m17 2-5 5-5-5"/>
     <rect width="20" height="15" x="2" y="7" rx="2"/>
+  </svg>''';
+
+  static const tvMinimal = '''
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none"
+    stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M7 21h10"/>
+    <rect width="20" height="14" x="2" y="3" rx="2"/>
   </svg>''';
 
   static const tvPlay = '''

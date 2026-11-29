@@ -1219,6 +1219,18 @@
   "@commonCancel": {
     "description": "strings.xml"
   },
+  "commonClose": "Close",
+  "@commonClose": {
+    "description": "A dialog's close button, as on a desktop's editor over Settings."
+  },
+  "commonChooseImage": "Choose an image",
+  "@commonChooseImage": {
+    "description": "Desktop file picker for an avatar or artwork"
+  },
+  "commonImages": "Images",
+  "@commonImages": {
+    "description": "Desktop file picker's image filter"
+  },
   "commonRemove": "Remove",
   "@commonRemove": {
     "description": "strings.xml"
@@ -2144,6 +2156,15 @@
   "@mediaAddFavorite": {
     "description": "strings.xml"
   },
+  "mediaAddNamedFavorite": "Add {name} to favorites",
+  "@mediaAddNamedFavorite": {
+    "description": "A card's button on the desktop, as the web's; name is the movie, show, or episode.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "mediaAudioTracks": "{count, plural, one{{count} audio track} other{{count} audio tracks}}",
   "@mediaAudioTracks": {
     "description": "strings.xml",
@@ -2235,6 +2256,15 @@
   "@mediaMarkUnwatched": {
     "description": "strings.xml"
   },
+  "mediaMarkNamedUnwatched": "Mark {name} unwatched",
+  "@mediaMarkNamedUnwatched": {
+    "description": "A card's button on the desktop, as the web's; name is the movie, show, or episode.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "mediaMarkUnwatchedFailed": "Couldn't mark as unwatched",
   "@mediaMarkUnwatchedFailed": {
     "description": "strings.xml"
@@ -2243,9 +2273,27 @@
   "@mediaMarkWatched": {
     "description": "strings.xml"
   },
+  "mediaMarkNamedWatched": "Mark {name} watched",
+  "@mediaMarkNamedWatched": {
+    "description": "A card's button on the desktop, as the web's; name is the movie, show, or episode.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "mediaMarkWatchedFailed": "Couldn't mark as watched",
   "@mediaMarkWatchedFailed": {
     "description": "strings.xml"
+  },
+  "mediaMoreActionsNamed": "More actions for {name}",
+  "@mediaMoreActionsNamed": {
+    "description": "A card's button on the desktop, as the web's; name is the movie, show, or episode.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
   },
   "mediaNewEpisodes": "{count, plural, one{{count} new episode} other{{count} new episodes}}",
   "@mediaNewEpisodes": {
@@ -2290,6 +2338,15 @@
   "mediaRemoveFavorite": "Remove from favorites",
   "@mediaRemoveFavorite": {
     "description": "strings.xml"
+  },
+  "mediaRemoveNamedFavorite": "Remove {name} from favorites",
+  "@mediaRemoveNamedFavorite": {
+    "description": "A card's button on the desktop, as the web's; name is the movie, show, or episode.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
   },
   "mediaResumeNamed": "Resume {p1}",
   "@mediaResumeNamed": {
@@ -4029,6 +4086,26 @@
   "@signinBrowser": {
     "description": "strings.xml"
   },
+  "signinBrowserCopy": "Copy link",
+  "@signinBrowserCopy": {
+    "description": "Desktop: copies the loopback sign-in address"
+  },
+  "signinBrowserCopied": "Link copied",
+  "@signinBrowserCopied": {
+    "description": "Desktop: confirms the sign-in address was copied"
+  },
+  "signinBrowserDone": "You can close this tab and return to Matinee.",
+  "@signinBrowserDone": {
+    "description": "Desktop: the page the browser lands on after signing in"
+  },
+  "signinBrowserDoneTitle": "Signed in to Matinee",
+  "@signinBrowserDoneTitle": {
+    "description": "Desktop: the landing page's heading"
+  },
+  "signinBrowserUnopened": "Couldn't open your browser. Open this link to finish signing in:",
+  "@signinBrowserUnopened": {
+    "description": "Desktop: shown while the loopback server waits, when no browser could open"
+  },
   "signinCodeApprove": "Approve this device from one that's already signed in to Matinee.",
   "@signinCodeApprove": {
     "description": "strings.xml"
@@ -5025,6 +5102,95 @@
   "unreachableTitle": "Can't reach your server",
   "@unreachableTitle": {
     "description": "strings.xml: The saved server didn't answer"
+  },
+  "desktopForward": "Forward",
+  "@desktopForward": {
+    "description": "The desktop bar's button that goes back to the page a Back left, as a browser's Forward. The web's shell.forward."
+  },
+  "desktopMainNav": "Main",
+  "@desktopMainNav": {
+    "description": "What a screen reader calls the desktop rail of destinations. The web's shell.mainNav."
+  },
+  "desktopAccount": "Account: {p1}",
+  "@desktopAccount": {
+    "description": "The desktop bar's avatar button, named for the account it opens. The web's shell.account.",
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "desktopAdmin": "Admin",
+  "@desktopAdmin": {
+    "description": "The account menu's way into the server's settings, for an admin. The web's shell.admin."
+  },
+  "desktopSearchShortcut": "Ctrl K",
+  "@desktopSearchShortcut": {
+    "description": "The shortcut in the desktop search field's corner. The web's Cmd K or Ctrl K; German keyboards say Strg."
+  },
+  "desktopSearchResults": "Results for “{p1}”",
+  "@desktopSearchResults": {
+    "description": "The desktop search page's heading over every match. The web's search.page.heading.",
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "desktopSearchSettings": "Search settings",
+  "@desktopSearchSettings": {
+    "description": "The field over the desktop Settings categories."
+  },
+  "desktopCloseSettings": "Close settings",
+  "@desktopCloseSettings": {
+    "description": "The button that leaves the desktop Settings page."
+  },
+  "desktopRailBack": "Scroll {p1} back",
+  "@desktopRailBack": {
+    "description": "A desktop rail's arrow that scrolls its row toward the start. The web's media.rail.back.",
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "desktopRailForward": "Scroll {p1} forward",
+  "@desktopRailForward": {
+    "description": "A desktop rail's arrow that scrolls its row toward the end. The web's media.rail.forward.",
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "mediaHeroPrevious": "Previous slide",
+  "@mediaHeroPrevious": {
+    "description": "The desktop showcase's pager arrow toward the last title. The web's media.hero.previous."
+  },
+  "mediaHeroNext": "Next slide",
+  "@mediaHeroNext": {
+    "description": "The desktop showcase's pager arrow toward the next title. The web's media.hero.next."
+  },
+  "mediaHeroSlides": "Slides",
+  "@mediaHeroSlides": {
+    "description": "The desktop showcase's pager dots. The web's media.hero.slides."
+  },
+  "mediaHeroShowSlide": "Show slide {p1}",
+  "@mediaHeroShowSlide": {
+    "description": "One of the desktop showcase's pager dots. The web's media.hero.showSlide.",
+    "placeholders": {
+      "p1": {
+        "type": "int"
+      }
+    }
+  },
+  "desktopFindSomething": "Find something to watch",
+  "@desktopFindSomething": {
+    "description": "The desktop search page's empty state prompt."
+  },
+  "desktopFilter": "Filter",
+  "@desktopFilter": {
+    "description": "The desktop library filter button label."
   },
   "webAppearanceColorScheme": "Color scheme",
   "@webAppearanceColorScheme": {
@@ -11183,5 +11349,17 @@
   "webTitleUpcomingShowLess": "Show fewer",
   "@webTitleUpcomingShowLess": {
     "description": "title.upcoming.showLess"
+  },
+  "webStatsLiveEmptyHint": "Streams show up here while someone plays something.",
+  "@webStatsLiveEmptyHint": {
+    "description": "stats.live.emptyHint"
+  },
+  "webStatsLibraryTotals": "Totals",
+  "@webStatsLibraryTotals": {
+    "description": "stats.library.totals"
+  },
+  "webStatsLeaderboardYou": "(you)",
+  "@webStatsLeaderboardYou": {
+    "description": "stats.leaderboard.you"
   }
 }

@@ -15,6 +15,10 @@ analyzer:
     - build/**
     - android/**
     - ios/**
+    - linux/**
+    - macos/**
+    - windows/**
+    - third_party/**
 
 linter:
   rules:

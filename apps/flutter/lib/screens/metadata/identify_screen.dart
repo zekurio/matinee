@@ -163,16 +163,24 @@ class _IdentifyFormState extends ConsumerState<_IdentifyForm> {
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
     final colors = MatineeTheme.of(context);
+    final desktop = PageGutter.isDesktop(context);
+    final gutter = PageGutter.of(context);
     final title = widget.title;
     final provider = ref.watch(libraryMetadataProvider(title.libraryId)).value;
     final results = ref.watch(matchesProvider(_search));
     final matches = results.value;
     final muted = KitText.sm.style(color: colors.mutedForeground);
+    final searchButton = MatineeButton(
+      look: ButtonLook.secondary,
+      leading: Lucide.search,
+      onPressed: _submit,
+      child: Text(l.titleIdentifySearch),
+    );
     return ListView(
       padding: EdgeInsets.fromLTRB(
-        CardMetrics.gutter,
+        gutter,
         0,
-        CardMetrics.gutter,
+        gutter,
         MediaQuery.paddingOf(context).bottom + 24,
       ),
       children: [
@@ -214,18 +222,13 @@ class _IdentifyFormState extends ConsumerState<_IdentifyForm> {
                 ),
               ),
             ),
+            if (desktop) searchButton,
           ],
         ),
-        const SizedBox(height: 12),
-        SizedBox(
-          width: double.infinity,
-          child: MatineeButton(
-            look: ButtonLook.secondary,
-            leading: Lucide.search,
-            onPressed: _submit,
-            child: Text(l.titleIdentifySearch),
-          ),
-        ),
+        if (!desktop) ...[
+          const SizedBox(height: 12),
+          SizedBox(width: double.infinity, child: searchButton),
+        ],
         const SizedBox(height: 12),
         if (_error case final error?) ...[
           Text(error, style: KitText.sm.style(color: colors.danger)),
@@ -322,12 +325,18 @@ class MatchRow extends StatelessWidget {
         if (current) l.titleIdentifyCurrent,
       ].join(', '),
       builder: (context, state) => PressFill(
-        color: colors.foreground.withValues(
-          alpha: state == PressState.idle ? 0 : .06,
+        decoration: BoxDecoration(
+          borderRadius: KitRadius.control,
+          color: colors.foreground.withValues(
+            alpha: state == PressState.idle ? 0 : .06,
+          ),
         ),
         child: ExcludeSemantics(
           child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 10),
+            padding: EdgeInsets.symmetric(
+              horizontal: PageGutter.isDesktop(context) ? 10 : 0,
+              vertical: 10,
+            ),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               spacing: 12,

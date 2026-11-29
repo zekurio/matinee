@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../platform/scanner.g.dart';
+import 'device.dart';
 
 export '../platform/scanner.g.dart' show CameraAnswer, ScannerView;
 
@@ -83,7 +84,36 @@ final class PlatformQrScanner implements QrScanner, ScannerEvents {
   }
 }
 
+/// A device with no camera, or a desktop with no scanner bridge: the code
+/// is typed instead, and nothing asks for the camera.
+final class NoCameraQrScanner implements QrScanner {
+  const NoCameraQrScanner();
+
+  @override
+  Stream<String> get codes => const Stream.empty();
+
+  @override
+  Future<bool> hasCamera() async => false;
+
+  @override
+  Future<bool> cameraAllowed() async => false;
+
+  @override
+  Future<CameraAnswer> requestCamera() async => CameraAnswer.denied;
+
+  @override
+  Future<void> openAppSettings() async {}
+
+  @override
+  Future<ScannerView> start() =>
+      Future.error(UnsupportedError('This device has no camera to scan with.'));
+
+  @override
+  Future<void> stop() async {}
+}
+
 final qrScannerProvider = Provider<QrScanner>((ref) {
+  if (isDesktopTarget) return const NoCameraQrScanner();
   final scanner = PlatformQrScanner();
   ref.onDispose(scanner.dispose);
   return scanner;

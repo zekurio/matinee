@@ -71,7 +71,7 @@ final class FakeNetwork implements NetworkMonitor {
 }
 
 /// A browser that answers as the test says.
-final class FakeBrowser implements WebAuthenticator {
+final class FakeBrowser extends WebAuthenticator {
   /// What the page was opened at, each time.
   final opened = <Uri>[];
 
@@ -81,7 +81,11 @@ final class FakeBrowser implements WebAuthenticator {
   );
 
   @override
-  Future<Uri?> authenticate(Uri url) async {
+  bool isCallback(Uri uri) => BrowserSignIn.isCallback(uri);
+
+  @override
+  Future<Uri?> authenticate(Uri Function(Uri redirectUri) authorize) async {
+    final url = authorize(Uri.parse(BrowserSignIn.redirectUri));
     opened.add(url);
     return answer(url);
   }

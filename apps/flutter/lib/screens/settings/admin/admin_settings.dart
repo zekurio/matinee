@@ -1,5 +1,4 @@
 import 'package:flutter/widgets.dart';
-import 'package:go_router/go_router.dart';
 
 import '../../../api/matinee_api.dart';
 import '../../../core/permissions.dart';
@@ -8,6 +7,7 @@ import '../../../kit/kit.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../router.dart';
 import '../settings_rows.dart';
+import '../settings_screen.dart' show openInSettings;
 import 'access_groups_page.dart';
 import 'admin_parts.dart';
 import 'authentication_page.dart';
@@ -182,7 +182,8 @@ class AdminSection extends StatelessWidget {
               icon: category.icon,
               title: category.title(l),
               description: category.description(l),
-              onPressed: () => context.push(Routes.settingsPage(category.key)),
+              onPressed: () =>
+                  openInSettings(context, Routes.settingsPage(category.key)),
             ),
         ],
       ),

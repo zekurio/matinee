@@ -79,16 +79,64 @@ abstract final class ShowcaseLayout {
   static bool shows(Size window) =>
       !WidthClass.of(math.min(window.width, window.height)).isCompact;
 
-  /// The card's width in [window], with [gutter] on either side.
-  static double width(Size window, double gutter) =>
-      math.max(window.width - 2 * gutter, 0);
+  /// The desktop frame's rail and bar, which the card sits inside: 64
+  /// each, as the web's `w-16` and `h-16`.
+  static const desktopRail = 64.0;
+  static const desktopBar = 64.0;
+
+  /// Space over the card under the bar, the web's `SHOWCASE_TOP`.
+  static const desktopTop = 8.0;
+
+  /// Between Home's sections on a desktop, the web's 32.
+  static const desktopSectionGap = 32.0;
+
+  /// A desktop card is half a landscape window at most, but no more than
+  /// leaves the first row whole above the fold, and no less than 45% of it;
+  /// the web's `baseHeight` in `showcase-layout.ts`.
+  static const desktopLandscapeShare = .5;
+  static const desktopLandscapeFloor = .45;
+
+  /// A rail heading and its gap, a 16:9 card's words, and the margin kept
+  /// under the fold, as the web counts them.
+  static const desktopHeading = 40.0;
+  static const desktopCardText = 48.0;
+  static const desktopFoldMargin = 24.0;
+
+  /// The page's gutter beside the rail, the web's `px-6` and `px-8`.
+  static double desktopGutter(double width) => width >= 1280 ? 32 : 24;
+
+  /// The width a 16:9 card takes in a desktop rail at [windowHeight], the
+  /// web's `landscapeCardWidth`.
+  static double desktopLandscapeCard(double windowHeight) =>
+      (windowHeight * .3).clamp(280.0, 360.0);
+
+  /// The card's width in [window], with [gutter] on either side. A desktop
+  /// window's rail comes off it too.
+  static double width(Size window, double gutter, {bool desktop = false}) =>
+      math.max(window.width - (desktop ? desktopRail : 0) - 2 * gutter, 0);
 
   /// The card's height in [window] with [gutter] on either side, before its
-  /// words have a say: roughly 58% of a landscape window, so the row under
-  /// it still starts on screen, and 16:9 of its width in portrait.
-  static double baseHeight(Size window, double gutter) {
-    final card = width(window, gutter);
-    if (window.width > window.height) return window.height * landscapeShare;
+  /// words have a say: roughly 58% of a landscape window on a tablet, half
+  /// a desktop's fit to the fold, and 16:9 of its width in portrait.
+  static double baseHeight(Size window, double gutter, {bool desktop = false}) {
+    final card = width(window, gutter, desktop: desktop);
+    if (window.width > window.height) {
+      if (!desktop) return window.height * landscapeShare;
+      final row =
+          desktopLandscapeCard(window.height) * 9 / 16 + desktopCardText;
+      final fit =
+          window.height -
+          desktopBar -
+          desktopTop -
+          desktopSectionGap -
+          desktopHeading -
+          row -
+          desktopFoldMargin;
+      return math.max(
+        math.min(window.height * desktopLandscapeShare, fit),
+        window.height * desktopLandscapeFloor,
+      );
+    }
     return math.min(card * 9 / 16, window.height * portraitCap);
   }
 
@@ -100,8 +148,13 @@ abstract final class ShowcaseLayout {
   /// [overviewLines]). It grows past either only when large text needs it
   /// to show the rest of its words. The card's place while it loads takes
   /// the same, so the page doesn't jump.
-  static double height(Size window, double gutter, TextScaler scaler) {
-    final base = baseHeight(window, gutter);
+  static double height(
+    Size window,
+    double gutter,
+    TextScaler scaler, {
+    bool desktop = false,
+  }) {
+    final base = baseHeight(window, gutter, desktop: desktop);
     double needs(int overview) =>
         padding + wordsRoom(base, scaler, overview: overview) + wordsBottom;
     final most = window.width > window.height
@@ -111,10 +164,15 @@ abstract final class ShowcaseLayout {
   }
 
   /// How many of the overview's three lines fit the card at [height].
-  static int overviewLines(Size window, double gutter, TextScaler scaler) {
-    final base = baseHeight(window, gutter);
+  static int overviewLines(
+    Size window,
+    double gutter,
+    TextScaler scaler, {
+    bool desktop = false,
+  }) {
+    final base = baseHeight(window, gutter, desktop: desktop);
     final room =
-        height(window, gutter, scaler) -
+        height(window, gutter, scaler, desktop: desktop) -
         padding -
         wordsRoom(base, scaler, overview: 0) -
         wordsBottom;

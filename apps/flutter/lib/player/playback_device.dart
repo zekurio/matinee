@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../api/matinee_api.dart';
@@ -5,10 +6,33 @@ import '../platform/player.g.dart' as wire;
 import 'player.dart';
 import 'player_preferences.dart';
 
-/// Android's native decoder list is cached by the bridge.
-final playbackCodecsProvider = FutureProvider<wire.CodecCapabilitiesMessage>(
-  (ref) => wire.PlayerApi().codecs(),
+/// What mpv decodes on Linux and Windows, where there is no Pigeon
+/// `PlayerApi.codecs()` bridge.
+final _desktopMpvCodecs = wire.CodecCapabilitiesMessage(
+  video: [
+    for (final codec in const ['h264', 'hevc', 'av1'])
+      wire.VideoDecoderMessage(
+        codec: codec,
+        widest: wire.FrameSizeMessage(width: 3840, height: 2160),
+        tallest: wire.FrameSizeMessage(width: 2160, height: 3840),
+        tenBit: codec != 'h264',
+      ),
+  ],
+  audio: _mpvAudio,
+  dolbyVision: false,
 );
+
+/// The platform's native decoder list, cached by the bridge. Linux and
+/// Windows play through libmpv and report its decoders directly.
+final playbackCodecsProvider = FutureProvider<wire.CodecCapabilitiesMessage>((
+  ref,
+) async {
+  if (defaultTargetPlatform == TargetPlatform.linux ||
+      defaultTargetPlatform == TargetPlatform.windows) {
+    return _desktopMpvCodecs;
+  }
+  return wire.PlayerApi().codecs();
+});
 
 /// The audio codecs mpv's FFmpeg decodes, for when settings convert some
 /// of them: the profile can say every codec or a list, not every codec but

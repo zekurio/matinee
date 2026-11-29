@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart' as material;
 import 'package:flutter/widgets.dart';
 
+import 'desktop.dart';
 import 'floating_surface.dart';
 import 'icon.dart';
+import 'motion.dart';
 import 'theme.dart';
 import 'tokens.dart';
 
@@ -31,11 +33,16 @@ class Menu extends StatefulWidget {
     required this.trigger,
     required this.children,
     this.side = MenuSide.start,
+    this.width,
   });
 
   final MenuTriggerBuilder trigger;
   final List<Widget> children;
   final MenuSide side;
+
+  /// A width of its own, as the web's account menu's `w-56`; otherwise as
+  /// wide as its widest item.
+  final double? width;
 
   @override
   State<Menu> createState() => _MenuState();
@@ -100,7 +107,9 @@ class _MenuState extends State<Menu> {
         childFocusNode: _trigger,
         alignmentOffset: const Offset(-8, 4),
         consumeOutsideTap: true,
-        animated: !MediaQuery.disableAnimationsOf(context),
+        // Material's own grows the menu down from its top; the panel comes
+        // in the web's way instead.
+        animated: false,
         clipBehavior: Clip.none,
         style: const material.MenuStyle(
           alignment: AlignmentDirectional.bottomStart,
@@ -114,7 +123,7 @@ class _MenuState extends State<Menu> {
             textDirection: direction,
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 8),
-              child: MenuPanel(children: widget.children),
+              child: MenuPanel(width: widget.width, children: widget.children),
             ),
           ),
         ],
@@ -138,15 +147,25 @@ class _MenuState extends State<Menu> {
       );
 }
 
+/// A menu's panel, coming in as the web's does: from 95% and a little
+/// above its place, fading in over a tenth of a second.
 class MenuPanel extends StatelessWidget {
-  const MenuPanel({super.key, required this.children});
+  const MenuPanel({super.key, required this.children, this.width});
 
   final List<Widget> children;
+  final double? width;
+
+  static const _enter = Duration(milliseconds: 100);
 
   @override
   Widget build(BuildContext context) {
     final colors = MatineeTheme.of(context);
-    return FloatingSurface(
+    final items = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: children,
+    );
+    final panel = FloatingSurface(
       shape: KitRadius.panel,
       border: Border.all(color: colors.hairline),
       shadow: const [
@@ -156,19 +175,33 @@ class MenuPanel extends StatelessWidget {
           blurRadius: 25,
         ),
       ],
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(minWidth: 160, maxWidth: 360),
-        child: Padding(
-          padding: const EdgeInsets.all(4),
-          child: IntrinsicWidth(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: children,
-            ),
+      child: Padding(
+        padding: const EdgeInsets.all(4),
+        child: switch (width) {
+          final width? => SizedBox(width: width - 8, child: items),
+          null => ConstrainedBox(
+            constraints: const BoxConstraints(minWidth: 152, maxWidth: 352),
+            child: IntrinsicWidth(child: items),
+          ),
+        },
+      ),
+    );
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: 1),
+      duration: KitMotion.of(context, _enter),
+      curve: KitMotion.easing,
+      builder: (context, t, child) => Opacity(
+        opacity: t,
+        child: Transform.translate(
+          offset: Offset(0, -4 * (1 - t)),
+          child: Transform.scale(
+            scale: .95 + .05 * t,
+            alignment: Alignment.topCenter,
+            child: child,
           ),
         ),
       ),
+      child: panel,
     );
   }
 }
@@ -181,6 +214,11 @@ class MenuItem extends StatelessWidget {
     this.icon,
     this.selected,
     this.autofocus = false,
+    this.leading,
+    this.labelTrailing,
+    this.detail,
+    this.trailing,
+    this.destructive = false,
   });
 
   final String label;
@@ -189,10 +227,28 @@ class MenuItem extends StatelessWidget {
   final bool? selected;
   final bool autofocus;
 
+  /// In place of [icon], larger: an account's avatar.
+  final Widget? leading;
+
+  /// Right after the label, as an admin's shield after their name.
+  final Widget? labelTrailing;
+
+  /// A second, quieter line under the label.
+  final String? detail;
+
+  /// At the row's end, as a chevron to a page.
+  final Widget? trailing;
+
+  /// In the danger color, as signing out.
+  final bool destructive;
+
   @override
   Widget build(BuildContext context) {
     final colors = MatineeTheme.of(context);
-    final color = colors.foreground;
+    final color = destructive ? colors.danger : colors.foreground;
+    // The web's rows: 6 above and below for a mouse, 10 for a finger.
+    final rows = KitDesktop.of(context) ? 6.0 : 10.0;
+    final tall = leading != null;
     // One node, so TalkBack says the tick on the button it lands on.
     return MergeSemantics(
       child: Semantics(
@@ -217,7 +273,9 @@ class MenuItem extends StatelessWidget {
                       WidgetState.pressed,
                     }.contains,
                   )
-                  ? color.withValues(alpha: .1)
+                  ? color.withValues(
+                      alpha: destructive && colors.isDark ? .2 : .1,
+                    )
                   : const Color(0x00000000),
             ),
             shape: const WidgetStatePropertyAll(
@@ -226,8 +284,8 @@ class MenuItem extends StatelessWidget {
               ),
             ),
             minimumSize: const WidgetStatePropertyAll(Size.zero),
-            padding: const WidgetStatePropertyAll(
-              EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+            padding: WidgetStatePropertyAll(
+              EdgeInsets.symmetric(horizontal: 8, vertical: tall ? 8 : rows),
             ),
             tapTargetSize: material.MaterialTapTargetSize.shrinkWrap,
             visualDensity: material.VisualDensity.standard,
@@ -237,11 +295,48 @@ class MenuItem extends StatelessWidget {
           // the label, and the web's gap is 6.
           child: Row(
             mainAxisSize: MainAxisSize.min,
-            spacing: 6,
+            spacing: tall ? 12 : 6,
             children: [
-              if (icon case final icon?) KitIcon(icon, size: 16),
-              Expanded(child: Text(label)),
+              if (leading case final leading?)
+                leading
+              else if (icon case final icon?)
+                KitIcon(icon, size: 16),
+              Expanded(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      spacing: 6,
+                      children: [
+                        Flexible(
+                          child: Text(
+                            label,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: tall
+                                ? KitText.sm.style(
+                                    color: color,
+                                    weight: FontWeight.w500,
+                                  )
+                                : null,
+                          ),
+                        ),
+                        ?labelTrailing,
+                      ],
+                    ),
+                    if (detail case final detail?)
+                      Text(
+                        detail,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: KitText.xs.style(color: colors.mutedForeground),
+                      ),
+                  ],
+                ),
+              ),
               if (selected ?? false) const KitIcon(Lucide.check, size: 16),
+              ?trailing,
             ],
           ),
         ),
@@ -268,6 +363,8 @@ class MenuLabel extends StatelessWidget {
   );
 }
 
+/// A line between a menu's groups, edge to edge of the panel as the web's
+/// `-mx-1` draws it, past the panel's padding.
 class MenuSeparator extends StatelessWidget {
   const MenuSeparator({super.key});
 
@@ -276,7 +373,24 @@ class MenuSeparator extends StatelessWidget {
     padding: const EdgeInsets.symmetric(vertical: 4),
     child: SizedBox(
       height: 1,
-      child: ColoredBox(color: MatineeTheme.of(context).hairline),
+      child: CustomPaint(
+        painter: _EdgeToEdge(MatineeTheme.of(context).hairline),
+      ),
     ),
   );
+}
+
+class _EdgeToEdge extends CustomPainter {
+  _EdgeToEdge(this.color);
+
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) => canvas.drawRect(
+    Rect.fromLTRB(-4, 0, size.width + 4, size.height),
+    Paint()..color = color,
+  );
+
+  @override
+  bool shouldRepaint(_EdgeToEdge oldDelegate) => color != oldDelegate.color;
 }

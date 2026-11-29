@@ -130,8 +130,9 @@ class _FeaturedCarouselViewState extends State<FeaturedCarouselView> {
     final scaler = MediaQuery.textScalerOf(context);
     return LayoutBuilder(
       builder: (context, constraints) {
+        final gutter = PageGutter.of(context);
         final row = constraints.maxWidth;
-        final width = FeaturedCarousel.cardWidth(row, CardMetrics.gutter);
+        final width = FeaturedCarousel.cardWidth(row, gutter);
         final base = FeaturedCarousel.cardHeight(width, window.height);
         final nameStyle = _nameStyle(width);
         final lines = scaler.scale(10) >= 15 ? 3 : 2;
@@ -139,7 +140,7 @@ class _FeaturedCarouselViewState extends State<FeaturedCarouselView> {
           base,
           _measuredHeight(width, base, nameStyle, lines, scaler),
         );
-        final stride = width + CardMetrics.gutter;
+        final stride = width + gutter;
         final pager = _pagerFor(row == 0 ? 1 : stride / row);
         return SizedBox(
           height: height,
@@ -166,9 +167,7 @@ class _FeaturedCarouselViewState extends State<FeaturedCarouselView> {
                 itemCount: _count,
                 onPageChanged: (page) => setState(() => _current = page),
                 itemBuilder: (context, index) => Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: CardMetrics.gutter / 2,
-                  ),
+                  padding: EdgeInsets.symmetric(horizontal: gutter / 2),
                   child: _FeaturedCard(
                     slide: widget.slides[index],
                     position: l.homeFeaturedPosition(index + 1, _count),
@@ -440,7 +439,7 @@ class FeaturedCarouselSkeleton extends StatelessWidget {
         builder: (context, constraints) {
           final width = FeaturedCarousel.cardWidth(
             constraints.maxWidth,
-            CardMetrics.gutter,
+            PageGutter.of(context),
           );
           final height = FeaturedCarousel.cardHeight(width, window.height);
           return SizedBox(

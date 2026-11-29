@@ -21,6 +21,7 @@ import '../requests/catalog_cards.dart' show CatalogCard;
 import '../requests/request_words.dart' show askable, formatCount, refKey;
 import '../requests/requests_data.dart' show catalogSearchProvider;
 import '../requests/requests_hub.dart';
+import '../shell/desktop_shortcuts.dart' show desktopSearchRegistryProvider;
 import 'offline_search.dart';
 import 'search_data.dart';
 
@@ -35,7 +36,10 @@ import 'search_data.dart';
 /// an empty field it only says what it searches; the Explore tab has the
 /// catalog's rows.
 class SearchScreen extends ConsumerStatefulWidget {
-  const SearchScreen({super.key});
+  const SearchScreen({super.key, this.initialQuery});
+
+  /// What the desktop bar's field looked for, from the address's `q`.
+  final String? initialQuery;
 
   @override
   ConsumerState<SearchScreen> createState() => _SearchScreenState();
@@ -52,6 +56,25 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
 
   /// The last answer, kept on screen while the next one is out.
   ({String text, SearchResults results})? _last;
+
+  @override
+  void initState() {
+    super.initState();
+    final query = widget.initialQuery?.trim() ?? '';
+    if (query.isEmpty) return;
+    _field.text = query;
+    _text = query;
+  }
+
+  @override
+  void didUpdateWidget(SearchScreen old) {
+    super.didUpdateWidget(old);
+    if (old.initialQuery == widget.initialQuery) return;
+    final query = widget.initialQuery?.trim() ?? '';
+    if (query == _field.text) return;
+    _field.text = query;
+    setState(() => _text = query);
+  }
 
   void _typed(String value) {
     _pause?.cancel();
@@ -79,60 +102,71 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     final l = AppLocalizations.of(context);
     final colors = MatineeTheme.of(context);
     final offline = ref.watch(authStateProvider) is Offline;
+    final desktop = PageGutter.isDesktop(context);
     return ColoredBox(
       color: colors.background,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          SafeArea(
-            bottom: false,
-            child: SizedBox(
-              height: PageFrame.barHeight,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                // On a tablet the field stays a field's width, not the
-                // window's.
-                child: Center(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 720),
-                    child: SearchPill(
-                      expanded: true,
-                      searchLabel: l.searchField,
-                      backLabel: l.commonBack,
-                      clearLabel: l.searchClear,
-                      controller: _field,
-                      focusNode: _focus,
-                      autofocus: true,
-                      onOpen: _focus.requestFocus,
-                      onClose: () => context.pop(),
-                      onChanged: _typed,
-                      // Search follows the typing; the key only puts the
-                      // keyboard away.
-                      onSubmitted: (_) => _focus.unfocus(),
+      // Under the desktop's bar, which the frame gives as top padding.
+      child: Padding(
+        padding: EdgeInsets.only(
+          top: desktop ? MediaQuery.paddingOf(context).top : 0,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // A desktop searches in the shell's bar; the page only shows what
+            // it found.
+            if (!desktop)
+              SafeArea(
+                bottom: false,
+                child: SizedBox(
+                  height: PageFrame.barHeight,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    // On a tablet the field stays a field's width, not the
+                    // window's.
+                    child: Center(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 720),
+                        child: SearchPill(
+                          expanded: true,
+                          searchLabel: l.searchField,
+                          backLabel: l.commonBack,
+                          clearLabel: l.searchClear,
+                          controller: _field,
+                          focusNode: _focus,
+                          autofocus: true,
+                          onOpen: _focus.requestFocus,
+                          onClose: () => context.pop(),
+                          onChanged: _typed,
+                          // Search follows the typing; the key only puts the
+                          // keyboard away.
+                          onSubmitted: (_) => _focus.unfocus(),
+                        ),
+                      ),
                     ),
                   ),
                 ),
               ),
+            Expanded(
+              child: MediaQuery.removePadding(
+                context: context,
+                removeTop: true,
+                child: offline
+                    ? _offline(l)
+                    : _text.isEmpty
+                    ? const _EmptySearchHint()
+                    : _found(l),
+              ),
             ),
-          ),
-          Expanded(
-            child: MediaQuery.removePadding(
-              context: context,
-              removeTop: true,
-              child: offline
-                  ? _offline(l)
-                  : _text.isEmpty
-                  ? const _EmptySearchHint()
-                  : _found(l),
-            ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
 
   Widget _offline(AppLocalizations l) {
     final colors = MatineeTheme.of(context);
+    final desktop = PageGutter.isDesktop(context);
     final text = _text;
     final scope = Text(
       l.searchOfflineScope,
@@ -161,17 +195,17 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
       ref.watch(shownDownloadsProvider).values,
       text,
     );
-    final gutter = CardMetrics.gutter;
-    return ListView(
+    final gutter = PageGutter.of(context);
+    final list = ListView(
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       padding: EdgeInsets.only(
         left: gutter,
         right: gutter,
-        top: 4,
-        bottom: MediaQuery.paddingOf(context).bottom + 24,
+        top: desktop ? 0 : 4,
+        bottom: MediaQuery.paddingOf(context).bottom + (desktop ? 32 : 24),
       ),
       children: [
-        scope,
+        if (!desktop) scope,
         if (hits.isEmpty)
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 40),
@@ -196,6 +230,17 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                 );
               },
             ),
+      ],
+    );
+    if (!desktop) return list;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        DesktopPageHeader(
+          title: l.desktopSearchResults(text),
+          description: scope,
+        ),
+        Expanded(child: list),
       ],
     );
   }
@@ -258,6 +303,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
           CatalogInput(ref: item.ref),
       ]),
       child: _Results(
+        query: last.text,
         results: last.results,
         searching: result.isLoading,
         notHere: notHere,
@@ -270,13 +316,31 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
 }
 
 /// Search's empty field: a quiet line saying where typing looks, since
-/// Discover's rows now have the Explore tab.
-class _EmptySearchHint extends StatelessWidget {
+/// Discover's rows now have the Explore tab. On a desktop, mirrors the web's
+/// empty search prompt and focuses the top bar's field.
+class _EmptySearchHint extends ConsumerWidget {
   const _EmptySearchHint();
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final l = AppLocalizations.of(context);
+    if (PageGutter.isDesktop(context)) {
+      return Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 48),
+          child: EmptyState(
+            icon: Lucide.search,
+            title: l.searchTitle,
+            message: l.desktopFindSomething,
+            action: MatineeButton(
+              leading: Lucide.search,
+              onPressed: () => ref.read(desktopSearchRegistryProvider).focus(),
+              child: Text(l.searchTitle),
+            ),
+          ),
+        ),
+      );
+    }
     return Center(
       child: SingleChildScrollView(
         padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 48),
@@ -367,7 +431,7 @@ class _CatalogFailed extends StatelessWidget {
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: CardMetrics.gutter),
+      padding: EdgeInsets.symmetric(horizontal: PageGutter.of(context)),
       child: Row(
         spacing: 12,
         children: [
@@ -395,6 +459,7 @@ class _CatalogFailed extends StatelessWidget {
 /// be seen; the field keeps its text.
 class _Results extends ConsumerWidget {
   const _Results({
+    required this.query,
     required this.results,
     required this.searching,
     required this.notHere,
@@ -403,6 +468,7 @@ class _Results extends ConsumerWidget {
     required this.onCatalogRetry,
   });
 
+  final String query;
   final SearchResults results;
 
   /// What the catalog found that isn't here, null while it's out.
@@ -418,6 +484,8 @@ class _Results extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l = AppLocalizations.of(context);
     final colors = MatineeTheme.of(context);
+    final desktop = PageGutter.isDesktop(context);
+    final gutter = PageGutter.of(context);
     final libraries = {
       for (final library in ref.watch(librariesProvider).value ?? <Library>[])
         library.id: library,
@@ -429,6 +497,7 @@ class _Results extends ConsumerWidget {
     final personWidth = railItemWidth(
       RailArt.person,
       MediaQuery.sizeOf(context),
+      desktop: desktop,
     );
     // Whose username is the signed-in account's, so their card opens the
     // profile tab's page rather than another person's.
@@ -437,11 +506,19 @@ class _Results extends ConsumerWidget {
       _ => null,
     };
     final canSeeProfiles = ref.watch(canProvider(Permission.profileRead));
-    const gap = SliverToBoxAdapter(child: SizedBox(height: 28));
+    final gap = SliverToBoxAdapter(child: SizedBox(height: desktop ? 36 : 28));
     return CustomScrollView(
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       slivers: [
-        const SliverToBoxAdapter(child: SizedBox(height: 8)),
+        if (desktop)
+          SliverToBoxAdapter(
+            child: DesktopPageHeader(
+              title: l.desktopSearchResults(query),
+              bottom: 24,
+            ),
+          )
+        else
+          const SliverToBoxAdapter(child: SizedBox(height: 8)),
         if (results.users.isNotEmpty && canSeeProfiles) ...[
           SliverToBoxAdapter(
             child: Rail(
@@ -472,7 +549,7 @@ class _Results extends ConsumerWidget {
           ),
           const SliverToBoxAdapter(child: SizedBox(height: 12)),
           CardGrid(
-            columns: posterColumns,
+            columns: desktop ? desktopPosterColumns : posterColumns,
             aspectRatio: CardMetrics.poster,
             itemCount: titles.length,
             itemId: (index) => titles[index].id,
@@ -523,12 +600,7 @@ class _Results extends ConsumerWidget {
         if (results.cappedAt case final limit?)
           SliverToBoxAdapter(
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(
-                CardMetrics.gutter,
-                0,
-                CardMetrics.gutter,
-                16,
-              ),
+              padding: EdgeInsets.fromLTRB(gutter, 0, gutter, 16),
               child: Text(
                 l.searchCapped(limit),
                 style: KitText.sm.style(color: colors.mutedForeground),
@@ -538,9 +610,7 @@ class _Results extends ConsumerWidget {
         if (searching)
           SliverToBoxAdapter(
             child: Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: CardMetrics.gutter,
-              ),
+              padding: EdgeInsets.symmetric(horizontal: gutter),
               child: Text(
                 l.searchSearching,
                 style: KitText.xs.style(color: colors.mutedForeground),
@@ -548,7 +618,9 @@ class _Results extends ConsumerWidget {
             ),
           ),
         SliverToBoxAdapter(
-          child: SizedBox(height: MediaQuery.paddingOf(context).bottom + 24),
+          child: SizedBox(
+            height: MediaQuery.paddingOf(context).bottom + (desktop ? 32 : 24),
+          ),
         ),
       ],
     );
@@ -565,6 +637,8 @@ class _Results extends ConsumerWidget {
     final items = notHere;
     if (items != null && items.isEmpty) return const [];
     final first = results.isEmpty;
+    final desktop = PageGutter.isDesktop(context);
+    final gutter = PageGutter.of(context);
     return [
       if (!first)
         SliverToBoxAdapter(
@@ -592,12 +666,7 @@ class _Results extends ConsumerWidget {
       else if (catalogStale)
         SliverToBoxAdapter(
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(
-              CardMetrics.gutter,
-              6,
-              CardMetrics.gutter,
-              0,
-            ),
+            padding: EdgeInsets.fromLTRB(gutter, 6, gutter, 0),
             child: Text(
               l.webCatalogSearchStale,
               style: KitText.sm.style(color: colors.mutedForeground),
@@ -607,7 +676,7 @@ class _Results extends ConsumerWidget {
       if (items != null) ...[
         const SliverToBoxAdapter(child: SizedBox(height: 12)),
         CardGrid(
-          columns: posterColumns,
+          columns: desktop ? desktopPosterColumns : posterColumns,
           aspectRatio: CardMetrics.poster,
           itemCount: items.length,
           // The catalog's matches are films and shows together.
@@ -617,7 +686,7 @@ class _Results extends ConsumerWidget {
           ),
         ),
       ],
-      const SliverToBoxAdapter(child: SizedBox(height: 28)),
+      SliverToBoxAdapter(child: SizedBox(height: desktop ? 36 : 28)),
     ];
   }
 }
@@ -633,7 +702,7 @@ class _GroupHeading extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = MatineeTheme.of(context);
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: CardMetrics.gutter),
+      padding: EdgeInsets.symmetric(horizontal: PageGutter.of(context)),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.baseline,
         textBaseline: TextBaseline.alphabetic,
@@ -721,7 +790,7 @@ class _Facets extends StatelessWidget {
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: CardMetrics.gutter),
+      padding: EdgeInsets.symmetric(horizontal: PageGutter.of(context)),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         spacing: 12,

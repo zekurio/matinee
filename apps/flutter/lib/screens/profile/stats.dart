@@ -20,41 +20,78 @@ import 'profile_data.dart';
    titles, the genres, where the person stands, and when in the week they
    watch. */
 
-/// The ranges as chips, scrolling sideways past the page's edge.
+/// The ranges as chips, scrolling sideways past the page's edge, or with
+/// [wrap] wrapping onto a second line inside its place, as the web's do
+/// beside a desktop page's title.
 class RangeChips extends StatelessWidget {
-  const RangeChips({super.key, required this.current, required this.onPick});
+  const RangeChips({
+    super.key,
+    required this.current,
+    required this.onPick,
+    this.wrap = false,
+  });
 
   final String current;
   final ValueChanged<String> onPick;
+  final bool wrap;
 
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
+    final chips = [
+      for (final range in StatsRange.all)
+        ChoiceChip(
+          label: rangeName(range, l),
+          selected: range == current,
+          onPressed: () => onPick(range),
+        ),
+    ];
+    if (wrap) return Wrap(spacing: 6, runSpacing: 6, children: chips);
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
-      padding: const EdgeInsets.symmetric(horizontal: CardMetrics.gutter),
-      child: Row(
-        spacing: 6,
-        children: [
-          for (final range in StatsRange.all)
-            ChoiceChip(
-              label: rangeName(range, l),
-              selected: range == current,
-              onPressed: () => onPick(range),
-            ),
-        ],
-      ),
+      padding: EdgeInsets.symmetric(horizontal: PageGutter.of(context)),
+      child: Row(spacing: 6, children: chips),
     );
   }
 }
 
-/// The card statistics sit in, with the section's name in small type at
-/// its top.
+/// A row's words in a card of statistics: the web's 15px on 24px lines on
+/// a desktop, as its rows set them, and the app's 16px on a phone.
+TextStyle statsRowStyle(
+  BuildContext context, {
+  required Color color,
+  FontWeight weight = FontWeight.w400,
+}) => KitDesktop.of(context)
+    ? KitText.px15.style(color: color, weight: weight, leading: 24)
+    : KitText.base.style(color: color, weight: weight);
+
+/// The muted line under a row's words, as [statsRowStyle] pairs it.
+TextStyle statsNoteStyle(BuildContext context) =>
+    (KitDesktop.of(context) ? KitText.sm : KitText.xs).style(
+      color: MatineeTheme.of(context).mutedForeground,
+    );
+
+/// The line between a card's rows: across the card on a desktop, as the
+/// web's `divide-y`, and in from the start on a phone.
+Widget statsRowDivider(BuildContext context) =>
+    PanelDivider(indent: KitDesktop.of(context) ? 0 : 16);
+
+/// The card statistics sit in, with the section's name at its top: in
+/// small type on a phone, and on a desktop as the web's sections name
+/// theirs, over a line across the card, so the first row reads as a row.
+/// With [fill] the card takes the height it's given, and its last child
+/// the rest of it.
 class StatsCard extends StatelessWidget {
-  const StatsCard({super.key, required this.children, this.label});
+  const StatsCard({
+    super.key,
+    required this.children,
+    this.label,
+    this.fill = false,
+  });
 
   final String? label;
   final List<Widget> children;
+  final bool fill;
 
   @override
   Widget build(BuildContext context) {
@@ -70,9 +107,25 @@ class StatsCard extends StatelessWidget {
         borderRadius: KitRadius.panel,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
-          mainAxisSize: MainAxisSize.min,
+          mainAxisSize: fill ? MainAxisSize.max : MainAxisSize.min,
           children: [
-            if (label != null)
+            if (label != null && KitDesktop.of(context)) ...[
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
+                child: Semantics(
+                  header: true,
+                  child: Text(
+                    label,
+                    style: KitText.px15.style(
+                      color: colors.foreground,
+                      weight: FontWeight.w600,
+                      leading: 24,
+                    ),
+                  ),
+                ),
+              ),
+              const PanelDivider(),
+            ] else if (label != null)
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 14, 16, 4),
                 child: Text(
@@ -80,7 +133,11 @@ class StatsCard extends StatelessWidget {
                   style: KitText.sm.style(color: colors.mutedForeground),
                 ),
               ),
-            ...children,
+            if (fill && children.isNotEmpty) ...[
+              ...children.take(children.length - 1),
+              Expanded(child: children.last),
+            ] else
+              ...children,
           ],
         ),
       ),
@@ -88,9 +145,108 @@ class StatsCard extends StatelessWidget {
   }
 }
 
+/// A block of statistics: a card in one of the desktop grid's columns, or
+/// one across them all.
+class StatsCell {
+  const StatsCell(this.child) : full = false;
+
+  /// A block across the whole grid, as a chart or a note above the cards.
+  const StatsCell.full(this.child) : full = true;
+
+  final Widget child;
+  final bool full;
+}
+
+/// The web's `StatsGrid`: one column, two at its `md`, three at its `xl`,
+/// 16 apart both ways. The cards are dealt into columns by height via
+/// [BalancedColumns], so no column runs on far past the others. A cell
+/// across the grid ends the columns above it.
+class StatsGrid extends StatelessWidget {
+  const StatsGrid({super.key, required this.cells});
+
+  final List<StatsCell> cells;
+
+  static const gap = 16.0;
+
+  /// The columns for a grid [width] across: the web's `md` and `xl`
+  /// widths, 768 and 1280, less the desktop rail and the page's gutters.
+  static int columnsFor(double width) => width >= 1152
+      ? 3
+      : width >= 656
+      ? 2
+      : 1;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final columns = columnsFor(constraints.maxWidth);
+      final blocks = <Widget>[];
+      var cards = <Widget>[];
+      void endColumns() {
+        if (cards.isEmpty) return;
+        blocks.add(
+          BalancedColumns(columns: columns, gap: gap, children: cards),
+        );
+        cards = [];
+      }
+
+      for (final cell in cells) {
+        if (cell.full) {
+          endColumns();
+          blocks.add(cell.child);
+        } else {
+          cards.add(cell.child);
+        }
+      }
+      endColumns();
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: gap,
+        children: blocks,
+      );
+    },
+  );
+}
+
+/// The web's `statsOverview`, the row at the top of a view: in three
+/// columns, a card two wide and as tall as the figures in the third, its
+/// chart filling what the rest of it leaves; in fewer, the figures under it.
+class StatsOverview extends StatelessWidget {
+  const StatsOverview({super.key, required this.wide, required this.aside});
+
+  /// The wide card, told whether to [fill] the row's height.
+  final Widget Function(bool fill) wide;
+  final Widget aside;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final width = constraints.maxWidth;
+      if (StatsGrid.columnsFor(width) < 3) {
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: StatsGrid.gap,
+          children: [wide(false), aside],
+        );
+      }
+      final unit = (width - StatsGrid.gap * 2) / 3;
+      return IntrinsicHeight(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: StatsGrid.gap,
+          children: [
+            Expanded(child: wide(true)),
+            SizedBox(width: unit.floorToDouble(), child: aside),
+          ],
+        ),
+      );
+    },
+  );
+}
+
 /// The range's watch time: the total, big, over watch time per day, week,
-/// or month as bars. Touching a bar reads its day, week, or month out in
-/// the total's place.
+/// or month as bars. Touching a bar, or pointing at one with a mouse, reads
+/// its day, week, or month out in the total's place.
 class WatchTimeCard extends StatelessWidget {
   const WatchTimeCard({
     super.key,
@@ -99,6 +255,7 @@ class WatchTimeCard extends StatelessWidget {
     required this.watchSeconds,
     required this.buckets,
     required this.scaleTop,
+    this.fill = false,
   });
 
   final String range;
@@ -109,6 +266,9 @@ class WatchTimeCard extends StatelessWidget {
   /// The server's top of the scale, in seconds.
   final double scaleTop;
 
+  /// As [StatsTrendCard.fill].
+  final bool fill;
+
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
@@ -117,6 +277,7 @@ class WatchTimeCard extends StatelessWidget {
       label: '${l.statsWatchTime} · ${rangeName(range, l)}',
       total: formatWatchTime(watchSeconds, l),
       top: scaleTop,
+      fill: fill,
       points: [
         for (final bucket in buckets)
           (
@@ -139,7 +300,8 @@ typedef StatsPoint = ({
 
 /// A trend over the range, drawn on the scale the server sent: bars from
 /// zero, or with [line], a line from [bottom], as a count that only grows
-/// reads best.
+/// reads best. Touching or pointing at a bar or point reads it out in the
+/// total's place.
 class StatsTrendCard extends StatefulWidget {
   const StatsTrendCard({
     super.key,
@@ -150,6 +312,7 @@ class StatsTrendCard extends StatefulWidget {
     this.bottom = 0,
     this.line = false,
     this.totalNote,
+    this.fill = false,
   });
 
   final String label;
@@ -159,6 +322,11 @@ class StatsTrendCard extends StatefulWidget {
   final double bottom;
   final bool line;
   final String? totalNote;
+
+  /// Whether the card takes the height it's given, its plot filling what's
+  /// left, as the web's does beside the figures. It never measures its
+  /// plot's width during layout, so an `IntrinsicHeight` can size it.
+  final bool fill;
 
   @override
   State<StatsTrendCard> createState() => _StatsTrendCardState();
@@ -187,10 +355,50 @@ class _StatsTrendCardState extends State<StatsTrendCard> {
   @override
   Widget build(BuildContext context) {
     final colors = MatineeTheme.of(context);
+    final desktop = KitDesktop.of(context);
     final points = widget.points;
     final active = _active;
     final shown = active == null ? null : points[active];
+    final total = desktop ? KitText.px36 : KitText.xxxl;
+    final note = shown == null ? widget.totalNote : shown.note;
+    final plot = Builder(
+      // Its width once laid out, for which bar or point is under the pointer.
+      builder: (context) {
+        double width() => context.size?.width ?? 0;
+        return MouseRegion(
+          onHover: (event) => _touch(event.localPosition, width()),
+          onExit: (_) => _release(),
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onPanDown: (details) => _touch(details.localPosition, width()),
+            onPanUpdate: (details) => _touch(details.localPosition, width()),
+            onPanEnd: (_) => _release(),
+            onPanCancel: _release,
+            child: CustomPaint(
+              painter: widget.line
+                  ? _LinePainter(
+                      values: [for (final point in points) point.value],
+                      bottom: widget.bottom,
+                      top: widget.top,
+                      active: active,
+                      accent: colors.accent,
+                      baseline: colors.border,
+                      mark: colors.foreground,
+                    )
+                  : _BarsPainter(
+                      values: [for (final point in points) point.value],
+                      top: widget.top,
+                      active: active,
+                      accent: colors.accent,
+                      baseline: colors.border,
+                    ),
+            ),
+          ),
+        );
+      },
+    );
     return StatsCard(
+      fill: widget.fill,
       children: [
         Padding(
           padding: const EdgeInsets.all(16),
@@ -199,64 +407,34 @@ class _StatsTrendCardState extends State<StatsTrendCard> {
             children: [
               Text(
                 shown?.label ?? widget.label,
-                style: KitText.sm.style(color: colors.mutedForeground),
+                style: KitText.sm.style(
+                  color: colors.mutedForeground,
+                  leading: desktop ? 24 : null,
+                ),
               ),
               Text(
                 shown?.detail ?? widget.total,
-                style: KitText.xxxl.style(
-                  color: colors.foreground,
-                  weight: FontWeight.w700,
-                ),
+                style: total
+                    .style(color: colors.foreground, weight: FontWeight.w700)
+                    .copyWith(letterSpacing: desktop ? total.size * -.025 : 0),
               ),
-              if ((shown == null ? widget.totalNote : shown.note)
-                  case final note?)
+              if (note != null)
                 Text(
                   note,
                   style: KitText.sm.style(color: colors.mutedForeground),
                 ),
               if (points.isNotEmpty) ...[
                 const SizedBox(height: 16),
-                LayoutBuilder(
-                  builder: (context, constraints) {
-                    final width = constraints.maxWidth;
-                    return GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onPanDown: (details) =>
-                          _touch(details.localPosition, width),
-                      onPanUpdate: (details) =>
-                          _touch(details.localPosition, width),
-                      onPanEnd: (_) => _release(),
-                      onPanCancel: _release,
-                      child: SizedBox(
-                        height: 120,
-                        width: width,
-                        child: CustomPaint(
-                          painter: widget.line
-                              ? _LinePainter(
-                                  values: [
-                                    for (final point in points) point.value,
-                                  ],
-                                  bottom: widget.bottom,
-                                  top: widget.top,
-                                  active: active,
-                                  accent: colors.accent,
-                                  baseline: colors.border,
-                                  mark: colors.foreground,
-                                )
-                              : _BarsPainter(
-                                  values: [
-                                    for (final point in points) point.value,
-                                  ],
-                                  top: widget.top,
-                                  active: active,
-                                  accent: colors.accent,
-                                  baseline: colors.border,
-                                ),
-                        ),
-                      ),
-                    );
-                  },
-                ),
+                if (widget.fill)
+                  Expanded(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(minHeight: 80),
+                      child: plot,
+                    ),
+                  )
+                else
+                  // The web's `min-h-36` on a desktop.
+                  SizedBox(height: desktop ? 144 : 120, child: plot),
               ],
             ],
           ),
@@ -437,7 +615,10 @@ class StatList extends StatelessWidget {
           (Lucide.tvPlay, l.statsShowsWatched, totals.shows),
         ])
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+            padding: EdgeInsets.symmetric(
+              horizontal: 16,
+              vertical: KitDesktop.of(context) ? 12 : 14,
+            ),
             child: Row(
               children: [
                 KitIcon(icon, size: 20, color: colors.mutedForeground),
@@ -445,12 +626,13 @@ class StatList extends StatelessWidget {
                 Expanded(
                   child: Text(
                     label,
-                    style: KitText.base.style(color: colors.foreground),
+                    style: statsRowStyle(context, color: colors.foreground),
                   ),
                 ),
                 Text(
                   count.format(value),
-                  style: KitText.base.style(
+                  style: statsRowStyle(
+                    context,
                     color: colors.foreground,
                     weight: FontWeight.w600,
                   ),
@@ -500,7 +682,7 @@ class TopTitles extends StatelessWidget {
       label: l.statsTop,
       children: [
         for (final (index, entry) in titles.indexed) ...[
-          if (index > 0) const PanelDivider(indent: 16),
+          if (index > 0) statsRowDivider(context),
           _CardRow(
             onPressed: () => context.push(Routes.title(entry.title.id)),
             child: Padding(
@@ -508,7 +690,7 @@ class TopTitles extends StatelessWidget {
               child: Row(
                 children: [
                   SizedBox(
-                    width: 26,
+                    width: KitDesktop.of(context) ? 24 : 26,
                     child: Text(
                       '${index + 1}',
                       style: KitText.base.style(
@@ -539,13 +721,14 @@ class TopTitles extends StatelessWidget {
                           entry.title.name,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: KitText.base.style(color: colors.foreground),
+                          style: statsRowStyle(
+                            context,
+                            color: colors.foreground,
+                          ),
                         ),
                         Text(
                           l.statsPlayCount(entry.plays),
-                          style: KitText.xs.style(
-                            color: colors.mutedForeground,
-                          ),
+                          style: statsNoteStyle(context),
                         ),
                       ],
                     ),
@@ -553,7 +736,8 @@ class TopTitles extends StatelessWidget {
                   const SizedBox(width: 14),
                   Text(
                     formatWatchTime(entry.watchSeconds, l),
-                    style: KitText.base.style(
+                    style: statsRowStyle(
+                      context,
                       color: colors.foreground,
                       weight: FontWeight.w600,
                     ),
@@ -583,22 +767,26 @@ class Genres extends StatelessWidget {
       label: l.statsGenres,
       children: [
         for (final (index, genre) in genres.indexed) ...[
-          if (index > 0) const PanelDivider(indent: 16),
+          if (index > 0) statsRowDivider(context),
           _CardRow(
             onPressed: () => context.push(Routes.browse(genre: genre.name)),
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+              padding: EdgeInsets.symmetric(
+                horizontal: 16,
+                vertical: KitDesktop.of(context) ? 12 : 14,
+              ),
               child: Row(
                 children: [
                   Expanded(
                     child: Text(
                       genre.name,
-                      style: KitText.base.style(color: colors.foreground),
+                      style: statsRowStyle(context, color: colors.foreground),
                     ),
                   ),
                   Text(
                     formatWatchTime(genre.watchSeconds, l),
-                    style: KitText.base.style(
+                    style: statsRowStyle(
+                      context,
                       color: colors.foreground,
                       weight: FontWeight.w600,
                     ),
@@ -618,53 +806,71 @@ class Genres extends StatelessWidget {
 /// aren't on are left out, and so is the whole card while it loads, when it
 /// fails, or when they're on none.
 class Standing extends ConsumerWidget {
-  const Standing({super.key, required this.range, required this.timeZone});
+  const Standing({
+    super.key,
+    required this.range,
+    required this.timeZone,
+    this.padTop = true,
+  });
 
   final String range;
   final String? timeZone;
+
+  /// Whether to add the mobile column's 28px gap above the card; false when
+  /// placed inside a [StatsGrid] cell.
+  final bool padTop;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l = AppLocalizations.of(context);
     final colors = MatineeTheme.of(context);
+    final desktop = KitDesktop.of(context);
     final boards = standings(
       ref.watch(leaderboardProvider((range: range, timeZone: timeZone))).value,
     );
     if (boards.isEmpty) return const SizedBox.shrink();
-    return Padding(
-      padding: const EdgeInsets.only(top: 28),
-      child: StatsCard(
-        label: l.statsStandingTitle,
-        children: [
-          for (final (index, (:board, :places)) in boards.indexed) ...[
-            if (index > 0) const PanelDivider(indent: 16),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                spacing: 6,
-                children: [
-                  Text(
-                    metricName(board.metric, l),
-                    style: KitText.xs.style(color: colors.mutedForeground),
+    final card = StatsCard(
+      label: l.statsStandingTitle,
+      children: [
+        for (final (index, (:board, :places)) in boards.indexed) ...[
+          if (index > 0) statsRowDivider(context),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: desktop ? 4 : 6,
+              children: [
+                Text(
+                  metricName(board.metric, l),
+                  style: (desktop ? KitText.sm : KitText.xs).style(
+                    color: colors.mutedForeground,
                   ),
-                  for (final place in places)
-                    LeaderboardPlace(
-                      place: place,
-                      value: metricValue(board.metric, place.value, l),
-                    ),
-                ],
-              ),
+                ),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  spacing: desktop ? 0 : 6,
+                  children: [
+                    for (final place in places)
+                      LeaderboardPlace(
+                        place: place,
+                        value: metricValue(board.metric, place.value, l),
+                      ),
+                  ],
+                ),
+              ],
             ),
-          ],
+          ),
         ],
-      ),
+      ],
     );
+    if (!padTop) return card;
+    return Padding(padding: const EdgeInsets.only(top: 28), child: card);
   }
 }
 
 /// A place: the rank, the podium's in the accent, the person, and the
-/// value, the person's own lit.
+/// value, the person's own lit. A desktop's are the web's smaller rows,
+/// with "(you)" muted after the person's name. Tapping opens their profile.
 class LeaderboardPlace extends StatelessWidget {
   const LeaderboardPlace({super.key, required this.place, required this.value});
 
@@ -673,8 +879,8 @@ class LeaderboardPlace extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final l = AppLocalizations.of(context);
     final colors = MatineeTheme.of(context);
+    final desktop = KitDesktop.of(context);
     final user = place.user;
     final name = user.name;
     final podium = switch (place.rank) {
@@ -683,62 +889,139 @@ class LeaderboardPlace extends StatelessWidget {
       3 => colors.accent.withValues(alpha: .3),
       _ => null,
     };
+    const radius = BorderRadius.all(Radius.circular(KitRadius.md));
+    final content = desktop
+        ? _desktop(context, podium, radius)
+        : _mobile(context, podium, radius);
     return PressIndication(
       onPressed: () => context.push(Routes.userProfile(user.username)),
       label: name,
+      shape: radius,
       builder: (context, state) => PressFill(
-        color: colors.foreground.withValues(
-          alpha: state == PressState.idle ? 0 : .06,
+        decoration: BoxDecoration(
+          color: colors.foreground.withValues(
+            alpha: state == PressState.idle ? 0 : .06,
+          ),
+          borderRadius: radius,
         ),
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: place.self ? colors.accentSoft : null,
-            borderRadius: const BorderRadius.all(Radius.circular(KitRadius.md)),
-          ),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-            child: Row(
-              spacing: 10,
-              children: [
-                Container(
-                  width: 24,
-                  height: 24,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: podium,
-                    shape: BoxShape.circle,
-                  ),
-                  child: Text(
-                    '${place.rank}',
-                    style: KitText.xs.style(
-                      color: place.rank == 1
-                          ? colors.accentForeground
-                          : place.rank <= 3
-                          ? colors.foreground
-                          : colors.mutedForeground,
-                      weight: FontWeight.w600,
-                    ),
-                  ),
+        child: content,
+      ),
+    );
+  }
+
+  Widget _mobile(BuildContext context, Color? podium, BorderRadius radius) {
+    final l = AppLocalizations.of(context);
+    final colors = MatineeTheme.of(context);
+    final user = place.user;
+    final name = user.name;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: place.self ? colors.accentSoft : null,
+        borderRadius: radius,
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+        child: Row(
+          spacing: 10,
+          children: [
+            Container(
+              width: 24,
+              height: 24,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(color: podium, shape: BoxShape.circle),
+              child: Text(
+                '${place.rank}',
+                style: KitText.xs.style(
+                  color: place.rank == 1
+                      ? colors.accentForeground
+                      : place.rank <= 3
+                      ? colors.foreground
+                      : colors.mutedForeground,
+                  weight: FontWeight.w600,
                 ),
-                Avatar(url: user.avatarUrl, name: name, size: 28),
-                Expanded(
-                  child: Text(
-                    place.self ? l.statsNameYou(name) : name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: KitText.base.style(color: colors.foreground),
-                  ),
-                ),
-                Text(
-                  value,
-                  style: KitText.sm.style(
-                    color: colors.foreground,
-                    weight: FontWeight.w600,
-                  ),
-                ),
-              ],
+              ),
             ),
-          ),
+            Avatar(url: user.avatarUrl, name: name, size: 28),
+            Expanded(
+              child: Text(
+                place.self ? l.statsNameYou(name) : name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: KitText.base.style(color: colors.foreground),
+              ),
+            ),
+            Text(
+              value,
+              style: KitText.sm.style(
+                color: colors.foreground,
+                weight: FontWeight.w600,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _desktop(BuildContext context, Color? podium, BorderRadius radius) {
+    final l = AppLocalizations.of(context);
+    final colors = MatineeTheme.of(context);
+    final user = place.user;
+    final name = user.name;
+    const text = KitText.px13;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: place.self ? colors.accent.withValues(alpha: .1) : null,
+        borderRadius: radius,
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        child: Row(
+          spacing: 10,
+          children: [
+            Container(
+              width: 20,
+              height: 20,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(color: podium, shape: BoxShape.circle),
+              child: Text(
+                '${place.rank}',
+                style: KitText.px11.style(
+                  color: place.rank <= 2
+                      ? colors.accentForeground
+                      : place.rank == 3
+                      ? colors.foreground
+                      : colors.mutedForeground,
+                  weight: FontWeight.w600,
+                ),
+              ),
+            ),
+            Avatar(url: user.avatarUrl, name: name, size: 24),
+            Expanded(
+              child: Text.rich(
+                TextSpan(
+                  text: name,
+                  children: [
+                    if (place.self)
+                      TextSpan(
+                        text: ' ${l.webStatsLeaderboardYou}',
+                        style: text.style(color: colors.mutedForeground),
+                      ),
+                  ],
+                ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: text.style(color: colors.foreground),
+              ),
+            ),
+            Text(
+              value,
+              style: text.style(
+                color: colors.foreground,
+                weight: FontWeight.w500,
+              ),
+            ),
+          ],
         ),
       ),
     );
@@ -773,7 +1056,9 @@ class Activity extends StatelessWidget {
       label: l.statsHeatmapTitle,
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 14),
+          padding: KitDesktop.of(context)
+              ? const EdgeInsets.all(16)
+              : const EdgeInsets.fromLTRB(16, 8, 16, 14),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             spacing: 3,

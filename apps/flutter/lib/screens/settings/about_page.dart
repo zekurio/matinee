@@ -1,7 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 
 import '../../core/device.dart';
 import '../../l10n/app_localizations.dart';
@@ -40,8 +39,12 @@ class AboutPage extends ConsumerWidget {
             LinkRow(
               icon: SettingsPage.licenses.icon,
               title: l.aboutLicenses,
-              onPressed: () =>
-                  context.push(Routes.settingsPage(SettingsPage.licenses.key)),
+              // Another section, so on a desktop it takes this one's place
+              // in the dialog rather than opening a second over it.
+              onPressed: () => openInSettings(
+                context,
+                Routes.settingsPage(SettingsPage.licenses.key),
+              ),
             ),
           ],
         ),

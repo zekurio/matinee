@@ -61,10 +61,14 @@ List<CatalogBrowseTitle> railShown(
 /// or why there are none. That row stays when the rows fail or
 /// are empty, since it reads streams of its own.
 class Explore extends ConsumerWidget {
-  const Explore({super.key, this.controller});
+  const Explore({super.key, this.controller, this.header});
 
   /// The tab's, so a second tap on Explore can scroll back to the top.
   final ScrollController? controller;
+
+  /// A desktop page's header, scrolling with the rows as the web's Discover
+  /// page does.
+  final Widget? header;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -130,10 +134,10 @@ class Explore extends ConsumerWidget {
         if (stale)
           SliverToBoxAdapter(
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(
-                CardMetrics.gutter,
+              padding: EdgeInsets.fromLTRB(
+                PageGutter.of(context),
                 0,
-                CardMetrics.gutter,
+                PageGutter.of(context),
                 24,
               ),
               child: Text(
@@ -171,13 +175,17 @@ class Explore extends ConsumerWidget {
           for (final item in railShown(rail, row, hidden))
             if (item.title == null) CatalogInput(ref: item.ref),
     ]);
+    final header = this.header;
     return FollowTitles(
       titles: followed,
       child: CustomScrollView(
         controller: controller,
         keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
         slivers: [
-          const SliverToBoxAdapter(child: SizedBox(height: 8)),
+          if (header != null)
+            SliverToBoxAdapter(child: header)
+          else
+            const SliverToBoxAdapter(child: SizedBox(height: 8)),
           // An older server sends no `requests`, which reads as null: no
           // row.
           SliverToBoxAdapter(
@@ -189,7 +197,11 @@ class Explore extends ConsumerWidget {
           ),
           ...body,
           SliverToBoxAdapter(
-            child: SizedBox(height: MediaQuery.paddingOf(context).bottom + 24),
+            child: SizedBox(
+              height:
+                  MediaQuery.paddingOf(context).bottom +
+                  (PageGutter.isDesktop(context) ? 32 : 24),
+            ),
           ),
         ],
       ),
@@ -305,7 +317,10 @@ class _DiscoverRow extends ConsumerWidget {
         aspectRatio: CardMetrics.poster,
       );
     }
-    return Padding(padding: const EdgeInsets.only(bottom: 24), child: child);
+    return Padding(
+      padding: EdgeInsets.only(bottom: PageGutter.isDesktop(context) ? 32 : 24),
+      child: child,
+    );
   }
 }
 
@@ -328,7 +343,7 @@ class RailFailed extends StatelessWidget {
     final l = AppLocalizations.of(context);
     final colors = MatineeTheme.of(context);
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: CardMetrics.gutter),
+      padding: EdgeInsets.symmetric(horizontal: PageGutter.of(context)),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         spacing: 8,

@@ -20,6 +20,7 @@ height, with a gap of 30% of its width.
 | `logo-dark.svg`          | Fixed colors for dark backgrounds                           |
 | `social-preview.png`     | GitHub social preview, 1280×640. Upload it in Settings      |
 | `app-icon.svg`           | 1024px full-bleed app icon. Platforms round the corners     |
+| `app-icon-desktop.svg`   | 1024px rounded desktop icon for Linux, macOS, and Windows   |
 | `app-icon-dark.svg`      | iOS dark appearance, mark on transparency                   |
 | `app-icon-tinted.svg`    | iOS tinted appearance, gray mark on transparency            |
 | `tv-icon-back.svg`       | Apple TV icon, back layer: the sky, 400×240                 |
@@ -42,9 +43,11 @@ carries Unbounded's license (`apps/flutter/assets/licenses/unbounded-ofl.txt`).
 Flutter app, whose Android build takes its launcher icon from
 `android/res`. `render.sh` renders the three app icon SVGs into the
 Flutter app's iOS asset catalog,
-`apps/flutter/ios/Runner/Assets.xcassets/AppIcon.appiconset`, and the
-four `tv-` ones into the Apple TV's,
-`apps/flutter/tvos/Runner/Assets.xcassets/AppIcon.brandassets`. The web
+`apps/flutter/ios/Runner/Assets.xcassets/AppIcon.appiconset`, the four `tv-`
+ones into the Apple TV's,
+`apps/flutter/tvos/Runner/Assets.xcassets/AppIcon.brandassets`, and
+`app-icon-desktop.svg` into the Linux hicolor set, the macOS `AppIcon`
+asset catalog, and Windows' `app_icon.ico`. The web
 app serves copies as `favicon.svg` and `apple-touch-icon.png`, and
 `brand.tsx` draws the mark inline.
 

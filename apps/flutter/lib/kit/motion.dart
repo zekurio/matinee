@@ -398,3 +398,59 @@ class _TabFadeState extends State<TabFade> with SingleTickerProviderStateMixin {
     );
   }
 }
+
+/// Fades [child] in from nothing whenever [value] changes, the last of it
+/// gone at once: a tab or route taking the place of another. Its first build
+/// shows without a fade.
+class FadeOnChange extends StatefulWidget {
+  const FadeOnChange({
+    super.key,
+    required this.value,
+    required this.child,
+    this.duration = KitMotion.enter,
+    this.curve = KitMotion.easing,
+  });
+
+  final Object? value;
+  final Widget child;
+  final Duration duration;
+  final Curve curve;
+
+  @override
+  State<FadeOnChange> createState() => _FadeOnChangeState();
+}
+
+class _FadeOnChangeState extends State<FadeOnChange>
+    with SingleTickerProviderStateMixin {
+  late final _controller = AnimationController(
+    vsync: this,
+    duration: widget.duration,
+    value: 1,
+  );
+  late final _opacity = CurvedAnimation(
+    parent: _controller,
+    curve: widget.curve,
+  );
+
+  @override
+  void didUpdateWidget(FadeOnChange old) {
+    super.didUpdateWidget(old);
+    if (widget.value == old.value) return;
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _controller.value = 1;
+    } else {
+      _controller.forward(from: 0);
+    }
+  }
+
+  @override
+  void dispose() {
+    _opacity.dispose();
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      FadeTransition(opacity: _opacity, child: widget.child);
+}

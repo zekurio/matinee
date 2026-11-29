@@ -113,11 +113,15 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final featured = ref.watch(featuredProvider);
     final recommendations = ref.watch(recommendationsProvider);
 
+    final desktop = PageGutter.isDesktop(context);
     Widget body;
     if (failedOutright(libraries, [resume, nextUp, featured])) {
       body = Center(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(vertical: 32),
+          padding: EdgeInsets.only(
+            top: 32 + (desktop ? MediaQuery.paddingOf(context).top : 0),
+            bottom: 32,
+          ),
           child: FailureState(
             title: l.homeFailed,
             error: libraries.error!,
@@ -127,8 +131,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       );
     } else {
       final libs = libraries.value;
+      final top = _top(featured);
       final sections = <Widget>[
-        _top(featured),
+        // A desktop starts its first row under the bar when there's no hero;
+        // a touch screen keeps the room it always left there.
+        if (top != null) top else if (!desktop) const SizedBox.shrink(),
         if (libs != null && libs.isEmpty)
           const _NoLibraries()
         else ...[
@@ -152,9 +159,14 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         if (widget.links.isNotEmpty) _Links(links: widget.links),
       ];
       body = ListView.separated(
-        padding: const EdgeInsets.only(bottom: 24),
+        // A desktop's list starts under its bar, which it scrolls beneath.
+        padding: EdgeInsets.only(
+          top: desktop ? MediaQuery.paddingOf(context).top : 0,
+          bottom: desktop ? 32 : 24,
+        ),
         itemCount: sections.length,
-        separatorBuilder: (context, index) => const SizedBox(height: 24),
+        separatorBuilder: (context, index) =>
+            SizedBox(height: desktop ? 32 : 24),
         itemBuilder: (context, index) => sections[index],
       );
     }
@@ -174,11 +186,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 
   /// The featured titles over Home; or nothing, when there are none or they
   /// failed.
-  Widget _top(AsyncValue<List<FeaturedTitle>> featured) {
+  Widget? _top(AsyncValue<List<FeaturedTitle>> featured) {
     final slides = featured.value;
     final showcase = ShowcaseLayout.shows(MediaQuery.sizeOf(context));
     if (slides == null) {
-      if (featured.hasError) return const SizedBox.shrink();
+      if (featured.hasError) return null;
       return Padding(
         padding: const EdgeInsets.only(top: 8),
         child: showcase
@@ -186,7 +198,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             : const FeaturedCarouselSkeleton(),
       );
     }
-    if (slides.isEmpty) return const SizedBox.shrink();
+    if (slides.isEmpty) return null;
     // Other titles start it at the first again.
     final key = ValueKey(Object.hashAll([for (final s in slides) s.title.id]));
     return Padding(
@@ -303,7 +315,13 @@ class _LibraryShelf extends ConsumerWidget {
       action: action,
       onSeeAll: () {
         ref.read(choicesProvider(mediaList).notifier).newestIn(library.id);
-        context.go(Routes.media);
+        context.go(
+          PageGutter.isDesktop(context)
+              ? (library.kind == LibraryKind.shows
+                    ? Routes.shows
+                    : Routes.movies)
+              : Routes.media,
+        );
       },
       seeAllLabel: l.commonSeeAll,
       itemWidth: size.width,
@@ -324,6 +342,8 @@ class _NoLibraries extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l = AppLocalizations.of(context);
     final colors = MatineeTheme.of(context);
+    final gutter = PageGutter.of(context);
+    final desktop = PageGutter.isDesktop(context);
     final admin = switch (ref.watch(authStateProvider)) {
       // Whoever may add one is shown how.
       SignedIn(:final user) => can(user, Permission.libraryCreate),
@@ -334,12 +354,7 @@ class _NoLibraries extends ConsumerWidget {
       _ => '',
     };
     return Padding(
-      padding: const EdgeInsets.fromLTRB(
-        CardMetrics.gutter,
-        8,
-        CardMetrics.gutter,
-        48,
-      ),
+      padding: EdgeInsets.fromLTRB(gutter, desktop ? 24 : 8, gutter, 48),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: 24,
@@ -370,7 +385,7 @@ class _Links extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(horizontal: CardMetrics.gutter),
+    padding: EdgeInsets.symmetric(horizontal: PageGutter.of(context)),
     child: Wrap(
       spacing: 8,
       children: [

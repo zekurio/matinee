@@ -131,18 +131,26 @@ class PlatformPlayerSystem
   @override
   void mediaCommand(wire.MediaCommandMessage command) => _commands.add(command);
 
+  /// A phone or tablet has the small window; a desktop has none.
+  static bool get _hasPictureInPicture =>
+      defaultTargetPlatform == TargetPlatform.android ||
+      defaultTargetPlatform == TargetPlatform.iOS;
+
   // A platform without the channel, like a desktop test run, has none.
   @override
-  Future<bool> available() =>
-      _api.hasPictureInPicture().catchError((Object _) => false);
+  Future<bool> available() => _hasPictureInPicture
+      ? _api.hasPictureInPicture().catchError((Object _) => false)
+      : Future<bool>.value(false);
 
   @override
-  Future<bool> enter() =>
-      _api.enterPictureInPicture().catchError((Object _) => false);
+  Future<bool> enter() => _hasPictureInPicture
+      ? _api.enterPictureInPicture().catchError((Object _) => false)
+      : Future<bool>.value(false);
 
   @override
-  Future<void> setAuto(bool enabled) =>
-      _api.setAutoPictureInPicture(enabled).catchError((Object _) {});
+  Future<void> setAuto(bool enabled) => _hasPictureInPicture
+      ? _api.setAutoPictureInPicture(enabled).catchError((Object _) {})
+      : Future<void>.value();
 
   @override
   Future<void> show(wire.MediaInfoMessage info) =>

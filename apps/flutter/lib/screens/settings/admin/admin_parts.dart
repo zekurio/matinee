@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Refreshable;
-import 'package:go_router/go_router.dart';
 
 import '../../../api/matinee_api.dart';
 import '../../../core/failure_text.dart';
@@ -52,23 +51,29 @@ class AdminSections extends StatelessWidget {
   final List<Widget> sections;
 
   @override
-  Widget build(BuildContext context) => ListView.separated(
-    padding: EdgeInsets.fromLTRB(
-      CardMetrics.gutter,
-      8,
-      CardMetrics.gutter,
-      MediaQuery.paddingOf(context).bottom + 20,
-    ),
-    itemCount: sections.length,
-    separatorBuilder: (context, index) => const SizedBox(height: 28),
-    itemBuilder: (context, index) => Align(
-      alignment: AlignmentDirectional.topStart,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: settingsWidth),
-        child: sections[index],
+  Widget build(BuildContext context) {
+    final desktop = KitDesktop.of(context);
+    final side = desktop
+        ? (MediaQuery.sizeOf(context).width >= 1024 ? 40.0 : 24.0)
+        : PageGutter.of(context);
+    return ListView.separated(
+      padding: EdgeInsets.fromLTRB(
+        side,
+        desktop ? 32 : 8,
+        side,
+        desktop ? 32 : MediaQuery.paddingOf(context).bottom + 20,
       ),
-    ),
-  );
+      itemCount: sections.length,
+      separatorBuilder: (context, index) => const SizedBox(height: 28),
+      itemBuilder: (context, index) => Align(
+        alignment: AlignmentDirectional.topStart,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: settingsWidth),
+          child: sections[index],
+        ),
+      ),
+    );
+  }
 }
 
 /// What an admin page shows of [value]: a spinner while it loads, the
@@ -111,13 +116,8 @@ class AdminPage extends StatelessWidget {
   final List<Widget> actions;
 
   @override
-  Widget build(BuildContext context) => PageFrame(
-    title: title,
-    backLabel: AppLocalizations.of(context).commonBack,
-    onBack: () => context.pop(),
-    actions: actions,
-    child: child,
-  );
+  Widget build(BuildContext context) =>
+      settingsPageFrame(context, title: title, actions: actions, child: child);
 }
 
 /// Asks the server again for what a save changed and waits for the answer,
@@ -245,10 +245,10 @@ class _SaveBarPageState extends State<SaveBarPage> {
       onPopInvokedWithResult: (didPop, result) {
         if (!didPop) _attempt();
       },
-      child: PageFrame(
+      child: settingsPageFrame(
+        context,
         title: widget.title,
-        backLabel: l.commonBack,
-        onBack: widget.dirty ? _attempt : () => context.pop(),
+        onClose: widget.dirty ? _attempt : null,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [

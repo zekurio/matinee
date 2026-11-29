@@ -1,6 +1,9 @@
 import AVFoundation
 import AudioToolbox
-import UIKit
+import Foundation
+#if !os(macOS)
+  import UIKit
+#endif
 import VideoToolbox
 
 /// What the device decodes, for the playback profile. Read once.
@@ -59,11 +62,19 @@ enum Capabilities {
     #else
       let abi = "x86_64"
     #endif
+    #if os(macOS)
+      let version = ProcessInfo.processInfo.operatingSystemVersion
+      let release = "\(version.majorVersion).\(version.minorVersion).\(version.patchVersion)"
+      let tv = false
+    #else
+      let release = UIDevice.current.systemVersion
+      let tv = UIDevice.current.userInterfaceIdiom == .tv
+    #endif
     return DeviceDiagnosticsMessage(
       appBuild: Int64(info?["CFBundleVersion"] as? String ?? "") ?? 0, buildType: buildType,
-      release: UIDevice.current.systemVersion,
+      release: release,
       sdk: Int64(ProcessInfo.processInfo.operatingSystemVersion.majorVersion), manufacturer: "Apple",
-      model: DeviceBridge.hardwareModel(), abi: abi, tv: UIDevice.current.userInterfaceIdiom == .tv,
+      model: DeviceBridge.hardwareModel(), abi: abi, tv: tv,
       // Media3 and its FFmpeg audio decoder are Android's.
       media3: "", ffmpeg: false)
   }

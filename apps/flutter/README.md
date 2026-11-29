@@ -1,19 +1,23 @@
-# Matinee for phones, tablets, and TVs
+# Matinee for desktop, phones, tablets, and TVs
 
-One Flutter app for Android phones, tablets, and TVs, for iPhone and iPad,
-and for Apple TV. Screens are Flutter. Video plays in each platform's
-native player, which sits behind the Flutter view.
+One Flutter app for Linux, macOS, Windows, Android phones, tablets, and
+TVs, iPhone, iPad, and Apple TV. Screens are Flutter. Video plays in
+libmpv (plus Media3 on Android): behind the Flutter view on Android, iOS,
+tvOS, and macOS, and through a native Flutter texture on Linux and Windows.
 
 The app owns its screens, as Clients in the root `AGENTS.md` says: the
-web app isn't their reference, and the TV screens exist only here.
+TV screens exist only here, while the desktop layout mirrors the SolidJS
+web app's shell, dialogs, and responsive grids with offline downloads.
 
 Android phones and tablets have every screen, downloads, and offline mode.
-Android TV has its own routes and player. iPhone and iPad have the same
-screens as Android phones and tablets, with the native side in
-`ios/Runner`. CI compiles it, and it has run on iPhone and iPad
-simulators, but not yet on a device. Apple TV has Android TV's screens,
-with the native side in `tvos/Runner`. CI compiles that too, and nobody
-has run it yet, on a simulator or a device (see [Apple TV](#apple-tv)).
+Linux, macOS, and Windows have the desktop shell, downloads, offline mode,
+and native libmpv playback. Android TV has its own routes and player.
+iPhone and iPad have the same screens as Android phones and tablets, with
+the native side in `ios/Runner`. CI compiles it, and it has run on iPhone
+and iPad simulators, but not yet on a device. Apple TV has Android TV's
+screens, with the native side in `tvos/Runner`. CI compiles that too, and
+nobody has run it yet, on a simulator or a device (see
+[Apple TV](#apple-tv)).
 
 Left out on purpose:
 
@@ -30,19 +34,22 @@ install Flutter 3.47.4 yourself and set `MATINEE_FLUTTER_SHELL=1`, and the
 recipes use the `flutter` on the PATH. An Android build there also needs a
 JDK and the Android SDK.
 
-| Recipe                      | What it does                                  |
-| --------------------------- | --------------------------------------------- |
-| `just flutter build`        | Debug APK in `build/app/outputs/flutter-apk/` |
-| `just flutter install`      | Builds and installs the debug app             |
-| `just flutter run`          | Installs the debug app and opens it           |
-| `just flutter check`        | What CI runs: analyzer, format check, tests   |
-| `just flutter format`       | Formats the Dart code, except generated files |
-| `just flutter android-test` | Runs the Kotlin unit tests on the JVM         |
-| `just flutter api`          | Regenerates the API client                    |
-| `just flutter pigeon`       | Regenerates the platform channels             |
-| `just flutter tvos`         | Fetches the tvOS engine, for Xcode to build   |
-| `just flutter reverse`      | Forwards `localhost:5173` to the device       |
-| `just flutter logcat`       | Follows the debug app's log                   |
+| Recipe                       | What it does                                  |
+| ---------------------------- | --------------------------------------------- |
+| `just flutter build`         | Debug APK in `build/app/outputs/flutter-apk/` |
+| `just flutter install`       | Builds and installs the debug app             |
+| `just flutter run`           | Installs the debug app and opens it           |
+| `just flutter linux`         | Debug Linux desktop build                     |
+| `just flutter linux-run`     | Builds and runs the Linux desktop app         |
+| `just flutter linux-release` | Release Linux desktop build                   |
+| `just flutter check`         | What CI runs: analyzer, format check, tests   |
+| `just flutter format`        | Formats the Dart code, except generated files |
+| `just flutter android-test`  | Runs the Kotlin unit tests on the JVM         |
+| `just flutter api`           | Regenerates the API client                    |
+| `just flutter pigeon`        | Regenerates the platform channels             |
+| `just flutter tvos`          | Fetches the tvOS engine, for Xcode to build   |
+| `just flutter reverse`       | Forwards `localhost:5173` to the device       |
+| `just flutter logcat`        | Follows the debug app's log                   |
 
 The version comes from the root `package.json`, so `pubspec.yaml` has none.
 
@@ -72,6 +79,45 @@ it, and follow `adb logcat -s flutter`. Each second in which frames were
 drawn prints a `frame-stats` line: the display's budget, the 50th, 90th, and
 longest build and raster times, how many frames went over the budget, and how
 many display refreshes the run skipped. A normal build leaves the logger out.
+
+### Desktop (Linux, macOS, Windows)
+
+On Linux, `just flutter linux-run` enters the flake's Flutter shell (which
+provides GTK 3, libmpv, libsecret, EGL, OpenGL, and Wayland headers) and
+launches the app. `nix build .#matinee-desktop` builds the packaged Linux
+application with its desktop entry, AppStream metadata, and hicolor icons.
+Video renders through libmpv's OpenGL render API on a dedicated EGL thread
+handed to Flutter via `EGLImage`.
+
+On macOS, build with Xcode and Flutter 3.47.4 from `apps/flutter`:
+
+```sh
+flutter build macos --debug
+flutter run -d macos
+```
+
+The macOS runner (`macos/Runner`) links the same pinned `MPVKit` Swift
+package and shares `MpvEngine`, `NowPlaying`, `Capabilities`,
+`CaptionStyle`, and Pigeon bindings with `ios/Runner`. Video renders into
+an `AVSampleBufferDisplayLayer` beneath the transparent Flutter view.
+
+On Windows, fetch the pinned prebuilt `libmpv-2.dll` and headers first,
+then build with Visual Studio and Flutter 3.47.4:
+
+```sh
+node tools/ci/mpv-windows.mjs
+set MPV_ROOT=<printed path>
+cd apps/flutter && flutter build windows --debug
+```
+
+`windows/runner/mpv_video.cpp` renders libmpv into a shared D3D11 texture
+via `WGL_NV_DX_interop2` for Flutter's GPU surface texture, and falls back
+automatically to libmpv's software renderer (`MPV_RENDER_API_TYPE_SW`)
+when GPU interop is unavailable.
+
+Desktop downloads run in Dart (`lib/downloads/desktop_download_*.dart`)
+with resume support, saving into the platform's application support
+directory (or a user-chosen folder in Settings → Downloads).
 
 ### iOS
 
@@ -180,6 +226,9 @@ rule is easy to break and hard to notice, and name the bug it pins.
 | `pigeons`         | Pigeon definitions for what Dart asks the platform        |
 | `android`         | The Android project, with the native side of each channel |
 | `ios`             | The iOS project, with the native side of each channel     |
+| `linux`           | The Linux GTK runner, EGL/libmpv video, and desktop files |
+| `macos`           | The macOS AppKit runner and shared MPVKit player bridges  |
+| `windows`         | The Windows Win32 runner and DXGI/SW libmpv video output  |
 | `tvos`            | The Apple TV project, its own sources, and its scripts    |
 
 State is Riverpod without code generation, and routing is go_router.

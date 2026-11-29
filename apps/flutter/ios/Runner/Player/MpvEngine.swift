@@ -138,6 +138,8 @@ final class MpvEngine {
       // multichannel PCM over HDMI. From tvOS 26 mpv-build's spatial output
       // goes ahead of it; the trailing comma keeps the rest after.
       if #available(tvOS 26, *) { options.append(("ao", "spatial,")) }
+    #elseif os(macOS)
+      options.append(("ao", "coreaudio"))
     #else
       // AVFoundation first: AudioUnit sizes its output from the route's
       // channels, which AirPods report as 2 even with Spatial Audio. From iOS
@@ -256,7 +258,9 @@ final class MpvEngine {
       wakeup?.release()
       wakeup = nil
       withExtendedLifetime(layer) {}
-      AudioSessionGate.release(audioGeneration)
+      #if !os(macOS)
+        AudioSessionGate.release(audioGeneration)
+      #endif
     }
   }
 
@@ -465,44 +469,50 @@ final class MpvEngine {
   /// The audio session, as Android's audio focus. Activating it can wait
   /// on the audio server, so it happens here rather than on the main thread.
   private func activateAudio() -> Bool {
-    guard let generation = AudioSessionGate.activate() else { return false }
-    audioGeneration = generation
-    return true
+    #if os(macOS)
+      return true
+    #else
+      guard let generation = AudioSessionGate.activate() else { return false }
+      audioGeneration = generation
+      return true
+    #endif
   }
 
   // MARK: Main thread
 
   private func observeAudioSession() {
-    let center = NotificationCenter.default
-    let session = AVAudioSession.sharedInstance()
-    observers.append(
-      center.addObserver(forName: AVAudioSession.interruptionNotification, object: session, queue: .main) {
-        [weak self] note in
-        guard let self, !closed else { return }
-        let type = (note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt).flatMap(
-          AVAudioSession.InterruptionType.init)
-        switch type {
-        case .began:
-          let resume = shownState?.wantsPlay ?? false
-          pause()
-          resumeAfterInterruption = resume
-        case .ended:
-          let options = AVAudioSession.InterruptionOptions(
-            rawValue: note.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt ?? 0)
-          if resumeAfterInterruption && options.contains(.shouldResume) { play() }
-          resumeAfterInterruption = false
-        default:
-          break
-        }
-      })
-    // Headphones unplugged, as Android's becoming noisy.
-    observers.append(
-      center.addObserver(forName: AVAudioSession.routeChangeNotification, object: session, queue: .main) {
-        [weak self] note in
-        let reason = (note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt).flatMap(
-          AVAudioSession.RouteChangeReason.init)
-        if reason == .oldDeviceUnavailable { self?.pause() }
-      })
+    #if !os(macOS)
+      let center = NotificationCenter.default
+      let session = AVAudioSession.sharedInstance()
+      observers.append(
+        center.addObserver(forName: AVAudioSession.interruptionNotification, object: session, queue: .main) {
+          [weak self] note in
+          guard let self, !closed else { return }
+          let type = (note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt).flatMap(
+            AVAudioSession.InterruptionType.init)
+          switch type {
+          case .began:
+            let resume = shownState?.wantsPlay ?? false
+            pause()
+            resumeAfterInterruption = resume
+          case .ended:
+            let options = AVAudioSession.InterruptionOptions(
+              rawValue: note.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt ?? 0)
+            if resumeAfterInterruption && options.contains(.shouldResume) { play() }
+            resumeAfterInterruption = false
+          default:
+            break
+          }
+        })
+      // Headphones unplugged, as Android's becoming noisy.
+      observers.append(
+        center.addObserver(forName: AVAudioSession.routeChangeNotification, object: session, queue: .main) {
+          [weak self] note in
+          let reason = (note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt).flatMap(
+            AVAudioSession.RouteChangeReason.init)
+          if reason == .oldDeviceUnavailable { self?.pause() }
+        })
+    #endif
   }
 
   // MARK: mpv's C API, on the queue
@@ -547,6 +557,7 @@ final class MpvEngine {
   }
 }
 
+#if !os(macOS)
 /// The app's one audio session, shared by the sessions one after another.
 /// A closing engine lets it go only when no engine activated it since, so
 /// the next video's sound isn't cut off by the last one's teardown.
@@ -584,6 +595,7 @@ private enum AudioSessionGate {
     }
   }
 }
+#endif
 
 /// The caption size the system's accessibility settings ask for.
 private func systemCaptionScale() -> Double {

@@ -4,6 +4,8 @@ import 'package:flutter/widgets.dart';
 
 import 'icon.dart';
 import 'keyboard_room.dart';
+import 'page_gutter.dart';
+import 'page_header.dart';
 import 'press_indication.dart';
 import 'theme.dart';
 import 'tokens.dart';
@@ -35,6 +37,31 @@ class PageFrame extends StatelessWidget {
     final colors = MatineeTheme.of(context);
     final back = onBack;
     final title = this.title;
+    // A desktop's own bar carries Back above every page, so the page names
+    // itself and keeps its actions, without a second band, under the bar
+    // the frame gives it as its top padding.
+    if (PageGutter.isDesktop(context)) {
+      return ColoredBox(
+        color: colors.background,
+        child: Padding(
+          padding: EdgeInsets.only(top: MediaQuery.paddingOf(context).top),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (title != null)
+                DesktopPageHeader(title: title, actions: actions),
+              Expanded(
+                child: MediaQuery.removePadding(
+                  context: context,
+                  removeTop: true,
+                  child: KeyboardRoom(child: child),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
     return ColoredBox(
       color: colors.background,
       child: Column(

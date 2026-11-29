@@ -11,7 +11,16 @@ enum RailArt { wide, poster, person }
 /// How wide a card is in a rail: on a phone a share of the window, so the next
 /// card peeks in, and stills no taller than a third of the window, so two rails
 /// fit under the carousel; from a tablet's width up, the web's fixed sizes.
-double railItemWidth(RailArt art, Size window) {
+double railItemWidth(RailArt art, Size window, {bool desktop = false}) {
+  if (desktop) {
+    // The web's desktop steps: a 16:9 card follows the window's height,
+    // and posters widen once there's room for another column.
+    return switch (art) {
+      RailArt.wide => (window.height * .3).clamp(280.0, 360.0),
+      RailArt.poster => window.width >= 1536 ? 216 : 200,
+      RailArt.person => 116,
+    };
+  }
   if (!WidthClass.of(window.width).isCompact) {
     return switch (art) {
       RailArt.wide => 300,
@@ -63,7 +72,11 @@ double railAspect(RailArt art) => switch (art) {
   BuildContext context,
   RailArt art,
 ) {
-  final width = railItemWidth(art, MediaQuery.sizeOf(context));
+  final width = railItemWidth(
+    art,
+    MediaQuery.sizeOf(context),
+    desktop: PageGutter.isDesktop(context),
+  );
   return (
     width: width,
     height: CardMetrics.height(
@@ -83,6 +96,14 @@ int posterColumns(double width) =>
       WidthClass.medium => 4,
       WidthClass.expanded => 6,
     };
+
+/// How many posters a desktop grid fits, as the web's
+/// `repeat(auto-fill, minmax(11rem, 1fr))`: as many 176 wide columns as the
+/// width takes, so a big monitor gets more rather than bigger.
+int desktopPosterColumns(double width) => math.max(
+  2,
+  ((width + CardGrid.spacing) / (176 + CardGrid.spacing)).floor(),
+);
 
 /// How many stills a grid [width] wide puts in a row: one, two, or three.
 int wideColumns(double width) =>

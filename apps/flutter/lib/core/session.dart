@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 
 import '../api/matinee_api.dart';
 import 'address.dart';
+import 'app_words.dart';
 import 'auth_state.dart';
 import 'browser_sign_in.dart';
 import 'device.dart';
@@ -680,22 +681,23 @@ final class SessionNotifier extends Notifier<SessionState> {
     final signingIn = state.auth;
     bool current() => _alive && identical(state.auth, signingIn);
     final request = BrowserSignIn.create();
-    final page = (adding?.api ?? requireApi()).paths.authorize(
-      redirectUri: BrowserSignIn.redirectUri,
-      state: request.state,
-      codeChallenge: request.challenge,
-      deviceName: _device.name,
-      platform: _device.platform,
-    );
     final Uri? back;
     try {
-      back = await _web.authenticate(page);
+      back = await _web.authenticate(
+        (redirect) => (adding?.api ?? requireApi()).paths.authorize(
+          redirectUri: redirect.toString(),
+          state: request.state,
+          codeChallenge: request.challenge,
+          deviceName: _device.name,
+          platform: _device.platform,
+        ),
+      );
     } on Object {
       return const SignInFailure(SignInFailureKind.generic);
     }
     if (!current() || back == null) return null;
     final code = back.queryParameters['code'];
-    if (!BrowserSignIn.isCallback(back) ||
+    if (!_web.isCallback(back) ||
         back.queryParameters['state'] != request.state ||
         code == null) {
       return const SignInFailure(SignInFailureKind.wrongState);
@@ -854,9 +856,15 @@ final networkMonitorProvider = Provider<NetworkMonitor>(
   (ref) => const PlatformNetworkMonitor(),
 );
 
-final webAuthenticatorProvider = Provider<WebAuthenticator>(
-  (ref) => const PlatformWebAuthenticator(),
-);
+final webAuthenticatorProvider = Provider<WebAuthenticator>((ref) {
+  if (isDesktopTarget) {
+    return DesktopWebAuthenticator(
+      landingPage: () async => signInLandingPage(ref.read(appWordsProvider)),
+      onListening: ref.read(signInFallbackProvider.notifier).set,
+    );
+  }
+  return const PlatformWebAuthenticator();
+});
 
 /// The session itself: its state and what changes it. Screens read the
 /// narrower providers below.

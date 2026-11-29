@@ -13,6 +13,7 @@ import '../../core/session.dart';
 import '../../kit/kit.dart';
 import '../../l10n/app_localizations.dart';
 import '../../query/server_data.dart';
+import '../shell/desktop_dialog.dart';
 import 'devices.dart';
 
 /// Signing in a TV or another app as this account, from Settings, Account: the
@@ -40,45 +41,59 @@ class _LinkDeviceScreenState extends State<LinkDeviceScreen> {
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
     final code = _code;
+    final desktop = KitDesktop.of(context);
+    final side = desktop
+        ? (MediaQuery.sizeOf(context).width >= 1024 ? 40.0 : 24.0)
+        : PageGutter.of(context);
+    final body = SingleChildScrollView(
+      padding: EdgeInsets.fromLTRB(
+        side,
+        desktop ? 24 : 8,
+        side,
+        MediaQuery.paddingOf(context).bottom + 24,
+      ),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 440),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (code == null)
+                _ScanStep(
+                  ask: !_refused,
+                  onRefused: () => _refused = true,
+                  onCode: (scanned, {required typed}) => setState(() {
+                    _code = scanned;
+                    _typed = typed;
+                  }),
+                )
+              else
+                ApproveStep(
+                  key: ValueKey(code.userCode),
+                  userCode: code.userCode,
+                  from: code.server,
+                  typed: _typed,
+                  onAgain: () => setState(() => _code = null),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (desktop) {
+      // As the web's link-device dialog: compact width around the code form,
+      // as tall as what it holds, aligned with the header's side margin.
+      return DesktopDialogFrame(
+        title: l.linkTitle,
+        width: 440 + side * 2,
+        child: body,
+      );
+    }
     return PageFrame(
       title: l.linkTitle,
       backLabel: l.commonBack,
       onBack: () => context.pop(),
-      child: SingleChildScrollView(
-        padding: EdgeInsets.fromLTRB(
-          CardMetrics.gutter,
-          8,
-          CardMetrics.gutter,
-          MediaQuery.paddingOf(context).bottom + 24,
-        ),
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 440),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (code == null)
-                  _ScanStep(
-                    ask: !_refused,
-                    onRefused: () => _refused = true,
-                    onCode: (scanned, {required typed}) => setState(() {
-                      _code = scanned;
-                      _typed = typed;
-                    }),
-                  )
-                else
-                  ApproveStep(
-                    key: ValueKey(code.userCode),
-                    userCode: code.userCode,
-                    from: code.server,
-                    typed: _typed,
-                    onAgain: () => setState(() => _code = null),
-                  ),
-              ],
-            ),
-          ),
-        ),
-      ),
+      child: body,
     );
   }
 }
@@ -122,7 +137,7 @@ class _ScanStep extends ConsumerWidget {
             ),
           ),
         ] else if (camera == false)
-          // A TV signing in another TV: no camera, only the code.
+          // A TV signing in another TV, or a desktop: no camera, only the code.
           Text(
             l.linkEnterCode,
             style: KitText.sm.style(color: colors.mutedForeground),
@@ -678,7 +693,13 @@ class _ApproveStepState extends ConsumerState<ApproveStep> {
         description: l.linkSignedInDescription(deviceLabel(request, l), name),
         actions: [
           MatineeButton(
-            onPressed: () => context.pop(),
+            onPressed: () {
+              if (KitDesktop.of(context)) {
+                unawaited(leaveDialog(context));
+              } else {
+                context.pop();
+              }
+            },
             child: Text(l.linkDone),
           ),
         ],

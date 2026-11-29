@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -37,10 +39,20 @@ class _Page extends StatelessWidget {
   );
 }
 
+/// How many wide episode cards a desktop grid fits, as the web's
+/// `repeat(auto-fill, minmax(19rem, 1fr))` on the recent page.
+int _desktopWideColumns(double width) => math.max(
+  1,
+  ((width + CardGrid.spacing) / (304 + CardGrid.spacing)).floor(),
+);
+
 /// A failure or an empty list, in the page's middle.
-Widget _centered(Widget child) => Center(
+Widget _centered(BuildContext context, Widget child) => Center(
   child: SingleChildScrollView(
-    padding: const EdgeInsets.symmetric(vertical: 48),
+    padding: EdgeInsets.symmetric(
+      horizontal: PageGutter.of(context),
+      vertical: 48,
+    ),
     child: child,
   ),
 );
@@ -54,6 +66,7 @@ Widget? _notAllowed(BuildContext context, WidgetRef ref, String title) {
   return _Page(
     title: title,
     child: _centered(
+      context,
       EmptyState(
         icon: offline ? Lucide.cloudOff : Lucide.lock,
         title: offline ? l.serverUnreachable : l.adminAccessNotAllowed,
@@ -96,6 +109,7 @@ class FavoritesScreen extends ConsumerWidget {
     Widget body;
     if (result.hasError && !result.isLoading) {
       body = _centered(
+        context,
         FailureState(
           title: own
               ? l.favoritesLoadFailed
@@ -110,6 +124,7 @@ class FavoritesScreen extends ConsumerWidget {
       // The server sends null only for someone who doesn't share them; one's
       // own lists come as empty instead.
       body = _centered(
+        context,
         own
             ? EmptyState(
                 icon: Lucide.heart,
@@ -123,6 +138,7 @@ class FavoritesScreen extends ConsumerWidget {
       );
     } else if (lists.isEmpty) {
       body = _centered(
+        context,
         own
             ? EmptyState(
                 icon: Lucide.heart,
@@ -135,6 +151,7 @@ class FavoritesScreen extends ConsumerWidget {
               ),
       );
     } else {
+      final desktop = PageGutter.isDesktop(context);
       final poster = railCardSize(context, RailArt.poster);
       final wide = railCardSize(context, RailArt.wide);
       Rail rail(
@@ -179,7 +196,8 @@ class FavoritesScreen extends ConsumerWidget {
           bottom: MediaQuery.paddingOf(context).bottom + 32,
         ),
         itemCount: rails.length,
-        separatorBuilder: (context, index) => const SizedBox(height: 32),
+        separatorBuilder: (context, index) =>
+            SizedBox(height: desktop ? 40 : 32),
         itemBuilder: (context, index) => rails[index],
       );
     }
@@ -219,6 +237,7 @@ class RecentScreen extends ConsumerWidget {
     Widget body;
     if (result.hasError && !result.isLoading) {
       body = _centered(
+        context,
         FailureState(
           title: own
               ? l.profileRecentLoadFailed
@@ -232,10 +251,12 @@ class RecentScreen extends ConsumerWidget {
     } else if (result.value == null && !own) {
       // Their profile shares statistics, but this read says they stopped.
       body = _centered(
+        context,
         EmptyState(icon: Lucide.lock, title: l.profileStoppedSharing(name)),
       );
     } else if (entries.isEmpty) {
       body = _centered(
+        context,
         EmptyState(icon: Lucide.clock, title: l.profileRecentEmpty),
       );
     } else {
@@ -243,7 +264,9 @@ class RecentScreen extends ConsumerWidget {
         slivers: [
           const SliverToBoxAdapter(child: SizedBox(height: 8)),
           CardGrid(
-            columns: wideColumns,
+            columns: PageGutter.isDesktop(context)
+                ? _desktopWideColumns
+                : wideColumns,
             aspectRatio: CardMetrics.wide,
             itemCount: entries.length,
             itemBuilder: (context, index) =>

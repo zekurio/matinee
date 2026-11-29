@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -130,14 +131,16 @@ class _HomeShowcaseState extends ConsumerState<HomeShowcase>
     // The card's box, as its picture measures it, so this is the decode
     // the card asks for.
     final window = MediaQuery.sizeOf(context);
-    final gutter = CardMetrics.gutter;
+    final desktop = PageGutter.isDesktop(context);
+    final gutter = PageGutter.of(context);
     final box =
         Size(
-          ShowcaseLayout.width(window, gutter),
+          ShowcaseLayout.width(window, gutter, desktop: desktop),
           ShowcaseLayout.height(
             window,
             gutter,
             MediaQuery.textScalerOf(context),
+            desktop: desktop,
           ),
         ) *
         MediaQuery.devicePixelRatioOf(context);
@@ -188,32 +191,62 @@ class _HomeShowcaseState extends ConsumerState<HomeShowcase>
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
     final window = MediaQuery.sizeOf(context);
-    final gutter = CardMetrics.gutter;
-    final base = ShowcaseLayout.baseHeight(window, gutter);
+    final desktop = PageGutter.isDesktop(context);
+    final gutter = PageGutter.of(context);
+    final base = ShowcaseLayout.baseHeight(window, gutter, desktop: desktop);
     final slide = widget.slides[_current];
-    final card = GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      excludeFromSemantics: true,
-      onTap: () => context.push(Routes.title(slide.title.id)),
-      onHorizontalDragStart: (_) => _drag = 0,
-      onHorizontalDragUpdate: (details) => _drag += details.primaryDelta ?? 0,
-      onHorizontalDragEnd: _endDrag,
-      child: MatineeTheme.alwaysDark(
-        context,
-        _Card(
-          slides: widget.slides,
-          current: _current,
-          leaving: _leaving,
-          fade: _fade,
-          wordsWidth: ShowcaseLayout.wordsWidth(
-            ShowcaseLayout.width(window, gutter),
-          ),
-          logoHeight: ShowcaseLayout.logoHeight(base),
-          nameSize: ShowcaseLayout.titleSize(base),
-          overviewLines: ShowcaseLayout.overviewLines(
-            window,
-            gutter,
-            MediaQuery.textScalerOf(context),
+    final card = MouseRegion(
+      cursor: SystemMouseCursors.click,
+      child: CallbackShortcuts(
+        bindings: {
+          // The web's showcase changes under the arrows while focus is in it.
+          const SingleActivator(LogicalKeyboardKey.arrowLeft): () =>
+              _show((_current - 1 + _count) % _count),
+          const SingleActivator(LogicalKeyboardKey.arrowRight): () =>
+              _show((_current + 1) % _count),
+        },
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          excludeFromSemantics: true,
+          onTap: () => context.push(Routes.title(slide.title.id)),
+          onHorizontalDragStart: (_) => _drag = 0,
+          onHorizontalDragUpdate: (details) =>
+              _drag += details.primaryDelta ?? 0,
+          onHorizontalDragEnd: _endDrag,
+          child: MatineeTheme.alwaysDark(
+            context,
+            _Card(
+              slides: widget.slides,
+              current: _current,
+              leaving: _leaving,
+              fade: _fade,
+              desktop: desktop,
+              wordsWidth: ShowcaseLayout.wordsWidth(
+                ShowcaseLayout.width(window, gutter, desktop: desktop),
+              ),
+              logoHeight: ShowcaseLayout.logoHeight(base),
+              nameSize: ShowcaseLayout.titleSize(base),
+              overviewLines: ShowcaseLayout.overviewLines(
+                window,
+                gutter,
+                MediaQuery.textScalerOf(context),
+                desktop: desktop,
+              ),
+              pager: desktop && _count > 1
+                  ? _Pager(
+                      count: _count,
+                      current: _current,
+                      onPrevious: () => _show((_current - 1 + _count) % _count),
+                      onNext: () => _show((_current + 1) % _count),
+                      onSelected: _show,
+                      previousLabel: l.mediaHeroPrevious,
+                      nextLabel: l.mediaHeroNext,
+                      slidesLabel: l.mediaHeroSlides,
+                      showSlideLabel: (index) =>
+                          l.mediaHeroShowSlide(index + 1),
+                    )
+                  : null,
+            ),
           ),
         ),
       ),
@@ -241,11 +274,12 @@ class _HomeShowcaseState extends ConsumerState<HomeShowcase>
                     window,
                     gutter,
                     MediaQuery.textScalerOf(context),
+                    desktop: desktop,
                   ),
                   child: card,
                 ),
               ),
-              if (_count > 1)
+              if (_count > 1 && !desktop)
                 Padding(
                   padding: const EdgeInsets.only(top: 12),
                   child: PageDots(
@@ -273,20 +307,27 @@ class _Card extends StatelessWidget {
     required this.current,
     required this.leaving,
     required this.fade,
+    required this.desktop,
     required this.wordsWidth,
     required this.logoHeight,
     required this.nameSize,
     required this.overviewLines,
+    this.pager,
   });
 
   final List<FeaturedTitle> slides;
   final int current;
   final int? leaving;
   final Animation<double> fade;
+  final bool desktop;
   final double wordsWidth;
   final double logoHeight;
   final double nameSize;
   final int overviewLines;
+
+  /// The title's arrows and dots, in the card's lower trailing corner on a
+  /// desktop, as the web's showcase has them.
+  final Widget? pager;
 
   /// How much of a title's art shows: the one coming fades in over the one
   /// leaving, which stays whole underneath, so nothing dips through the
@@ -369,8 +410,18 @@ class _Card extends StatelessWidget {
             PositionedDirectional(
               start: ShowcaseLayout.padding,
               bottom: ShowcaseLayout.padding,
-              child: _Buttons(slide: slides[current]),
+              child: _Buttons(slide: slides[current], desktop: desktop),
             ),
+            if (pager case final pager?)
+              PositionedDirectional(
+                end: ShowcaseLayout.padding - 8,
+                bottom: ShowcaseLayout.padding,
+                // On the buttons' line, as the web's `h-10 items-center`.
+                child: SizedBox(
+                  height: ButtonSize.lg.height,
+                  child: Align(widthFactor: 1, child: pager),
+                ),
+              ),
           ],
         ),
       ),
@@ -730,9 +781,13 @@ class _Facts extends StatelessWidget {
 /// Play, from where the person is, and the title's page, for the title
 /// showing.
 class _Buttons extends StatelessWidget {
-  const _Buttons({required this.slide});
+  const _Buttons({required this.slide, this.desktop = false});
 
   final FeaturedTitle slide;
+
+  /// A desktop shows Play alone, as the web's showcase does; the app's
+  /// Details button stays on tablets.
+  final bool desktop;
 
   @override
   Widget build(BuildContext context) {
@@ -750,13 +805,14 @@ class _Buttons extends StatelessWidget {
           onPressed: () => context.push(Routes.play(slide.item.id)),
           child: Text(resuming ? l.titleResume : l.titlePlay),
         ),
-        MatineeButton(
-          size: ButtonSize.lg,
-          look: ButtonLook.tinted,
-          leading: Lucide.info,
-          onPressed: () => context.push(Routes.title(slide.title.id)),
-          child: Text(l.mediaHeroDetails),
-        ),
+        if (!desktop)
+          MatineeButton(
+            size: ButtonSize.lg,
+            look: ButtonLook.tinted,
+            leading: Lucide.info,
+            onPressed: () => context.push(Routes.title(slide.title.id)),
+            child: Text(l.mediaHeroDetails),
+          ),
       ],
     );
   }
@@ -771,11 +827,14 @@ class HomeShowcaseSkeleton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final window = MediaQuery.sizeOf(context);
-    final width = ShowcaseLayout.width(window, CardMetrics.gutter);
+    final desktop = PageGutter.isDesktop(context);
+    final gutter = PageGutter.of(context);
+    final width = ShowcaseLayout.width(window, gutter, desktop: desktop);
     final height = ShowcaseLayout.height(
       window,
-      CardMetrics.gutter,
+      gutter,
       MediaQuery.textScalerOf(context),
+      desktop: desktop,
     );
     final words = ShowcaseLayout.wordsWidth(width);
     final dark = MatineeTheme.darkOf(context);
@@ -783,7 +842,7 @@ class HomeShowcaseSkeleton extends StatelessWidget {
       label: AppLocalizations.of(context).loadingInProgress,
       container: true,
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: CardMetrics.gutter),
+        padding: EdgeInsets.symmetric(horizontal: gutter),
         child: SizedBox(
           height: height,
           child: DecoratedBox(
@@ -820,19 +879,162 @@ class HomeShowcaseSkeleton extends StatelessWidget {
                         SkeletonBox(
                           width: 112,
                           height: ButtonSize.lg.height,
-                          radius: ButtonSize.lg.height / 2,
+                          radius: desktop
+                              ? ButtonSize.lg.radius
+                              : ButtonSize.lg.height / 2,
                           color: dark.secondary,
                         ),
-                        SkeletonBox(
-                          width: 120,
-                          height: ButtonSize.lg.height,
-                          radius: ButtonSize.lg.height / 2,
-                          color: dark.secondary,
-                        ),
+                        if (!desktop)
+                          SkeletonBox(
+                            width: 120,
+                            height: ButtonSize.lg.height,
+                            radius: ButtonSize.lg.height / 2,
+                            color: dark.secondary,
+                          ),
                       ],
                     ),
                   ],
                 ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// How long a dot takes to grow into the current one, or shrink back: the
+/// web's `duration-150`.
+const _dotMotion = Duration(milliseconds: 150);
+
+/// The desktop showcase's pager, in the card's lower trailing corner: the
+/// arrows either side of the dots, as the web's has them.
+class _Pager extends StatelessWidget {
+  const _Pager({
+    required this.count,
+    required this.current,
+    required this.onPrevious,
+    required this.onNext,
+    required this.onSelected,
+    required this.previousLabel,
+    required this.nextLabel,
+    required this.slidesLabel,
+    required this.showSlideLabel,
+  });
+
+  final int count;
+  final int current;
+  final VoidCallback onPrevious;
+  final VoidCallback onNext;
+  final ValueChanged<int> onSelected;
+  final String previousLabel;
+  final String nextLabel;
+  final String slidesLabel;
+  final String Function(int index) showSlideLabel;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      _PagerArrow(
+        icon: Lucide.chevronLeft,
+        label: previousLabel,
+        onPressed: onPrevious,
+      ),
+      Semantics(
+        label: slidesLabel,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (var index = 0; index < count; index++)
+              PressIndication(
+                onPressed: () => onSelected(index),
+                label: showSlideLabel(index),
+                selected: index == current,
+                shape: KitRadius.pill,
+                // The ring goes round the dot, not the room around it.
+                showFocusRing: false,
+                // Each dot has room either side, as the web's `px-1.5`
+                // button, so the dots stand apart and the gaps click too.
+                builder: (context, state) => Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                  child: SizedBox(
+                    height: 32,
+                    child: Center(
+                      child: FocusOutline(
+                        shape: KitRadius.pill,
+                        child: AnimatedContainer(
+                          duration: KitMotion.of(context, _dotMotion),
+                          curve: KitMotion.easing,
+                          width: index == current ? 20 : 6,
+                          height: 6,
+                          decoration: BoxDecoration(
+                            color: MatineeTheme.darkOf(context).foreground
+                                .withValues(
+                                  alpha: index == current
+                                      ? .9
+                                      : state == PressState.idle
+                                      ? .35
+                                      : .7,
+                                ),
+                            borderRadius: KitRadius.pill,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+      _PagerArrow(
+        icon: Lucide.chevronRight,
+        label: nextLabel,
+        onPressed: onNext,
+      ),
+    ],
+  );
+}
+
+class _PagerArrow extends StatelessWidget {
+  const _PagerArrow({
+    required this.icon,
+    required this.label,
+    required this.onPressed,
+  });
+
+  final String icon;
+  final String label;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = MatineeTheme.darkOf(context);
+    return KitTooltip(
+      message: label,
+      child: PressIndication(
+        onPressed: onPressed,
+        label: label,
+        shape: KitRadius.pill,
+        // The web's `hover:bg-foreground/12` circle under the chevron.
+        builder: (context, state) => AnimatedContainer(
+          duration: KitMotion.of(context, KitMotion.color),
+          width: 32,
+          height: 32,
+          decoration: BoxDecoration(
+            color: state == PressState.idle
+                ? colors.foreground.withValues(alpha: 0)
+                : colors.foreground.withValues(alpha: .12),
+            shape: BoxShape.circle,
+          ),
+          child: Center(
+            child: KitIcon(
+              icon,
+              size: 16,
+              color: colors.foreground.withValues(
+                alpha: state == PressState.idle ? .7 : 1,
               ),
             ),
           ),

@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../api/matinee_api.dart';
+import '../../core/app_log.dart' show textSharerProvider;
 import '../../core/permissions.dart';
 import '../../core/session.dart';
 import '../../kit/kit.dart';
@@ -50,6 +53,7 @@ class _UserProfileScreenState extends ConsumerState<UserProfileScreen> {
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
+    final desktop = PageGutter.isDesktop(context);
     final offline = ref.watch(authStateProvider) is Offline;
     final allowed = ref.watch(canProvider(Permission.profileRead));
     ref.listen(mediaChangesProvider, (_, _) => _returned());
@@ -59,13 +63,31 @@ class _UserProfileScreenState extends ConsumerState<UserProfileScreen> {
         ? null
         : ref.watch(profileProvider(_username));
     final loaded = profile?.value;
+    final origin = desktop ? ref.watch(activeServerProvider) : null;
+    final displayName = loaded?.user.name ?? _username;
     final sections = <Widget>[
       ProfileHeader(
-        name: loaded?.user.name ?? _username,
+        name: displayName,
         username: _username,
         avatarUrl: loaded?.user.avatarUrl,
         isAdmin: loaded?.user.role == UserRole.admin,
         joined: loaded?.user.createdAt,
+        actions: [
+          if (desktop && loaded != null && origin != null)
+            MatineeButton(
+              look: ButtonLook.secondary,
+              leading: Lucide.share,
+              onPressed: () => unawaited(
+                ref.read(textSharerProvider)(
+                  l.profileShareTitle(displayName),
+                  Uri.parse(origin)
+                      .resolve('/profiles/${Uri.encodeComponent(_username)}')
+                      .toString(),
+                ),
+              ),
+              child: Text(l.profileShare),
+            ),
+        ],
       ),
     ];
     if (offline || !allowed) {
@@ -95,6 +117,16 @@ class _UserProfileScreenState extends ConsumerState<UserProfileScreen> {
       } else {
         sections.addAll(_shared(context, loaded));
       }
+    }
+    if (desktop) {
+      return ReturnWatcher(
+        path: Routes.userProfile(_username),
+        onReturn: _returned,
+        child: ColoredBox(
+          color: MatineeTheme.of(context).background,
+          child: ProfileColumn(sections: sections),
+        ),
+      );
     }
     return ReturnWatcher(
       path: Routes.userProfile(_username),

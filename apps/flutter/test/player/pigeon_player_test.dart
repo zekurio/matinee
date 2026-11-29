@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:matinee/platform/player.g.dart' as wire;
 import 'package:matinee/player/player.dart';
@@ -56,8 +57,14 @@ void main() {
   late _Native native;
 
   setUp(() {
+    // Linux and Windows use DesktopMpvPlayer; this suite drives Pigeon.
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
     final binding = TestWidgetsFlutterBinding.ensureInitialized();
     native = _Native(binding.defaultBinaryMessenger)..install();
+  });
+
+  tearDown(() {
+    debugDefaultTargetPlatformOverride = null;
   });
 
   test(

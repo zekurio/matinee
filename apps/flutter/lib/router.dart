@@ -6,9 +6,11 @@ import 'package:go_router/go_router.dart';
 import 'api/matinee_api.dart' show ImageTarget, TitleKind;
 import 'core/device.dart';
 import 'core/session.dart';
+import 'kit/dialog.dart';
 import 'kit/motion.dart';
 import 'kit/route_page.dart';
 import 'kit/theme.dart';
+import 'l10n/app_localizations.dart';
 import 'player/offline_playback_screen.dart';
 import 'player/player_lab.dart';
 import 'player/tv/tv_playback_screen.dart';
@@ -33,6 +35,7 @@ import 'screens/settings/admin/user_access_page.dart';
 import 'screens/settings/licenses_page.dart';
 import 'screens/settings/link_device.dart';
 import 'screens/settings/settings_screen.dart';
+import 'screens/shell/desktop_shell.dart';
 import 'screens/shell/shell.dart';
 import 'screens/sign_in/connect_screen.dart';
 import 'screens/sign_in/sign_in_screen.dart';
@@ -92,6 +95,11 @@ abstract final class Routes {
   /// Search, over the tab it opens from. Offline it looks through the
   /// downloads.
   static const search = '/search';
+
+  /// Search for [query], as the desktop bar's field hands it over. The query
+  /// lives in the address, so Back from a title brings the results back.
+  static String searchFor(String query) =>
+      Uri(path: search, queryParameters: {'q': query}).toString();
   static const favorites = '/favorites';
 
   /// Discover on a TV, from its drawer: the touch screens have it in the
@@ -101,6 +109,15 @@ abstract final class Routes {
   static const settings = '/settings';
   static String settingsPage(String page) => '/settings/$page';
   static const linkDevice = '/link-device';
+
+  /// Whether [path] is Settings or a page it opens, which a desktop shows as
+  /// a dialog over the page under it rather than in that page's place.
+  static bool opensAsDialog(String path) =>
+      path == settings ||
+      path.startsWith('$settings/') ||
+      path.startsWith('/licenses/') ||
+      path == linkDevice ||
+      path.startsWith('/admin/');
 
   /// The license text of [package], from Settings, About, Licenses.
   static String license(String package) =>
@@ -202,6 +219,9 @@ abstract final class Routes {
 
 final _rootKey = GlobalKey<NavigatorState>(debugLabel: 'root');
 
+/// The desktop's pages, inside the frame that stays while they change.
+final _desktopPagesKey = GlobalKey<NavigatorState>(debugLabel: 'desktop');
+
 /// Where the session's state says the app is: the route that shows it, or null
 /// when the app is in use and wherever the person is stays. No server picks
 /// one, signed out signs in, a server that didn't answer says so, checking
@@ -290,7 +310,9 @@ final routerProvider = Provider<GoRouter>((ref) {
         redirect(state.uri.toString(), state.uri.path),
     routes: [
       ..._authRoutes(tv: device.isTv),
-      ...(device.isTv ? _tvRoutes() : _handsetRoutes()),
+      ...(device.isTv
+          ? _tvRoutes()
+          : _handsetRoutes(desktop: device.isDesktop)),
     ],
   );
   ref.onDispose(() {
@@ -362,300 +384,438 @@ GoRoute _authRoute(String path, Widget screen) => GoRoute(
 Page<void> _fadePage(GoRouterState state, Widget child) =>
     FadePage(key: state.pageKey, name: state.name ?? state.path, child: child);
 
+/// A desktop page, in the frame's own navigator under [DesktopShell]. It
+/// shows at once, and the frame fades the page area in, so the rail and the
+/// bar stay as they are and two pages never show over each other.
+GoRoute _desktopPage({
+  required String path,
+  required GoRouterWidgetBuilder builder,
+  List<RouteBase> routes = const [],
+}) => GoRoute(
+  path: path,
+  routes: routes,
+  pageBuilder: (context, state) => NoTransitionPage<void>(
+    key: state.pageKey,
+    name: state.name ?? state.path,
+    child: ColoredBox(
+      color: MatineeTheme.of(context).background,
+      child: builder(context, state),
+    ),
+  ),
+);
+
+/// A desktop page that opens as the kit's dialog over the page it was pushed
+/// over, as Settings does: on the root navigator, so the page, the rail, and
+/// the bar all stay under it, dimmed, and a tap outside, Escape, or the
+/// page's close returns to them. [barrierLabel] names that tap outside.
+GoRoute _desktopDialogPage({
+  required String path,
+  required GoRouterWidgetBuilder builder,
+  required String Function(AppLocalizations l) barrierLabel,
+}) => GoRoute(
+  path: path,
+  parentNavigatorKey: _rootKey,
+  pageBuilder: (context, state) => DialogPage<void>(
+    key: state.pageKey,
+    name: state.name ?? state.path,
+    barrierLabel: barrierLabel(AppLocalizations.of(context)),
+    child: builder(context, state),
+  ),
+);
+
 /// The tabs, each with its own stack, and the pages that open over them. Pages
 /// open over the tabs, on the root navigator: a title page fills the screen
 /// without the bars. The tabs fade into each other ([HandsetTabs]), every
-/// one kept as it was left.
-List<RouteBase> _handsetRoutes() => [
-  StatefulShellRoute(
-    pageBuilder: (context, state, shell) =>
-        _fadePage(state, HandsetShell(shell: shell)),
-    navigatorContainerBuilder: (context, shell, children) =>
-        HandsetTabs(shell: shell, children: children),
-    branches: [
-      StatefulShellBranch(
-        routes: [
-          GoRoute(path: Routes.home, builder: (context, state) => _home),
+/// one kept as it was left. On a desktop every page goes in one frame instead,
+/// [DesktopShell], the rail and the bar, which stays while they change; the
+/// player covers it, and Settings and the pages it opens are dialogs over it.
+List<RouteBase> _handsetRoutes({bool desktop = false}) {
+  // Every page over the tabs, or in the desktop's frame.
+  GoRoute pushed({
+    required String path,
+    required GoRouterWidgetBuilder builder,
+    GlobalKey<NavigatorState>? parentNavigatorKey,
+  }) => desktop
+      ? _desktopPage(path: path, builder: builder)
+      : PushedRoute(
+          path: path,
+          parentNavigatorKey: parentNavigatorKey,
+          builder: builder,
+        );
+  // A page a desktop opens as a dialog, as the web does, and a phone over
+  // the tabs: Settings, a section of it, or a page it opens. On a desktop
+  // it's on the root navigator, over the rail and the bar too, and a child of
+  // Home, whose path it drops the slash for. A section, which [section] names,
+  // shows in Settings' dialog.
+  GoRoute dialogRoute({
+    required String path,
+    required GoRouterWidgetBuilder builder,
+    String Function(GoRouterState state)? section,
+  }) => desktop
+      ? _desktopDialogPage(
+          path: path.substring(1),
+          builder: section == null
+              ? builder
+              : (context, state) => DesktopSettingsDialog(
+                  section: section(state),
+                  child: builder(context, state),
+                ),
+          barrierLabel: section == null
+              ? (l) => l.commonClose
+              : (l) => l.desktopCloseSettings,
+        )
+      : PushedRoute(path: path, parentNavigatorKey: _rootKey, builder: builder);
+  // Settings and the pages it opens. A desktop opens them as dialogs above its
+  // frame, as the web does: Settings' sections in its own, and a page opened
+  // from one, an editor or a license's text, in another over it.
+  final dialogs = <RouteBase>[
+    if (desktop)
+      _desktopDialogPage(
+        path: Routes.settings.substring(1),
+        builder: (context, state) => const DesktopSettingsHome(),
+        barrierLabel: (l) => l.desktopCloseSettings,
+      )
+    else
+      PushedRoute(
+        path: Routes.settings,
+        parentNavigatorKey: _rootKey,
+        builder: (context, state) => const SettingsScreen(),
+      ),
+    dialogRoute(
+      path: '/settings/:page',
+      section: (state) => state.pathParameters['page']!,
+      builder: (context, state) =>
+          SettingsPageScreen(pageKey: state.pathParameters['page']!),
+    ),
+    dialogRoute(
+      path: '/licenses/:package',
+      builder: (context, state) =>
+          LicenseTextScreen(package: state.pathParameters['package']!),
+    ),
+    dialogRoute(
+      path: Routes.linkDevice,
+      builder: (context, state) => const LinkDeviceScreen(),
+    ),
+    dialogRoute(
+      path: '/admin/library',
+      builder: (context, state) => const LibraryEditorScreen(),
+    ),
+    dialogRoute(
+      path: '/admin/library/:id',
+      builder: (context, state) =>
+          LibraryEditorScreen(id: state.pathParameters['id']),
+    ),
+    dialogRoute(
+      path: Routes.folderPicker,
+      builder: (context, state) => FolderPickerScreen(
+        request: switch (state.extra) {
+          final FolderPickerRequest request => request,
+          _ => const FolderPickerRequest(),
+        },
+      ),
+    ),
+    dialogRoute(
+      path: '/admin/connection',
+      builder: (context, state) => const ConnectionEditorScreen(),
+    ),
+    dialogRoute(
+      path: '/admin/connection/:id',
+      builder: (context, state) =>
+          ConnectionEditorScreen(id: state.pathParameters['id']),
+    ),
+    dialogRoute(
+      path: '/admin/users/:id/access',
+      builder: (context, state) =>
+          UserAccessPage(userId: state.pathParameters['id']!),
+    ),
+    dialogRoute(
+      path: '/admin/groups',
+      builder: (context, state) => const AccessGroupPage(),
+    ),
+    dialogRoute(
+      path: '/admin/groups/:id',
+      builder: (context, state) =>
+          AccessGroupPage(id: state.pathParameters['id']),
+    ),
+  ];
+  final pages = <RouteBase>[
+    // A desktop has no tab bar, so each destination is a page of its own
+    // in the frame, with no nested navigator between it and the rail. The
+    // touch screens keep the tabs and each tab's stack.
+    if (desktop) ...[
+      // The dialogs are Home's children: one opened on its own, with no
+      // page it was pushed over, has Home under it.
+      _desktopPage(
+        path: Routes.home,
+        builder: (context, state) => _home,
+        routes: dialogs,
+      ),
+      pushed(
+        path: Routes.media,
+        parentNavigatorKey: _rootKey,
+        builder: (context, state) => const MediaScreen(),
+      ),
+      pushed(
+        path: Routes.shows,
+        parentNavigatorKey: _rootKey,
+        builder: (context, state) =>
+            const MediaScreen(initialKind: TitleKind.show),
+      ),
+      pushed(
+        path: Routes.movies,
+        parentNavigatorKey: _rootKey,
+        builder: (context, state) =>
+            const MediaScreen(initialKind: TitleKind.movie),
+      ),
+      pushed(
+        path: Routes.downloads,
+        parentNavigatorKey: _rootKey,
+        builder: (context, state) => const DownloadsScreen(),
+      ),
+      pushed(
+        path: Routes.explore,
+        parentNavigatorKey: _rootKey,
+        builder: (context, state) => const ExploreScreen(),
+      ),
+    ] else
+      StatefulShellRoute(
+        pageBuilder: (context, state, shell) =>
+            _fadePage(state, HandsetShell(shell: shell)),
+        navigatorContainerBuilder: (context, shell, children) =>
+            HandsetTabs(shell: shell, children: children),
+        branches: [
+          StatefulShellBranch(
+            routes: [
+              GoRoute(path: Routes.home, builder: (context, state) => _home),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: Routes.media,
+                builder: (context, state) => const MediaScreen(),
+              ),
+              GoRoute(
+                path: Routes.shows,
+                builder: (context, state) =>
+                    const MediaScreen(initialKind: TitleKind.show),
+              ),
+              GoRoute(
+                path: Routes.movies,
+                builder: (context, state) =>
+                    const MediaScreen(initialKind: TitleKind.movie),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: Routes.downloads,
+                builder: (context, state) => const DownloadsScreen(),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: Routes.explore,
+                builder: (context, state) => const ExploreScreen(),
+              ),
+            ],
+          ),
         ],
       ),
-      StatefulShellBranch(
-        routes: [
-          GoRoute(
-            path: Routes.media,
-            builder: (context, state) => const MediaScreen(),
-          ),
-          GoRoute(
-            path: Routes.shows,
-            builder: (context, state) =>
-                const MediaScreen(initialKind: TitleKind.show),
-          ),
-          GoRoute(
-            path: Routes.movies,
-            builder: (context, state) =>
-                const MediaScreen(initialKind: TitleKind.movie),
-          ),
-        ],
-      ),
-      StatefulShellBranch(
-        routes: [
-          GoRoute(
-            path: Routes.downloads,
-            builder: (context, state) => const DownloadsScreen(),
-          ),
-        ],
-      ),
-      StatefulShellBranch(
-        routes: [
-          GoRoute(
-            path: Routes.explore,
-            builder: (context, state) => const ExploreScreen(),
-          ),
-        ],
-      ),
-    ],
-  ),
-  PushedRoute(
-    path: Routes.profile,
-    parentNavigatorKey: _rootKey,
-    builder: (context, state) => const ProfileScreen(),
-  ),
-  PushedRoute(
-    path: Routes.statistics,
-    parentNavigatorKey: _rootKey,
-    builder: (context, state) => const StatisticsScreen(),
-  ),
-  PushedRoute(
-    path: Routes.favorites,
-    parentNavigatorKey: _rootKey,
-    builder: (context, state) => const FavoritesScreen(),
-  ),
-  PushedRoute(
-    path: Routes.recent,
-    parentNavigatorKey: _rootKey,
-    builder: (context, state) => const RecentScreen(),
-  ),
-  PushedRoute(
-    path: '/profiles/:username',
-    parentNavigatorKey: _rootKey,
-    builder: (context, state) =>
-        UserProfileScreen(username: state.pathParameters['username']!),
-  ),
-  PushedRoute(
-    path: '/profiles/:username/favorites',
-    parentNavigatorKey: _rootKey,
-    builder: (context, state) =>
-        FavoritesScreen(username: state.pathParameters['username']!),
-  ),
-  PushedRoute(
-    path: '/profiles/:username/recent',
-    parentNavigatorKey: _rootKey,
-    builder: (context, state) =>
-        RecentScreen(username: state.pathParameters['username']!),
-  ),
-  PushedRoute(
-    path: Routes.settings,
-    parentNavigatorKey: _rootKey,
-    builder: (context, state) => const SettingsScreen(),
-  ),
-  PushedRoute(
-    path: '/settings/:page',
-    parentNavigatorKey: _rootKey,
-    builder: (context, state) =>
-        SettingsPageScreen(pageKey: state.pathParameters['page']!),
-  ),
-  PushedRoute(
-    path: '/licenses/:package',
-    parentNavigatorKey: _rootKey,
-    builder: (context, state) =>
-        LicenseTextScreen(package: state.pathParameters['package']!),
-  ),
-  PushedRoute(
-    path: Routes.linkDevice,
-    parentNavigatorKey: _rootKey,
-    builder: (context, state) => const LinkDeviceScreen(),
-  ),
-  PushedRoute(
-    path: Routes.search,
-    parentNavigatorKey: _rootKey,
-    builder: (context, state) => const SearchScreen(),
-  ),
-  PushedRoute(
-    path: '/admin/library',
-    parentNavigatorKey: _rootKey,
-    builder: (context, state) => const LibraryEditorScreen(),
-  ),
-  PushedRoute(
-    path: '/admin/library/:id',
-    parentNavigatorKey: _rootKey,
-    builder: (context, state) =>
-        LibraryEditorScreen(id: state.pathParameters['id']),
-  ),
-  PushedRoute(
-    path: Routes.folderPicker,
-    parentNavigatorKey: _rootKey,
-    builder: (context, state) => FolderPickerScreen(
-      request: switch (state.extra) {
-        final FolderPickerRequest request => request,
-        _ => const FolderPickerRequest(),
+    pushed(
+      path: Routes.profile,
+      parentNavigatorKey: _rootKey,
+      builder: (context, state) => const ProfileScreen(),
+    ),
+    pushed(
+      path: Routes.statistics,
+      parentNavigatorKey: _rootKey,
+      builder: (context, state) => const StatisticsScreen(),
+    ),
+    pushed(
+      path: Routes.favorites,
+      parentNavigatorKey: _rootKey,
+      builder: (context, state) => const FavoritesScreen(),
+    ),
+    pushed(
+      path: Routes.recent,
+      parentNavigatorKey: _rootKey,
+      builder: (context, state) => const RecentScreen(),
+    ),
+    pushed(
+      path: '/profiles/:username',
+      parentNavigatorKey: _rootKey,
+      builder: (context, state) =>
+          UserProfileScreen(username: state.pathParameters['username']!),
+    ),
+    pushed(
+      path: '/profiles/:username/favorites',
+      parentNavigatorKey: _rootKey,
+      builder: (context, state) =>
+          FavoritesScreen(username: state.pathParameters['username']!),
+    ),
+    pushed(
+      path: '/profiles/:username/recent',
+      parentNavigatorKey: _rootKey,
+      builder: (context, state) =>
+          RecentScreen(username: state.pathParameters['username']!),
+    ),
+    pushed(
+      path: Routes.search,
+      parentNavigatorKey: _rootKey,
+      builder: (context, state) =>
+          SearchScreen(initialQuery: state.uri.queryParameters['q']),
+    ),
+    pushed(
+      path: '/downloads/show/:titleId',
+      parentNavigatorKey: _rootKey,
+      builder: (context, state) =>
+          DownloadsShowScreen(titleId: state.pathParameters['titleId']!),
+    ),
+    pushed(
+      path: '/title/:id',
+      parentNavigatorKey: _rootKey,
+      builder: (context, state) => TitleScreen(id: state.pathParameters['id']!),
+    ),
+    pushed(
+      path: '/title/:id/season/:season',
+      parentNavigatorKey: _rootKey,
+      builder: (context, state) {
+        // -1 is the files without a season number.
+        final season = int.tryParse(state.pathParameters['season']!);
+        return SeasonScreen(
+          titleId: state.pathParameters['id']!,
+          season: season == null || season < 0 ? null : season,
+        );
       },
     ),
-  ),
-  PushedRoute(
-    path: '/admin/connection',
-    parentNavigatorKey: _rootKey,
-    builder: (context, state) => const ConnectionEditorScreen(),
-  ),
-  PushedRoute(
-    path: '/admin/connection/:id',
-    parentNavigatorKey: _rootKey,
-    builder: (context, state) =>
-        ConnectionEditorScreen(id: state.pathParameters['id']),
-  ),
-  PushedRoute(
-    path: '/admin/users/:id/access',
-    parentNavigatorKey: _rootKey,
-    builder: (context, state) =>
-        UserAccessPage(userId: state.pathParameters['id']!),
-  ),
-  PushedRoute(
-    path: '/admin/groups',
-    parentNavigatorKey: _rootKey,
-    builder: (context, state) => const AccessGroupPage(),
-  ),
-  PushedRoute(
-    path: '/admin/groups/:id',
-    parentNavigatorKey: _rootKey,
-    builder: (context, state) =>
-        AccessGroupPage(id: state.pathParameters['id']),
-  ),
-  PushedRoute(
-    path: '/downloads/show/:titleId',
-    parentNavigatorKey: _rootKey,
-    builder: (context, state) =>
-        DownloadsShowScreen(titleId: state.pathParameters['titleId']!),
-  ),
-  PushedRoute(
-    path: '/title/:id',
-    parentNavigatorKey: _rootKey,
-    builder: (context, state) => TitleScreen(id: state.pathParameters['id']!),
-  ),
-  PushedRoute(
-    path: '/title/:id/season/:season',
-    parentNavigatorKey: _rootKey,
-    builder: (context, state) {
-      // -1 is the files without a season number.
-      final season = int.tryParse(state.pathParameters['season']!);
-      return SeasonScreen(
-        titleId: state.pathParameters['id']!,
-        season: season == null || season < 0 ? null : season,
-      );
-    },
-  ),
-  PushedRoute(
-    path: '/episode/:id',
-    parentNavigatorKey: _rootKey,
-    builder: (context, state) => EpisodeScreen(id: state.pathParameters['id']!),
-  ),
-  PushedRoute(
-    path: '/requests',
-    parentNavigatorKey: _rootKey,
-    builder: (context, state) => const RequestsScreen(),
-  ),
-  PushedRoute(
-    path: Routes.requestQueue,
-    parentNavigatorKey: _rootKey,
-    builder: (context, state) => const RequestsScreen(queue: true),
-  ),
-  PushedRoute(
-    path: '/catalog/:kind/:provider/:providerId',
-    parentNavigatorKey: _rootKey,
-    builder: (context, state) => CatalogScreen(
-      catalogKey: (
+    pushed(
+      path: '/episode/:id',
+      parentNavigatorKey: _rootKey,
+      builder: (context, state) =>
+          EpisodeScreen(id: state.pathParameters['id']!),
+    ),
+    pushed(
+      path: '/requests',
+      parentNavigatorKey: _rootKey,
+      builder: (context, state) => const RequestsScreen(),
+    ),
+    pushed(
+      path: Routes.requestQueue,
+      parentNavigatorKey: _rootKey,
+      builder: (context, state) => const RequestsScreen(queue: true),
+    ),
+    pushed(
+      path: '/catalog/:kind/:provider/:providerId',
+      parentNavigatorKey: _rootKey,
+      builder: (context, state) => CatalogScreen(
+        catalogKey: (
+          kind: state.pathParameters['kind']!,
+          provider: state.pathParameters['provider']!,
+          providerId: state.pathParameters['providerId']!,
+          libraryId: state.uri.queryParameters['library'],
+        ),
+      ),
+    ),
+    pushed(
+      path: '/catalog-browse/:kind',
+      parentNavigatorKey: _rootKey,
+      builder: (context, state) => CatalogBrowseScreen(
         kind: state.pathParameters['kind']!,
-        provider: state.pathParameters['provider']!,
-        providerId: state.pathParameters['providerId']!,
-        libraryId: state.uri.queryParameters['library'],
+        filters: state.uri.queryParameters['filters'],
+        sort: state.uri.queryParameters['sort'],
       ),
     ),
-  ),
-  PushedRoute(
-    path: '/catalog-browse/:kind',
-    parentNavigatorKey: _rootKey,
-    builder: (context, state) => CatalogBrowseScreen(
-      kind: state.pathParameters['kind']!,
-      filters: state.uri.queryParameters['filters'],
-      sort: state.uri.queryParameters['sort'],
-    ),
-  ),
-  PushedRoute(
-    path: '/person/:name',
-    parentNavigatorKey: _rootKey,
-    builder: (context, state) => PersonScreen(
-      name: state.pathParameters['name']!,
-      tmdbId: state.uri.queryParameters['tmdb'],
-    ),
-  ),
-  PushedRoute(
-    path: '/identify/:titleId',
-    parentNavigatorKey: _rootKey,
-    builder: (context, state) =>
-        IdentifyScreen(titleId: state.pathParameters['titleId']!),
-  ),
-  PushedRoute(
-    path: '/images/:titleId',
-    parentNavigatorKey: _rootKey,
-    builder: (context, state) {
-      final season = int.tryParse(state.uri.queryParameters['season'] ?? '');
-      return ImagesScreen(
-        target: ImageTarget(
-          titleId: state.pathParameters['titleId']!,
-          season: season,
-          // An episode's only with its season.
-          episode: season == null
-              ? null
-              : int.tryParse(state.uri.queryParameters['episode'] ?? ''),
-        ),
-      );
-    },
-  ),
-  PushedRoute(
-    path: '/browse',
-    parentNavigatorKey: _rootKey,
-    builder: (context, state) => BrowseScreen(
-      genre: state.uri.queryParameters['genre'],
-      studio: state.uri.queryParameters['studio'],
-    ),
-  ),
-  if (_hasPlayer)
-    GoRoute(
-      path: '/play/:id',
+    pushed(
+      path: '/person/:name',
       parentNavigatorKey: _rootKey,
-      pageBuilder: (context, state) => NoTransitionPage<void>(
-        key: state.pageKey,
-        // A finished download plays from the device; the rest from the server.
-        child: PlayRoute(
-          id: state.pathParameters['id']!,
-          startAt: switch (state.extra) {
-            final double value => value,
-            _ => null,
-          },
-        ),
+      builder: (context, state) => PersonScreen(
+        name: state.pathParameters['name']!,
+        tmdbId: state.uri.queryParameters['tmdb'],
       ),
     ),
-  if (_hasPlayerLab)
-    PushedRoute(
-      path: Routes.playerLab,
+    pushed(
+      path: '/identify/:titleId',
       parentNavigatorKey: _rootKey,
-      builder: (context, state) => const PlayerLab(),
+      builder: (context, state) =>
+          IdentifyScreen(titleId: state.pathParameters['titleId']!),
     ),
-];
+    pushed(
+      path: '/images/:titleId',
+      parentNavigatorKey: _rootKey,
+      builder: (context, state) {
+        final season = int.tryParse(state.uri.queryParameters['season'] ?? '');
+        return ImagesScreen(
+          target: ImageTarget(
+            titleId: state.pathParameters['titleId']!,
+            season: season,
+            // An episode's only with its season.
+            episode: season == null
+                ? null
+                : int.tryParse(state.uri.queryParameters['episode'] ?? ''),
+          ),
+        );
+      },
+    ),
+    pushed(
+      path: '/browse',
+      parentNavigatorKey: _rootKey,
+      builder: (context, state) => BrowseScreen(
+        genre: state.uri.queryParameters['genre'],
+        studio: state.uri.queryParameters['studio'],
+      ),
+    ),
+  ];
+  final player = <RouteBase>[
+    if (_hasPlayer)
+      GoRoute(
+        path: '/play/:id',
+        parentNavigatorKey: _rootKey,
+        pageBuilder: (context, state) => NoTransitionPage<void>(
+          key: state.pageKey,
+          // A finished download plays from the device; the rest from the server.
+          child: PlayRoute(
+            id: state.pathParameters['id']!,
+            startAt: switch (state.extra) {
+              final double value => value,
+              _ => null,
+            },
+          ),
+        ),
+      ),
+    if (_hasPlayerLab)
+      PushedRoute(
+        path: Routes.playerLab,
+        parentNavigatorKey: _rootKey,
+        builder: (context, state) => const PlayerLab(),
+      ),
+  ];
+  if (!desktop) return [...pages, ...dialogs, ...player];
+  return [
+    ShellRoute(
+      navigatorKey: _desktopPagesKey,
+      parentNavigatorKey: _rootKey,
+      pageBuilder: (context, state, child) =>
+          _fadePage(state, DesktopShell(path: state.uri.path, child: child)),
+      routes: pages,
+    ),
+    ...player,
+  ];
+}
 
-/// Only Android and iOS have the native players so far.
+/// Android, iOS, and the desktop platforms all have native players.
 bool get _hasPlayer =>
     defaultTargetPlatform == TargetPlatform.android ||
-    defaultTargetPlatform == TargetPlatform.iOS;
+    defaultTargetPlatform == TargetPlatform.iOS ||
+    isDesktopTarget;
 
-bool get _hasPlayerLab => kDebugMode && _hasPlayer;
+bool get _hasPlayerLab =>
+    kDebugMode &&
+    (defaultTargetPlatform == TargetPlatform.android ||
+        defaultTargetPlatform == TargetPlatform.iOS);
 
 /// One Home for every build of the tabs: go_router builds each tab's page
 /// again on every navigation, and a new Home built all of itself again in

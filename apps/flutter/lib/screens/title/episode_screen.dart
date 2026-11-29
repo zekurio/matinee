@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:flutter/widgets.dart' hide Title;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -64,7 +62,10 @@ class _EpisodeScreenState extends ConsumerState<EpisodeScreen>
     final names = itemNames(item, l);
     final title = item.title;
     final season = item.seasonNumber;
+    final desktop = PageGutter.isDesktop(context);
+    final gutter = PageGutter.of(context);
     final wide = isWide(context);
+    final toneKey = title?.id ?? names.showName;
     final showArt = title?.images.backdrop;
     final show = [if (showArt != null) ArtSource(showArt)];
     final still = landscapeSources(item);
@@ -76,14 +77,44 @@ class _EpisodeScreenState extends ConsumerState<EpisodeScreen>
     final showTitle = owner == null
         ? null
         : ref.watch(titleProvider(owner)).value;
+    final detailsTitle =
+        showTitle != null &&
+            TitleDetails.any(
+              showTitle,
+              crew: const [CreditKind.creator],
+              airedOnly: true,
+            )
+        ? showTitle
+        : null;
     final up = title == null
         ? null
         : season != null
         ? seasonRoute(title.id, season)
         : Routes.title(title.id);
     void play() => context.push(Routes.play(item.id));
+    final actions = ActionRow(
+      play: item,
+      watched: watched,
+      onWatched: () => toggleWatched(
+        context,
+        watched: watched,
+        name: names.title,
+        send: (api, to, at) => MediaMarks.item(api, item, watched: to, at: at),
+        pending: pendingFor('watched', item),
+      ),
+      favorite: favorite,
+      onFavorite: () => toggleFavorite(
+        context,
+        favorite: favorite,
+        send: (api, to) => MediaMarks.favoriteItem(api, item, favorite: to),
+        pending: pendingFor('favorite', item),
+      ),
+      onMore: hasActionsFor(ref, more)
+          ? () => showActions(context, more)
+          : null,
+    );
     return TitleScaffold(
-      gap: 20,
+      gap: desktop ? 32 : 20,
       parent: title == null
           ? null
           : season != null
@@ -91,79 +122,67 @@ class _EpisodeScreenState extends ConsumerState<EpisodeScreen>
           : names.showName,
       onParent: up == null ? null : () => goUp(context, up),
       sections: [
-        if (wide) ...[
-          Backdrop(
+        if (wide)
+          TitleAside(
+            toneKey: toneKey,
             sources: [...show, ...still],
-            toneKey: names.showName,
-            // As high as the web starts it, so the season's other
-            // episodes make the first screen too.
-            top: math.max(112, MediaQuery.sizeOf(context).height * .2),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 720),
-                  child: DecoratedBox(
-                    decoration: const BoxDecoration(
-                      borderRadius: KitRadius.control,
-                      boxShadow: [
-                        BoxShadow(color: Color(0x66000000), blurRadius: 24),
-                      ],
-                    ),
-                    child: Still(
-                      item: item,
-                      onPressed: play,
-                      radius: KitRadius.control,
-                    ),
+            artWidth: episodeAsideWidth(context),
+            art: DecoratedBox(
+              decoration: const BoxDecoration(
+                borderRadius: KitRadius.control,
+                boxShadow: [
+                  BoxShadow(
+                    color: Color(0x99000000),
+                    blurRadius: 24,
+                    offset: Offset(0, 12),
                   ),
-                ),
+                ],
+              ),
+              child: Still(
+                item: item,
+                onPressed: play,
+                radius: KitRadius.control,
               ),
             ),
-          ),
-          _EpisodeHeading(item: item),
-        ] else
+            sections: [
+              _EpisodeHeading(item: item, showMediaInfo: false),
+              actions,
+              if (item.probe != null)
+                Padding(
+                  padding: EdgeInsets.symmetric(horizontal: gutter),
+                  child: MediaInfo(item: item),
+                ),
+              if (item.episode?.overview != null || detailsTitle != null)
+                OverviewDetails.parts(
+                  overview: item.episode?.overview,
+                  details: detailsTitle == null
+                      ? null
+                      : TitleDetails(
+                          title: detailsTitle,
+                          padding: EdgeInsets.zero,
+                          crew: const [CreditKind.creator],
+                          airedOnly: true,
+                        ),
+                ),
+            ],
+          )
+        else ...[
           Backdrop(
             sources: [...still, ...show],
-            toneKey: names.showName,
+            toneKey: toneKey,
             top: phoneHeadingTop(context),
             child: _EpisodeHeading(item: item),
           ),
-        if (item.episode?.overview case final overview?)
-          Overview(text: overview, lines: 6),
-        if (showTitle != null &&
-            TitleDetails.any(
-              showTitle,
+          if (item.episode?.overview case final overview?)
+            Overview(text: overview, lines: 6),
+          if (detailsTitle != null)
+            TitleDetails(
+              title: detailsTitle,
               crew: const [CreditKind.creator],
               airedOnly: true,
-            ))
-          TitleDetails(
-            title: showTitle,
-            crew: const [CreditKind.creator],
-            airedOnly: true,
-          ),
-        ActionRow(
-          play: item,
-          watched: watched,
-          onWatched: () => toggleWatched(
-            context,
-            watched: watched,
-            name: names.title,
-            send: (api, to, at) =>
-                MediaMarks.item(api, item, watched: to, at: at),
-            pending: pendingFor('watched', item),
-          ),
-          favorite: favorite,
-          onFavorite: () => toggleFavorite(
-            context,
-            favorite: favorite,
-            send: (api, to) => MediaMarks.favoriteItem(api, item, favorite: to),
-            pending: pendingFor('favorite', item),
-          ),
-          onMore: hasActionsFor(ref, more)
-              ? () => showActions(context, more)
-              : null,
-        ),
+            ),
+          actions,
+        ],
         if (title != null && up != null)
           _MoreFromSeason(item: item, titleId: title.id, up: up),
       ],
@@ -174,14 +193,16 @@ class _EpisodeScreenState extends ConsumerState<EpisodeScreen>
 /// An episode's show, season and number, name, facts, and file, as the
 /// web's episode header has them. The show and the season are links up.
 class _EpisodeHeading extends StatelessWidget {
-  const _EpisodeHeading({required this.item});
+  const _EpisodeHeading({required this.item, this.showMediaInfo = true});
 
   final MediaItem item;
+  final bool showMediaInfo;
 
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
     final colors = MatineeTheme.of(context);
+    final desktop = PageGutter.isDesktop(context);
     final names = itemNames(item, l);
     final title = item.title;
     final season = item.seasonNumber;
@@ -192,57 +213,79 @@ class _EpisodeHeading extends StatelessWidget {
       if (number != null) l.titleEpisodeNumber(number),
     ].join(' · ');
     Widget link(String text, TextStyle style, String? route) {
-      final label = Text(
-        text,
-        maxLines: 2,
-        overflow: TextOverflow.ellipsis,
-        style: style,
-      );
-      if (route == null) return label;
+      if (route == null) {
+        return Text(
+          text,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: style,
+        );
+      }
       return PressIndication(
         onPressed: () => goUp(context, route),
         label: text,
-        builder: (context, state) => ExcludeSemantics(child: label),
+        shape: const BorderRadius.all(Radius.circular(4)),
+        builder: (context, state) => ExcludeSemantics(
+          child: Text(
+            text,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: state == PressState.idle
+                ? style
+                : style.copyWith(decoration: TextDecoration.underline),
+          ),
+        ),
       );
     }
 
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16),
+      padding: EdgeInsets.symmetric(horizontal: PageGutter.of(context)),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           link(
             names.showName,
-            KitText.xl.style(color: colors.foreground, weight: FontWeight.w600),
+            desktop
+                ? KitText.xxl
+                      .style(color: colors.foreground, weight: FontWeight.w600)
+                      .copyWith(letterSpacing: KitText.xxl.size * -.025)
+                : KitText.xl.style(
+                    color: colors.foreground,
+                    weight: FontWeight.w600,
+                  ),
             title == null ? null : Routes.title(title.id),
           ),
-          if (where.isNotEmpty)
+          if (where.isNotEmpty) ...[
+            if (desktop) const SizedBox(height: 4),
             link(
               where,
               KitText.lg.style(
-                color: colors.mutedForeground,
+                color: desktop
+                    ? colors.foreground.withValues(alpha: .8)
+                    : colors.mutedForeground,
                 weight: FontWeight.w500,
               ),
               title == null ? null : seasonRoute(title.id, season),
             ),
-          const SizedBox(height: 6),
+          ],
+          SizedBox(height: desktop ? 4 : 6),
           Semantics(
             header: true,
             child: Text(
               names.title,
-              maxLines: 3,
-              overflow: TextOverflow.ellipsis,
-              style: headlineStyle(colors),
+              maxLines: isWide(context) ? null : 3,
+              overflow: isWide(context) ? null : TextOverflow.ellipsis,
+              style: desktopHeadlineStyle(context, colors, episode: true),
             ),
           ),
-          const SizedBox(height: 10),
+          SizedBox(height: desktop ? 8 : 10),
           HeadingFacts(
             facts: episodeFacts(item, l),
             contentRating: title?.contentRating,
             // The episode's own score, never its show's.
             rating: item.episode?.rating,
           ),
-          if (item.probe != null) ...[
+          if (showMediaInfo && item.probe != null) ...[
             const SizedBox(height: 12),
             MediaInfo(item: item),
           ],

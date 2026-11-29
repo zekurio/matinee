@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../api/matinee_api.dart';
 import '../../core/device.dart';
@@ -13,6 +14,7 @@ import '../../media/avatar.dart';
 import '../../media/cards.dart';
 import '../../media/layout.dart';
 import '../../query/failure_view.dart';
+import '../../router.dart';
 import 'favorite_cards.dart';
 import 'profile_data.dart';
 import 'stats.dart';
@@ -29,29 +31,40 @@ class ProfileColumn extends StatelessWidget {
 
   static const maxWidth = 720.0;
 
+  /// The widest a desktop page's column gets; the page spans its window
+  /// below that, as the web's profile does.
+  static const desktopMaxWidth = 1600.0;
+
   final List<Widget> sections;
 
   @override
-  Widget build(BuildContext context) => LayoutBuilder(
-    builder: (context, constraints) {
-      final side = math.max(0.0, (constraints.maxWidth - maxWidth) / 2);
-      return ListView.separated(
-        padding: EdgeInsets.fromLTRB(
-          side,
-          8,
-          side,
-          MediaQuery.paddingOf(context).bottom + 24,
-        ),
-        itemCount: sections.length,
-        separatorBuilder: (context, index) => const SizedBox(height: 32),
-        itemBuilder: (context, index) => sections[index],
-      );
-    },
-  );
+  Widget build(BuildContext context) {
+    final desktop = PageGutter.isDesktop(context);
+    final max = desktop ? desktopMaxWidth : maxWidth;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final side = math.max(0.0, (constraints.maxWidth - max) / 2);
+        return ListView.separated(
+          padding: EdgeInsets.fromLTRB(
+            side,
+            // A desktop's starts under its bar, which it scrolls beneath.
+            desktop ? 32 + MediaQuery.paddingOf(context).top : 8,
+            side,
+            MediaQuery.paddingOf(context).bottom + 24,
+          ),
+          itemCount: sections.length,
+          separatorBuilder: (context, index) =>
+              SizedBox(height: desktop ? 40 : 32),
+          itemBuilder: (context, index) => sections[index],
+        );
+      },
+    );
+  }
 }
 
 /// The picture and name, the username under a display name, Admin, and
-/// since when they're here.
+/// since when they're here. On a desktop, [actions] sit inline at the row's
+/// end, wrapping below if the window narrows.
 class ProfileHeader extends StatelessWidget {
   const ProfileHeader({
     super.key,
@@ -60,6 +73,7 @@ class ProfileHeader extends StatelessWidget {
     this.avatarUrl,
     this.isAdmin = false,
     this.joined,
+    this.actions = const [],
   });
 
   /// Their display name, or the username when they have none.
@@ -71,10 +85,14 @@ class ProfileHeader extends StatelessWidget {
   /// When the account was made, once the profile says.
   final String? joined;
 
+  /// Inline buttons on a desktop, as Edit profile and Share on the web.
+  final List<Widget> actions;
+
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
     final colors = MatineeTheme.of(context);
+    final desktop = PageGutter.isDesktop(context);
     final locale = Localizations.localeOf(context).toLanguageTag();
     final joined = this.joined;
     final month = joined == null ? null : joinedMonth(joined, locale);
@@ -82,47 +100,107 @@ class ProfileHeader extends StatelessWidget {
       if (name != username) '@$username',
       if (month != null) l.profileJoined(month),
     ].join(' · ');
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: CardMetrics.gutter),
-      child: Row(
-        spacing: 16,
-        children: [
-          Avatar(url: avatarUrl, name: name, size: 64),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+    Widget identity(KitText titleToken, {required bool tightTracking}) =>
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              spacing: 8,
               children: [
-                Row(
-                  spacing: 8,
-                  children: [
-                    Flexible(
-                      child: Semantics(
-                        header: true,
-                        child: Text(
-                          name,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: KitText.xl.style(
+                Flexible(
+                  child: Semantics(
+                    header: true,
+                    child: Text(
+                      name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: titleToken
+                          .style(
                             color: colors.foreground,
                             weight: FontWeight.w600,
+                          )
+                          .copyWith(
+                            letterSpacing: tightTracking
+                                ? titleToken.size * -.025
+                                : 0,
                           ),
-                        ),
-                      ),
                     ),
-                    if (isAdmin) _Badge(label: l.profileAdmin),
-                  ],
-                ),
-                if (facts.isNotEmpty)
-                  Text(
-                    facts,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: KitText.sm.style(color: colors.mutedForeground),
                   ),
+                ),
+                if (isAdmin) _Badge(label: l.profileAdmin),
               ],
             ),
-          ),
-        ],
+            if (facts.isNotEmpty)
+              Padding(
+                padding: EdgeInsets.only(top: desktop ? 4 : 0),
+                child: Text(
+                  facts,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: KitText.sm.style(color: colors.mutedForeground),
+                ),
+              ),
+          ],
+        );
+
+    if (!desktop) {
+      return Padding(
+        padding: EdgeInsets.symmetric(horizontal: PageGutter.of(context)),
+        child: Row(
+          spacing: 16,
+          children: [
+            Avatar(url: avatarUrl, name: name, size: 64),
+            Expanded(child: identity(KitText.xl, tightTracking: false)),
+          ],
+        ),
+      );
+    }
+    return Padding(
+      padding: EdgeInsets.symmetric(horizontal: PageGutter.of(context)),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final width = constraints.maxWidth;
+          final titleToken = width >= 656 ? KitText.px32 : KitText.px26;
+          final avatar = Avatar(url: avatarUrl, name: name, size: 80);
+          final info = identity(titleToken, tightTracking: true);
+          if (actions.isEmpty) {
+            return Row(
+              spacing: 24,
+              children: [
+                avatar,
+                Expanded(child: info),
+              ],
+            );
+          }
+          if (width >= 600) {
+            return Row(
+              spacing: 24,
+              children: [
+                avatar,
+                Expanded(child: info),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  spacing: 8,
+                  children: actions,
+                ),
+              ],
+            );
+          }
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 16,
+            children: [
+              Row(
+                spacing: 16,
+                children: [
+                  avatar,
+                  Expanded(child: info),
+                ],
+              ),
+              Wrap(spacing: 8, runSpacing: 8, children: actions),
+            ],
+          );
+        },
       ),
     );
   }
@@ -186,8 +264,9 @@ class ProfileFavoritesRail extends StatelessWidget {
     if (favorites.isEmpty) {
       if (emptyTitle == null) return const SizedBox.shrink();
       final emptyHint = this.emptyHint;
+      final desktop = PageGutter.isDesktop(context);
       return Padding(
-        padding: const EdgeInsets.symmetric(horizontal: CardMetrics.gutter),
+        padding: EdgeInsets.symmetric(horizontal: PageGutter.of(context)),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           spacing: 16,
@@ -202,7 +281,14 @@ class ProfileFavoritesRail extends StatelessWidget {
               )
             else
               SectionTitle(title: l.favoritesTitle),
-            ProfileNote(title: emptyTitle, message: emptyHint ?? ''),
+            if (desktop)
+              ProfileEmptyPanel(
+                icon: Lucide.heart,
+                title: emptyTitle,
+                message: emptyHint ?? '',
+              )
+            else
+              ProfileNote(title: emptyTitle, message: emptyHint ?? ''),
           ],
         ),
       );
@@ -303,6 +389,7 @@ class _ProfileStatisticsState extends ConsumerState<ProfileStatistics> {
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
     final colors = MatineeTheme.of(context);
+    final desktop = PageGutter.isDesktop(context);
     final query = _query();
     final result = ref.watch(statsProvider(query));
     if (result.value case final stats?) _lastStats = stats;
@@ -339,31 +426,102 @@ class _ProfileStatisticsState extends ConsumerState<ProfileStatistics> {
               child: LoadingState(label: l.loadingInProgress),
             );
     } else if (neverWatched) {
+      final title = widget.self
+          ? l.profileSelfEmpty
+          : l.profileOtherEmpty(widget.name);
+      final message = widget.self
+          ? l.profileSelfEmptyHint
+          : l.profileOtherEmptyHint;
       body = _Gutters(
-        child: widget.self
-            ? ProfileNote(
-                title: l.profileSelfEmpty,
-                message: l.profileSelfEmptyHint,
+        child: desktop
+            ? ProfileEmptyPanel(
+                icon: Lucide.popcorn,
+                title: title,
+                message: message,
+                action: widget.self
+                    ? MatineeButton(
+                        onPressed: () => context.go(Routes.home),
+                        child: Text(l.desktopFindSomething),
+                      )
+                    : null,
               )
-            : ProfileNote(
-                title: l.profileOtherEmpty(widget.name),
-                message: l.profileOtherEmptyHint,
-              ),
+            : ProfileNote(title: title, message: message),
       );
     } else if (stats.totals.plays == 0) {
+      final message = l.profileNothingWatched(rangePhrase(_range, l));
+      final showAll = MatineeButton(
+        look: ButtonLook.outline,
+        onPressed: () => setState(() => _range = StatsRange.allValue),
+        child: Text(l.profileShowAllTime),
+      );
+      body = _Gutters(
+        child: desktop
+            ? ProfileEmptyPanel(
+                icon: Lucide.calendarClock,
+                title: message,
+                message: '',
+                action: showAll,
+              )
+            : Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: 12,
+                children: [
+                  Text(
+                    message,
+                    style: KitText.base.style(color: colors.foreground),
+                  ),
+                  showAll,
+                ],
+              ),
+      );
+    } else if (desktop) {
+      // Only include Standing in the BalancedColumns grid once it has boards,
+      // so an empty Standing doesn't occupy a slot or add an extra gap.
+      final standingBoards = widget.self
+          ? standings(
+              ref
+                  .watch(
+                    leaderboardProvider((
+                      range: _range,
+                      timeZone: query.timeZone,
+                    )),
+                  )
+                  .value,
+            )
+          : const <BoardStanding>[];
       body = _Gutters(
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          spacing: 12,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: StatsGrid.gap,
           children: [
-            Text(
-              l.profileNothingWatched(rangePhrase(_range, l)),
-              style: KitText.base.style(color: colors.foreground),
+            StatsOverview(
+              wide: (fill) => WatchTimeCard(
+                range: stats.range,
+                unit: stats.unit,
+                watchSeconds: stats.totals.watchSeconds,
+                buckets: stats.buckets,
+                scaleTop: stats.scaleTop,
+                fill: fill,
+              ),
+              aside: StatList(totals: stats.totals),
             ),
-            MatineeButton(
-              look: ButtonLook.outline,
-              onPressed: () => setState(() => _range = StatsRange.allValue),
-              child: Text(l.profileShowAllTime),
+            StatsGrid(
+              cells: [
+                if (stats.titles.isNotEmpty)
+                  StatsCell(TopTitles(titles: stats.titles)),
+                if (stats.genres.isNotEmpty)
+                  StatsCell(Genres(genres: stats.genres)),
+                if (standingBoards.isNotEmpty)
+                  StatsCell(
+                    Standing(
+                      range: _range,
+                      timeZone: query.timeZone,
+                      padTop: false,
+                    ),
+                  ),
+                if (stats.activity.isNotEmpty)
+                  StatsCell(Activity(activity: stats.activity)),
+              ],
             ),
           ],
         ),
@@ -400,28 +558,52 @@ class _ProfileStatisticsState extends ConsumerState<ProfileStatistics> {
         ),
       );
     }
+    final heading = widget.private
+        ? Row(
+            mainAxisSize: MainAxisSize.min,
+            spacing: 10,
+            children: [
+              Flexible(child: SectionTitle(title: l.profileStatistics)),
+              const ProfilePrivateNote(),
+            ],
+          )
+        : SectionTitle(title: l.profileStatistics);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 16,
       children: [
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: CardMetrics.gutter),
-          child: widget.private
-              ? Row(
-                  spacing: 10,
-                  children: [
-                    Flexible(child: SectionTitle(title: l.profileStatistics)),
-                    const ProfilePrivateNote(),
-                  ],
-                )
-              : SectionTitle(title: l.profileStatistics),
-        ),
-        // With nothing ever watched, picking a range changes nothing.
-        if (!neverWatched)
-          RangeChips(
-            current: _range,
-            onPick: (range) => setState(() => _range = range),
+        if (desktop)
+          Padding(
+            padding: EdgeInsets.symmetric(horizontal: PageGutter.of(context)),
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 16,
+              runSpacing: 12,
+              children: [
+                heading,
+                // With nothing ever watched, picking a range changes nothing.
+                if (!neverWatched)
+                  RangeChips(
+                    current: _range,
+                    onPick: (range) => setState(() => _range = range),
+                    wrap: true,
+                  ),
+              ],
+            ),
+          )
+        else ...[
+          Padding(
+            padding: EdgeInsets.symmetric(horizontal: PageGutter.of(context)),
+            child: heading,
           ),
+          // With nothing ever watched, picking a range changes nothing.
+          if (!neverWatched)
+            RangeChips(
+              current: _range,
+              onPick: (range) => setState(() => _range = range),
+            ),
+        ],
         body,
       ],
     );
@@ -436,9 +618,71 @@ class _Gutters extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(horizontal: CardMetrics.gutter),
+    padding: EdgeInsets.symmetric(horizontal: PageGutter.of(context)),
     child: child,
   );
+}
+
+/// What a desktop profile shows where there is nothing yet: a panel in the
+/// web's shape, the icon over the title, the words, and a way on.
+class ProfileEmptyPanel extends StatelessWidget {
+  const ProfileEmptyPanel({
+    super.key,
+    required this.icon,
+    required this.title,
+    required this.message,
+    this.action,
+  });
+
+  final String icon;
+  final String title;
+  final String message;
+  final Widget? action;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = MatineeTheme.of(context);
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 40),
+      decoration: BoxDecoration(
+        color: colors.surface,
+        borderRadius: KitRadius.panel,
+        border: Border.all(color: colors.border),
+      ),
+      child: Column(
+        spacing: 10,
+        children: [
+          Container(
+            width: 40,
+            height: 40,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: colors.foreground.withValues(alpha: .08),
+              borderRadius: KitRadius.control,
+            ),
+            child: KitIcon(icon, size: 20, color: colors.mutedForeground),
+          ),
+          Text(
+            title,
+            textAlign: TextAlign.center,
+            style: KitText.base.style(
+              color: colors.foreground,
+              weight: FontWeight.w600,
+            ),
+          ),
+          if (message.isNotEmpty)
+            Text(
+              message,
+              textAlign: TextAlign.center,
+              style: KitText.sm.style(color: colors.mutedForeground),
+            ),
+          if (action case final action?)
+            Padding(padding: const EdgeInsets.only(top: 6), child: action),
+        ],
+      ),
+    );
+  }
 }
 
 /// A line and a muted line under it, for what isn't there yet.

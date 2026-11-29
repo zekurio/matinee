@@ -159,7 +159,10 @@ class _RequestsRow<T> extends ConsumerWidget {
         ),
       );
     }
-    return Padding(padding: const EdgeInsets.only(bottom: 24), child: child);
+    return Padding(
+      padding: EdgeInsets.only(bottom: PageGutter.isDesktop(context) ? 32 : 24),
+      child: child,
+    );
   }
 }
 
@@ -185,6 +188,8 @@ class _RowSkeleton extends StatelessWidget {
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
     final colors = MatineeTheme.of(context);
+    final gutter = PageGutter.of(context);
+    final gap = PageGutter.isDesktop(context) ? 16.0 : CardMetrics.gap;
     return Semantics(
       label: l.loadingInProgress,
       container: true,
@@ -194,20 +199,16 @@ class _RowSkeleton extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: CardMetrics.gutter,
-              ),
+              padding: EdgeInsets.symmetric(horizontal: gutter),
               child: SectionTitle(title: title),
             ),
             const SizedBox(height: 12),
             SingleChildScrollView(
               scrollDirection: Axis.horizontal,
               physics: const NeverScrollableScrollPhysics(),
-              padding: const EdgeInsets.symmetric(
-                horizontal: CardMetrics.gutter,
-              ),
+              padding: EdgeInsets.symmetric(horizontal: gutter),
               child: Row(
-                spacing: CardMetrics.gap,
+                spacing: gap,
                 children: [
                   for (var i = 0; i < 3; i++)
                     Container(

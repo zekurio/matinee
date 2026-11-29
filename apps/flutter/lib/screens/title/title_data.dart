@@ -1,4 +1,9 @@
+import 'dart:async';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../../api/matinee_api.dart';
+import '../../input/smooth_wheel.dart' show WheelSettle;
 import '../../l10n/app_localizations.dart';
 import '../../media/format.dart';
 import '../../query/server_data.dart';
@@ -6,6 +11,57 @@ import '../../query/server_data.dart';
 /// What the title, season, and episode pages read and decide.
 
 final titleProvider = serverQueryFamily((api, String id) => api.titles.get(id));
+
+/// A title page's reads, asked for once a pointer rests on a card that
+/// opens it, as the web's `intent` preloading does, so the page opens with
+/// them rather than with a wait. A card that scrolls under the pointer
+/// hasn't been pointed at, so the wait holds while the wheel turns. They're
+/// held a little after the pointer leaves, long enough for the click's
+/// page to take them over.
+final class TitlePreload {
+  TitlePreload(this._ref);
+
+  final WidgetRef _ref;
+  final _held = <ProviderSubscription<Object?>>[];
+  Timer? _rest;
+  Timer? _release;
+
+  /// How long the pointer rests before the reads start.
+  static const _delay = Duration(milliseconds: 100);
+  static const _hold = Duration(seconds: 5);
+
+  void hover(TitleSummary title, {required bool on}) {
+    _rest?.cancel();
+    _release?.cancel();
+    if (!on) {
+      _release = Timer(_hold, close);
+      return;
+    }
+    if (_held.isNotEmpty) return;
+    void due() {
+      final wait = WheelSettle.wait;
+      if (wait > Duration.zero) {
+        _rest = Timer(wait, due);
+        return;
+      }
+      _held.add(_ref.listenManual(titleProvider(title.id), (_, _) {}));
+      if (title.kind == TitleKind.movie) {
+        _held.add(_ref.listenManual(movieFilesProvider(title.id), (_, _) {}));
+      }
+    }
+
+    _rest = Timer(_delay, due);
+  }
+
+  void close() {
+    _rest?.cancel();
+    _release?.cancel();
+    for (final held in _held) {
+      held.close();
+    }
+    _held.clear();
+  }
+}
 
 /// One file, for an episode's page.
 final itemProvider = serverQueryFamily((api, String id) => api.media.get(id));

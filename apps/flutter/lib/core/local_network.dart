@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../platform/device.g.dart';
+import 'device.dart';
 
 /// Android 17 keeps apps off the local network without ACCESS_LOCAL_NETWORK,
 /// even at target SDK 36, so every Android 17 device is asked. Check again
@@ -24,6 +25,9 @@ final class PlatformLocalNetworkAccess implements LocalNetworkAccess {
 
   @override
   Future<bool> missing() async {
+    // Android 17's local network access is Android's alone; a desktop
+    // reaches its LAN as any other app does.
+    if (isDesktopTarget) return false;
     try {
       return await DeviceApi().localNetworkMissing();
     } on MissingPluginException {
@@ -35,6 +39,7 @@ final class PlatformLocalNetworkAccess implements LocalNetworkAccess {
 
   @override
   Future<bool> request() async {
+    if (isDesktopTarget) return true;
     try {
       return await DeviceApi().requestLocalNetwork();
     } on MissingPluginException {

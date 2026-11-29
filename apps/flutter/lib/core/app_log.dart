@@ -1,9 +1,15 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../platform/system.g.dart';
+import 'app_words.dart';
+import 'desktop_log.dart';
+import 'device.dart';
 import 'session.dart';
+import 'toasts.dart';
 
 // The app's own log, for sending along when something breaks. It's what this
 // process wrote to logcat (the app's Dart side, the players, the system on its
@@ -192,6 +198,10 @@ String scrubLogMessage(String message, KnownValues known) {
 typedef LogReader = Future<List<String>> Function(int maxLines);
 
 final logReaderProvider = Provider<LogReader>((ref) {
+  if (defaultTargetPlatform == TargetPlatform.linux ||
+      defaultTargetPlatform == TargetPlatform.windows) {
+    return (maxLines) async => desktopLogLines(maxLines);
+  }
   final api = SystemApi();
   return (maxLines) async {
     try {
@@ -202,10 +212,19 @@ final logReaderProvider = Provider<LogReader>((ref) {
   };
 });
 
-/// Offers text to other apps, so tests can stand in.
+/// Offers text to other apps, so tests can stand in. Desktops copy the text
+/// and say so, matching the web's copy actions.
 typedef TextSharer = Future<void> Function(String subject, String text);
 
 final textSharerProvider = Provider<TextSharer>((ref) {
+  if (isDesktopTarget) {
+    return (subject, text) async {
+      await Clipboard.setData(ClipboardData(text: text));
+      unawaited(
+        ref.read(toastProvider).show(ref.read(appWordsProvider).logsCopied),
+      );
+    };
+  }
   final api = SystemApi();
   return (subject, text) async {
     try {

@@ -1,12 +1,15 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/browser_sign_in.dart';
 import '../../core/failure_text.dart';
 import '../../core/link_opener.dart';
 import '../../core/session.dart';
 import '../../core/sign_in_state.dart';
+import '../../core/toasts.dart';
 import '../../kit/kit.dart';
 import '../../l10n/app_localizations.dart';
 import 'auth_layout.dart';
@@ -89,6 +92,7 @@ class _SignInScreenState extends ConsumerState<_ServerSignIn> {
     final colors = MatineeTheme.of(context);
     final config = auth.config;
     final oidc = config.oidc;
+    final listen = ref.watch(signInFallbackProvider);
     return [
       AuthHeading(
         title: words.signinTitle,
@@ -124,6 +128,26 @@ class _SignInScreenState extends ConsumerState<_ServerSignIn> {
         onPressed: () => setState(() => _withCode = true),
         child: Text(words.signinWithCode),
       ),
+      // A desktop whose browser couldn't open, or one listening for a
+      // browser: the address works from anywhere, and the answer comes back
+      // to this app.
+      if (_busy && listen != null) ...[
+        const SizedBox(height: 12),
+        AuthError(words.signinBrowserUnopened, centered: true),
+        const SizedBox(height: 6),
+        Text(
+          listen.toString(),
+          textAlign: TextAlign.center,
+          style: KitText.xs.style(color: colors.mutedForeground),
+        ),
+        const SizedBox(height: 8),
+        MatineeButton(
+          look: ButtonLook.ghost,
+          leading: Lucide.copy,
+          onPressed: () => unawaited(_copyLink(listen)),
+          child: Text(words.signinBrowserCopy),
+        ),
+      ],
       if (_error case final error?) ...[
         const SizedBox(height: 12),
         AuthError(error, centered: true),
@@ -135,6 +159,13 @@ class _SignInScreenState extends ConsumerState<_ServerSignIn> {
         child: auth.adding ? const BackToServer() : const ChangeServerButton(),
       ),
     ];
+  }
+
+  Future<void> _copyLink(Uri url) async {
+    await Clipboard.setData(ClipboardData(text: url.toString()));
+    if (!mounted) return;
+    final words = AppLocalizations.of(context);
+    unawaited(ref.read(toastProvider).show(words.signinBrowserCopied));
   }
 }
 

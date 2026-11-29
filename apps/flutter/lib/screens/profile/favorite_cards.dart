@@ -6,8 +6,10 @@ import '../../kit/kit.dart';
 import '../../l10n/app_localizations.dart';
 import '../../media/actions.dart';
 import '../../media/artwork.dart';
+import '../../media/card_actions.dart';
 import '../../media/cards.dart';
 import '../../media/format.dart';
+import '../../router.dart';
 
 /// A favorite of any kind as a poster, so a row that mixes them lines up: a
 /// movie or show by its year, a season on its own poster, an episode on its
@@ -42,7 +44,8 @@ String favoriteKey(Favorite favorite) => switch (favorite) {
 
 /// A season as its poster, or its show's: the show's name over the season's,
 /// opening the season's page. Watched once every file is. A long press opens
-/// its menu.
+/// its menu; on a desktop the poster's corner has the tick, the heart, and
+/// the menu.
 class SeasonPosterCard extends StatelessWidget {
   const SeasonPosterCard({
     super.key,
@@ -70,13 +73,18 @@ class SeasonPosterCard extends StatelessWidget {
       onPressed: () => context.push(seasonRoute(title.id, number)),
       onLongPress: () => showActions(context, SeasonActions(title, season)),
       longPressLabel: l.titleMoreActions,
+      actions: cardActions(
+        context,
+        SeasonActions(title, season),
+        name: l.titleSeasonOf(title.name, seasonName(number, l)),
+      ),
     );
   }
 }
 
 /// An episode as its show's poster, for a row of posters: the show's name
 /// over the episode's, opening the episode's page. A long press opens its
-/// menu.
+/// menu. On a desktop, Play and the corner's icons come up on the poster.
 class EpisodePosterCard extends StatelessWidget {
   const EpisodePosterCard({super.key, required this.item});
 
@@ -88,6 +96,9 @@ class EpisodePosterCard extends StatelessWidget {
     final names = itemNames(item, l);
     final code = episodeCode(item, l);
     final poster = item.title?.images.poster;
+    final name = code == null
+        ? names.title
+        : l.mediaShowCodeTitle(names.showName, code, names.title);
     return PosterCard(
       name: names.showName,
       detail: code == null ? names.title : l.mediaCodeTitle(code, names.title),
@@ -98,6 +109,11 @@ class EpisodePosterCard extends StatelessWidget {
       onPressed: () => context.push(itemRoute(item)),
       onLongPress: () => showActions(context, ItemActions(item)),
       longPressLabel: l.titleMoreActions,
+      onPlay: () => context.push(Routes.play(item.id)),
+      playLabel: isResuming(item)
+          ? l.mediaResumeNamed(name)
+          : l.mediaPlayNamed(name),
+      actions: cardActions(context, ItemActions(item), name: name),
     );
   }
 }

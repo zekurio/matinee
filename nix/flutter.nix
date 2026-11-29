@@ -1,5 +1,6 @@
 # The Flutter app's toolchain: Flutter, a JDK, and an Android SDK with the
-# NDK and CMake that Flutter's Gradle plugin and native assets build with.
+# NDK and CMake that Flutter's Gradle plugin and native assets build with,
+# plus the libraries the Linux desktop build links.
 # The SDK is unfree, so this takes nixpkgs with the Android SDK license
 # accepted; entering the shell accepts it.
 #
@@ -51,6 +52,18 @@ in
       jdk
       pkgs.just
       pkgs.nodejs_24
+      pkgs.pkg-config
+    ];
+    # The Linux build: libmpv plays video into an OpenGL texture, and
+    # libsecret keeps the session token in the keyring. Flutter's wrapper
+    # brings GTK, CMake, and Clang.
+    buildInputs = [
+      pkgs.mpv-unwrapped
+      pkgs.libsecret
+      pkgs.libGL
+      # gdkwayland.h includes Wayland's headers, for the video path's EGL
+      # display on a Wayland session.
+      pkgs.wayland
     ];
     # apps/flutter/justfile runs Flutter directly when it sees this, and
     # through this shell otherwise.

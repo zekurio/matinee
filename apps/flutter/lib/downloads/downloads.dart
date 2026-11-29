@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../api/matinee_api.dart';
 import '../core/address.dart';
+import '../core/device.dart';
 import '../core/session.dart';
 import '../l10n/app_localizations.dart';
 import '../media/format.dart';
@@ -14,6 +15,7 @@ import '../player/playback_device.dart';
 import '../player/player_preferences.dart';
 import '../player/player_state.dart';
 import '../query/server_data.dart';
+import 'desktop_downloads_platform.dart';
 import 'download_settings.dart';
 import 'downloads_platform.dart';
 import 'offline_item.dart';
@@ -22,9 +24,14 @@ import 'pending_progress.dart';
 export 'offline_item.dart';
 
 /// The platform's side of the downloads. Tests give their own.
-final downloadsPlatformProvider = Provider<DownloadsPlatform>(
-  (ref) => PigeonDownloadsPlatform(),
-);
+final downloadsPlatformProvider = Provider<DownloadsPlatform>((ref) {
+  if (isDesktopTarget) {
+    final desktop = DesktopDownloadsPlatform();
+    ref.onDispose(() => unawaited(desktop.dispose()));
+    return desktop;
+  }
+  return PigeonDownloadsPlatform();
+});
 
 /// The downloads of every saved server, and where their files are.
 final class DownloadsList {

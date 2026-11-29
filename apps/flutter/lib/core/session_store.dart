@@ -26,6 +26,12 @@ final class PlatformSecretStore implements SecretStore {
   const PlatformSecretStore([
     this._storage = const FlutterSecureStorage(
       aOptions: AndroidOptions(resetOnError: false),
+      // The Data Protection keychain requires a signed Keychain Sharing
+      // entitlement and fails with -34018 on ad-hoc / unsigned macOS builds.
+      mOptions: MacOsOptions(usesDataProtectionKeychain: false),
+      // Keep keys inside the DPAPI JSON file rather than per-key filenames,
+      // since token keys include `:` and `/` from server origins.
+      wOptions: WindowsOptions(useBackwardCompatibility: false),
     ),
   ]);
 

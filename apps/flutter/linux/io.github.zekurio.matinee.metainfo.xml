@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- AppStream metadata, installed with the Linux desktop app. -->
+<component type="desktop-application">
+  <id>io.github.zekurio.matinee</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-only</project_license>
+  <name>Matinee</name>
+  <summary>Watch your movies and shows from your own server</summary>
+  <description>
+    <p>
+      Matinee is a self-hosted media server for your own films and shows, and
+      this is its desktop app. Sign in to your server, browse its libraries,
+      and keep films and episodes on the computer to watch without it.
+    </p>
+    <p>
+      It plays what the server sends in mpv, saves downloads under your
+      downloads folder, and keeps the session token in the desktop's secret
+      store.
+    </p>
+  </description>
+  <launchable type="desktop-id">io.github.zekurio.matinee.desktop</launchable>
+  <url type="homepage">https://github.com/zekurio/matinee</url>
+  <url type="bugtracker">https://github.com/zekurio/matinee/issues</url>
+  <developer id="me.zekurio">
+    <name>zekurio</name>
+  </developer>
+  <categories>
+    <category>AudioVideo</category>
+  </categories>
+  <keywords>
+    <keyword>media</keyword>
+    <keyword>video</keyword>
+    <keyword>movies</keyword>
+    <keyword>tv</keyword>
+    <keyword>streaming</keyword>
+  </keywords>
+  <content_rating type="oars-1.1"/>
+</component>

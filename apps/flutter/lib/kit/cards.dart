@@ -1,11 +1,17 @@
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 
+import '../input/smooth_wheel.dart' show WheelSettle;
+import 'desktop.dart';
 import 'icon.dart';
+import 'motion.dart';
 import 'press_indication.dart';
 import 'staggered.dart';
 import 'theme.dart';
 import 'tokens.dart';
 import 'tone.dart';
+import 'tooltip.dart';
 
 /// The room media pages lay their cards out with.
 abstract final class CardMetrics {
@@ -30,19 +36,22 @@ abstract final class CardMetrics {
 /// The 2:3 or 16:9 frame art sits in: on its title's tone, rounded, with a
 /// hairline over the edge, or a [dashed] one for something that isn't
 /// here. [children] stack in it, filling it, over the tone; the art goes
-/// first, its marks after.
+/// first, its marks after. [hovered] brightens the hairline, as a pointer
+/// over a card on the web's desktop does.
 class ArtFrame extends StatelessWidget {
   const ArtFrame({
     super.key,
     required this.toneKey,
     required this.aspectRatio,
     this.dashed = false,
+    this.hovered = false,
     this.children = const [],
   });
 
   final String toneKey;
   final double aspectRatio;
   final bool dashed;
+  final bool hovered;
   final List<Widget> children;
 
   @override
@@ -72,10 +81,15 @@ class ArtFrame extends StatelessWidget {
     }
     return AspectRatio(
       aspectRatio: aspectRatio,
-      child: DecoratedBox(
-        position: DecorationPosition.foreground,
-        decoration: BoxDecoration(
-          border: Border.all(color: colors.border),
+      child: AnimatedContainer(
+        duration: KitMotion.of(context, CardControls.fade),
+        curve: CardControls.curve,
+        foregroundDecoration: BoxDecoration(
+          border: Border.all(
+            color: hovered
+                ? colors.foreground.withValues(alpha: .25)
+                : colors.border,
+          ),
           borderRadius: CardMetrics.radius,
         ),
         child: ClipRRect(
@@ -325,12 +339,321 @@ class _PressWash extends StatelessWidget {
   }
 }
 
+/// What a desktop card shows over its art while a pointer rests on it or
+/// keyboard focus is in it, as the web's cards do: the art dims under a
+/// [CardScrim], Play comes up in the middle as a [CardPlayButton], and
+/// [CardIconButton]s in the bottom corner mark it watched or a favorite and
+/// open its menu. How far in the person is gives way to them. Phones,
+/// tablets, and TVs, with no [KitDesktop], keep their cards clean.
+abstract final class CardControls {
+  /// How long they take to come and go: the web's `transition-opacity`, at
+  /// its default 150 ms and ease.
+  static const fade = Duration(milliseconds: 150);
+  static const curve = Curves.fastOutSlowIn;
+
+  /// The shadow that keeps a bare icon readable on any picture.
+  static const iconShadow = [
+    Shadow(color: Color(0xE6000000), offset: Offset(0, 1), blurRadius: 3),
+  ];
+
+  /// A favorite's heart, Tailwind's rose-400 as the web draws it.
+  static const heart = Color(0xFFFB7185);
+}
+
+/// Builds a desktop card with whether its [CardControls] show: while a
+/// pointer rests on it, or keyboard focus is on it or one of its controls.
+/// A card that scrolls under a resting pointer hasn't been pointed at, as
+/// the web's `pointerIntent` has it, so the controls wait for the wheel to
+/// settle.
+class _CardHover extends StatefulWidget {
+  const _CardHover({required this.builder});
+
+  final Widget Function(BuildContext context, bool shown) builder;
+
+  @override
+  State<_CardHover> createState() => _CardHoverState();
+}
+
+class _CardHoverState extends State<_CardHover> {
+  var _pointer = false;
+  var _pointed = false;
+  var _focused = false;
+  Timer? _settle;
+
+  void _enter() {
+    _pointer = true;
+    _check();
+  }
+
+  void _check() {
+    _settle?.cancel();
+    final wait = WheelSettle.wait;
+    if (wait > Duration.zero) {
+      _settle = Timer(wait, _check);
+      return;
+    }
+    if (_pointer && !_pointed && mounted) setState(() => _pointed = true);
+  }
+
+  void _exit() {
+    _settle?.cancel();
+    _pointer = false;
+    if (_pointed) setState(() => _pointed = false);
+  }
+
+  @override
+  void dispose() {
+    _settle?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Focus(
+    canRequestFocus: false,
+    skipTraversal: true,
+    // Focus from a click doesn't show them; the keyboard's does.
+    onFocusChange: (has) => setState(
+      () => _focused =
+          has &&
+          FocusManager.instance.highlightMode == FocusHighlightMode.traditional,
+    ),
+    child: MouseRegion(
+      onEnter: (_) => _enter(),
+      onExit: (_) => _exit(),
+      child: widget.builder(context, _pointed || _focused),
+    ),
+  );
+}
+
+/// Fades [child] in with [shown], taking no pointer while it's away.
+class _Shown extends StatelessWidget {
+  const _Shown({required this.shown, required this.child});
+
+  final bool shown;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => IgnorePointer(
+    ignoring: !shown,
+    child: AnimatedOpacity(
+      opacity: shown ? 1 : 0,
+      duration: KitMotion.of(context, CardControls.fade),
+      curve: CardControls.curve,
+      child: child,
+    ),
+  );
+}
+
+/// Dims a card's art while its [CardControls] show, darker at the bottom
+/// where the icons sit, so they read on any picture.
+class CardScrim extends StatelessWidget {
+  const CardScrim({super.key, required this.shown});
+
+  final bool shown;
+
+  @override
+  Widget build(BuildContext context) => IgnorePointer(
+    child: AnimatedOpacity(
+      opacity: shown ? 1 : 0,
+      duration: KitMotion.of(context, CardControls.fade),
+      curve: CardControls.curve,
+      child: const DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.bottomCenter,
+            end: Alignment.topCenter,
+            colors: [Color(0x80000000), Color(0x1A000000)],
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+/// Play in the middle of a desktop card's art, as the web's: a bare white
+/// triangle while the card is hovered, which gets a dark circle and the
+/// accent once the pointer or focus is on it.
+class CardPlayButton extends StatelessWidget {
+  const CardPlayButton({
+    super.key,
+    required this.onPressed,
+    required this.label,
+  });
+
+  final VoidCallback onPressed;
+  final String label;
+
+  static const size = 64.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = MatineeTheme.of(context);
+    final fade = KitMotion.of(context, CardControls.fade);
+    return PressIndication(
+      onPressed: onPressed,
+      label: label,
+      shape: KitRadius.pill,
+      builder: (context, state) {
+        final lit = state != PressState.idle;
+        return SizedBox.square(
+          dimension: size,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              AnimatedOpacity(
+                opacity: lit ? 1 : 0,
+                duration: fade,
+                curve: CardControls.curve,
+                child: const ClipOval(
+                  child: ColoredBox(color: Color(0x4D000000)),
+                ),
+              ),
+              Center(
+                // The triangle's weight sits left of its box, so it moves
+                // over a little to look centered, as the web's does.
+                child: Padding(
+                  padding: const EdgeInsetsDirectional.only(start: 2),
+                  child: TweenAnimationBuilder<Color?>(
+                    tween: ColorTween(
+                      end: lit ? colors.accent : const Color(0xFFFFFFFF),
+                    ),
+                    duration: fade,
+                    curve: CardControls.curve,
+                    builder: (context, color, _) => KitIcon(
+                      Lucide.play,
+                      size: 24,
+                      color: color,
+                      shadows: const [
+                        Shadow(
+                          color: Color(0x99000000),
+                          offset: Offset(0, 1),
+                          blurRadius: 3,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// A bare icon in a desktop card's corner, as the web's `cardIconButton`:
+/// white at 85% that goes full white under the pointer, with a shadow for
+/// the picture behind it, or [color] where it says something, as the
+/// accent check on what's watched. [tooltip] names it on a rest, [label]
+/// for a screen reader, with what it's for.
+class CardIconButton extends StatelessWidget {
+  const CardIconButton({
+    super.key,
+    required this.icon,
+    required this.label,
+    required this.onPressed,
+    this.tooltip,
+    this.iconSize = 20,
+    this.strokeWidth,
+    this.color,
+    this.scale = 1,
+    this.toggled,
+  });
+
+  final String icon;
+  final String label;
+  final VoidCallback onPressed;
+  final String? tooltip;
+  final double iconSize;
+  final double? strokeWidth;
+  final Color? color;
+
+  /// The icon a little larger, as the heart of a favorite.
+  final double scale;
+  final bool? toggled;
+
+  static const size = 32.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final fade = KitMotion.of(context, CardControls.fade);
+    final button = PressIndication(
+      onPressed: onPressed,
+      label: label,
+      toggled: toggled,
+      shape: CardMetrics.radius,
+      builder: (context, state) => SizedBox.square(
+        dimension: size,
+        child: Center(
+          child: AnimatedScale(
+            scale: scale,
+            duration: KitMotion.of(context, KitMotion.enter),
+            child: TweenAnimationBuilder<Color?>(
+              tween: ColorTween(
+                end:
+                    color ??
+                    (state == PressState.idle
+                        ? const Color(0xD9FFFFFF)
+                        : const Color(0xFFFFFFFF)),
+              ),
+              duration: fade,
+              curve: CardControls.curve,
+              builder: (context, color, _) => KitIcon(
+                icon,
+                size: iconSize,
+                strokeWidth: strokeWidth,
+                color: color,
+                shadows: CardControls.iconShadow,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    final tip = tooltip;
+    return tip == null ? button : KitTooltip(message: tip, child: button);
+  }
+}
+
+/// The art of a desktop card with its [CardControls] laid over it: the
+/// scrim, then [marks] such as the check, Play in the middle, and
+/// [actions] in the bottom end corner, [bottom] up from the edge.
+List<Widget> _controls({
+  required bool shown,
+  required VoidCallback? onPlay,
+  required String? playLabel,
+  required List<Widget> actions,
+  required double bottom,
+  List<Widget> marks = const [],
+}) => [
+  CardScrim(shown: shown),
+  ...marks,
+  if (onPlay != null)
+    Center(
+      child: _Shown(
+        shown: shown,
+        child: CardPlayButton(onPressed: onPlay, label: playLabel!),
+      ),
+    ),
+  if (actions.isNotEmpty)
+    PositionedDirectional(
+      end: 4,
+      bottom: bottom,
+      child: _Shown(
+        shown: shown,
+        child: Row(mainAxisSize: MainAxisSize.min, children: actions),
+      ),
+    ),
+];
+
 /// A movie or show as its 2:3 poster, with its name and a detail under it.
 /// Until [art] shows, and when there's none, the name sits on the title's
 /// tone. The card is one target, poster and words: a tap anywhere on it is
 /// [onPressed] and a long press [onLongPress], while the press's wash and
 /// focus ring stay on the poster. To a screen reader it's one button,
-/// [name] and [detail].
+/// [name] and [detail]. On a desktop, [onPlay] and [actions] come up over
+/// the poster as its [CardControls].
 class PosterCard extends StatelessWidget {
   const PosterCard({
     super.key,
@@ -347,10 +670,17 @@ class PosterCard extends StatelessWidget {
     this.longPressLabel,
     this.absentLabel,
     this.artCovers = false,
-  });
+    this.onHover,
+    this.onPlay,
+    this.playLabel,
+    this.actions = const [],
+  }) : assert(onPlay == null || playLabel != null);
 
   final String name;
   final String? detail;
+
+  /// A pointer on it and leaving: the page it opens, asked for ahead.
+  final ValueChanged<bool>? onHover;
 
   /// [art] always covers the tone, as art with a blurred stand-in does
   /// while it loads and when it fails, so the name isn't laid out under it:
@@ -385,16 +715,38 @@ class PosterCard extends StatelessWidget {
   final VoidCallback? onLongPress;
   final String? longPressLabel;
 
+  /// Play on the poster, on a desktop; [playLabel] names it.
+  final VoidCallback? onPlay;
+  final String? playLabel;
+
+  /// [CardIconButton]s for the poster's corner, on a desktop.
+  final List<Widget> actions;
+
   @override
   Widget build(BuildContext context) {
+    if (KitDesktop.of(context) &&
+        onPressed != null &&
+        (onPlay != null || actions.isNotEmpty)) {
+      return _CardHover(
+        builder: (context, shown) => _card(context, shown: shown),
+      );
+    }
+    return _card(context);
+  }
+
+  Widget _card(BuildContext context, {bool? shown}) {
     final colors = MatineeTheme.of(context);
     final art = this.art;
     final watched = watchedLabel;
     final mark =
         badge ?? (watched == null ? null : WatchedBadge(label: watched));
+    final positioned = mark == null
+        ? null
+        : PositionedDirectional(top: 6, end: 6, child: mark);
     return PressIndication(
       onPressed: onPressed,
       onLongPress: onLongPress,
+      onHover: onHover,
       longPressLabel: longPressLabel,
       shape: CardMetrics.radius,
       showFocusRing: false,
@@ -409,6 +761,10 @@ class PosterCard extends StatelessWidget {
               toneKey: toneKey ?? name,
               aspectRatio: CardMetrics.poster,
               dashed: absentLabel != null,
+              hovered:
+                  KitDesktop.of(context) &&
+                  onPressed != null &&
+                  state == PressState.hovered,
               children: [
                 // Dimmed art would let the name show through it, so an
                 // absent card with art leaves the name to the line under it.
@@ -436,9 +792,20 @@ class PosterCard extends StatelessWidget {
                         ? art
                         : Opacity(opacity: .35, child: art),
                   ),
-                if (mark != null)
-                  PositionedDirectional(top: 6, end: 6, child: mark),
-                _PressWash(state),
+                if (shown == null) ...[
+                  ?positioned,
+                  _PressWash(state),
+                ] else ...[
+                  _PressWash(state),
+                  ..._controls(
+                    shown: shown,
+                    onPlay: onPlay,
+                    playLabel: playLabel,
+                    actions: actions,
+                    bottom: 4,
+                    marks: [?positioned],
+                  ),
+                ],
               ],
             ),
           ),
@@ -462,7 +829,8 @@ class PosterCard extends StatelessWidget {
 /// and a detail under it: Continue watching's and Next up's card. The bar
 /// along the bottom is how far in the person is, the check that it's
 /// watched. Play shows on the still while a mouse is over it or the card
-/// has focus, as on the web's desktop; a phone's cards stay clean. Like
+/// has focus; a phone's cards stay clean. On a desktop it comes up with
+/// [actions] as the card's [CardControls], as on the web's. Like
 /// [PosterCard], the still and its words press as one.
 class WideCard extends StatelessWidget {
   const WideCard({
@@ -481,6 +849,7 @@ class WideCard extends StatelessWidget {
     this.playLabel,
     this.onLongPress,
     this.longPressLabel,
+    this.actions = const [],
   }) : assert(onPlay == null || playLabel != null);
 
   final String name;
@@ -503,13 +872,47 @@ class WideCard extends StatelessWidget {
   final VoidCallback? onLongPress;
   final String? longPressLabel;
 
+  /// [CardIconButton]s for the still's corner, on a desktop.
+  final List<Widget> actions;
+
   @override
   Widget build(BuildContext context) {
+    if (KitDesktop.of(context) &&
+        onPressed != null &&
+        (onPlay != null || actions.isNotEmpty)) {
+      return _CardHover(
+        builder: (context, shown) => _card(context, shown: shown),
+      );
+    }
+    return _card(context);
+  }
+
+  Widget _card(BuildContext context, {bool? shown}) {
     final colors = MatineeTheme.of(context);
     final art = this.art;
     final progress = this.progress;
     final watched = watchedLabel;
     final play = onPlay;
+    final Widget? mark = watched != null
+        ? PositionedDirectional(
+            top: 6,
+            end: 6,
+            child: WatchedBadge(label: watched),
+          )
+        : progress != null && progress > 0
+        ? Align(
+            alignment: Alignment.bottomCenter,
+            child: shown == null
+                ? WatchProgressBar(progress: progress)
+                // The bar makes room for the icons while they show.
+                : AnimatedOpacity(
+                    opacity: shown ? 0 : 1,
+                    duration: KitMotion.of(context, CardControls.fade),
+                    curve: CardControls.curve,
+                    child: WatchProgressBar(progress: progress),
+                  ),
+          )
+        : null;
     return PressIndication(
       onPressed: onPressed,
       onLongPress: onLongPress,
@@ -526,6 +929,10 @@ class WideCard extends StatelessWidget {
             child: ArtFrame(
               toneKey: toneKey ?? name,
               aspectRatio: CardMetrics.wide,
+              hovered:
+                  KitDesktop.of(context) &&
+                  onPressed != null &&
+                  state == PressState.hovered,
               children: [
                 Center(
                   child: KitIcon(
@@ -534,24 +941,26 @@ class WideCard extends StatelessWidget {
                   ),
                 ),
                 if (art != null) StaggeredPart(child: art),
-                if (watched != null)
-                  PositionedDirectional(
-                    top: 6,
-                    end: 6,
-                    child: WatchedBadge(label: watched),
-                  )
-                else if (progress != null && progress > 0)
-                  Align(
-                    alignment: Alignment.bottomCenter,
-                    child: WatchProgressBar(progress: progress),
+                if (shown == null) ...[
+                  ?mark,
+                  _PressWash(state),
+                  if (play != null &&
+                      (state == PressState.hovered ||
+                          state == PressState.focused))
+                    Center(
+                      child: PlayGlyph(onPressed: play, label: playLabel!),
+                    ),
+                ] else ...[
+                  _PressWash(state),
+                  ..._controls(
+                    shown: shown,
+                    onPlay: play,
+                    playLabel: playLabel,
+                    actions: actions,
+                    bottom: 6,
+                    marks: [?mark],
                   ),
-                _PressWash(state),
-                if (play != null &&
-                    (state == PressState.hovered ||
-                        state == PressState.focused))
-                  Center(
-                    child: PlayGlyph(onPressed: play, label: playLabel!),
-                  ),
+                ],
               ],
             ),
           ),

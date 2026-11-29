@@ -8,10 +8,12 @@ import 'package:go_router/go_router.dart';
 import '../../api/matinee_api.dart';
 import '../../core/link_opener.dart';
 import '../../core/width_class.dart';
+import '../../input/smooth_wheel.dart' show WheelSettle;
 import '../../kit/kit.dart';
 import '../../l10n/app_localizations.dart';
 import '../../media/actions.dart';
 import '../../media/artwork.dart';
+import '../../media/card_actions.dart';
 import '../../media/cards.dart';
 import '../../media/format.dart';
 import '../../media/layout.dart';
@@ -30,18 +32,20 @@ import 'title_data.dart';
 bool isWide(BuildContext context) =>
     !WidthClass.of(MediaQuery.sizeOf(context).width).isCompact;
 
-/// How tall the art across the top of a page is.
+/// How tall the art across the top of a page is. On a desktop it starts
+/// under the bar, which covers its top 64 pixels as the web's does.
 double backdropHeight(BuildContext context) =>
-    math.min(MediaQuery.sizeOf(context).height * .46, 420);
+    math.min(MediaQuery.sizeOf(context).height * .46, 420.0);
 
 /// How far down the backdrop a heading with a poster starts, so it
 /// overlaps the art's faded end. A phone on its side has so short a
 /// backdrop that this would put the poster under Back and Home, so it
-/// never starts above the [ItemTopBar]'s lower edge.
-double headingTop(BuildContext context) => math.max(
-  backdropHeight(context) - 150,
-  MediaQuery.paddingOf(context).top + TopVeil.bar,
-);
+/// never starts above the [ItemTopBar]'s lower edge, or a desktop's bar's.
+double headingTop(BuildContext context) {
+  final top = MediaQuery.paddingOf(context).top;
+  final floor = PageGutter.isDesktop(context) ? top : top + TopVeil.bar;
+  return math.max(backdropHeight(context) - 150, floor);
+}
 
 /// Where a phone starts a heading without its poster, lower, for more of
 /// the backdrop, as the web's `max(10rem, 30vh)`.
@@ -57,25 +61,40 @@ double titleBackdropHeight(BuildContext context) => isWide(context)
 /// Where a title's heading starts: on a phone the name just inside the
 /// backdrop's foot, never under the [ItemTopBar]; from a tablet's width up
 /// the poster, as other pages' [headingTop].
-double titleTop(BuildContext context) => isWide(context)
-    ? headingTop(context)
-    : math.max(
-        titleBackdropHeight(context) - 32,
-        MediaQuery.paddingOf(context).top + TopVeil.bar,
-      );
+double titleTop(BuildContext context) {
+  if (isWide(context)) return headingTop(context);
+  final top = MediaQuery.paddingOf(context).top;
+  final floor = PageGutter.isDesktop(context) ? top : top + TopVeil.bar;
+  return math.max(titleBackdropHeight(context) - 32, floor);
+}
 
-/// How a title's page lays out its poster beside the rest from a tablet's
-/// width up, as the web's from its `sm` and `lg` widths: the poster's
-/// width, the gap after it, and how much lower than it the column starts,
-/// so the name sits at the foot of the backdrop. Null on a phone, which
-/// leaves the poster out.
+/// How a title's or season's page lays out its poster beside the rest from a
+/// tablet's width up, as the web's `DetailHero`: the poster's width
+/// (176 / 240 / 288 at `xl` >= 1280, matching `w-44 lg:w-60 xl:w-72`), the
+/// gap after it, and how much lower than it the column starts, so the name
+/// sits at the foot of the backdrop. Null on a phone, which leaves the
+/// poster out.
 ({double poster, double gap, double columnTop})? titleAside(
   BuildContext context,
-) => switch (WidthClass.of(MediaQuery.sizeOf(context).width)) {
-  WidthClass.compact => null,
-  WidthClass.medium => (poster: 176, gap: 24, columnTop: 96),
-  WidthClass.expanded => (poster: 240, gap: 40, columnTop: 112),
-};
+) {
+  final width = MediaQuery.sizeOf(context).width;
+  if (width >= 1280) return (poster: 288, gap: 40, columnTop: 112);
+  return switch (WidthClass.of(width)) {
+    WidthClass.compact => null,
+    WidthClass.medium => (poster: 176, gap: 24, columnTop: 96),
+    WidthClass.expanded => (poster: 240, gap: 40, columnTop: 112),
+  };
+}
+
+/// How wide an episode's 16:9 still is in [TitleAside]'s art slot, matching
+/// the web's `titleStill` (`w-56 md:w-72 lg:w-96 xl:w-[28rem]`).
+double episodeAsideWidth(BuildContext context) {
+  final width = MediaQuery.sizeOf(context).width;
+  if (width >= 1280) return 448;
+  if (width >= 1024) return 384;
+  if (width >= 768) return 288;
+  return 224;
+}
 
 /// Goes to [route] as the page above in the person's way here: back to it when
 /// it's the page before this one, else opened over this one.
@@ -141,7 +160,9 @@ class ItemTopBar extends StatelessWidget {
                   shape: KitRadius.pill,
                   builder: (context, state) => PressFill(
                     height: 44,
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    padding: EdgeInsets.symmetric(
+                      horizontal: PageGutter.of(context),
+                    ),
                     decoration: BoxDecoration(
                       color: Color.lerp(
                         veil,
@@ -209,7 +230,7 @@ class PageState extends StatelessWidget {
               ),
             ),
           ),
-          const ItemTopBar(),
+          if (!PageGutter.isDesktop(context)) const ItemTopBar(),
         ],
       ),
     );
@@ -317,6 +338,39 @@ class _TitleScaffoldState extends State<TitleScaffold> {
   Widget build(BuildContext context) {
     final starts = _starts();
     final staged = _staged;
+    final desktop = PageGutter.isDesktop(context);
+    final list = MediaQuery.removePadding(
+      context: context,
+      removeTop: true,
+      child: ListView.separated(
+        padding: EdgeInsets.only(
+          bottom: 32 + MediaQuery.paddingOf(context).bottom,
+        ),
+        itemCount: staged == null || staged >= starts.last
+            ? widget.sections.length
+            : starts.indexWhere((start) => start >= staged, 1),
+        separatorBuilder: (context, index) => SizedBox(height: widget.gap),
+        itemBuilder: (context, index) {
+          if (index > _lastBuilt) _lastBuilt = index;
+          final section = widget.sections[index];
+          if (section is! SectionGroup) return section;
+          // Always in its scope, so the group keeps its state
+          // when the last of it is built.
+          return _GroupStage(
+            shown: staged == null ? null : staged - starts[index],
+            child: section,
+          );
+        },
+      ),
+    );
+    // A desktop's bar already has Back and Home; the page is only the art
+    // and what it holds, without a second bar or veil over it.
+    if (desktop) {
+      return ColoredBox(
+        color: MatineeTheme.of(context).background,
+        child: list,
+      );
+    }
     return ColoredBox(
       color: MatineeTheme.of(context).background,
       child: Stack(
@@ -324,31 +378,7 @@ class _TitleScaffoldState extends State<TitleScaffold> {
           Positioned.fill(
             child: NotificationListener<ScrollNotification>(
               onNotification: _scrolled,
-              child: MediaQuery.removePadding(
-                context: context,
-                removeTop: true,
-                child: ListView.separated(
-                  padding: EdgeInsets.only(
-                    bottom: 32 + MediaQuery.paddingOf(context).bottom,
-                  ),
-                  itemCount: staged == null || staged >= starts.last
-                      ? widget.sections.length
-                      : starts.indexWhere((start) => start >= staged, 1),
-                  separatorBuilder: (context, index) =>
-                      SizedBox(height: widget.gap),
-                  itemBuilder: (context, index) {
-                    if (index > _lastBuilt) _lastBuilt = index;
-                    final section = widget.sections[index];
-                    if (section is! SectionGroup) return section;
-                    // Always in its scope, so the group keeps its state
-                    // when the last of it is built.
-                    return _GroupStage(
-                      shown: staged == null ? null : staged - starts[index],
-                      child: section,
-                    );
-                  },
-                ),
-              ),
+              child: list,
             ),
           ),
           Positioned(
@@ -558,16 +588,63 @@ class HeadingPoster extends StatelessWidget {
         toneKey: toneKey,
         aspectRatio: CardMetrics.poster,
         children: [
-          if (art != null) Picture([ArtSource(art)]),
+          if (art != null)
+            Picture([ArtSource(art)])
+          else
+            _PosterTitleFallback(name),
         ],
       ),
     );
   }
 }
 
+/// Centered title on a poster's tone when no image is available.
+class _PosterTitleFallback extends StatelessWidget {
+  const _PosterTitleFallback(this.name);
+
+  final String name;
+
+  @override
+  Widget build(BuildContext context) => ExcludeSemantics(
+    child: Center(
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Text(
+          name,
+          textAlign: TextAlign.center,
+          maxLines: 4,
+          overflow: TextOverflow.ellipsis,
+          style: KitText.sm.style(
+            color: MatineeTheme.of(context).foreground.withValues(alpha: .7),
+            weight: FontWeight.w500,
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
 TextStyle headlineStyle(KitColors colors) => KitText.xxxl
     .style(color: colors.foreground, weight: FontWeight.w700)
     .copyWith(letterSpacing: KitText.xxxl.size * -.025);
+
+/// The web's desktop hero heading: `text-4xl` (36) up to `lg` and `text-5xl`
+/// (48) from 1024 up, semibold, tight tracking. With [episode], caps at 36
+/// matching the web's episode page (`sm:text-4xl`). Non-desktop keeps
+/// [headlineStyle].
+TextStyle desktopHeadlineStyle(
+  BuildContext context,
+  KitColors colors, {
+  bool episode = false,
+}) {
+  if (!PageGutter.isDesktop(context)) return headlineStyle(colors);
+  final token = !episode && MediaQuery.sizeOf(context).width >= 1024
+      ? KitText.px48
+      : KitText.px36;
+  return token
+      .style(color: colors.foreground, weight: FontWeight.w600)
+      .copyWith(letterSpacing: token.size * -.025, height: 1.1);
+}
 
 /// Names in a run, each a link: "A, B and C".
 ///
@@ -672,13 +749,13 @@ class Overview extends StatefulWidget {
     required this.text,
     this.tagline,
     this.lines = 3,
-    this.padding = const EdgeInsets.symmetric(horizontal: CardMetrics.gutter),
+    this.padding,
   });
 
   final String text;
   final String? tagline;
   final int lines;
-  final EdgeInsetsGeometry padding;
+  final EdgeInsetsGeometry? padding;
 
   @override
   State<Overview> createState() => _OverviewState();
@@ -711,47 +788,57 @@ class _OverviewState extends State<Overview> {
       ],
     );
     return Padding(
-      padding: widget.padding,
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final painter = TextPainter(
-            text: body,
-            maxLines: widget.lines,
-            textDirection: Directionality.of(context),
-            textScaler: MediaQuery.textScalerOf(context),
-          )..layout(maxWidth: constraints.maxWidth);
-          final overflows = painter.didExceedMaxLines;
-          painter.dispose();
-          final text = Text.rich(
-            body,
-            maxLines: _open ? null : widget.lines,
-            overflow: _open ? null : TextOverflow.ellipsis,
-          );
-          if (!overflows) return text;
-          return PressIndication(
-            onPressed: () => setState(() => _open = !_open),
-            label: _open ? l.titleLess : l.titleMore,
-            builder: (context, state) => Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // Opens and closes to its new height, as Findroid's
-                // overview does with animateContentSize.
-                AnimatedSize(
-                  duration: KitMotion.of(context, KitMotion.move),
-                  curve: KitMotion.easing,
-                  alignment: AlignmentDirectional.topStart,
-                  child: text,
+      padding:
+          widget.padding ??
+          EdgeInsets.symmetric(horizontal: PageGutter.of(context)),
+      child: Align(
+        alignment: AlignmentDirectional.topStart,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 680),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final painter = TextPainter(
+                text: body,
+                maxLines: widget.lines,
+                textDirection: Directionality.of(context),
+                textScaler: MediaQuery.textScalerOf(context),
+              )..layout(maxWidth: constraints.maxWidth);
+              final overflows = painter.didExceedMaxLines;
+              painter.dispose();
+              final text = Text.rich(
+                body,
+                maxLines: _open ? null : widget.lines,
+                overflow: _open ? null : TextOverflow.ellipsis,
+              );
+              if (!overflows) return text;
+              return PressIndication(
+                onPressed: () => setState(() => _open = !_open),
+                label: _open ? l.titleLess : l.titleMore,
+                builder: (context, state) => Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    // Opens and closes to its new height, as Findroid's
+                    // overview does with animateContentSize.
+                    AnimatedSize(
+                      duration: KitMotion.of(context, KitMotion.move),
+                      curve: KitMotion.easing,
+                      alignment: AlignmentDirectional.topStart,
+                      child: text,
+                    ),
+                    ExcludeSemantics(
+                      child: Text(
+                        _open ? l.titleLess : l.titleMore,
+                        style: KitText.base.style(
+                          color: colors.mutedForeground,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
-                ExcludeSemantics(
-                  child: Text(
-                    _open ? l.titleLess : l.titleMore,
-                    style: KitText.base.style(color: colors.mutedForeground),
-                  ),
-                ),
-              ],
-            ),
-          );
-        },
+              );
+            },
+          ),
+        ),
       ),
     );
   }
@@ -773,7 +860,11 @@ class CastRail extends StatelessWidget {
       for (final credit in credits)
         if (credit.kind == CreditKind.actor) credit,
     ];
-    final width = railItemWidth(RailArt.person, MediaQuery.sizeOf(context));
+    final width = railItemWidth(
+      RailArt.person,
+      MediaQuery.sizeOf(context),
+      desktop: PageGutter.isDesktop(context),
+    );
     return Rail(
       title: l.titleCast,
       itemWidth: width,
@@ -889,44 +980,68 @@ class ActionRow extends ConsumerWidget {
         },
       ),
     );
+    final desktop = KitDesktop.of(context);
+    Widget tip(String message, Widget child) =>
+        desktop ? KitTooltip(message: message, child: child) : child;
+    final watchedLabel = watched ? l.mediaMarkUnwatched : l.mediaMarkWatched;
+    final favoriteLabel = favorite ? l.mediaRemoveFavorite : l.mediaAddFavorite;
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: CardMetrics.gutter),
+      padding: EdgeInsets.symmetric(horizontal: PageGutter.of(context)),
       child: Row(
         spacing: 10,
         children: [
-          if (isWide(context))
+          if (PageGutter.isDesktop(context))
+            Flexible(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minWidth: 160),
+                child: button,
+              ),
+            )
+          else if (isWide(context))
             SizedBox(width: 260, child: button)
           else
             Expanded(child: button),
           if (trailer != null)
-            RoundIconButton(
-              icon: Lucide.clapperboard,
-              label: l.titleTrailer,
-              onPressed: () {
-                final url = Uri.tryParse(trailer.url);
-                if (url != null) unawaited(ref.read(linkOpenerProvider)(url));
-              },
+            tip(
+              l.titleTrailer,
+              RoundIconButton(
+                icon: Lucide.clapperboard,
+                label: l.titleTrailer,
+                onPressed: () {
+                  final url = Uri.tryParse(trailer.url);
+                  if (url != null) unawaited(ref.read(linkOpenerProvider)(url));
+                },
+              ),
             ),
-          RoundIconButton(
-            icon: Lucide.check,
-            label: watched ? l.mediaMarkUnwatched : l.mediaMarkWatched,
-            toggled: watched,
-            color: watched ? colors.accent : null,
-            onPressed: onWatched,
+          tip(
+            watchedLabel,
+            RoundIconButton(
+              icon: Lucide.check,
+              label: watchedLabel,
+              toggled: watched,
+              color: watched ? colors.accent : null,
+              onPressed: onWatched,
+            ),
           ),
           if (onFavorite != null)
-            RoundIconButton(
-              icon: favorite ? Lucide.heartFilled : Lucide.heart,
-              label: favorite ? l.mediaRemoveFavorite : l.mediaAddFavorite,
-              toggled: favorite,
-              color: favorite ? colors.danger : null,
-              onPressed: onFavorite,
+            tip(
+              favoriteLabel,
+              RoundIconButton(
+                icon: favorite ? Lucide.heartFilled : Lucide.heart,
+                label: favoriteLabel,
+                toggled: favorite,
+                color: favorite ? colors.danger : null,
+                onPressed: onFavorite,
+              ),
             ),
           if (onMore != null)
-            RoundIconButton(
-              icon: Lucide.ellipsis,
-              label: l.titleMoreActions,
-              onPressed: onMore,
+            tip(
+              l.titleMoreActions,
+              RoundIconButton(
+                icon: Lucide.ellipsis,
+                label: l.titleMoreActions,
+                onPressed: onMore,
+              ),
             ),
         ],
       ),
@@ -1063,7 +1178,7 @@ class TitleHeading extends StatelessWidget {
     final shownRating = title != null ? title!.rating : rating;
     final wide = isWide(context);
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: CardMetrics.gutter),
+      padding: EdgeInsets.symmetric(horizontal: PageGutter.of(context)),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -1073,7 +1188,7 @@ class TitleHeading extends StatelessWidget {
               displayName,
               maxLines: wide ? null : 3,
               overflow: wide ? null : TextOverflow.ellipsis,
-              style: headlineStyle(colors),
+              style: desktopHeadlineStyle(context, colors),
             ),
           ),
           if (original != null && original != displayName)
@@ -1101,19 +1216,23 @@ class TitleHeading extends StatelessWidget {
   }
 }
 
-/// A title's page from a tablet's width up, as the web's: the backdrop,
-/// a large poster on it, and beside the poster [sections], from the
-/// heading down, starting lower so the name sits at the backdrop's foot.
-/// The scaffold builds them one a frame as it would the page's own.
+/// A title's, season's, or episode's page from a tablet's width up, as the
+/// web's `DetailHero`: the backdrop, a large poster (or custom [art] such as
+/// an episode's 16:9 still) on it, and beside it [sections], from the heading
+/// down, starting lower so the name sits at the backdrop's foot. The scaffold
+/// builds them one a frame as it would the page's own.
 class TitleAside extends StatelessWidget {
-  TitleAside({
+  const TitleAside({
     super.key,
-    required Title title,
+    required this.toneKey,
     required this.sources,
     required this.sections,
+    this.poster,
+    this.posterName,
     this.posterOverlay,
-  }) : toneKey = title.id,
-       poster = title.images.poster;
+    this.art,
+    this.artWidth,
+  });
 
   const TitleAside.custom({
     super.key,
@@ -1121,46 +1240,67 @@ class TitleAside extends StatelessWidget {
     required this.poster,
     required this.sources,
     required this.sections,
+    this.posterName,
     this.posterOverlay,
+    this.art,
+    this.artWidth,
   });
 
   final String toneKey;
-  final Artwork? poster;
   final List<PictureSource> sources;
   final List<Widget> sections;
   final Widget? posterOverlay;
+
+  /// The 2:3 poster beside [sections] when [art] isn't supplied.
+  final Artwork? poster;
+
+  /// Fallback title text shown on the tone when [poster] is null.
+  final String? posterName;
+
+  /// Custom side artwork (such as an episode's 16:9 still) in place of [poster].
+  final Widget? art;
+
+  /// Width of [art]; defaults to [titleAside]'s `poster` width.
+  final double? artWidth;
 
   @override
   Widget build(BuildContext context) => SectionGroup(
     sections: sections,
     builder: (context, shown) {
       final aside = titleAside(context);
+      final gutter = PageGutter.of(context);
       final poster = this.poster;
+      final posterName = this.posterName;
       final overlay = posterOverlay;
+      final sideArt =
+          art ??
+          ArtFrame(
+            toneKey: toneKey,
+            aspectRatio: CardMetrics.poster,
+            children: [
+              if (poster != null)
+                Picture([ArtSource(poster)])
+              else if (posterName != null)
+                _PosterTitleFallback(posterName),
+              ?overlay,
+            ],
+          );
       return Backdrop(
         sources: sources,
         toneKey: toneKey,
         top: titleTop(context),
         child: Padding(
           // Each section keeps the gutter on both sides, so the row only
-          // adds the one before the poster.
-          padding: const EdgeInsetsDirectional.only(start: CardMetrics.gutter),
+          // adds the one before the side art.
+          padding: EdgeInsetsDirectional.only(
+            start: aside == null ? 0 : gutter,
+          ),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               if (aside != null) ...[
-                SizedBox(
-                  width: aside.poster,
-                  child: ArtFrame(
-                    toneKey: toneKey,
-                    aspectRatio: CardMetrics.poster,
-                    children: [
-                      if (poster != null) Picture([ArtSource(poster)]),
-                      ?overlay,
-                    ],
-                  ),
-                ),
-                SizedBox(width: aside.gap - CardMetrics.gutter),
+                SizedBox(width: artWidth ?? aside.poster, child: sideArt),
+                SizedBox(width: math.max(0.0, aside.gap - gutter)),
               ],
               Expanded(
                 child: Padding(
@@ -1184,16 +1324,27 @@ class TitleAside extends StatelessWidget {
 /// beside it once the column has the room, as the web's from its `xl`
 /// width.
 class OverviewDetails extends StatelessWidget {
-  const OverviewDetails({super.key, required this.title, this.extra = const []})
-    : overview = null,
-      tagline = null,
-      details = null;
+  const OverviewDetails({
+    super.key,
+    required Title this.title,
+    this.extra = const [],
+  }) : overview = null,
+       tagline = null,
+       details = null;
 
   const OverviewDetails.custom({
     super.key,
     required this.overview,
     this.tagline,
     required this.details,
+  }) : title = null,
+       extra = const [];
+
+  const OverviewDetails.parts({
+    super.key,
+    this.overview,
+    this.tagline,
+    this.details,
   }) : title = null,
        extra = const [];
 
@@ -1204,11 +1355,12 @@ class OverviewDetails extends StatelessWidget {
   final Widget? details;
 
   /// How wide the column is before the details go beside the overview:
-  /// the web's at its `xl` width, the poster at its largest beside it.
-  static const besideWidth = 880.0;
+  /// matches the web's `xl` width with the 288 poster and desktop rail beside.
+  static const besideWidth = 720.0;
 
-  /// How wide the details are beside the overview.
+  /// How wide the details are beside the overview (`xl:w-80` / `2xl:w-96`).
   static const detailsWidth = 320.0;
+  static const wideDetailsWidth = 384.0;
 
   /// Whether there's either to show.
   static bool any(Title title, {List<(String, String)> extra = const []}) =>
@@ -1216,38 +1368,43 @@ class OverviewDetails extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final textValue = title != null ? title!.overview : overview;
-    final taglineValue = title != null ? title!.tagline : tagline;
-    final text = textValue == null
+    final title = this.title;
+    final overviewText = title != null ? title.overview : overview;
+    final taglineText = title != null ? title.tagline : tagline;
+    final text = overviewText == null
         ? null
         : Overview(
-            text: textValue,
-            tagline: taglineValue,
+            text: overviewText,
+            tagline: taglineText,
             lines: 6,
             padding: EdgeInsets.zero,
           );
     final detailsWidget = title != null
-        ? (TitleDetails.any(title!, extra: extra)
+        ? (TitleDetails.any(title, extra: extra)
               ? TitleDetails(
-                  title: title!,
+                  title: title,
                   extra: extra,
                   padding: EdgeInsets.zero,
                 )
               : null)
         : details;
+    if (text == null && detailsWidget == null) return const SizedBox.shrink();
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: CardMetrics.gutter),
+      padding: EdgeInsets.symmetric(horizontal: PageGutter.of(context)),
       child: LayoutBuilder(
         builder: (context, constraints) {
           if (text != null &&
               detailsWidget != null &&
               constraints.maxWidth >= besideWidth) {
+            final sideWidth = constraints.maxWidth >= 1040
+                ? wideDetailsWidth
+                : detailsWidth;
             return Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               spacing: 40,
               children: [
                 Expanded(child: text),
-                SizedBox(width: detailsWidth, child: detailsWidget),
+                SizedBox(width: sideWidth, child: detailsWidget),
               ],
             );
           }
@@ -1291,7 +1448,7 @@ class TitleDetails extends StatelessWidget {
   TitleDetails({
     super.key,
     required Title title,
-    this.padding = const EdgeInsets.symmetric(horizontal: CardMetrics.gutter),
+    this.padding,
     this.crew = crewKinds,
     this.aired,
     this.airedOnly = false,
@@ -1305,7 +1462,7 @@ class TitleDetails extends StatelessWidget {
   TitleDetails.catalog({
     super.key,
     required CatalogTitleDetail detail,
-    this.padding = const EdgeInsets.symmetric(horizontal: CardMetrics.gutter),
+    this.padding,
     this.crew = crewKinds,
     this.extra = const [],
   }) : genres = detail.genres,
@@ -1320,7 +1477,7 @@ class TitleDetails extends StatelessWidget {
   final List<String> studios;
   final List<Credit> credits;
   final String? releaseDate;
-  final EdgeInsetsGeometry padding;
+  final EdgeInsetsGeometry? padding;
 
   /// The crew kinds to name: a season's or an episode's page names only
   /// the show's creators, as its own directors and writers aren't the
@@ -1448,7 +1605,8 @@ class TitleDetails extends StatelessWidget {
     if (rows.isEmpty) return const SizedBox.shrink();
     final label = KitText.sm.style(color: colors.mutedForeground);
     return Padding(
-      padding: padding,
+      padding:
+          padding ?? EdgeInsets.symmetric(horizontal: PageGutter.of(context)),
       child: Table(
         columnWidths: const {0: IntrinsicColumnWidth(), 1: FlexColumnWidth()},
         children: [
@@ -1607,7 +1765,7 @@ class FilePicker extends StatelessWidget {
     final l = AppLocalizations.of(context);
     final line = fileLine(selected, l);
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: CardMetrics.gutter),
+      padding: EdgeInsets.symmetric(horizontal: PageGutter.of(context)),
       child: Align(
         alignment: AlignmentDirectional.centerStart,
         child: MatineeButton(
@@ -1703,7 +1861,8 @@ class _FileChoice extends StatelessWidget {
 }
 
 /// A season by its poster, with how many episodes are left or a check. A
-/// long press opens its menu. [partial] is what the server lacks of it,
+/// long press opens its menu; on a desktop the poster's corner has the
+/// tick, the heart, and the menu. [partial] is what the server lacks of it,
 /// for "3 of 10 episodes here".
 class SeasonCard extends StatelessWidget {
   const SeasonCard({
@@ -1760,6 +1919,11 @@ class SeasonCard extends StatelessWidget {
       onPressed: () => context.push(seasonRoute(title.id, season.number)),
       onLongPress: () => showActions(context, SeasonActions(title, season)),
       longPressLabel: l.titleMoreActions,
+      actions: cardActions(
+        context,
+        SeasonActions(title, season),
+        name: l.titleSeasonOf(title.name, name),
+      ),
     );
   }
 }
@@ -1953,6 +2117,8 @@ class Still extends StatelessWidget {
 
 /// The episode up next on a show's page, as the web's: a big still that
 /// opens it, its number and name, air date and length, and what happens.
+/// On desktop it lays out horizontally with Play and corner actions on the
+/// still, matching the web's featured `EpisodeRow`.
 class NextUpEpisode extends StatelessWidget {
   const NextUpEpisode({super.key, required this.item});
 
@@ -1963,6 +2129,138 @@ class NextUpEpisode extends StatelessWidget {
     final l = AppLocalizations.of(context);
     final colors = MatineeTheme.of(context);
     final names = itemNames(item, l);
+    final score = item.episode?.rating;
+    final overview = item.episode?.overview;
+    void open() => context.push(Routes.episode(item.id));
+    final gutter = PageGutter.of(context);
+    final sectionHeading = SectionTitle(
+      title: item.progress != null ? l.titleNextUpContinue : l.titleNextUpNext,
+    );
+    if (PageGutter.isDesktop(context)) {
+      final code = episodeCode(item, l);
+      final spoken = _spokenEpisodeName(item, l);
+      final resume = isResuming(item);
+      final detail = [
+        ?code,
+        ?formatDay(item.episode?.airDate, l),
+        ?(timeLeft(item, l) ?? formatRuntime(runtimeMinutes(item), l)),
+      ].join(' · ');
+      final stillWidth = MediaQuery.sizeOf(context).width >= 1024
+          ? 288.0
+          : 256.0;
+      return Padding(
+        padding: EdgeInsets.symmetric(horizontal: gutter),
+        child: Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 896),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                sectionHeading,
+                const SizedBox(height: 12),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: 16,
+                  children: [
+                    SizedBox(
+                      width: stillWidth,
+                      child: _DesktopEpisodeStill(
+                        item: item,
+                        spokenName: spoken,
+                        onOpen: open,
+                        onPlay: () => context.push(Routes.play(item.id)),
+                        playLabel: resume
+                            ? l.mediaResumeNamed(spoken)
+                            : l.mediaPlayNamed(spoken),
+                      ),
+                    ),
+                    Expanded(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 2),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            PressIndication(
+                              onPressed: open,
+                              onLongPress: () =>
+                                  showActions(context, ItemActions(item)),
+                              longPressLabel: l.titleMoreActions,
+                              label: names.title,
+                              shape: const BorderRadius.all(Radius.circular(4)),
+                              builder: (context, state) {
+                                final style = KitText.px15.style(
+                                  color: colors.foreground,
+                                  weight: names.untitled
+                                      ? FontWeight.w400
+                                      : FontWeight.w500,
+                                );
+                                return ExcludeSemantics(
+                                  child: Text(
+                                    names.title,
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: state == PressState.idle
+                                        ? style
+                                        : style.copyWith(
+                                            decoration:
+                                                TextDecoration.underline,
+                                          ),
+                                  ),
+                                );
+                              },
+                            ),
+                            if (detail.isNotEmpty || score != null)
+                              Padding(
+                                padding: const EdgeInsets.only(top: 4),
+                                child: Row(
+                                  spacing: 8,
+                                  children: [
+                                    if (detail.isNotEmpty)
+                                      Flexible(
+                                        child: Text(
+                                          detail,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: KitText.px13.style(
+                                            color: colors.mutedForeground,
+                                          ),
+                                        ),
+                                      ),
+                                    if (score != null)
+                                      ScoreMark(
+                                        score,
+                                        starSize: 12,
+                                        style: KitText.px13.style(
+                                          color: colors.mutedForeground,
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                              ),
+                            if (overview != null) ...[
+                              const SizedBox(height: 8),
+                              Text(
+                                overview,
+                                maxLines: 3,
+                                overflow: TextOverflow.ellipsis,
+                                style: KitText.sm.style(
+                                  color: colors.mutedForeground,
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
     final number = episodeNumberLabel(item, l);
     final heading = number == null
         ? names.title
@@ -1971,18 +2269,12 @@ class NextUpEpisode extends StatelessWidget {
       ?formatDay(item.episode?.airDate, l),
       ?(timeLeft(item, l) ?? formatRuntime(runtimeMinutes(item), l)),
     ].join(' · ');
-    final overview = item.episode?.overview;
-    void open() => context.push(Routes.episode(item.id));
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: CardMetrics.gutter),
+      padding: EdgeInsets.symmetric(horizontal: gutter),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          SectionTitle(
-            title: item.progress != null
-                ? l.titleNextUpContinue
-                : l.titleNextUpNext,
-          ),
+          sectionHeading,
           const SizedBox(height: 12),
           Align(
             alignment: AlignmentDirectional.centerStart,
@@ -2036,13 +2328,46 @@ class NextUpEpisode extends StatelessWidget {
   }
 }
 
+/// A season's episodes as rows for [TitleScaffold]: one per line on narrow
+/// screens, paired into two columns with 32px horizontal spacing on desktop
+/// from `xl` (1280) up, matching the web's `SeasonEpisodes` grid.
+List<Widget> seasonEpisodeRows(BuildContext context, List<MediaItem> items) {
+  final twoCol =
+      PageGutter.isDesktop(context) && MediaQuery.sizeOf(context).width >= 1280;
+  if (!twoCol) {
+    return [for (final item in items) EpisodeRow(item: item)];
+  }
+  final gutter = PageGutter.of(context);
+  return [
+    for (var i = 0; i < items.length; i += 2)
+      Padding(
+        padding: EdgeInsets.symmetric(horizontal: gutter),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: 32,
+          children: [
+            Expanded(
+              child: EpisodeRow(item: items[i], padding: EdgeInsets.zero),
+            ),
+            Expanded(
+              child: i + 1 < items.length
+                  ? EpisodeRow(item: items[i + 1], padding: EdgeInsets.zero)
+                  : const SizedBox.shrink(),
+            ),
+          ],
+        ),
+      ),
+  ];
+}
+
 /// An episode in a season's list: its still, name, details, and score,
 /// opening its page; Play beside it starts it, and a long press opens its
-/// menu.
+/// menu (or hover corner actions on desktop).
 class EpisodeRow extends StatelessWidget {
-  const EpisodeRow({super.key, required this.item});
+  const EpisodeRow({super.key, required this.item, this.padding});
 
   final MediaItem item;
+  final EdgeInsetsGeometry? padding;
 
   @override
   Widget build(BuildContext context) {
@@ -2057,8 +2382,123 @@ class EpisodeRow extends StatelessWidget {
     ].join(' · ');
     final score = item.episode?.rating;
     final overview = item.episode?.overview;
+    final rowPadding =
+        padding ?? EdgeInsets.symmetric(horizontal: PageGutter.of(context));
+    if (KitDesktop.of(context)) {
+      final spoken = _spokenEpisodeName(item, l);
+      final resume = isResuming(item);
+      final playLabel = resume
+          ? l.mediaResumeNamed(spoken)
+          : l.mediaPlayNamed(spoken);
+      void open() => context.push(itemRoute(item));
+      return Padding(
+        padding: rowPadding,
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          spacing: 16,
+          children: [
+            SizedBox(
+              width: 224,
+              child: _DesktopEpisodeStill(
+                item: item,
+                spokenName: spoken,
+                onOpen: open,
+              ),
+            ),
+            Expanded(
+              child: PressIndication(
+                onPressed: open,
+                onLongPress: () => showActions(context, ItemActions(item)),
+                longPressLabel: l.titleMoreActions,
+                label: [
+                  names.title,
+                  if (detail.isNotEmpty) detail,
+                  if (score != null)
+                    l.webFiltersCardScoreSpoken(formatRating(score, l)),
+                ].join(', '),
+                shape: CardMetrics.radius,
+                builder: (context, state) {
+                  final titleStyle = KitText.sm.style(
+                    color: colors.foreground,
+                    weight: names.untitled ? FontWeight.w400 : FontWeight.w500,
+                  );
+                  return ExcludeSemantics(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          names.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: state == PressState.idle
+                              ? titleStyle
+                              : titleStyle.copyWith(
+                                  decoration: TextDecoration.underline,
+                                ),
+                        ),
+                        if (detail.isNotEmpty || score != null)
+                          Row(
+                            spacing: 8,
+                            children: [
+                              if (detail.isNotEmpty)
+                                Flexible(
+                                  child: Text(
+                                    detail,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: KitText.px13.style(
+                                      color: colors.mutedForeground,
+                                    ),
+                                  ),
+                                ),
+                              if (score != null)
+                                ScoreMark(
+                                  score,
+                                  starSize: 12,
+                                  style: KitText.px13.style(
+                                    color: colors.mutedForeground,
+                                  ),
+                                ),
+                            ],
+                          ),
+                        if (overview != null)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 2),
+                            child: Text(
+                              overview,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: KitText.xs.style(
+                                color: colors.mutedForeground.withValues(
+                                  alpha: .8,
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  );
+                },
+              ),
+            ),
+            KitTooltip(
+              message: resume ? l.titleResume : l.titlePlay,
+              child: RoundIconButton(
+                icon: Lucide.play,
+                label: playLabel,
+                size: 36,
+                iconSize: 16,
+                background: const Color(0x00000000),
+                onPressed: () => context.push(Routes.play(item.id)),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: CardMetrics.gutter),
+      padding: rowPadding,
       child: Row(
         spacing: 4,
         children: [
@@ -2207,6 +2647,7 @@ class _UpcomingEpisodesSectionState extends State<UpcomingEpisodesSection> {
     final episodes = widget.episodes;
     if (episodes.isEmpty) return const SizedBox.shrink();
     final l = AppLocalizations.of(context);
+    final gutter = PageGutter.of(context);
     final allUpcoming = episodes.every((ep) => ep.upcoming);
     final shown = _expanded
         ? episodes
@@ -2217,7 +2658,7 @@ class _UpcomingEpisodesSectionState extends State<UpcomingEpisodesSection> {
       spacing: 10,
       children: [
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: CardMetrics.gutter),
+          padding: EdgeInsets.symmetric(horizontal: gutter),
           child: SectionTitle(
             title: allUpcoming
                 ? l.webTitleUpcomingHeading
@@ -2228,7 +2669,7 @@ class _UpcomingEpisodesSectionState extends State<UpcomingEpisodesSection> {
           _UpcomingEpisodeRow(toneKey: widget.toneKey, episode: ep),
         if (remaining > 0)
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: CardMetrics.gutter),
+            padding: EdgeInsets.symmetric(horizontal: gutter),
             child: Align(
               alignment: AlignmentDirectional.centerStart,
               child: MatineeButton(
@@ -2279,8 +2720,8 @@ class _UpcomingEpisodeRow extends StatelessWidget {
     return Opacity(
       opacity: .8,
       child: Padding(
-        padding: const EdgeInsets.symmetric(
-          horizontal: CardMetrics.gutter,
+        padding: EdgeInsets.symmetric(
+          horizontal: PageGutter.of(context),
           vertical: 4,
         ),
         child: Row(
@@ -2366,6 +2807,175 @@ class _UpcomingEpisodeRow extends StatelessWidget {
                 ],
               ),
             ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+String _spokenEpisodeName(MediaItem item, AppLocalizations l) {
+  final names = itemNames(item, l);
+  final code = episodeCode(item, l);
+  return code == null
+      ? names.title
+      : l.mediaShowCodeTitle(names.showName, code, names.title);
+}
+
+/// An episode's 16:9 still on desktop: shows a hover scrim, corner actions
+/// (watched, favorite, menu), and an optional center Play button once the
+/// pointer settles, matching the web's `EpisodeRow`.
+class _DesktopEpisodeStill extends StatefulWidget {
+  const _DesktopEpisodeStill({
+    required this.item,
+    required this.spokenName,
+    required this.onOpen,
+    this.onPlay,
+    this.playLabel,
+  }) : assert(onPlay == null || playLabel != null);
+
+  final MediaItem item;
+  final String spokenName;
+  final VoidCallback onOpen;
+  final VoidCallback? onPlay;
+  final String? playLabel;
+
+  @override
+  State<_DesktopEpisodeStill> createState() => _DesktopEpisodeStillState();
+}
+
+class _DesktopEpisodeStillState extends State<_DesktopEpisodeStill> {
+  var _pointer = false;
+  var _pointed = false;
+  var _focused = false;
+  Timer? _settle;
+
+  void _enter() {
+    _pointer = true;
+    _check();
+  }
+
+  void _check() {
+    _settle?.cancel();
+    final wait = WheelSettle.wait;
+    if (wait > Duration.zero) {
+      _settle = Timer(wait, _check);
+      return;
+    }
+    if (_pointer && !_pointed && mounted) setState(() => _pointed = true);
+  }
+
+  void _exit() {
+    _settle?.cancel();
+    _pointer = false;
+    if (_pointed) setState(() => _pointed = false);
+  }
+
+  @override
+  void dispose() {
+    _settle?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context);
+    final item = widget.item;
+    final names = itemNames(item, l);
+    final watched = isWatched(item);
+    final ratio = progressRatio(item);
+    final shown = _pointed || _focused;
+    final fade = KitMotion.of(context, CardControls.fade);
+    final actions = cardActions(
+      context,
+      ItemActions(item),
+      name: widget.spokenName,
+    );
+    final onPlay = widget.onPlay;
+    return Focus(
+      canRequestFocus: false,
+      skipTraversal: true,
+      onFocusChange: (has) => setState(
+        () => _focused =
+            has &&
+            FocusManager.instance.highlightMode ==
+                FocusHighlightMode.traditional,
+      ),
+      child: MouseRegion(
+        onEnter: (_) => _enter(),
+        onExit: (_) => _exit(),
+        child: Stack(
+          children: [
+            PressIndication(
+              onPressed: widget.onOpen,
+              onLongPress: () => showActions(context, ItemActions(item)),
+              longPressLabel: l.titleMoreActions,
+              label: widget.spokenName,
+              shape: CardMetrics.radius,
+              showFocusRing: false,
+              builder: (context, state) => FocusOutline(
+                shape: CardMetrics.radius,
+                child: ArtFrame(
+                  toneKey: item.title?.id ?? names.showName,
+                  aspectRatio: CardMetrics.wide,
+                  hovered: state == PressState.hovered,
+                  children: [
+                    Picture(landscapeSources(item)),
+                    CardScrim(shown: shown),
+                    if (watched)
+                      PositionedDirectional(
+                        top: 6,
+                        end: 6,
+                        child: WatchedBadge(label: l.mediaWatched, size: 20),
+                      )
+                    else if (ratio != null && ratio > 0)
+                      Align(
+                        alignment: Alignment.bottomCenter,
+                        child: AnimatedOpacity(
+                          opacity: shown ? 0 : 1,
+                          duration: fade,
+                          curve: CardControls.curve,
+                          child: WatchProgressBar(progress: ratio, inset: 6),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+            if (onPlay != null)
+              Positioned.fill(
+                child: Center(
+                  child: IgnorePointer(
+                    ignoring: !shown,
+                    child: AnimatedOpacity(
+                      opacity: shown ? 1 : 0,
+                      duration: fade,
+                      curve: CardControls.curve,
+                      child: CardPlayButton(
+                        onPressed: onPlay,
+                        label: widget.playLabel!,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            if (actions.isNotEmpty)
+              PositionedDirectional(
+                end: 4,
+                bottom: onPlay != null ? 6 : 4,
+                child: IgnorePointer(
+                  ignoring: !shown,
+                  child: AnimatedOpacity(
+                    opacity: shown ? 1 : 0,
+                    duration: fade,
+                    curve: CardControls.curve,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: actions,
+                    ),
+                  ),
+                ),
+              ),
           ],
         ),
       ),

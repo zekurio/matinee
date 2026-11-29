@@ -60,11 +60,15 @@ class MatineeTheme extends ThemeExtension<MatineeTheme> {
       splashFactory: NoSplash.splashFactory,
       // A page opening over another, named here rather than left to
       // Flutter's defaults, which have changed before: on Android the kit's
-      // fade, on iOS Cupertino's slide with the swipe back from the edge.
+      // fade, on iOS Cupertino's slide with the swipe back from the edge,
+      // and on desktop a short fade.
       pageTransitionsTheme: const PageTransitionsTheme(
         builders: {
           TargetPlatform.android: KitPageTransitionsBuilder(),
           TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
+          TargetPlatform.linux: FadeForwardsPageTransitionsBuilder(),
+          TargetPlatform.macOS: FadeForwardsPageTransitionsBuilder(),
+          TargetPlatform.windows: FadeForwardsPageTransitionsBuilder(),
         },
       ),
       splashColor: Colors.transparent,

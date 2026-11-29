@@ -1,8 +1,11 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, ValueListenable, defaultTargetPlatform;
 import 'package:flutter/services.dart';
 
 import '../platform/player.g.dart' as wire;
+import 'mpv/mpv_player.dart';
 import 'playback_relay.dart';
 import 'player_events.dart';
 import 'player_state.dart';
@@ -58,7 +61,13 @@ abstract class Player {
     PlayerEngine engine = PlayerEngine.mpv,
     bool softwareDecoders = false,
     PlayerSubtitles subtitles = const PlayerSubtitles(),
-  }) => _PigeonPlayer(engine, softwareDecoders, subtitles);
+  }) =>
+      defaultTargetPlatform == TargetPlatform.linux ||
+          defaultTargetPlatform == TargetPlatform.windows
+      // Linux and Windows play through libmpv into a Flutter texture; macOS
+      // uses the Pigeon MPVKit layer behind the Flutter view, like iOS.
+      ? DesktopMpvPlayer(softwareDecoders, subtitles)
+      : _PigeonPlayer(engine, softwareDecoders, subtitles);
 
   PlaybackState get state;
 
@@ -99,4 +108,12 @@ abstract class Player {
   Future<void> setVideoViewport(Rect? bounds);
 
   Future<void> dispose();
+}
+
+/// A player whose picture is a Flutter texture, which the app draws, rather
+/// than a native surface beneath the Flutter view. Linux and Windows use this.
+abstract interface class TexturePlayer implements Player {
+  /// The texture the picture draws into, once a source is open; null while
+  /// nothing is.
+  ValueListenable<int?> get videoTexture;
 }

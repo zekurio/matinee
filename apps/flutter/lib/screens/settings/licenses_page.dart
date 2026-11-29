@@ -24,10 +24,11 @@ class LicensesPage extends ConsumerWidget {
     final licenses = ref.watch(licensesProvider);
     final packages = licenses.value;
     if (packages == null) {
-      return PageFrame(
+      // In the frame the page will have, so a desktop's dialog stays up
+      // while the licenses load.
+      return settingsPageFrame(
+        context,
         title: l.aboutLicenses,
-        backLabel: l.commonBack,
-        onBack: () => context.pop(),
         child: licenses.hasError
             ? Center(
                 child: FailureState(
@@ -114,11 +115,15 @@ class LicenseTextScreen extends ConsumerWidget {
           ...license,
         ],
       ];
+      final desktop = KitDesktop.of(context);
+      final side = desktop
+          ? (MediaQuery.sizeOf(context).width >= 1024 ? 40.0 : 24.0)
+          : PageGutter.of(context);
       body = ListView.builder(
         padding: EdgeInsets.fromLTRB(
-          CardMetrics.gutter,
-          8,
-          CardMetrics.gutter,
+          side,
+          desktop ? 24 : 8,
+          side,
           MediaQuery.paddingOf(context).bottom + 24,
         ),
         itemCount: paragraphs.length,
@@ -152,10 +157,9 @@ class LicenseTextScreen extends ConsumerWidget {
         },
       );
     }
-    return PageFrame(
+    return settingsPageFrame(
+      context,
       title: package == projectPackage ? l.aboutLicensesGpl : package,
-      backLabel: l.commonBack,
-      onBack: () => context.pop(),
       child: body,
     );
   }

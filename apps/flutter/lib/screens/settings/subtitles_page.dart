@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
+import '../../core/device.dart';
 import '../../kit/kit.dart';
 import '../../l10n/app_localizations.dart';
 import '../../player/player_preferences.dart';
@@ -20,22 +21,31 @@ class SubtitlesPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l = AppLocalizations.of(context);
     final prefs = ref.watch(playerPrefsProvider).value ?? const PlayerPrefs();
+    // A computer has no caption style of its own to follow.
+    final hasSystemStyle =
+        ref.watch(deviceProvider).hasSystemCaptionStyle && !isDesktopTarget;
+    final system = hasSystemStyle && prefs.subtitleSystemStyle;
     final percent = NumberFormat.percentPattern(l.localeName);
     void change(PlayerPrefs Function(PlayerPrefs) edit) =>
         ref.read(playerPrefsProvider.notifier).change(edit);
     return SettingsScaffold(
       title: l.settingsSubtitlesTitle,
       sections: [
-        _Preview(look: subtitleLook(ref, prefs)),
+        _Preview(
+          look: hasSystemStyle
+              ? subtitleLook(ref, prefs)
+              : SubtitleLook.own(prefs),
+        ),
         Panel(
           rows: [
-            SwitchRow(
-              title: l.settingsSubtitlesSystem,
-              checked: prefs.subtitleSystemStyle,
-              onChanged: (on) =>
-                  change((prefs) => prefs.copyWith(subtitleSystemStyle: on)),
-            ),
-            if (prefs.subtitleSystemStyle)
+            if (hasSystemStyle)
+              SwitchRow(
+                title: l.settingsSubtitlesSystem,
+                checked: prefs.subtitleSystemStyle,
+                onChanged: (on) =>
+                    change((prefs) => prefs.copyWith(subtitleSystemStyle: on)),
+              ),
+            if (system)
               LinkRow(
                 title: l.settingsSubtitlesSystemOpen,
                 onPressed: () =>

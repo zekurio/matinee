@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -14,6 +15,7 @@ import '../l10n/app_localizations.dart';
 import '../media/actions.dart' show MediaChanges, mediaChangesProvider;
 import '../media/format.dart';
 import '../platform/player.g.dart' as wire;
+import '../platform/window_mode.dart';
 import '../router.dart';
 import 'playback_device.dart';
 import 'playback_report.dart';
@@ -44,8 +46,61 @@ final playbackPlayerFactoryProvider =
           ),
     );
 final playbackFullscreenProvider = Provider<Future<void> Function(int, bool)>(
-  (ref) => wire.PlayerApi().setFullscreen,
+  (ref) =>
+      defaultTargetPlatform == TargetPlatform.linux ||
+          defaultTargetPlatform == TargetPlatform.windows
+      ? (owner, enabled) => WindowMode.setFullscreen(enabled)
+      : wire.PlayerApi().setFullscreen,
 );
+
+/// The app window while a player shows: full screen as it opens, and back in
+/// its own size as it closes. Android, iOS, and macOS handle it in their
+/// native players; Linux and Windows go through [WindowMode].
+final playbackWindowProvider = NotifierProvider<PlaybackWindow, bool>(
+  PlaybackWindow.new,
+);
+
+class PlaybackWindow extends Notifier<bool> {
+  int _latest = 0;
+  int? _owner;
+
+  @override
+  bool build() => false;
+
+  /// A player opened. It owns the window from now on, and the window fills
+  /// the screen as every player starts. An older player's requests after it
+  /// are ignored, so a replaced episode doesn't leave the window small.
+  void adopt(int owner) {
+    if (owner < _latest) return;
+    _latest = owner;
+    _owner = owner;
+    _request(true);
+  }
+
+  /// The player closed, unless a newer one has the window now.
+  void release(int owner) {
+    if (_owner != owner) return;
+    _owner = null;
+    _request(false);
+  }
+
+  /// The F key: full screen, or back in a window.
+  void toggle() => _request(!state);
+
+  void _request(bool enabled) {
+    state = enabled;
+    unawaited(_send(enabled));
+  }
+
+  Future<void> _send(bool enabled) async {
+    try {
+      await ref.read(playbackFullscreenProvider)(_latest, enabled);
+    } on Exception {
+      // Playback can still show in a window if the platform cannot go full
+      // screen.
+    }
+  }
+}
 
 /// The brightness and volume the swipes on the video set.
 final playbackLevelsProvider = Provider<DeviceLevels>(
@@ -65,28 +120,24 @@ class PlaybackScreen extends ConsumerStatefulWidget {
 class _PlaybackScreenState extends ConsumerState<PlaybackScreen> {
   static int _lastOwner = 0;
   late final int _owner;
-  late final Future<void> Function(int, bool) _fullscreen;
 
   @override
   void initState() {
     super.initState();
     _owner = ++_lastOwner;
-    _fullscreen = ref.read(playbackFullscreenProvider);
-    unawaited(_window(true));
+    // A provider can't change while the page it belongs to builds.
+    scheduleMicrotask(() {
+      if (mounted) ref.read(playbackWindowProvider.notifier).adopt(_owner);
+    });
   }
 
   @override
   void dispose() {
-    unawaited(_window(false));
+    final window = ref.read(playbackWindowProvider.notifier);
+    final owner = _owner;
+    // Nor while a page goes away.
+    scheduleMicrotask(() => window.release(owner));
     super.dispose();
-  }
-
-  Future<void> _window(bool enabled) async {
-    try {
-      await _fullscreen(_owner, enabled);
-    } on Exception {
-      // Playback can still show in a window if the platform cannot go full screen.
-    }
   }
 
   @override
@@ -545,6 +596,7 @@ class _PlaybackControlsState extends ConsumerState<PlaybackControls> {
     }
 
     final key = event.logicalKey;
+    final desktop = isDesktopTarget;
     // The letters and digits, without a modifier that makes them another
     // shortcut, and not while locked or in the small window.
     final keys = HardwareKeyboard.instance;
@@ -558,7 +610,9 @@ class _PlaybackControlsState extends ConsumerState<PlaybackControls> {
     final shift = keys.isShiftPressed;
     final VoidCallback? action = switch (key) {
       LogicalKeyboardKey.mediaPlayPause ||
-      LogicalKeyboardKey.space => () => unawaited(_session.togglePlay()),
+      LogicalKeyboardKey.space ||
+      LogicalKeyboardKey.keyK when key != LogicalKeyboardKey.keyK || typing =>
+        () => unawaited(_session.togglePlay()),
       LogicalKeyboardKey.mediaPlay => () {
         if (!_session.playback.status.wantsPlay) {
           unawaited(_session.togglePlay());
@@ -569,8 +623,19 @@ class _PlaybackControlsState extends ConsumerState<PlaybackControls> {
           unawaited(_session.togglePlay());
         }
       },
+      LogicalKeyboardKey.keyF when desktop && typing =>
+        () => ref.read(playbackWindowProvider.notifier).toggle(),
+      // Escape leaves full screen first, and closes the player from a window.
+      LogicalKeyboardKey.escape
+          when desktop && ref.read(playbackWindowProvider) =>
+        () => ref.read(playbackWindowProvider.notifier).toggle(),
+      LogicalKeyboardKey.escape when desktop => widget.back,
       LogicalKeyboardKey.mediaFastForward => () => skip(ahead),
       LogicalKeyboardKey.mediaRewind => () => skip(back == null ? null : -back),
+      LogicalKeyboardKey.keyJ when typing => () => skip(
+        back == null ? null : -back,
+      ),
+      LogicalKeyboardKey.keyL when typing => () => skip(ahead),
       LogicalKeyboardKey.mediaTrackPrevious when previous != null =>
         () => episode(previous),
       LogicalKeyboardKey.mediaTrackNext when following != null => () => episode(

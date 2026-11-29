@@ -32,6 +32,18 @@ install *args: (build args)
 run: install
     {{ adb }} shell am start -n {{ app }}.debug/{{ app }}.MainActivity
 
+# Build the Linux desktop app in debug mode
+linux *args:
+    {{ flutter }} build linux --debug {{ args }}
+
+# Build and run the Linux desktop app
+linux-run *args:
+    {{ flutter }} run -d linux {{ args }}
+
+# Build the Linux desktop app in release mode
+linux-release *args:
+    {{ flutter }} build linux --release {{ args }}
+
 # Analyze the Dart code
 analyze:
     {{ flutter }} analyze

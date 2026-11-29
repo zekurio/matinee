@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../platform/device.g.dart';
+import 'desktop_network.dart';
 
 /// A discovery hint, not a verified server. Connect through the session
 /// before signing in: it checks the server answers like Matinee.
@@ -73,17 +74,27 @@ typedef Destination = (InternetAddress, int);
 /// Each active interface's broadcast address, then `255.255.255.255`.
 Future<List<Destination>> broadcastDestinations() async {
   final found = <InternetAddress>{};
-  try {
-    for (final text in await DeviceApi().broadcastAddresses()) {
+  if (defaultTargetPlatform == TargetPlatform.linux ||
+      defaultTargetPlatform == TargetPlatform.windows) {
+    for (final text in await desktopBroadcastAddresses()) {
       final address = InternetAddress.tryParse(text);
       if (address != null && address.type == InternetAddressType.IPv4) {
         found.add(address);
       }
     }
-  } on MissingPluginException {
-    found.addAll(await _guessedBroadcasts());
-  } on PlatformException {
-    found.addAll(await _guessedBroadcasts());
+  } else {
+    try {
+      for (final text in await DeviceApi().broadcastAddresses()) {
+        final address = InternetAddress.tryParse(text);
+        if (address != null && address.type == InternetAddressType.IPv4) {
+          found.add(address);
+        }
+      }
+    } on MissingPluginException {
+      found.addAll(await _guessedBroadcasts());
+    } on PlatformException {
+      found.addAll(await _guessedBroadcasts());
+    }
   }
   found.add(InternetAddress('255.255.255.255'));
   return [for (final address in found) (address, discoveryPort)];

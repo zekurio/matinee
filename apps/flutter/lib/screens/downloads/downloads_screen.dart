@@ -195,9 +195,9 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
         ),
     ]..sort((a, b) => b.$1.compareTo(a.$1));
 
-    final children = <Widget>[
-      const _StorageLine(),
-      if (loaded && items.isEmpty) _Empty(offline: offline),
+    final desktop = PageGutter.isDesktop(context);
+    final gutter = PageGutter.of(context);
+    final rows = <Widget>[
       if (coming.isNotEmpty) ...[
         _ListHeading(
           text: l.downloadsComing,
@@ -216,13 +216,68 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
         for (final (_, row) in finished) row,
       ],
     ];
+    if (desktop) {
+      final storage = _storageText(ref, l);
+      return ColoredBox(
+        color: colors.background,
+        child: Padding(
+          padding: EdgeInsets.only(top: MediaQuery.paddingOf(context).top),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              DesktopPageHeader(
+                title: l.downloadsTitle,
+                description: storage == null ? null : Text(storage),
+              ),
+              Expanded(
+                child: MediaQuery.removePadding(
+                  context: context,
+                  removeTop: true,
+                  child: loaded && items.isEmpty
+                      ? Center(
+                          child: SingleChildScrollView(
+                            child: _Empty(offline: offline),
+                          ),
+                        )
+                      : ListView(
+                          controller: _scroll,
+                          padding: EdgeInsets.only(
+                            left: gutter,
+                            right: gutter,
+                            bottom: MediaQuery.paddingOf(context).bottom + 32,
+                          ),
+                          children: [
+                            for (final child in rows)
+                              Align(
+                                alignment: AlignmentDirectional.topStart,
+                                child: ConstrainedBox(
+                                  constraints: const BoxConstraints(
+                                    maxWidth: _desktopMaxWidth,
+                                  ),
+                                  child: child,
+                                ),
+                              ),
+                          ],
+                        ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+    final children = <Widget>[
+      const _StorageLine(),
+      if (loaded && items.isEmpty) _Empty(offline: offline),
+      ...rows,
+    ];
     return ColoredBox(
       color: colors.background,
       child: ListView(
         controller: _scroll,
         padding: EdgeInsets.only(
-          left: CardMetrics.gutter,
-          right: CardMetrics.gutter,
+          left: gutter,
+          right: gutter,
           bottom: MediaQuery.paddingOf(context).bottom + 24,
         ),
         children: children,
@@ -273,6 +328,24 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
   }
 }
 
+/// As wide as the downloads lists grow on a desktop, so rows stay easy to
+/// scan across a wide window.
+const _desktopMaxWidth = 840.0;
+
+/// The storage and offline status line shared by mobile's [_StorageLine] and
+/// desktop's [DesktopPageHeader] description.
+String? _storageText(WidgetRef ref, AppLocalizations l) {
+  final used = ref.watch(downloadsBytesProvider);
+  final free = ref.watch(freeBytesProvider).value;
+  final offline = ref.watch(authStateProvider) is Offline;
+  final said = [
+    if (free != null)
+      l.downloadsStorageValue(formatBytes(used, l), formatBytes(free, l)),
+    if (offline) l.downloadsOffline,
+  ];
+  return said.isEmpty ? null : said.join(' · ');
+}
+
 /// The space the downloads take and what's left, under the tab's header.
 class _StorageLine extends ConsumerWidget {
   const _StorageLine();
@@ -281,19 +354,12 @@ class _StorageLine extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l = AppLocalizations.of(context);
     final colors = MatineeTheme.of(context);
-    final used = ref.watch(downloadsBytesProvider);
-    final free = ref.watch(freeBytesProvider).value;
-    final offline = ref.watch(authStateProvider) is Offline;
-    final said = [
-      if (free != null)
-        l.downloadsStorageValue(formatBytes(used, l), formatBytes(free, l)),
-      if (offline) l.downloadsOffline,
-    ];
-    if (said.isEmpty) return const SizedBox.shrink();
+    final text = _storageText(ref, l);
+    if (text == null) return const SizedBox.shrink();
     return Padding(
       padding: const EdgeInsets.only(top: 8, bottom: 4),
       child: Text(
-        said.join(' · '),
+        text,
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
         style: KitText.sm.style(color: colors.mutedForeground),
@@ -356,66 +422,92 @@ class DownloadsShowScreen extends ConsumerWidget {
         child: const SizedBox.expand(),
       );
     }
+    final desktop = PageGutter.isDesktop(context);
+    final gutter = PageGutter.of(context);
+    final children = <Widget>[
+      Text(
+        _countAndSize(entries, l),
+        style: KitText.sm.style(color: colors.mutedForeground),
+      ),
+      for (final season in _seasonsOf(entries)) ...[
+        _ListHeading(
+          text: seasonName(season.number, l),
+          action: RoundIconButton(
+            icon: Lucide.trash,
+            label: l.downloadsRemoveNamed(seasonName(season.number, l)),
+            size: 40,
+            iconSize: 18,
+            color: colors.mutedForeground,
+            background: const Color(0x00000000),
+            onPressed: () => unawaited(
+              _confirmRemove(
+                context,
+                l.titleSeasonOf(title.name, seasonName(season.number, l)),
+                season.entries,
+              ),
+            ),
+          ),
+        ),
+        for (final entry in season.entries)
+          if (entry.done)
+            _DoneRow(
+              key: ValueKey('done-${entry.id}'),
+              entry: entry,
+              names: (_episodeName(entry.item, l), null),
+              onMore: () => unawaited(_showDownloadActions(context, entry)),
+            )
+          else
+            _ComingRow(
+              key: ValueKey('coming-${entry.id}'),
+              entry: entry,
+              names: (_episodeName(entry.item, l), null),
+              onMore: () => unawaited(_showDownloadActions(context, entry)),
+            ),
+      ],
+    ];
     return PageFrame(
       title: title.name,
       backLabel: l.commonBack,
       onBack: back,
       actions: [
-        RoundIconButton(
-          icon: Lucide.ellipsis,
-          label: l.titleMoreActions,
-          size: 40,
-          iconSize: 18,
-          background: const Color(0x00000000),
-          onPressed: () => unawaited(_showShowActions(context, title, entries)),
-        ),
+        if (desktop)
+          MatineeButton(
+            look: ButtonLook.outline,
+            size: ButtonSize.icon,
+            leading: Lucide.ellipsis,
+            label: l.titleMoreActions,
+            onPressed: () =>
+                unawaited(_showShowActions(context, title, entries)),
+          )
+        else
+          RoundIconButton(
+            icon: Lucide.ellipsis,
+            label: l.titleMoreActions,
+            size: 40,
+            iconSize: 18,
+            background: const Color(0x00000000),
+            onPressed: () =>
+                unawaited(_showShowActions(context, title, entries)),
+          ),
       ],
       child: ListView(
         padding: EdgeInsets.only(
-          left: CardMetrics.gutter,
-          right: CardMetrics.gutter,
-          bottom: MediaQuery.paddingOf(context).bottom + 24,
+          left: gutter,
+          right: gutter,
+          bottom: MediaQuery.paddingOf(context).bottom + (desktop ? 32 : 24),
         ),
         children: [
-          Text(
-            _countAndSize(entries, l),
-            style: KitText.sm.style(color: colors.mutedForeground),
-          ),
-          for (final season in _seasonsOf(entries)) ...[
-            _ListHeading(
-              text: seasonName(season.number, l),
-              action: RoundIconButton(
-                icon: Lucide.trash,
-                label: l.downloadsRemoveNamed(seasonName(season.number, l)),
-                size: 40,
-                iconSize: 18,
-                color: colors.mutedForeground,
-                background: const Color(0x00000000),
-                onPressed: () => unawaited(
-                  _confirmRemove(
-                    context,
-                    l.titleSeasonOf(title.name, seasonName(season.number, l)),
-                    season.entries,
-                  ),
+          for (final child in children)
+            if (desktop)
+              Align(
+                alignment: AlignmentDirectional.topStart,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: _desktopMaxWidth),
+                  child: child,
                 ),
-              ),
-            ),
-            for (final entry in season.entries)
-              if (entry.done)
-                _DoneRow(
-                  key: ValueKey('done-${entry.id}'),
-                  entry: entry,
-                  names: (_episodeName(entry.item, l), null),
-                  onMore: () => unawaited(_showDownloadActions(context, entry)),
-                )
-              else
-                _ComingRow(
-                  key: ValueKey('coming-${entry.id}'),
-                  entry: entry,
-                  names: (_episodeName(entry.item, l), null),
-                  onMore: () => unawaited(_showDownloadActions(context, entry)),
-                ),
-          ],
+              )
+            else
+              child,
         ],
       ),
     );
@@ -602,9 +694,12 @@ class _Row extends StatelessWidget {
       label: label,
       shape: CardMetrics.radius,
       builder: (context, state) => PressFill(
-        color: state == PressState.pressed || state == PressState.hovered
-            ? colors.foreground.withValues(alpha: .04)
-            : const Color(0x00000000),
+        decoration: BoxDecoration(
+          borderRadius: CardMetrics.radius,
+          color: state == PressState.pressed || state == PressState.hovered
+              ? colors.foreground.withValues(alpha: .04)
+              : const Color(0x00000000),
+        ),
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 8),
           child: Row(

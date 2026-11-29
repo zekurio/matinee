@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Matinee
+GenericName=Media Player
+Comment=Watch your movies and shows from your own server
+Exec=matinee
+Icon=io.github.zekurio.matinee
+Terminal=false
+Categories=AudioVideo;Video;Player;
+Keywords=media;video;movies;tv;streaming;
+StartupNotify=true
+StartupWMClass=io.github.zekurio.matinee

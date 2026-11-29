@@ -22,6 +22,7 @@ class PressIndication extends StatefulWidget {
     required this.builder,
     this.onLongPress,
     this.longPressLabel,
+    this.onHover,
     this.shape = BorderRadius.zero,
     this.label,
     this.value,
@@ -42,6 +43,9 @@ class PressIndication extends StatefulWidget {
   /// reader hears it does.
   final VoidCallback? onLongPress;
   final String? longPressLabel;
+
+  /// A pointer entering and leaving the target, as a browser's `:hover`.
+  final ValueChanged<bool>? onHover;
   final Widget Function(BuildContext, PressState) builder;
   final BorderRadiusGeometry shape;
   final String? label;
@@ -97,6 +101,12 @@ class _PressIndicationState extends State<PressIndication> {
     if (mounted) setState(() => _pressed = false);
   }
 
+  void _hover(bool hovered) {
+    if (!mounted || hovered == _hovered) return;
+    setState(() => _hovered = hovered);
+    widget.onHover?.call(hovered);
+  }
+
   @override
   void dispose() {
     _hold?.cancel();
@@ -135,7 +145,10 @@ class _PressIndicationState extends State<PressIndication> {
         mouseCursor: enabled
             ? SystemMouseCursors.click
             : SystemMouseCursors.basic,
-        onShowHoverHighlight: (value) => setState(() => _hovered = value),
+        // Hover is the pointer's alone, as a browser's `:hover`. The
+        // detector's own hover follows the focus highlight mode, which a
+        // desktop sets to touch at each click to hide its focus rings, so
+        // hover would stop at the first click until a key was pressed.
         onShowFocusHighlight: (value) => setState(() => _focused = value),
         actions: {
           ActivateIntent: CallbackAction<ActivateIntent>(
@@ -145,27 +158,31 @@ class _PressIndicationState extends State<PressIndication> {
             },
           ),
         },
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          excludeFromSemantics: true,
-          onTap: press,
-          onLongPress: enabled ? widget.onLongPress : null,
-          onTapDown: enabled ? (_) => _down() : null,
-          onTapUp: enabled ? (_) => _up() : null,
-          onTapCancel: enabled ? _up : null,
-          child: CustomPaint(
-            foregroundPainter: enabled && _focused && widget.showFocusRing
-                ? _FocusRing(
-                    widget.shape.resolve(Directionality.of(context)),
-                    MatineeTheme.of(context).accent,
-                    widget.focusInsets,
-                  )
-                : null,
-            child: _PressScope(
-              focused: enabled && _focused,
-              state: state,
-              child: Builder(
-                builder: (context) => widget.builder(context, state),
+        child: MouseRegion(
+          onEnter: (_) => _hover(true),
+          onExit: (_) => _hover(false),
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            excludeFromSemantics: true,
+            onTap: press,
+            onLongPress: enabled ? widget.onLongPress : null,
+            onTapDown: enabled ? (_) => _down() : null,
+            onTapUp: enabled ? (_) => _up() : null,
+            onTapCancel: enabled ? _up : null,
+            child: CustomPaint(
+              foregroundPainter: enabled && _focused && widget.showFocusRing
+                  ? _FocusRing(
+                      widget.shape.resolve(Directionality.of(context)),
+                      MatineeTheme.of(context).accent,
+                      widget.focusInsets,
+                    )
+                  : null,
+              child: _PressScope(
+                focused: enabled && _focused,
+                state: state,
+                child: Builder(
+                  builder: (context) => widget.builder(context, state),
+                ),
               ),
             ),
           ),

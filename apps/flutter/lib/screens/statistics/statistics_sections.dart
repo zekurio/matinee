@@ -10,6 +10,7 @@ import '../../api/matinee_api.dart';
 import '../../downloads/downloads.dart' show playbackOptionsProvider;
 import '../../kit/kit.dart';
 import '../../l10n/app_localizations.dart';
+import '../../media/artwork.dart';
 import '../../media/avatar.dart';
 import '../../media/format.dart';
 import '../../router.dart';
@@ -22,40 +23,52 @@ import '../settings/playback_page.dart'
 import '../settings/settings_rows.dart' show Note;
 import '../settings/settings_screen.dart' show SettingsPage;
 
-List<Widget> activitySections(BuildContext context, ServerStats stats) {
+export '../profile/stats.dart' show StatsCell, StatsGrid, StatsOverview;
+
+/// As the web's Activity: the watch time two columns wide with the figures
+/// in the third, then the titles, the genres, who watched, and when.
+List<StatsCell> activitySections(BuildContext context, ServerStats stats) {
   final l = AppLocalizations.of(context);
   return [
-    WatchTimeCard(
-      range: stats.range,
-      unit: stats.unit,
-      watchSeconds: stats.totals.watchSeconds,
-      buckets: stats.buckets,
-      scaleTop: stats.scaleTop,
-    ),
-    StatList(totals: stats.totals, people: stats.viewers),
-    if (stats.titles.isNotEmpty) TopTitles(titles: stats.titles),
-    if (stats.genres.isNotEmpty) Genres(genres: stats.genres),
-    if (stats.users.isNotEmpty)
-      _RankedStats(
-        title: l.webStatsServerViewers,
-        rows: [
-          for (final entry in stats.users)
-            (
-              label: entry.user.name,
-              amount: entry.watchSeconds,
-              value: formatWatchTime(entry.watchSeconds, l),
-              note: null,
-              leading: Avatar(
-                url: entry.user.avatarUrl,
-                name: entry.user.name,
-                size: 20,
-              ),
-              onPressed: () =>
-                  context.push(Routes.userProfile(entry.user.username)),
-            ),
-        ],
+    StatsCell.full(
+      StatsOverview(
+        wide: (fill) => WatchTimeCard(
+          range: stats.range,
+          unit: stats.unit,
+          watchSeconds: stats.totals.watchSeconds,
+          buckets: stats.buckets,
+          scaleTop: stats.scaleTop,
+          fill: fill,
+        ),
+        aside: StatList(totals: stats.totals, people: stats.viewers),
       ),
-    if (stats.activity.isNotEmpty) Activity(activity: stats.activity),
+    ),
+    if (stats.titles.isNotEmpty) StatsCell(TopTitles(titles: stats.titles)),
+    if (stats.genres.isNotEmpty) StatsCell(Genres(genres: stats.genres)),
+    if (stats.users.isNotEmpty)
+      StatsCell(
+        _RankedStats(
+          title: l.webStatsServerViewers,
+          rows: [
+            for (final entry in stats.users)
+              (
+                label: entry.user.name,
+                amount: entry.watchSeconds,
+                value: formatWatchTime(entry.watchSeconds, l),
+                note: null,
+                leading: Avatar(
+                  url: entry.user.avatarUrl,
+                  name: entry.user.name,
+                  size: 20,
+                ),
+                onPressed: () =>
+                    context.push(Routes.userProfile(entry.user.username)),
+              ),
+          ],
+        ),
+      ),
+    if (stats.activity.isNotEmpty)
+      StatsCell(Activity(activity: stats.activity)),
   ];
 }
 
@@ -77,61 +90,180 @@ String _percent(double share, NumberFormat percent) {
 String _encoderName(EncoderCount encoder, AppLocalizations l) =>
     encoder.cpu ? l.webStatsEncoderOnCpu(encoder.label) : encoder.label;
 
-List<Widget> playbackSections(BuildContext context, ServerStats stats) {
+List<StatsCell> playbackSections(BuildContext context, ServerStats stats) {
   final l = AppLocalizations.of(context);
   final percent = NumberFormat.percentPattern(l.localeName);
   final converted = stats.transcoding;
   return [
-    _RankedStats(
-      title: l.webStatsServerMethods,
-      rows: [
-        for (final method in stats.methods)
-          (
-            label: _methodName(method.method, l),
-            amount: method.share,
-            value: formatWatchTime(method.watchSeconds, l),
-            note: _percent(method.share, percent),
-            leading: null,
-            onPressed: null,
-          ),
-      ],
-      // The shares are of the whole already.
-      total: 1,
-    ),
-    if (stats.clients.isNotEmpty)
-      _plays(l.webStatsServerClients, stats.clients, l),
-    if (converted.videoTranscodes == 0 && converted.audioConversions == 0)
-      Note(l.webStatsServerNothingTranscoded),
-    if (converted.encoders.isNotEmpty)
-      _RankedStats(
-        title: l.webStatsServerEncoders,
-        rows: [
-          for (final row in converted.encoders)
-            (
-              label: _encoderName(row, l),
-              amount: row.plays.toDouble(),
-              value: l.webStatsPlays(row.plays),
-              note: null,
-              leading: null,
-              onPressed: null,
-            ),
-        ],
-      ),
-    if (converted.videoCodecs.isNotEmpty)
-      _plays(
-        l.webStatsServerVideoFrom,
-        converted.videoCodecs,
-        l,
-        name: videoCodecName,
-      ),
-    if (converted.audioCodecs.isNotEmpty)
-      _plays(
-        l.webStatsServerAudioFrom,
-        converted.audioCodecs,
-        l,
-        name: audioFormatName,
-      ),
+    for (final section in [
+      if (KitDesktop.of(context))
+        _Methods(methods: stats.methods)
+      else
+        _RankedStats(
+          title: l.webStatsServerMethods,
+          rows: [
+            for (final method in stats.methods)
+              (
+                label: _methodName(method.method, l),
+                amount: method.share,
+                value: formatWatchTime(method.watchSeconds, l),
+                note: _percent(method.share, percent),
+                leading: null,
+                onPressed: null,
+              ),
+          ],
+          // The shares are of the whole already.
+          total: 1,
+        ),
+      if (stats.clients.isNotEmpty)
+        _plays(l.webStatsServerClients, stats.clients, l),
+      if (converted.videoTranscodes == 0 && converted.audioConversions == 0)
+        Note(l.webStatsServerNothingTranscoded),
+      if (converted.encoders.isNotEmpty)
+        _RankedStats(
+          title: l.webStatsServerEncoders,
+          rows: [
+            for (final row in converted.encoders)
+              (
+                label: _encoderName(row, l),
+                amount: row.plays.toDouble(),
+                value: l.webStatsPlays(row.plays),
+                note: null,
+                leading: null,
+                onPressed: null,
+              ),
+          ],
+        ),
+      if (converted.videoCodecs.isNotEmpty)
+        _plays(
+          l.webStatsServerVideoFrom,
+          converted.videoCodecs,
+          l,
+          name: videoCodecName,
+        ),
+      if (converted.audioCodecs.isNotEmpty)
+        _plays(
+          l.webStatsServerAudioFrom,
+          converted.audioCodecs,
+          l,
+          name: audioFormatName,
+        ),
+    ])
+      StatsCell(section),
   ];
+}
+
+/// The web's share of each way the server played: one bar of their watch
+/// time, then a legend of the ways with each one's time and share.
+class _Methods extends StatelessWidget {
+  const _Methods({required this.methods});
+
+  final List<MethodStat> methods;
+
+  /// How much of the accent a way takes, as the web's tones.
+  static double _tone(String method) => switch (method) {
+    PlaybackMethod.direct => 1,
+    PlaybackMethod.remux => .55,
+    _ => .25,
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context);
+    final colors = MatineeTheme.of(context);
+    final percent = NumberFormat.percentPattern(l.localeName);
+    return StatsCard(
+      label: l.webStatsServerMethods,
+      children: [
+        Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 16,
+            children: [
+              ExcludeSemantics(
+                child: ClipRRect(
+                  borderRadius: KitRadius.pill,
+                  child: SizedBox(
+                    height: 6,
+                    child: ColoredBox(
+                      color: colors.foreground.withValues(alpha: .07),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        spacing: 2,
+                        children: [
+                          for (final row in methods)
+                            if (row.watchSeconds > 0)
+                              Expanded(
+                                flex: math.max(1, (row.share * 1000).round()),
+                                child: ColoredBox(
+                                  color: colors.accent.withValues(
+                                    alpha: _tone(row.method),
+                                  ),
+                                ),
+                              ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: 8,
+                children: [
+                  for (final row in methods)
+                    Row(
+                      spacing: 10,
+                      children: [
+                        SizedBox.square(
+                          dimension: 8,
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: colors.accent.withValues(
+                                alpha: _tone(row.method),
+                              ),
+                              borderRadius: const BorderRadius.all(
+                                Radius.circular(2),
+                              ),
+                            ),
+                          ),
+                        ),
+                        Expanded(
+                          child: Text(
+                            _methodName(row.method, l),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: KitText.px13.style(color: colors.foreground),
+                          ),
+                        ),
+                        Text.rich(
+                          TextSpan(
+                            text: '${formatWatchTime(row.watchSeconds, l)} · ',
+                            style: KitText.px13.style(
+                              color: colors.mutedForeground,
+                            ),
+                            children: [
+                              TextSpan(
+                                text: _percent(row.share, percent),
+                                style: KitText.px13.style(
+                                  color: colors.foreground,
+                                  weight: FontWeight.w500,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
 }
 
 _RankedStats _plays(
@@ -217,6 +349,9 @@ class _WatchingNowState extends ConsumerState<WatchingNow> {
         since.clamp(0, _maxEstimateSeconds).toDouble();
   }
 
+  String? _qualityName(List<(String, String)> qualities, String? quality) =>
+      qualities.where((entry) => entry.$1 == quality).firstOrNull?.$2;
+
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
@@ -225,6 +360,7 @@ class _WatchingNowState extends ConsumerState<WatchingNow> {
       l,
       ref.watch(playbackOptionsProvider).value,
     );
+    if (KitDesktop.of(context)) return _desktop(context, l, qualities);
     return StatsCard(
       label: l.webStatsLiveTitle,
       children: [
@@ -237,13 +373,162 @@ class _WatchingNowState extends ConsumerState<WatchingNow> {
               key: ValueKey('${session.user.id}:${session.startedAt}'),
               session: session,
               position: _estimate(session),
-              quality: qualities
-                  .where((entry) => entry.$1 == session.quality)
-                  .firstOrNull
-                  ?.$2,
+              quality: _qualityName(qualities, session.quality),
             ),
         ],
       ],
+    );
+  }
+
+  /// As the web's `WatchingNow`: a heading the size of Home's rows with the
+  /// stream count beside it, over a 2-to-3 column responsive grid of live
+  /// rows with no outer card wrapper, or [StatsEmpty] when nobody is watching.
+  Widget _desktop(
+    BuildContext context,
+    AppLocalizations l,
+    List<(String, String)> qualities,
+  ) {
+    final colors = MatineeTheme.of(context);
+    final data = widget.data;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          spacing: 10,
+          children: [
+            Semantics(
+              header: true,
+              child: Text(
+                l.webStatsLiveTitle,
+                style: KitText.xl
+                    .style(color: colors.foreground, weight: FontWeight.w600)
+                    .copyWith(letterSpacing: KitText.xl.size * -.025),
+              ),
+            ),
+            if (data.sessions.isNotEmpty)
+              Text(
+                l.webStatsLiveStreams(data.streams),
+                style: KitText.sm.style(color: colors.mutedForeground),
+              ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        if (data.sessions.isEmpty)
+          StatsEmpty(
+            icon: Lucide.tvPlay,
+            title: l.webStatsLiveEmpty,
+            message: l.webStatsLiveEmptyHint,
+          )
+        else
+          LayoutBuilder(
+            builder: (context, constraints) {
+              // Matches the web's `md:grid-cols-2 2xl:grid-cols-3`.
+              final columns = constraints.maxWidth >= 1408
+                  ? 3
+                  : constraints.maxWidth >= 656
+                  ? 2
+                  : 1;
+              final rows = <Widget>[];
+              for (
+                var start = 0;
+                start < data.sessions.length;
+                start += columns
+              ) {
+                final slice = data.sessions.sublist(
+                  start,
+                  math.min(start + columns, data.sessions.length),
+                );
+                rows.add(
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    spacing: 40,
+                    children: [
+                      for (final session in slice)
+                        Expanded(
+                          child: _NowPlayingRow(
+                            key: ValueKey(
+                              '${session.user.id}:${session.startedAt}',
+                            ),
+                            session: session,
+                            position: _estimate(session),
+                            quality: _qualityName(qualities, session.quality),
+                            desktop: true,
+                          ),
+                        ),
+                      for (var pad = slice.length; pad < columns; pad++)
+                        const Expanded(child: SizedBox.shrink()),
+                    ],
+                  ),
+                );
+              }
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: 16,
+                children: rows,
+              );
+            },
+          ),
+      ],
+    );
+  }
+}
+
+/// The web's `StatsEmpty`, compact: the icon on a tile, what will show,
+/// and a line on when.
+class StatsEmpty extends StatelessWidget {
+  const StatsEmpty({
+    super.key,
+    required this.icon,
+    required this.title,
+    this.message,
+  });
+
+  final String icon;
+  final String title;
+  final String? message;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = MatineeTheme.of(context);
+    final message = this.message;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
+      child: Column(
+        children: [
+          DecoratedBox(
+            decoration: BoxDecoration(
+              color: colors.muted,
+              borderRadius: KitRadius.control,
+            ),
+            child: SizedBox.square(
+              dimension: 36,
+              child: Center(
+                child: KitIcon(icon, size: 20, color: colors.foreground),
+              ),
+            ),
+          ),
+          const SizedBox(height: 20),
+          Semantics(
+            header: true,
+            child: Text(
+              title,
+              textAlign: TextAlign.center,
+              style: KitText.base.style(
+                color: colors.foreground,
+                weight: FontWeight.w600,
+              ),
+            ),
+          ),
+          if (message != null) ...[
+            const SizedBox(height: 8),
+            Text(
+              message,
+              textAlign: TextAlign.center,
+              style: KitText.sm.style(color: colors.mutedForeground),
+            ),
+          ],
+        ],
+      ),
     );
   }
 }
@@ -328,6 +613,7 @@ class _NowPlayingRow extends StatelessWidget {
     required this.session,
     required this.position,
     required this.quality,
+    this.desktop = false,
   });
 
   final NowPlaying session;
@@ -337,6 +623,9 @@ class _NowPlayingRow extends StatelessWidget {
 
   /// The stream's quality, worded, when it has one.
   final String? quality;
+
+  /// Whether this sits in the desktop's borderless responsive grid.
+  final bool desktop;
 
   @override
   Widget build(BuildContext context) {
@@ -350,6 +639,177 @@ class _NowPlayingRow extends StatelessWidget {
     final at = duration == null ? position : math.min(position, duration);
     final muted = KitText.xs.style(color: colors.mutedForeground);
     final lines = [?_videoLine(session, quality, l), ?_audioLine(session, l)];
+    final titleText = names == null
+        ? l.webStatsLiveGone
+        : code == null
+        ? names.title
+        : names.showName;
+    final status = session.paused
+        ? Text(
+            l.webStatsLivePaused,
+            style: KitText.xs
+                .style(color: colors.warning)
+                .copyWith(fontWeight: FontWeight.w600),
+          )
+        : Text(
+            duration == null
+                ? _liveTime(at, l)
+                : l.webStatsLiveLeft(_liveTime(math.max(0, duration - at), l)),
+            style: muted,
+          );
+    final target = item?.title;
+    if (desktop) {
+      final poster = item?.title?.images.poster;
+      final art = SizedBox(
+        width: 64,
+        child: ArtFrame(
+          toneKey: item?.title?.id ?? session.user.id,
+          aspectRatio: CardMetrics.poster,
+          children: [
+            if (poster != null)
+              Picture([ArtSource(poster)])
+            else
+              Center(
+                child: KitIcon(
+                  Lucide.film,
+                  size: 16,
+                  color: colors.mutedForeground.withValues(alpha: .4),
+                ),
+              ),
+            if (session.paused)
+              const ColoredBox(
+                color: Color(0x8C000000),
+                child: Center(
+                  child: KitIcon(
+                    Lucide.pause,
+                    size: 20,
+                    color: Color(0xFFFFFFFF),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      );
+      final titleWidget = Text(
+        titleText,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: KitText.sm.style(
+          color: colors.foreground,
+          weight: FontWeight.w500,
+        ),
+      );
+      final metaParts = [
+        if (names != null && code != null) '$code · ${names.title}',
+        ?session.client,
+      ];
+      return Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: 12,
+        children: [
+          if (target == null)
+            art
+          else
+            PressIndication(
+              onPressed: () => context.push(Routes.title(target.id)),
+              shape: CardMetrics.radius,
+              builder: (context, state) => art,
+            ),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: 2,
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.baseline,
+                  textBaseline: TextBaseline.alphabetic,
+                  spacing: 12,
+                  children: [
+                    Expanded(
+                      child: target == null
+                          ? titleWidget
+                          : PressIndication(
+                              onPressed: () =>
+                                  context.push(Routes.title(target.id)),
+                              shape: const BorderRadius.all(Radius.circular(4)),
+                              builder: (context, state) => Text(
+                                titleText,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: KitText.sm
+                                    .style(
+                                      color: colors.foreground,
+                                      weight: FontWeight.w500,
+                                    )
+                                    .copyWith(
+                                      decoration: state == PressState.idle
+                                          ? null
+                                          : TextDecoration.underline,
+                                    ),
+                              ),
+                            ),
+                    ),
+                    status,
+                  ],
+                ),
+                Row(
+                  spacing: 6,
+                  children: [
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 160),
+                      child: PressIndication(
+                        onPressed: () => context.push(
+                          Routes.userProfile(session.user.username),
+                        ),
+                        shape: const BorderRadius.all(Radius.circular(4)),
+                        builder: (context, state) => Row(
+                          mainAxisSize: MainAxisSize.min,
+                          spacing: 6,
+                          children: [
+                            Avatar(
+                              url: session.user.avatarUrl,
+                              name: name,
+                              size: 16,
+                            ),
+                            Flexible(
+                              child: Text(
+                                name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: muted.copyWith(
+                                  decoration: state == PressState.idle
+                                      ? null
+                                      : TextDecoration.underline,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    if (metaParts.isNotEmpty)
+                      Expanded(
+                        child: Text(
+                          '· ${metaParts.join(' · ')}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: muted,
+                        ),
+                      ),
+                  ],
+                ),
+                if (duration != null && duration > 0)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 6),
+                    child: WatchProgressBar(progress: at / duration, inset: 0),
+                  ),
+                for (final line in lines) _StreamRow(line: line),
+              ],
+            ),
+          ),
+        ],
+      );
+    }
     final row = Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
       child: Row(
@@ -369,32 +829,13 @@ class _NowPlayingRow extends StatelessWidget {
                   children: [
                     Expanded(
                       child: Text(
-                        names == null
-                            ? l.webStatsLiveGone
-                            : code == null
-                            ? names.title
-                            : names.showName,
+                        titleText,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: KitText.base.style(color: colors.foreground),
                       ),
                     ),
-                    if (session.paused)
-                      Text(
-                        l.webStatsLivePaused,
-                        style: KitText.xs
-                            .style(color: colors.warning)
-                            .copyWith(fontWeight: FontWeight.w600),
-                      )
-                    else
-                      Text(
-                        duration == null
-                            ? _liveTime(at, l)
-                            : l.webStatsLiveLeft(
-                                _liveTime(math.max(0, duration - at), l),
-                              ),
-                        style: muted,
-                      ),
+                    status,
                   ],
                 ),
                 Text(
@@ -419,7 +860,6 @@ class _NowPlayingRow extends StatelessWidget {
         ],
       ),
     );
-    final target = item?.title;
     return target == null
         ? row
         : PressIndication(
@@ -488,8 +928,11 @@ class _StreamRow extends StatelessWidget {
   }
 }
 
-List<Widget> librarySections(BuildContext context, LibraryStats stats) {
+/// As the web's Library: the growth line chart beside the titled Totals
+/// figures across the page, then a card for the libraries and each quality.
+List<StatsCell> librarySections(BuildContext context, LibraryStats stats) {
   final l = AppLocalizations.of(context);
+  final desktop = KitDesktop.of(context);
   final count = NumberFormat.decimalPattern(l.localeName);
   final totals = stats.totals;
   final arrived = stats.arrived;
@@ -500,88 +943,182 @@ List<Widget> librarySections(BuildContext context, LibraryStats stats) {
     StatsRange.value365d => l.webStatsLibraryAdded365d,
     _ => l.webStatsLibraryAddedAll,
   };
+  final growth = stats.growth.isEmpty
+      ? null
+      : (bool fill) => StatsTrendCard(
+          label: added,
+          total: l.webStatsFiles(totals.files),
+          totalNote: _arrivals(
+            arrived.movies,
+            arrived.episodes,
+            arrived.sizeBytes,
+            l,
+          ),
+          // Counts of files on the server's scale, as a line: from zero, a
+          // library that grew by little would sit flat along the top.
+          line: true,
+          bottom: stats.growthScale.bottom.toDouble(),
+          top: stats.growthScale.top.toDouble(),
+          fill: fill,
+          points: [
+            for (final bucket in stats.growth)
+              (
+                label: bucketName(bucket.start, stats.unit, l, l.localeName),
+                detail: l.webStatsFiles(bucket.totalFiles),
+                note: _growthNote(bucket, l),
+                value: bucket.totalFiles.toDouble(),
+              ),
+          ],
+        );
+  final figures = _Figures(
+    title: l.webStatsLibraryTotals,
+    figures: [
+      (Lucide.film, l.webStatsLibraryMovies, count.format(totals.movies)),
+      (Lucide.tvMinimal, l.webStatsLibraryShows, count.format(totals.shows)),
+      (Lucide.tvPlay, l.webStatsLibraryEpisodes, count.format(totals.episodes)),
+      (
+        Lucide.hardDrive,
+        l.webStatsLibrarySize,
+        formatBytes(totals.sizeBytes.round(), l),
+      ),
+      (
+        Lucide.clock,
+        l.webStatsLibraryRunningTime,
+        formatWatchTime(totals.durationSeconds, l),
+      ),
+    ],
+  );
   return [
-    StatsCard(
-      children: [
-        _StatRow(
-          label: l.webStatsLibraryMovies,
-          value: count.format(totals.movies),
-        ),
-        _StatRow(
-          label: l.webStatsLibraryShows,
-          value: count.format(totals.shows),
-        ),
-        _StatRow(
-          label: l.webStatsLibraryEpisodes,
-          value: count.format(totals.episodes),
-        ),
-        _StatRow(
-          label: l.webStatsLibrarySize,
-          value: formatBytes(totals.sizeBytes.round(), l),
-        ),
-        _StatRow(
-          label: l.webStatsLibraryRunningTime,
-          value: formatWatchTime(totals.durationSeconds, l),
-        ),
-      ],
-    ),
-    if (stats.growth.isNotEmpty)
-      StatsTrendCard(
-        label: added,
-        total: l.webStatsFiles(totals.files),
-        totalNote: _arrivals(
-          arrived.movies,
-          arrived.episodes,
-          arrived.sizeBytes,
-          l,
-        ),
-        // Counts of files on the server's scale, as a line: from zero, a
-        // library that grew by little would sit flat along the top.
-        line: true,
-        bottom: stats.growthScale.bottom.toDouble(),
-        top: stats.growthScale.top.toDouble(),
-        points: [
-          for (final bucket in stats.growth)
-            (
-              label: bucketName(bucket.start, stats.unit, l, l.localeName),
-              detail: l.webStatsFiles(bucket.totalFiles),
-              note: _growthNote(bucket, l),
-              value: bucket.totalFiles.toDouble(),
+    // The growth beside the titled Totals card, as Activity has its watch time.
+    if (desktop)
+      StatsCell.full(
+        growth == null
+            ? Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: IntrinsicWidth(child: figures),
+              )
+            : StatsOverview(wide: growth, aside: figures),
+      )
+    else ...[
+      StatsCell.full(
+        StatsCard(
+          label: l.webStatsLibraryTotals,
+          children: [
+            _StatRow(
+              label: l.webStatsLibraryMovies,
+              value: count.format(totals.movies),
             ),
-        ],
-      ),
-    if (stats.libraries.isNotEmpty)
-      _RankedStats(
-        title: l.webStatsLibraryLibraries,
-        // Each opens its library's titles in Media, as the web's library
-        // row opens the library's page.
-        onRow: (ref, context, index) =>
-            _openLibrary(ref, context, stats.libraries[index].id),
-        rows: [
-          // Largest first, as the server orders them.
-          for (final library in stats.libraries)
-            (
-              label: library.name,
-              amount: library.sizeBytes,
-              value: formatBytes(library.sizeBytes.round(), l),
-              note: library.kind == LibraryKind.movies
-                  ? l.statsMovieCount(library.titles)
-                  : l.webStatsShows(library.titles),
-              leading: null,
-              onPressed: null,
+            _StatRow(
+              label: l.webStatsLibraryShows,
+              value: count.format(totals.shows),
             ),
-        ],
+            _StatRow(
+              label: l.webStatsLibraryEpisodes,
+              value: count.format(totals.episodes),
+            ),
+            _StatRow(
+              label: l.webStatsLibrarySize,
+              value: formatBytes(totals.sizeBytes.round(), l),
+            ),
+            _StatRow(
+              label: l.webStatsLibraryRunningTime,
+              value: formatWatchTime(totals.durationSeconds, l),
+            ),
+          ],
+        ),
       ),
-    // In the server's order, under its names.
-    if (stats.resolutions.isNotEmpty)
-      _quality(l.webStatsLibraryResolution, stats.resolutions, l),
-    if (stats.dynamicRange.isNotEmpty)
-      _quality(l.webStatsLibraryDynamicRange, stats.dynamicRange, l),
-    if (stats.videoCodecs.isNotEmpty)
-      _quality(l.webStatsLibraryVideoCodecs, stats.videoCodecs, l),
-    if (stats.audioCodecs.isNotEmpty)
-      _quality(l.webStatsLibraryAudioCodecs, stats.audioCodecs, l),
+      if (growth != null) StatsCell.full(growth(false)),
+    ],
+    for (final section in [
+      if (stats.libraries.isNotEmpty)
+        _RankedStats(
+          title: l.webStatsLibraryLibraries,
+          // Each opens its library's titles in Media, as the web's library
+          // row opens the library's page.
+          onRow: (ref, context, index) =>
+              _openLibrary(ref, context, stats.libraries[index].id),
+          rows: [
+            // Largest first, as the server orders them.
+            for (final library in stats.libraries)
+              (
+                label: library.name,
+                amount: library.sizeBytes,
+                value: formatBytes(library.sizeBytes.round(), l),
+                note: library.kind == LibraryKind.movies
+                    ? l.statsMovieCount(library.titles)
+                    : l.webStatsShows(library.titles),
+                leading: desktop
+                    ? KitIcon(
+                        library.kind == LibraryKind.movies
+                            ? Lucide.film
+                            : Lucide.tvMinimal,
+                        size: 16,
+                        color: MatineeTheme.of(context).mutedForeground,
+                      )
+                    : null,
+                onPressed: null,
+              ),
+          ],
+        ),
+      // In the server's order, under its names.
+      if (stats.resolutions.isNotEmpty)
+        _quality(l.webStatsLibraryResolution, stats.resolutions, l),
+      if (stats.dynamicRange.isNotEmpty)
+        _quality(l.webStatsLibraryDynamicRange, stats.dynamicRange, l),
+      if (stats.videoCodecs.isNotEmpty)
+        _quality(l.webStatsLibraryVideoCodecs, stats.videoCodecs, l),
+      if (stats.audioCodecs.isNotEmpty)
+        _quality(l.webStatsLibraryAudioCodecs, stats.audioCodecs, l),
+    ])
+      StatsCell(section),
   ];
+}
+
+/// The web's titled `StatFigures`: a [StatsCard] section whose rows each show
+/// an icon, what it counts, and the figure.
+class _Figures extends StatelessWidget {
+  const _Figures({required this.title, required this.figures});
+
+  final String title;
+  final List<(String, String, String)> figures;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = MatineeTheme.of(context);
+    return StatsCard(
+      label: title,
+      children: [
+        for (final (index, (icon, label, value)) in figures.indexed) ...[
+          if (index > 0) statsRowDivider(context),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            child: Row(
+              spacing: 14,
+              children: [
+                KitIcon(icon, size: 20, color: colors.mutedForeground),
+                Expanded(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: statsRowStyle(context, color: colors.foreground),
+                  ),
+                ),
+                Text(
+                  value,
+                  style: statsRowStyle(
+                    context,
+                    color: colors.foreground,
+                    weight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ],
+    );
+  }
 }
 
 String _arrivals(int movies, int episodes, double bytes, AppLocalizations l) {
@@ -625,40 +1162,60 @@ _RankedStats _quality(
   ],
 );
 
-List<Widget> leaderboardSections(BuildContext context, Leaderboard data) {
+/// As the web's Leaderboard: whether the viewer is on it above, then a
+/// card for each board.
+List<StatsCell> leaderboardSections(BuildContext context, Leaderboard data) {
   final l = AppLocalizations.of(context);
+  final desktop = KitDesktop.of(context);
   return [
     if (!data.sharing)
-      _PrivateNote(
-        onShare: () =>
-            context.push(Routes.settingsPage(SettingsPage.account.key)),
+      StatsCell.full(
+        _PrivateNote(
+          onShare: () =>
+              context.push(Routes.settingsPage(SettingsPage.account.key)),
+        ),
       ),
     for (final board in data.boards)
-      StatsCard(
-        label: metricName(board.metric, l),
-        children: [
-          if (board.entries.isEmpty)
-            _StatRow(label: _emptyBoard(board.metric, l))
-          else
-            Padding(
-              padding: const EdgeInsets.fromLTRB(8, 4, 8, 8),
-              child: Column(
-                spacing: 4,
-                children: [
-                  // The person's own neighbourhood, set off when it
-                  // doesn't carry straight on from the top places.
-                  for (final entry in board.entries)
-                    Padding(
-                      padding: EdgeInsets.only(top: entry.apart ? 6 : 0),
-                      child: LeaderboardPlace(
-                        place: entry,
-                        value: metricValue(board.metric, entry.value, l),
+      StatsCell(
+        StatsCard(
+          label: metricName(board.metric, l),
+          children: [
+            if (board.entries.isEmpty && desktop)
+              Padding(
+                padding: const EdgeInsets.all(16),
+                child: Text(
+                  _emptyBoard(board.metric, l),
+                  style: KitText.px13.style(
+                    color: MatineeTheme.of(context).mutedForeground,
+                  ),
+                ),
+              )
+            else if (board.entries.isEmpty)
+              _StatRow(label: _emptyBoard(board.metric, l))
+            else
+              Padding(
+                // The web's places, 8 in from the card's edges.
+                padding: desktop
+                    ? const EdgeInsets.fromLTRB(8, 16, 8, 16)
+                    : const EdgeInsets.fromLTRB(8, 4, 8, 8),
+                child: Column(
+                  spacing: desktop ? 0 : 4,
+                  children: [
+                    // The person's own neighbourhood, set off when it
+                    // doesn't carry straight on from the top places.
+                    for (final entry in board.entries)
+                      Padding(
+                        padding: EdgeInsets.only(top: entry.apart ? 6 : 0),
+                        child: LeaderboardPlace(
+                          place: entry,
+                          value: metricValue(board.metric, entry.value, l),
+                        ),
                       ),
-                    ),
-                ],
+                  ],
+                ),
               ),
-            ),
-        ],
+          ],
+        ),
       ),
   ];
 }
@@ -769,15 +1326,20 @@ class _RankedStats extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final desktop = KitDesktop.of(context);
     final scale =
         total ?? rows.fold<double>(0, (top, row) => math.max(top, row.amount));
+    // A desktop's rows run edge to edge with a line between each, as the
+    // web's; they draw no bars for a list without a whole to measure by,
+    // as a list cut to its top rows, or of genres that overlap.
+    final bars = !desktop || total != null;
     Widget row(int index, _RankedRow entry) {
       final stat = _StatRow(
         label: entry.label,
         note: entry.note,
         value: entry.value,
         leading: entry.leading,
-        fraction: scale == 0 ? 0 : entry.amount / scale,
+        fraction: bars ? (scale == 0 ? 0 : entry.amount / scale) : null,
       );
       // A row's own tap, as a viewer's to their profile, or the list's.
       final byIndex = onRow;
@@ -799,7 +1361,12 @@ class _RankedStats extends ConsumerWidget {
 
     return StatsCard(
       label: title,
-      children: [for (final (index, entry) in rows.indexed) row(index, entry)],
+      children: [
+        for (final (index, entry) in rows.indexed) ...[
+          if (desktop && index > 0) statsRowDivider(context),
+          row(index, entry),
+        ],
+      ],
     );
   }
 }
@@ -822,9 +1389,12 @@ class _StatRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = MatineeTheme.of(context);
-    final labelStyle = KitText.base.style(color: colors.foreground);
+    final labelStyle = statsRowStyle(context, color: colors.foreground);
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+      padding: EdgeInsets.symmetric(
+        horizontal: 16,
+        vertical: KitDesktop.of(context) ? 12 : 10,
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: 6,
@@ -839,20 +1409,16 @@ class _StatRow extends StatelessWidget {
                   children: [
                     Text(label, style: labelStyle),
                     if (note case final note?)
-                      Text(
-                        note,
-                        style: KitText.xs.style(color: colors.mutedForeground),
-                      ),
+                      Text(note, style: statsNoteStyle(context)),
                   ],
                 ),
               ),
+              // The value at the end, at its own width, as the web's
+              // `shrink-0`; the label takes the rest of the row.
               if (value case final value?)
-                Flexible(
-                  child: Text(
-                    value,
-                    textAlign: TextAlign.end,
-                    style: labelStyle.copyWith(fontWeight: FontWeight.w600),
-                  ),
+                Text(
+                  value,
+                  style: labelStyle.copyWith(fontWeight: FontWeight.w600),
                 ),
             ],
           ),

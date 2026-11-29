@@ -37,6 +37,8 @@ jobs:
       db: ${{ steps.changes.outputs.db }}
       flutter: ${{ steps.changes.outputs.flutter }}
       flutter_ios: ${{ steps.changes.outputs.flutter_ios }}
+      flutter_macos: ${{ steps.changes.outputs.flutter_macos }}
+      flutter_windows: ${{ steps.changes.outputs.flutter_windows }}
       nix: ${{ steps.changes.outputs.nix }}
 
     steps:
@@ -50,7 +52,7 @@ jobs:
 
       - name: find the checks to run
         id: changes
-        run: node tools/ci/changes.mjs pnpm shell db flutter flutter_ios nix
+        run: node tools/ci/changes.mjs pnpm shell db flutter flutter_ios flutter_macos flutter_windows nix
         env:
           GITHUB_EVENT_NAME: ${{ github.event_name }}
           BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
@@ -105,6 +107,47 @@ jobs:
             .github/workflows/ci.yml
             !**/*.md
             !apps/flutter/android/**
+            !apps/flutter/linux/**
+            !apps/flutter/macos/**
+            !apps/flutter/windows/**
+            !apps/flutter/test/**
+          # The macOS desktop runner shares the iOS Pigeon/MpvEngine Swift
+          # files and ios/version.sh, so ios/** changes run it too.
+          PATHS_FLUTTER_MACOS: |
+            apps/flutter/**
+            apps/web/src/i18n/locales/en/*.ts
+            apps/web/src/i18n/locales/de/*.ts
+            packages/contracts/**
+            apps/server/scripts/**
+            package.json
+            tools/lib.mjs
+            tools/ci/**
+            tools/codegen/**
+            .github/workflows/ci.yml
+            !**/*.md
+            !apps/flutter/android/**
+            !apps/flutter/linux/**
+            !apps/flutter/tvos/**
+            !apps/flutter/windows/**
+            !apps/flutter/test/**
+          # The Windows desktop runner and its pinned libmpv fetcher.
+          PATHS_FLUTTER_WINDOWS: |
+            apps/flutter/**
+            apps/web/src/i18n/locales/en/*.ts
+            apps/web/src/i18n/locales/de/*.ts
+            packages/contracts/**
+            apps/server/scripts/**
+            package.json
+            tools/lib.mjs
+            tools/ci/**
+            tools/codegen/**
+            .github/workflows/ci.yml
+            !**/*.md
+            !apps/flutter/android/**
+            !apps/flutter/ios/**
+            !apps/flutter/linux/**
+            !apps/flutter/macos/**
+            !apps/flutter/tvos/**
             !apps/flutter/test/**
           # What nix/source.nix gives the package, and the nix files.
           PATHS_NIX: |
@@ -279,8 +322,8 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-pub-
 
-      - name: analyze, format check, test, android tests, and build debug apk
-        run: nix develop .#flutter -c bash -euo pipefail -c 'just flutter check && just flutter android-test && just flutter build'
+      - name: analyze, format check, test, android tests, and build apk and linux
+        run: nix develop .#flutter -c bash -euo pipefail -c 'just flutter check && just flutter android-test && just flutter build && just flutter linux'
 
   flutter-ios:
     name: flutter ios build
@@ -391,6 +434,78 @@ jobs:
         working-directory: apps/flutter
         run: sh ios/version.sh --check ../../package.json build/tvos-derived/Build/Products/Release-appletvos/Runner.app/Info.plist
 
+  flutter-macos:
+    name: flutter macos build
+    needs: changes
+    if: needs.changes.outputs.flutter_macos == 'true' && github.event_name != 'push'
+    runs-on: macos-26
+    timeout-minutes: 45
+
+    steps:
+      - name: checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: select xcode
+        run: |
+          sudo xcode-select --switch /Applications/Xcode.app/Contents/Developer
+          xcodebuild -version
+
+      - name: set up flutter
+        uses: subosito/flutter-action@1508160852fb97248640997f7cfb38da241df0ba # v2.9.1
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+
+      - name: build debug macos app
+        working-directory: apps/flutter
+        run: flutter build macos --debug
+
+      - name: check app version
+        working-directory: apps/flutter
+        run: sh ios/version.sh --check ../../package.json build/macos/Build/Products/Debug/Matinee.app/Contents/Info.plist
+
+  flutter-windows:
+    name: flutter windows build
+    needs: changes
+    if: needs.changes.outputs.flutter_windows == 'true' && github.event_name != 'push'
+    runs-on: windows-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: set up node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+
+      - name: set up flutter
+        uses: subosito/flutter-action@1508160852fb97248640997f7cfb38da241df0ba # v2.9.1
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+
+      - name: fetch libmpv for windows
+        run: node tools/ci/mpv-windows.mjs
+
+      - name: build debug windows app
+        working-directory: apps/flutter
+        run: flutter build windows --debug
+
+      - name: verify windows bundle
+        shell: pwsh
+        working-directory: apps/flutter
+        run: |
+          if (-not (Test-Path "build/windows/x64/runner/Debug/matinee.exe")) { throw "matinee.exe missing" }
+          if (-not (Test-Path "build/windows/x64/runner/Debug/libmpv-2.dll")) { throw "libmpv-2.dll missing" }
+
   nix:
     name: nix flake check
     needs: changes
@@ -454,7 +569,18 @@ jobs:
   ci:
     name: ci
     needs:
-      [changes, checks, shellcheck, db, flutter, flutter-ios, flutter-tvos, nix]
+      [
+        changes,
+        checks,
+        shellcheck,
+        db,
+        flutter,
+        flutter-ios,
+        flutter-tvos,
+        flutter-macos,
+        flutter-windows,
+        nix,
+      ]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5

@@ -5,7 +5,7 @@ README.md introduces the project, and CONTRIBUTING.md sets up the dev
 shell. Each app's README has the rest: `apps/server/README.md` for
 hosting, NixOS included, configuration, auth, and how the server behaves,
 `apps/web/README.md` for the web app and its translations, and
-`apps/flutter/README.md` for the app for phones, tablets, and TVs.
+`apps/flutter/README.md` for the app for desktop, phones, tablets, and TVs.
 
 ## Repository map
 
@@ -37,22 +37,26 @@ hosting, NixOS included, configuration, auth, and how the server behaves,
 - `brand/`: the logo, the wordmark, and the app icons, with the
   scripts that draw the wordmark and render their PNGs, the web app's
   favicon, and `apps/web/src/components/logo.gen.ts`. See `brand/README.md`.
-- `apps/flutter`: the app for phones, tablets, and TVs, one Flutter
-  codebase with each platform's player behind the Flutter view. It ships
-  for Android, Android tablets, and Android TV. Its iPhone and iPad side,
-  `ios/Runner`, compiles in CI and has run on simulators, but not yet on
-  a device. Its Apple TV side, `tvos/`, builds on Plezy's tvOS engine and
-  shares `ios/Runner`'s player. CI compiles it, and nobody has run it
-  yet. Generated files (`lib/api`, theme presets, Lucide icons, logo, and
-  shared strings) regenerate through `pnpm codegen` and verify through
-  `pnpm codegen:check`. Screens build from `lib/kit`, its port of the web
-  app's kit; only the kit and `lib/app.dart` import Material or Cupertino,
-  and `test/kit_boundary_test.dart` holds that. Strings live in ARB files
-  in `lib/l10n`. See `apps/flutter/AGENTS.md` and `apps/flutter/README.md`.
+- `apps/flutter`: the app for desktop (Linux, macOS, Windows), phones,
+  tablets, and TVs, one Flutter codebase with native libmpv playback on
+  every platform. It ships for Android, Android tablets, and Android TV,
+  and builds for Linux (GTK + libmpv, also packaged as `.#matinee-desktop`),
+  macOS (AppKit + MPVKit), and Windows (Win32 + libmpv). Its iPhone and
+  iPad side, `ios/Runner`, compiles in CI and has run on simulators, but
+  not yet on a device. Its Apple TV side, `tvos/`, builds on Plezy's tvOS
+  engine and shares `ios/Runner`'s player. CI compiles it, and nobody has
+  run it yet. Generated files (`lib/api`, theme presets, Lucide icons,
+  logo, and shared strings) regenerate through `pnpm codegen` and verify
+  through `pnpm codegen:check`. Screens build from `lib/kit`, its port of
+  the web app's kit; only the kit and `lib/app.dart` import Material or
+  Cupertino, and `test/kit_boundary_test.dart` holds that. Strings live in
+  ARB files in `lib/l10n`. See `apps/flutter/AGENTS.md` and
+  `apps/flutter/README.md`.
 - `tools/`: repository tooling, scripts, and custom lint rules. See
   `tools/README.md` for the full command-to-script table:
   - `tools/lib.mjs`: shared zero-dependency Node helpers.
-  - `tools/ci/`: PR/push path-change filter (`changes.mjs`) and its tests.
+  - `tools/ci/`: PR/push path-change filter (`changes.mjs`), its tests, and
+    the pinned Windows libmpv fetcher (`mpv-windows.mjs`).
   - `tools/codegen/`: shared strict CLI/file-sync helper (`lib.mjs`) and
     unified runner (`run.mjs` for `pnpm codegen` / `pnpm codegen:check`).
   - `tools/db/`: Drizzle snapshot, seed, and schema-drift check (`check.mjs`).
@@ -60,9 +64,10 @@ hosting, NixOS included, configuration, auth, and how the server behaves,
     via `tools/oxlint/tsconfig.json` and tested in `matinee/index.test.mjs`.
   - `tools/release/`: scripts behind `just tag` and
     `.github/workflows/release.yml`, on Node's own modules only.
-- `nix/`: the flake's package (`package.nix`), dev shells (`dev-shell.nix`,
-  `flutter.nix`, `dev-postgres.sh`), source filter (`source.nix`), and
-  NixOS module (`module.nix`), with tests in `nix/tests`. A server variable
+- `nix/`: the flake's packages (`package.nix`, `desktop.nix`), dev shells
+  (`dev-shell.nix`, `flutter.nix`, `dev-postgres.sh`), source filter
+  (`source.nix`), and NixOS module (`module.nix`), with tests in
+  `nix/tests`. A server variable
   the module should set for people gets a typed option there; any other
   goes through the module's `settings`, and a secret through `secrets`.
 

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/device.dart';
 import '../../core/session.dart';
 import '../../downloads/download_settings.dart';
 import '../../downloads/downloads.dart';
@@ -81,7 +82,7 @@ class DownloadsPage extends ConsumerWidget {
               title: l.downloadsStorage,
               value: l.downloadsStorageValue(used, free),
             ),
-            if (!off)
+            if (!off && !isDesktopTarget)
               SwitchRow(
                 title: l.downloadsUnmetered,
                 checked: settings.unmeteredOnly,

@@ -165,7 +165,7 @@ class _CatalogPageState extends ConsumerState<_CatalogPage> {
     final sources = [if (backdrop != null) ArtSource(backdrop)];
     final staleNote = detail.stale
         ? Padding(
-            padding: const EdgeInsets.symmetric(horizontal: CardMetrics.gutter),
+            padding: EdgeInsets.symmetric(horizontal: PageGutter.of(context)),
             child: Text(
               l.webCatalogPageStale,
               style: KitText.xs.style(
@@ -225,8 +225,8 @@ class _CatalogPageState extends ConsumerState<_CatalogPage> {
             ),
             if (badgeWord != null)
               Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: CardMetrics.gutter,
+                padding: EdgeInsets.symmetric(
+                  horizontal: PageGutter.of(context),
                 ),
                 child: Align(
                   alignment: AlignmentDirectional.centerStart,
@@ -302,7 +302,7 @@ class _CatalogPageState extends ConsumerState<_CatalogPage> {
     Widget sized(Widget child, double width) =>
         wide ? SizedBox(width: width, child: child) : Expanded(child: child);
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: CardMetrics.gutter),
+      padding: EdgeInsets.symmetric(horizontal: PageGutter.of(context)),
       child: Row(
         spacing: 10,
         children: [
