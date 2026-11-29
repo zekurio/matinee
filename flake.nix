@@ -14,7 +14,10 @@
     { self, nixpkgs }:
     let
       inherit (nixpkgs) lib;
-      systems = [ "x86_64-linux" ];
+      systems = [
+        "x86_64-linux"
+        "aarch64-linux"
+      ];
       forAllSystems = f: lib.genAttrs systems (system: f nixpkgs.legacyPackages.${system});
       packagesFor = pkgs: {
         matinee = pkgs.callPackage ./nix/package.nix { };
@@ -26,7 +29,10 @@
         {
           default = nixpkgs.legacyPackages.${system}.callPackage ./nix/dev-shell.nix { };
         }
-        // import ./nix/flutter.nix { inherit nixpkgs system; }
+        # The Android SDK in the Flutter shell is x86_64 only.
+        // lib.optionalAttrs (system == "x86_64-linux") (
+          import ./nix/flutter.nix { inherit nixpkgs system; }
+        )
       );
 
       overlays.default = final: _prev: packagesFor final;

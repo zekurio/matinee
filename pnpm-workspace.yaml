@@ -28,6 +28,6 @@ overrides:
   # deprecated @esbuild-kit packages. Drop this once drizzle-kit stops.
   esbuild: 0.28.2
 
-minimumReleaseAgeExclude:
-  - "@tanstack/query-core@5.106.1"
-  - vite@8.3.6
+# Three days, in minutes: a version has to be out a while before an install
+# picks it up, so a hijacked release has time to be pulled.
+minimumReleaseAge: 4320

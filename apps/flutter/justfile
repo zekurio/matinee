@@ -8,6 +8,10 @@ set shell := ["bash", "-euo", "pipefail", "-c"]
 in_shell := env("MATINEE_FLUTTER_SHELL", "")
 flutter := if in_shell != "" { "flutter" } else { "nix develop ../..#flutter -c flutter" }
 adb := `command -v adb >/dev/null && echo adb || echo nix develop ../..#flutter -c adb`
+# Runs a private recipe of this file with the Flutter shell entered once,
+# for recipes that run several commands.
+self := quote(just_executable()) + " -f " + quote(source_file())
+in_flutter_shell := if in_shell != "" { self } else { "nix develop ../..#flutter -c " + self }
 
 app := "io.github.zekurio.matinee"
 debug_apk := "build/app/outputs/flutter-apk/app-debug.apk"
@@ -50,15 +54,23 @@ api:
 
 # Format the Dart code, except what generators write
 format:
-    {{ flutter }} pub get >/dev/null
-    comm -23 <(git ls-files --cached --others --exclude-standard 'lib/*.dart' 'test/*.dart' | sort) <(git ls-files --deleted 'lib/*.dart' 'test/*.dart' | sort) | grep -Ev '(\.g\.dart|/contract_[a-z]+\.dart)$' | xargs -r {{ if in_shell != "" { "dart" } else { "nix develop ../..#flutter -c dart" } }} format
+    {{ in_flutter_shell }} _format
+
+[private]
+_format:
+    flutter pub get >/dev/null
+    comm -23 <(git ls-files --cached --others --exclude-standard 'lib/*.dart' 'test/*.dart' | sort) <(git ls-files --deleted 'lib/*.dart' 'test/*.dart' | sort) | grep -Ev '(\.g\.dart|/contract_[a-z]+\.dart)$' | xargs -r dart format
 
 # What CI runs: the analyzer, the format check, and the tests
 check:
-    {{ flutter }} pub get >/dev/null
-    {{ flutter }} analyze
-    comm -23 <(git ls-files --cached --others --exclude-standard 'lib/*.dart' 'test/*.dart' | sort) <(git ls-files --deleted 'lib/*.dart' 'test/*.dart' | sort) | grep -Ev '(\.g\.dart|/contract_[a-z]+\.dart)$' | xargs -r {{ if in_shell != "" { "dart" } else { "nix develop ../..#flutter -c dart" } }} format --output=none --set-exit-if-changed
-    {{ flutter }} test
+    {{ in_flutter_shell }} _check
+
+[private]
+_check:
+    flutter pub get >/dev/null
+    flutter analyze
+    comm -23 <(git ls-files --cached --others --exclude-standard 'lib/*.dart' 'test/*.dart' | sort) <(git ls-files --deleted 'lib/*.dart' 'test/*.dart' | sort) | grep -Ev '(\.g\.dart|/contract_[a-z]+\.dart)$' | xargs -r dart format --output=none --set-exit-if-changed
+    flutter test
 
 # Generate the platform channels again after a change in pigeons/
 pigeon:

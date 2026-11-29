@@ -1,37 +1,52 @@
+# Only what fetching the pnpm dependencies and building @matinee/server and
+# @matinee/web read, so a change to the Flutter app, docs, tests, or CI
+# scripts doesn't rebuild the package or miss the binary cache.
 {
   lib,
   root,
 }:
 
 let
-  rootStr = toString root;
-  rootOnly = [
-    ".devenv"
-    ".devenv.flake.nix"
-    ".direnv"
-    ".env"
-    "data"
-    "devenv.local.nix"
-    "nix"
-    "result"
+  inherit (lib) fileset;
+
+  # Build outputs and installed dependencies, at any depth. The filter
+  # prunes them as directories, so nothing walks into node_modules.
+  withoutOutputs = fileset.fromSource (
+    lib.cleanSourceWith {
+      src = root;
+      filter =
+        path: type:
+        !(
+          type == "directory"
+          && builtins.elem (baseNameOf path) [
+            "dist"
+            "node_modules"
+          ]
+        );
+    }
+  );
+
+  included = fileset.unions [
+    (root + "/package.json")
+    (root + "/pnpm-lock.yaml")
+    (root + "/pnpm-workspace.yaml")
+    (root + "/tsconfig.base.json")
+    (root + "/LICENSE")
+    (root + "/packages")
+    (root + "/apps/server")
+    (root + "/apps/web")
   ];
-  anywhere = [
-    ".git"
-    "dist"
-    "node_modules"
+
+  unused = fileset.unions [
+    (fileset.fileFilter (
+      file: file.hasExt "md" || lib.hasSuffix ".test.ts" file.name || lib.hasSuffix ".test.mjs" file.name
+    ) root)
+    (fileset.maybeMissing (root + "/packages/db/src/smoke.ts"))
+    # The Dart API generator, run by `pnpm api:dart`, not the build.
+    (root + "/apps/server/scripts")
   ];
 in
-lib.cleanSourceWith {
-  src = root;
-  filter =
-    path: _type:
-    let
-      name = baseNameOf path;
-      rel = lib.removePrefix "${rootStr}/" path;
-      top = builtins.head (lib.splitString "/" rel);
-    in
-    # Drop build outputs and git metadata at every depth, and local workspace
-    # state or Nix configuration only at the repository root so nested paths
-    # like `src/data/` are never filtered out silently.
-    !(builtins.elem name anywhere) && !(builtins.elem top rootOnly);
+fileset.toSource {
+  inherit root;
+  fileset = fileset.difference (fileset.intersection included withoutOutputs) unused;
 }

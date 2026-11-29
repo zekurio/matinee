@@ -13,6 +13,12 @@ import {
   VERSION,
   versionCode,
 } from "./lib.mjs"
+import {
+  isNewerThan,
+  latestReleaseTag,
+  parseTagArgs,
+  TAG_USAGE,
+} from "./tag.mjs"
 
 test("VERSION enforces semver with minor and patch under 100", () => {
   for (const ok of ["0.0.1", "0.0.12", "1.2.3", "12.99.99"]) {
@@ -98,4 +104,62 @@ test("compareDottedVersion orders numeric segments instead of lexicographic stri
     compareDottedVersion,
   )
   assert.deepEqual(sorted, ["9.1.0", "35.0.0", "36.0.2", "36.0.10"])
+})
+
+test("parseTagArgs takes one version and the flags after it", () => {
+  assert.deepEqual(parseTagArgs(["0.2.0"]), {
+    version: "0.2.0",
+    dryRun: false,
+    allowOlder: false,
+  })
+  assert.deepEqual(parseTagArgs(["0.2.0", "--dry-run"]), {
+    version: "0.2.0",
+    dryRun: true,
+    allowOlder: false,
+  })
+  assert.deepEqual(parseTagArgs(["--allow-older", "0.2.0"]), {
+    version: "0.2.0",
+    dryRun: false,
+    allowOlder: true,
+  })
+  assert.deepEqual(parseTagArgs(["0.2.0", "--dry-run", "--allow-older"]), {
+    version: "0.2.0",
+    dryRun: true,
+    allowOlder: true,
+  })
+})
+
+test("parseTagArgs rejects a missing version, unknown flags, and two versions", () => {
+  assert.throws(() => parseTagArgs([]), { message: TAG_USAGE })
+  assert.throws(() => parseTagArgs(["--dry-run"]), { message: TAG_USAGE })
+  assert.throws(() => parseTagArgs(["--release", "0.2.0"]), {
+    message: /Unknown option --release/,
+  })
+  assert.throws(() => parseTagArgs(["0.1.0", "0.2.0"]), {
+    message: /Give one version, not 0\.1\.0 and 0\.2\.0/,
+  })
+  assert.throws(() => parseTagArgs(["0.2.0", "--dry-run", "--dry-run"]), {
+    message: /--dry-run is given twice/,
+  })
+})
+
+test("latestReleaseTag picks the highest release tag and ignores other tags", () => {
+  assert.equal(latestReleaseTag([]), null)
+  assert.equal(latestReleaseTag([""]), null)
+  assert.equal(latestReleaseTag(["v0.0.11", "v0.0.12"]), "0.0.12")
+  assert.equal(latestReleaseTag(["v0.2.0", "v0.10.0"]), "0.10.0")
+  assert.equal(
+    latestReleaseTag(["nightly", "v0.0.9", "v0.0.12-rc1", "release"]),
+    "0.0.9",
+  )
+})
+
+test("isNewerThan refuses releases that aren't above the latest tag", () => {
+  assert.equal(isNewerThan("0.0.13", "0.0.12"), true)
+  assert.equal(isNewerThan("0.0.12", "0.0.11"), true)
+  assert.equal(isNewerThan("0.10.0", "0.2.0"), true)
+  assert.equal(isNewerThan("0.0.11", "0.0.12"), false)
+  assert.equal(isNewerThan("0.2.0", "0.10.0"), false)
+  assert.equal(isNewerThan("0.0.12", "0.0.12"), false)
+  assert.equal(isNewerThan("0.0.1", null), true)
 })
