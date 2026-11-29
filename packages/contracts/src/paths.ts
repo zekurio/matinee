@@ -75,6 +75,7 @@ export function mediaPlaybackPath(
     audioCodecs?: readonly string[]
     videoCodecs?: readonly string[]
     session?: string
+    keepHdr?: boolean
   },
 ): string {
   const params = new URLSearchParams({
@@ -88,6 +89,7 @@ export function mediaPlaybackPath(
   if (options.videoCodecs) {
     params.set("videoCodecs", options.videoCodecs.join(","))
   }
+  if (options.keepHdr) params.set("keepHdr", "1")
   if (options.session) params.set("session", options.session)
   return `/api/media/${encodeURIComponent(id)}/play?${params}`
 }
@@ -116,6 +118,7 @@ export function mediaHlsPath(
     videoCodecs?: readonly string[]
     session?: string
     subtitle?: string | null
+    keepHdr?: boolean
   },
 ): string {
   const params = new URLSearchParams({
@@ -130,6 +133,7 @@ export function mediaHlsPath(
   if (options.videoCodecs) {
     params.set("videoCodecs", options.videoCodecs.join(","))
   }
+  if (options.keepHdr) params.set("keepHdr", "1")
   if (options.session) params.set("session", options.session)
   return `/api/media/${encodeURIComponent(id)}/hls/main.m3u8?${params}`
 }

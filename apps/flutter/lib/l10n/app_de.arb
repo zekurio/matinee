@@ -2111,5 +2111,22 @@
   "webSettingsSectionTrickplayDescription": "Vorschaubilder auf der Zeitleiste",
   "webSettingsSectionNetworkDescription": "Lokale Netzwerke, Proxys und Upload-Geschwindigkeit",
   "webSettingsSectionJobsDescription": "Hintergrund-Warteschlangen und geplante Aufgaben",
-  "webSettingsSectionBrandingDescription": "Akzentfarbe und Anmeldeseite"
+  "webSettingsSectionBrandingDescription": "Akzentfarbe und Anmeldeseite",
+  "webStatsServerTranscoding": "Transkodierung",
+  "webStatsServerVideoTranscodes": "Video-Transkodierungen",
+  "webStatsServerHardwareShare": "{p1} auf GPU ({p2})",
+  "webStatsServerAudioConversions": "Audio-Umwandlungen",
+  "webStatsServerToneMapped": "HDR-Tone-Mapping",
+  "webStatsServerEncodeTime": "Kodierzeit",
+  "webTitleVersions": "{count, plural, one{{count} Version} other{{count} Versionen}}",
+  "webTitleExtras": "Extras",
+  "webTitleExtraTrailer": "Trailer",
+  "webTitleExtraFeaturette": "Featurette",
+  "webTitleExtraBehindTheScenes": "Hinter den Kulissen",
+  "webTitleExtraDeletedScene": "Gelöschte Szene",
+  "webTitleExtraInterview": "Interview",
+  "webTitleExtraScene": "Szene",
+  "webTitleExtraShort": "Kurzfilm",
+  "webTitleExtraSample": "Ausschnitt",
+  "webTitleExtraOther": "Extra"
 }

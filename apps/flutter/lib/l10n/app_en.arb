@@ -11107,5 +11107,86 @@
   "webSettingsSectionBrandingDescription": "Accent color and login screen",
   "@webSettingsSectionBrandingDescription": {
     "description": "settings.section.branding.description"
+  },
+  "webStatsServerTranscoding": "Transcoding",
+  "@webStatsServerTranscoding": {
+    "description": "stats.server.transcoding"
+  },
+  "webStatsServerVideoTranscodes": "Video transcodes",
+  "@webStatsServerVideoTranscodes": {
+    "description": "stats.server.videoTranscodes"
+  },
+  "webStatsServerHardwareShare": "{p1} on GPU ({p2})",
+  "@webStatsServerHardwareShare": {
+    "description": "stats.server.hardwareShare",
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      },
+      "p2": {
+        "type": "String"
+      }
+    }
+  },
+  "webStatsServerAudioConversions": "Audio conversions",
+  "@webStatsServerAudioConversions": {
+    "description": "stats.server.audioConversions"
+  },
+  "webStatsServerToneMapped": "HDR tone mapped",
+  "@webStatsServerToneMapped": {
+    "description": "stats.server.toneMapped"
+  },
+  "webStatsServerEncodeTime": "Encode time",
+  "@webStatsServerEncodeTime": {
+    "description": "stats.server.encodeTime"
+  },
+  "webTitleVersions": "{count, plural, one{{count} version} other{{count} versions}}",
+  "@webTitleVersions": {
+    "description": "title.versions",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "webTitleExtras": "Extras",
+  "@webTitleExtras": {
+    "description": "title.extras"
+  },
+  "webTitleExtraTrailer": "Trailer",
+  "@webTitleExtraTrailer": {
+    "description": "title.extra.trailer"
+  },
+  "webTitleExtraFeaturette": "Featurette",
+  "@webTitleExtraFeaturette": {
+    "description": "title.extra.featurette"
+  },
+  "webTitleExtraBehindTheScenes": "Behind the scenes",
+  "@webTitleExtraBehindTheScenes": {
+    "description": "title.extra.behind_the_scenes"
+  },
+  "webTitleExtraDeletedScene": "Deleted scene",
+  "@webTitleExtraDeletedScene": {
+    "description": "title.extra.deleted_scene"
+  },
+  "webTitleExtraInterview": "Interview",
+  "@webTitleExtraInterview": {
+    "description": "title.extra.interview"
+  },
+  "webTitleExtraScene": "Scene",
+  "@webTitleExtraScene": {
+    "description": "title.extra.scene"
+  },
+  "webTitleExtraShort": "Short",
+  "@webTitleExtraShort": {
+    "description": "title.extra.short"
+  },
+  "webTitleExtraSample": "Sample",
+  "@webTitleExtraSample": {
+    "description": "title.extra.sample"
+  },
+  "webTitleExtraOther": "Extra",
+  "@webTitleExtraOther": {
+    "description": "title.extra.other"
   }
 }

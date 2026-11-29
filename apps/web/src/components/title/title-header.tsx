@@ -66,13 +66,15 @@ export function TitleHeader(props: {
       props.title.next ? frame(props.title.next.id, "large") : null,
     ),
   )
-  // A movie's files, for the picker one with more than one has.
+  // A movie's main feature files, for the picker one with more than one has.
   const files = useQuery(() =>
     orpc.titles.items.queryOptions({
       input: props.title.kind === "movie" ? { id: props.title.id } : skipToken,
     }),
   )
-  const movieFiles = () => (files.isSuccess ? files.data : [])
+  const movieFiles = createMemo(() =>
+    files.isSuccess ? files.data.filter((file) => file.role === "main") : [],
+  )
   const [picked, setPicked] = createSignal<string>()
   // A movie plays the file picked, else the one the server names.
   const movie = () =>
@@ -272,6 +274,13 @@ function TitleFacts(props: { title: Title; file: MediaItem | null }) {
         </span>
       </Show>
       <Score score={props.title.rating} />
+      <Show when={props.file?.edition}>
+        {(edition) => (
+          <span class="bg-foreground/10 text-foreground/90 rounded px-1.5 text-xs leading-5 font-medium">
+            {edition()}
+          </span>
+        )}
+      </Show>
       <For each={flags()}>
         {(flag) => (
           <span class="bg-foreground/10 text-foreground/90 rounded px-1.5 text-xs leading-5 font-medium">

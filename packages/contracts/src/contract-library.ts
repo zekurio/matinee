@@ -117,14 +117,18 @@ export const titlesContract = oc.tag("Titles").router({
   get: get("/titles/{id}", "title.read").input(IdInput).output(Title),
   /**
    * A title's files in episode order. `season` narrows to one season;
-   * null picks the files without a season number. A POST in REST, since a
-   * query string can't carry that null.
+   * null picks the files without a season number. `extras` narrows to
+   * extras (`true`) or main files (`false`); left out, a `season` filter
+   * keeps main files only, while omitting both returns every file of the
+   * title, main first. A POST in REST, since a query string can't carry
+   * that null.
    */
   items: post("/titles/{id}/items", "title.read")
     .input(
       t.object({
         id: t.uuid(),
         season: t.number().int().min(0).nullable().optional(),
+        extras: t.boolean().optional(),
       }),
     )
     .output(t.array(MediaItem)),

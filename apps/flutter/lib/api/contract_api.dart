@@ -1093,8 +1093,12 @@ final class TitlesApi {
 
   /// The account needs the `title.read` permission, and so does an API token.
   /// `POST /titles/{id}/items`
-  Future<List<MediaItem>> items(String id, {Explicit<int>? season}) {
-    final input = TitlesItemsInput(season: season);
+  Future<List<MediaItem>> items(
+    String id, {
+    Explicit<int>? season,
+    bool? extras,
+  }) {
+    final input = TitlesItemsInput(season: season, extras: extras);
     final body = JsonBody(input.toJson());
     return _transport.call(
       'POST',

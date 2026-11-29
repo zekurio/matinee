@@ -2,11 +2,13 @@ import assert from "node:assert/strict"
 import test from "node:test"
 
 import type { MediaItemRole } from "@matinee/contracts"
-import type { MediaItemRow } from "@matinee/db"
+import type { MediaItemRow, TitleRow } from "@matinee/db"
+
+import { itemLabel } from "./title"
 
 // The module prepares its queries on import; these tests never connect.
 process.env.DATABASE_URL ??= "postgres://localhost/matinee-test"
-const { episodeNeighbours, playedFiles } = await import("./items")
+const { episodeNeighbours, playedFiles, toItem } = await import("./items")
 
 const at = new Date("2024-01-01T00:00:00Z")
 
@@ -16,6 +18,7 @@ function file(
   season: number | null,
   episode: number | null,
   role: MediaItemRole = "main",
+  edition: string | null = null,
 ): MediaItemRow {
   return {
     id,
@@ -26,7 +29,7 @@ function file(
     title: id,
     titleId: "show",
     role,
-    edition: null,
+    edition,
     seasonNumber: season,
     episodeNumber: episode,
     container: "mkv",
@@ -125,4 +128,175 @@ test("files without numbers are each their own episode", () => {
     previous: undefined,
     next: "b",
   })
+})
+
+function titleRow(
+  id: string,
+  kind: "movie" | "show",
+  name: string,
+  year: number | null = 1982,
+): TitleRow {
+  return {
+    id,
+    libraryId: "library",
+    kind,
+    path: name,
+    name,
+    sortName: name.toLowerCase(),
+    originalName: null,
+    originalLanguage: null,
+    year,
+    overview: null,
+    tagline: null,
+    posterId: null,
+    backdropId: null,
+    logoId: null,
+    genres: [],
+    rating: null,
+    contentRating: null,
+    releaseDate: null,
+    status: null,
+    runtimeMinutes: null,
+    studios: [],
+    trailers: [],
+    provider: null,
+    providerId: null,
+    externalIds: {},
+    lockedFields: [],
+    refreshedAt: null,
+    addedAt: at,
+    createdAt: at,
+  }
+}
+
+test("toItem exposes role and edition and incorporates edition into itemLabel", () => {
+  const movieTitle = titleRow("movie", "movie", "Blade Runner", 1982)
+  const details = {
+    progress: new Map(),
+    favorites: new Set<string>(),
+    titles: new Map([[movieTitle.id, movieTitle]]),
+    episodes: new Map(),
+    art: new Map(),
+    states: new Map(),
+  }
+  const directorsCut = toItem(
+    {
+      ...file(
+        "dc",
+        "Blade Runner (1982)/Blade Runner (1982) {edition-Director's Cut}.mkv",
+        null,
+        null,
+        "main",
+        "Director's Cut",
+      ),
+      titleId: movieTitle.id,
+      title: "Blade Runner (1982)",
+    },
+    details,
+  )
+  assert.equal(directorsCut.role, "main")
+  assert.equal(directorsCut.edition, "Director's Cut")
+  assert.equal(directorsCut.label.title, "Blade Runner · Director's Cut")
+
+  const theatrical = toItem(
+    {
+      ...file(
+        "th",
+        "Blade Runner (1982)/Blade Runner (1982).mkv",
+        null,
+        null,
+        "main",
+        null,
+      ),
+      titleId: movieTitle.id,
+      title: "Blade Runner (1982)",
+    },
+    details,
+  )
+  assert.equal(theatrical.role, "main")
+  assert.equal(theatrical.edition, null)
+  assert.equal(theatrical.label.title, "Blade Runner")
+})
+
+test("movie and show extras keep their own file title instead of the title name", () => {
+  const movieTitle = titleRow("movie", "movie", "Blade Runner", 1982)
+  const showTitle = titleRow("show", "show", "Severance", 2022)
+  const details = {
+    progress: new Map(),
+    favorites: new Set<string>(),
+    titles: new Map([
+      [movieTitle.id, movieTitle],
+      [showTitle.id, showTitle],
+    ]),
+    episodes: new Map(),
+    art: new Map(),
+    states: new Map(),
+  }
+  const featurette = toItem(
+    {
+      ...file(
+        "feat",
+        "Blade Runner (1982)/Featurettes/Dangerous Days.mkv",
+        null,
+        null,
+        "featurette",
+      ),
+      titleId: movieTitle.id,
+      title: "Dangerous Days",
+    },
+    details,
+  )
+  assert.equal(featurette.role, "featurette")
+  assert.equal(featurette.label.title, "Dangerous Days")
+  assert.equal(featurette.label.showName, "Blade Runner")
+  assert.equal(featurette.label.code, null)
+
+  const bts = toItem(
+    {
+      ...file(
+        "bts",
+        "Severance/Behind the Scenes/Making the Severed Floor.mkv",
+        null,
+        null,
+        "behind_the_scenes",
+      ),
+      titleId: showTitle.id,
+      title: "Making the Severed Floor",
+    },
+    details,
+  )
+  assert.equal(bts.role, "behind_the_scenes")
+  assert.equal(bts.label.title, "Making the Severed Floor")
+  assert.equal(bts.label.showName, "Severance")
+})
+
+test("itemLabel strips inline edition tags from episode names and appends edition once", () => {
+  const label = itemLabel({
+    relativePath:
+      "Show (2024)/Season 1/Show - S01E01 - Pilot {edition-Extended}.mkv",
+    fileTitle: "Show S01E01",
+    role: "main",
+    edition: "Extended",
+    seasonNumber: 1,
+    episodeNumber: 1,
+    episode: null,
+    title: {
+      id: "show",
+      libraryId: "library",
+      kind: "show",
+      name: "Show",
+      year: 2024,
+      overview: null,
+      images: { poster: null, backdrop: null, logo: null },
+      genres: [],
+      rating: null,
+      contentRating: null,
+      runtimeMinutes: null,
+      originalLanguage: null,
+      favorite: false,
+      watched: false,
+    },
+  })
+  assert.equal(label.title, "Pilot · Extended")
+  assert.equal(label.code, "S01E01")
 })

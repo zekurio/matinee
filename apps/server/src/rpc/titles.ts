@@ -18,6 +18,8 @@ import { placeholders, saveArtwork, toArtwork } from "../media/artwork"
 import {
   episodeOrder,
   inSeason,
+  isExtraFile,
+  isMainFile,
   nextItem,
   notSpecial,
   publicItems,
@@ -271,11 +273,19 @@ export const titles = {
   items: authed.titles.items.handler(async ({ context, input }) => {
     const row = await titleFor(context.user, input.id)
     if (!row) throw notFound("This title isn't in any library.")
+    const roleFilter =
+      input.extras === true
+        ? isExtraFile
+        : input.extras === false || input.season !== undefined
+          ? isMainFile
+          : undefined
     // ACCESS: Files are keyed by the visible title above.
     const rows = await db
       .select()
       .from(mediaItem)
-      .where(and(eq(mediaItem.titleId, row.id), inSeason(input.season)))
+      .where(
+        and(eq(mediaItem.titleId, row.id), roleFilter, inSeason(input.season)),
+      )
       .orderBy(...episodeOrder)
     return publicItems(rows, context.user.id)
   }),

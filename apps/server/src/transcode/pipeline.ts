@@ -107,10 +107,19 @@ export function buildVideoPipeline(
   const { range, type } = videoColorRange(source)
   const isHdr = range === "HDR"
   // Only a base layer of HDR10 or HLG survives an encode; Dolby Vision 5
-  // has neither.
+  // has neither. Keep HDR only when a 10-bit encoder is available.
   const base = isHdr ? baseLayerRange(source, type) : null
+  const hasTenBitEncoder =
+    capabilities.encoders.includes(softwareEncoderName(target.codec)) ||
+    (hardware !== null &&
+      settings.enableHardwareEncoding &&
+      encoderWorks(hardware, target.codec, true))
   const keepHdr =
-    target.keepHdr && base !== null && target.codec !== "h264" && bitDepth >= 10
+    target.keepHdr &&
+    base !== null &&
+    target.codec !== "h264" &&
+    bitDepth >= 10 &&
+    hasTenBitEncoder
   const plan: Plan = {
     source,
     target,

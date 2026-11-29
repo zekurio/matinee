@@ -162,6 +162,8 @@ type LabelSource = Pick<
   | "relativePath"
   | "fileTitle"
   | "title"
+  | "role"
+  | "edition"
   | "seasonNumber"
   | "episodeNumber"
   | "episode"
@@ -170,6 +172,8 @@ type LabelSource = Pick<
 const LABEL_EPISODE = /\bS(\d{1,2})E(\d{1,3})\b/i
 // Release tags and the extension trail the episode name.
 const TRAILER = /\s*(\[.*|\.[a-z0-9]{2,4})$/i
+// Inline edition tags like `{edition-Extended}` or `[edition-Extended]`.
+const EDITION_TAG = /\s*(?:\{edition-[^}]*\}|\[edition-[^\]]*\])/gi
 // Names that say nothing about the episode.
 const PLACEHOLDER = /^(tba|tbd|tbc|untitled|episode \d+)$/i
 const LABEL_SEASON_FOLDER = /^season\s*0*(\d+)$/i
@@ -269,6 +273,7 @@ function labelFromPath(item: LabelSource): ItemLabel {
     // The extension goes first: after `S01E02.mkv` only `.mkv` is left,
     // which the next line would turn into a name.
     .replace(TRAILER, "")
+    .replace(EDITION_TAG, "")
     .replace(/^[\s._-]+/, "")
     .replace(/[._]+/g, " ")
     // Full-width and CJK brackets become parentheses; many UI fonts lack
@@ -307,16 +312,34 @@ export function itemLabel(item: LabelSource): ItemLabel {
     showName: owner.name,
     year,
   }
+  if (item.role !== "main") {
+    return {
+      ...base,
+      title: item.fileTitle,
+      untitled: false,
+      episodeNumber: null,
+      code: null,
+      shortCode: null,
+    }
+  }
+  const withEdition = (name: string) =>
+    item.edition ? `${name} · ${item.edition}` : name
   if (owner.kind === "movie") {
-    return { ...base, title: owner.name, untitled: false, code: null }
+    return {
+      ...base,
+      title: withEdition(owner.name),
+      untitled: false,
+      code: null,
+    }
   }
   const { seasonNumber: season, episodeNumber: number } = item
   if (season === null || number === null) return base
   const name = item.episode?.name?.trim()
   const named = name && !PLACEHOLDER.test(name) ? name : null
+  const episodeTitle = named ?? parsed.title
   return {
     ...base,
-    title: named ?? parsed.title,
+    title: episodeTitle ? withEdition(episodeTitle) : null,
     untitled: !named && parsed.untitled,
     code: `S${pad(String(season))}E${pad(String(number))}`,
     shortCode: `E${pad(String(number))}`,

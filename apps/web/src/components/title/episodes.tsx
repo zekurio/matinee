@@ -18,6 +18,7 @@ import { Skeleton } from "@/kit/skeleton"
 import { seasonName } from "@/lib/media"
 import { errorMessage } from "@/lib/rpc"
 
+import { groupEpisodes } from "./episode-groups"
 import { seasonItemsOptions } from "./title-queries"
 
 /**
@@ -49,6 +50,7 @@ export function ShowEpisodes(props: {
             >
               <EpisodeList
                 titleId={props.title.id}
+                nextId={props.title.next?.id ?? null}
                 season={season.number}
                 heading={heading()}
                 rest={props.rest}
@@ -63,18 +65,26 @@ export function ShowEpisodes(props: {
 
 function EpisodeList(props: {
   titleId: string
+  nextId: string | null
   season: number | null
   heading: string
   rest: JSX.Element
 }) {
   const titleId = createMemo(() => props.titleId)
   const items = useQuery(() => seasonItemsOptions(titleId(), props.season))
+  const episodes = createMemo(() =>
+    items.isSuccess ? groupEpisodes(items.data, props.nextId) : [],
+  )
   return (
     <Rail title={props.heading}>
-      <For each={items.data} keyed={(item) => item.id}>
-        {(item) => (
+      <For each={episodes()} keyed={(group) => group.key}>
+        {(group) => (
           <RailItem>
-            <EpisodeCard item={item()} lead="episode" />
+            <EpisodeCard
+              item={group().primary}
+              versions={group().versions}
+              lead="episode"
+            />
           </RailItem>
         )}
       </For>

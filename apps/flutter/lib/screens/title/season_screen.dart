@@ -226,7 +226,12 @@ class _SeasonScreenState extends ConsumerState<SeasonScreen> with PendingMarks {
           child: SectionTitle(title: l.titleEpisodes),
         ),
         if (items != null)
-          for (final item in items) EpisodeRow(item: item)
+          for (final group in groupEpisodes(items, preferredId: title.next?.id))
+            EpisodeRow(
+              key: ValueKey(group.key),
+              item: group.primary,
+              versions: group.versions,
+            )
         else if (itemsAsync.error case final error?)
           FailureState(
             title: l.titleEpisodesFailed,

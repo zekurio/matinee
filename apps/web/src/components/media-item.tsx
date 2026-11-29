@@ -16,6 +16,7 @@ import { Check, Film, Play } from "lucide"
 import {
   type ComponentProps,
   createMemo,
+  createSignal,
   type ParentProps,
   Show,
 } from "solid-js"
@@ -31,6 +32,7 @@ import {
   useSeasonFavorite,
   useTitleFavorite,
 } from "@/components/favorite-button"
+import { FilePicker } from "@/components/title/file-picker"
 import { MediaInfoLine } from "@/components/title/media-info"
 import { Score } from "@/components/title/score"
 import { seasonParams } from "@/components/title/seasons"
@@ -187,7 +189,11 @@ export function ItemLink(
 ) {
   return (
     <Show
-      when={props.item.title?.kind === "movie" && props.item.title}
+      when={
+        props.item.role === "main" &&
+        props.item.title?.kind === "movie" &&
+        props.item.title
+      }
       fallback={
         <Link
           to="/episodes/$itemId"
@@ -348,35 +354,49 @@ function spokenName(item: MediaItem): string {
 export function EpisodeCard(props: {
   item: MediaItem
   lead?: "show" | "episode"
+  /** Other file versions of this episode, when more than one exists. */
+  versions?: MediaItem[]
 }) {
-  const label = () => itemLabel(props.item)
-  const name = () => spokenName(props.item)
-  const watched = useItemWatched(() => props.item)
-  const favorite = useItemFavorite(() => props.item)
+  const [pickedId, setPickedId] = createSignal<string>()
+  const versions = () =>
+    props.versions && props.versions.length > 1 ? props.versions : null
+  const active = () =>
+    versions()?.find((entry) => entry.id === pickedId()) ?? props.item
+  const label = () => itemLabel(active())
+  const name = () => spokenName(active())
+  const watched = useItemWatched(active)
+  const favorite = useItemFavorite(active)
   return (
     <div class="group/card">
       <div class="relative">
-        <ItemLink
-          item={props.item}
-          hidden
-          class="block rounded-md outline-none"
-        >
+        <ItemLink item={active()} hidden class="block rounded-md outline-none">
           <Thumb
-            sources={landscapeSources(props.item)}
+            sources={landscapeSources(active())}
             toneKey={label().showKey}
-            progress={watched.on() ? null : progressRatio(props.item)}
+            progress={watched.on() ? null : progressRatio(active())}
             class="w-full"
           >
             <CardScrim />
           </Thumb>
         </ItemLink>
+        <Show when={versions()}>
+          {(list) => (
+            <FilePicker
+              files={list()}
+              selected={active()}
+              onSelect={(file) => setPickedId(file.id)}
+              look="overlay"
+              class="absolute top-1.5 left-1.5 z-10"
+            />
+          )}
+        </Show>
         <UnwatchBadge
           name={name()}
           watched={watched}
           touch
           class="absolute top-1.5 right-1.5"
         />
-        <ThumbPlayButton item={props.item} label={name()} />
+        <ThumbPlayButton item={active()} label={name()} />
         {/* Touch screens always show these. */}
         <CardActions
           name={name()}
@@ -384,7 +404,7 @@ export function EpisodeCard(props: {
           favorite={favorite}
           menu={
             <ActionsMenu
-              target={{ kind: "item", item: props.item, name: name() }}
+              target={{ kind: "item", item: active(), name: name() }}
               look="card"
             />
           }
@@ -395,9 +415,9 @@ export function EpisodeCard(props: {
       <span class="mt-2 block min-w-0">
         <Show
           when={props.lead === "episode"}
-          fallback={<ShowEpisodeText item={props.item} />}
+          fallback={<ShowEpisodeText item={active()} />}
         >
-          <EpisodeText item={props.item} />
+          <EpisodeText item={active()} />
         </Show>
       </span>
     </div>
@@ -776,13 +796,23 @@ export function UnwatchBadge(props: {
  * still with Play on it, "S1, E4", the air date, and the file's streams,
  * and the overview under the whole row on a phone.
  */
-export function EpisodeRow(props: { item: MediaItem; featured?: boolean }) {
-  const label = () => itemLabel(props.item)
-  const name = () => spokenName(props.item)
-  const watched = useItemWatched(() => props.item)
-  const favorite = useItemFavorite(() => props.item)
+export function EpisodeRow(props: {
+  item: MediaItem
+  featured?: boolean
+  /** Other file versions of this episode, when more than one exists. */
+  versions?: MediaItem[]
+}) {
+  const [pickedId, setPickedId] = createSignal<string>()
+  const versions = () =>
+    props.versions && props.versions.length > 1 ? props.versions : null
+  const active = () =>
+    versions()?.find((entry) => entry.id === pickedId()) ?? props.item
+  const label = () => itemLabel(active())
+  const name = () => spokenName(active())
+  const watched = useItemWatched(active)
+  const favorite = useItemFavorite(active)
   const resume = () =>
-    props.item.progress !== null && !props.item.progress.completed
+    active().progress !== null && !active().progress?.completed
   // On a phone a plain row is one target, as a list's rows are: a tap
   // anywhere opens the episode, where Play is. The featured row keeps its
   // controls, so its still and name stay their own targets.
@@ -801,14 +831,14 @@ export function EpisodeRow(props: { item: MediaItem; featured?: boolean }) {
             : "w-36 sm:w-56",
         )}
       >
-        <ItemLink item={props.item} hidden class="block rounded-md">
+        <ItemLink item={active()} hidden class="block rounded-md">
           <Thumb
             sources={landscapeSources(
-              props.item,
+              active(),
               props.featured ? "large" : "small",
             )}
             toneKey={label().showKey}
-            progress={watched.on() ? null : progressRatio(props.item)}
+            progress={watched.on() ? null : progressRatio(active())}
             class="w-full"
           >
             <CardScrim />
@@ -824,7 +854,7 @@ export function EpisodeRow(props: { item: MediaItem; featured?: boolean }) {
           class="absolute top-1.5 right-1.5"
         />
         <Show when={props.featured}>
-          <ThumbPlayButton item={props.item} label={name()} />
+          <ThumbPlayButton item={active()} label={name()} />
         </Show>
         <CardActions
           name={name()}
@@ -832,7 +862,7 @@ export function EpisodeRow(props: { item: MediaItem; featured?: boolean }) {
           favorite={favorite}
           menu={
             <ActionsMenu
-              target={{ kind: "item", item: props.item, name: name() }}
+              target={{ kind: "item", item: active(), name: name() }}
               look="card"
             />
           }
@@ -846,14 +876,14 @@ export function EpisodeRow(props: { item: MediaItem; featured?: boolean }) {
       </div>
       <span class={cn("block min-w-0 flex-1", props.featured && "py-0.5")}>
         <EpisodeText
-          item={props.item}
+          item={active()}
           stretch={!props.featured}
           featured={props.featured}
         />
         <Show when={props.featured}>
-          <MediaInfoLine item={props.item} />
+          <MediaInfoLine item={active()} />
         </Show>
-        <Show when={props.item.episode?.overview}>
+        <Show when={active().episode?.overview}>
           {(overview) => (
             <span
               class={cn(
@@ -867,13 +897,25 @@ export function EpisodeRow(props: { item: MediaItem; featured?: boolean }) {
             </span>
           )}
         </Show>
+        <Show when={versions()}>
+          {(list) => (
+            <div class="relative z-10 mt-1.5">
+              <FilePicker
+                files={list()}
+                selected={active()}
+                onSelect={(file) => setPickedId(file.id)}
+                look="compact"
+              />
+            </div>
+          )}
+        </Show>
       </span>
       <Show
         when={props.featured}
         fallback={
           <Link
             to="/watch/$itemId"
-            params={{ itemId: props.item.id }}
+            params={{ itemId: active().id }}
             aria-label={
               resume()
                 ? tr("media.resume", { name: name() })
@@ -889,7 +931,7 @@ export function EpisodeRow(props: { item: MediaItem; featured?: boolean }) {
           </Link>
         }
       >
-        <Show when={props.item.episode?.overview}>
+        <Show when={active().episode?.overview}>
           {(overview) => (
             <p class="text-muted-foreground text-13px line-clamp-3 w-full sm:hidden">
               {overview()}

@@ -1,5 +1,6 @@
 import {
   type AudioTrack,
+  type HdrFormat,
   type Keyframes,
   type MediaProbe,
   type PlaybackDevice,
@@ -12,6 +13,7 @@ import {
   type PlaybackStartInput,
   type SubtitleTrack,
   type TrackPicks,
+  type TranscodeVideoCodec,
   type VideoStream,
   PLAYBACK_QUALITIES,
   audioFormatName,
@@ -27,6 +29,8 @@ import {
   originalAllowed,
   type StreamingAccess,
 } from "../access/media"
+import { videoBitDepth } from "../transcode/pipeline"
+import { baseLayerRange } from "../transcode/range"
 import { playbackVideoCodec } from "./playback-codec"
 
 function baseLanguage(tag: string | null): string | null {
@@ -483,6 +487,34 @@ export function playbackNotice(
   return null
 }
 
+/**
+ * Whether a live encode in `outputCodec` should preserve HDR instead of
+ * tone mapping to SDR: the source must have a 10-bit HDR10 or HLG base
+ * layer (Dolby Vision Profile 5 has none), the output codec must support
+ * 10-bit HDR (HEVC or AV1), and the device must declare a 10-bit decoder
+ * for that codec accepting that HDR format.
+ */
+export function shouldKeepHdr(
+  device: PlaybackDevice,
+  video: VideoStream | null,
+  outputCodec: TranscodeVideoCodec | null,
+): boolean {
+  if (!video || !outputCodec || outputCodec === "h264") return false
+  if (videoBitDepth(video) < 10) return false
+  const base = baseLayerRange(video)
+  if (base === null || base === "SDR") return false
+  const format: HdrFormat = base === "HLG" ? "hlg" : "hdr10"
+  return device.video.some(
+    (decoder) =>
+      (decoder.codec === "*" || decoder.codec === outputCodec) &&
+      (decoder.maxBitDepth === null || decoder.maxBitDepth >= 10) &&
+      (decoder.profiles === null ||
+        outputCodec !== "hevc" ||
+        decoder.profiles.includes("Main 10")) &&
+      (decoder.hdr === null || decoder.hdr.includes(format)),
+  )
+}
+
 /** The source and tracks the player loads. */
 function playbackAnswer(
   input: PlaybackStartInput,
@@ -508,14 +540,6 @@ function playbackAnswer(
   if (subtitle && subtitleMode === "client" && !external(subtitle)) return null
   if (!subtitle) subtitleMode = null
   const position = input.position ?? facts.resume
-  const options = {
-    audio: audio?.index ?? 0,
-    start: position,
-    quality,
-    audioCodecs: device.streamAudio,
-    videoCodecs: encodeVideo,
-    session: input.sessionId,
-  }
   const convertedAudio =
     method !== "direct" &&
     audio &&
@@ -536,6 +560,18 @@ function playbackAnswer(
     method === "transcode"
       ? playbackVideoCodec(encodeVideo, facts.videoCodecs)
       : null
+  const keepHdr =
+    method === "transcode" &&
+    shouldKeepHdr(device, facts.probe.video, convertedVideo)
+  const options = {
+    audio: audio?.index ?? 0,
+    start: position,
+    quality,
+    audioCodecs: device.streamAudio,
+    videoCodecs: encodeVideo,
+    session: input.sessionId,
+    keepHdr,
+  }
   return {
     method,
     url:

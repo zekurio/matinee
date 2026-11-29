@@ -2955,6 +2955,32 @@ final class ItemLabel {
   };
 }
 
+abstract final class MediaItemRole {
+  static const main = 'main';
+  static const trailer = 'trailer';
+  static const featurette = 'featurette';
+  static const behindTheScenes = 'behind_the_scenes';
+  static const deletedScene = 'deleted_scene';
+  static const interview = 'interview';
+  static const scene = 'scene';
+  static const short = 'short';
+  static const sample = 'sample';
+  static const other = 'other';
+
+  static const all = <String>[
+    main,
+    trailer,
+    featurette,
+    behindTheScenes,
+    deletedScene,
+    interview,
+    scene,
+    short,
+    sample,
+    other,
+  ];
+}
+
 final class EpisodeInfo {
   const EpisodeInfo({
     required this.name,
@@ -3377,6 +3403,8 @@ final class MediaItem {
     required this.fileTitle,
     required this.label,
     required this.title,
+    required this.role,
+    required this.edition,
     required this.seasonNumber,
     required this.episodeNumber,
     required this.episode,
@@ -3399,6 +3427,8 @@ final class MediaItem {
       fileTitle: fields['fileTitle'] as String,
       label: ItemLabel.fromJson(fields['label']),
       title: readNullable(fields['title'], TitleSummary.fromJson),
+      role: fields['role'] as String,
+      edition: fields['edition'] as String?,
       seasonNumber: fields['seasonNumber'] as int?,
       episodeNumber: fields['episodeNumber'] as int?,
       episode: readNullable(fields['episode'], EpisodeInfo.fromJson),
@@ -3419,6 +3449,8 @@ final class MediaItem {
   final String fileTitle;
   final ItemLabel label;
   final TitleSummary? title;
+  final String role;
+  final String? edition;
   final int? seasonNumber;
   final int? episodeNumber;
   final EpisodeInfo? episode;
@@ -3438,6 +3470,8 @@ final class MediaItem {
     'fileTitle': fileTitle,
     'label': label.toJson(),
     'title': title?.toJson(),
+    'role': role,
+    'edition': edition,
     'seasonNumber': seasonNumber,
     'episodeNumber': episodeNumber,
     'episode': episode?.toJson(),
@@ -11457,18 +11491,23 @@ final class TitlesBrowseInput {
 }
 
 final class TitlesItemsInput {
-  const TitlesItemsInput({this.season});
+  const TitlesItemsInput({this.season, this.extras});
 
   factory TitlesItemsInput.fromJson(Object? json) {
     final fields = json as JsonMap;
     return TitlesItemsInput(
       season: readExplicit(fields, 'season', (value) => value as int),
+      extras: fields['extras'] as bool?,
     );
   }
 
   final Explicit<int>? season;
+  final bool? extras;
 
-  JsonMap toJson() => {if (season case final field?) 'season': field.value};
+  JsonMap toJson() => {
+    if (season case final field?) 'season': field.value,
+    'extras': ?extras,
+  };
 }
 
 final class TitlesIdentifyInput {

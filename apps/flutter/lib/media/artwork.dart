@@ -331,6 +331,9 @@ List<PictureSource> landscapeSources(MediaItem item) {
   final still = item.episode?.still;
   final backdrop = item.title?.images.backdrop;
   final frame = FrameSource(item.id);
+  if (item.role != MediaItemRole.main) {
+    return [frame, if (backdrop != null) ArtSource(backdrop)];
+  }
   if (item.title?.kind == TitleKind.movie) {
     return [if (backdrop != null) ArtSource(backdrop), frame];
   }

@@ -34,6 +34,7 @@ abstract final class _Rows {
   static const show = 'show';
   static const nextUp = 'nextUp';
   static const episodes = 'episodes';
+  static const extras = 'extras';
   static const seasons = 'seasons';
   static const people = 'people';
   static const links = 'links';
@@ -339,9 +340,14 @@ class _EpisodesRow extends ConsumerWidget {
     final items = ref
         .watch(seasonItemsProvider((titleId: titleId, season: season)))
         .value;
+    final groups = groupEpisodes(
+      items ?? const <MediaItem>[],
+      preferredId: start ?? exclude,
+    );
     final list = [
-      for (final item in items ?? const <MediaItem>[])
-        if (item.id != exclude) item,
+      for (final group in groups)
+        if (exclude == null || !group.versions.any((v) => v.id == exclude))
+          group.primary,
     ];
     if (list.isEmpty) return const SizedBox.shrink();
     if (start case final id? when list.any((item) => item.id == id)) {
@@ -355,6 +361,57 @@ class _EpisodesRow extends ConsumerWidget {
       itemCount: list.length,
       itemBuilder: (context, index) =>
           _episodeCard(context, list[index], row, memory),
+    );
+  }
+}
+
+/// A title's extras as a row of 16:9 cards that start playback directly.
+class _ExtrasRow extends ConsumerWidget {
+  const _ExtrasRow({required this.title, required this.memory});
+
+  final Title title;
+  final TvFocusMemory memory;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l = AppLocalizations.of(context);
+    final items = title.isShow
+        ? ref.watch(showExtrasProvider(title.id)).value ?? const <MediaItem>[]
+        : [
+            for (final item
+                in ref.watch(movieFilesProvider(title.id)).value ??
+                    const <MediaItem>[])
+              if (item.role != MediaItemRole.main) item,
+          ];
+    if (items.isEmpty) return const SizedBox.shrink();
+    return TvRow(
+      title: l.webTitleExtras,
+      row: _Rows.extras,
+      memory: memory,
+      height: tvLandscapeHeight,
+      itemCount: items.length,
+      itemBuilder: (context, index) {
+        final item = items[index];
+        final names = itemNames(item, l);
+        final left = item.progress?.completed == false
+            ? timeLeft(item, l)
+            : null;
+        final detail = [
+          extraRoleLabel(item.role, l),
+          ?(left ?? formatRuntime(runtimeMinutes(item), l)),
+        ].join(' · ');
+        return TvLandscapeCard(
+          toneKey: names.showName,
+          art: landscapeSources(item),
+          caption: names.title,
+          detail: detail,
+          progress: progressRatio(item),
+          watched: isWatched(item),
+          focusNode: memory.node(_Rows.extras, item.id),
+          onPressed: () => context.push(Routes.play(item.id)),
+          onLongPress: () => showTvActions(context, ItemActions(item)),
+        );
+      },
     );
   }
 }
@@ -443,6 +500,8 @@ class _TvTitleScreenState extends ConsumerState<TvTitleScreen>
   void _refresh() {
     ref
       ..invalidate(titleProvider(widget.id))
+      ..invalidate(movieFilesProvider(widget.id))
+      ..invalidate(showExtrasProvider(widget.id))
       ..invalidate(seasonItemsProvider);
   }
 
@@ -496,6 +555,7 @@ class _TvTitleScreenState extends ConsumerState<TvTitleScreen>
               ),
             ?_seasonsRow(title),
           ],
+          _ExtrasRow(title: title, memory: _memory),
           ?_peopleRow(context, title, _memory),
           ?_linksRow(context, title, _memory),
         ],
@@ -540,7 +600,9 @@ class _TvTitleScreenState extends ConsumerState<TvTitleScreen>
             facts: titleFacts(title, l),
             contentRating: title.contentRating,
             rating: title.rating,
-            flags: movie && next != null ? mediaFlags(next) : const [],
+            flags: movie && next != null
+                ? [...mediaFlags(next), ?next.edition]
+                : const [],
           ),
         ),
         if (title.genres.isNotEmpty)
@@ -763,6 +825,15 @@ class _TvSeasonScreenState extends ConsumerState<TvSeasonScreen>
     final colors = MatineeTheme.of(context);
     final itemsLoad = ref.watch(seasonItemsProvider(_key));
     final items = itemsLoad.value;
+    final collapsed = items == null
+        ? null
+        : [
+            for (final group in groupEpisodes(
+              items,
+              preferredId: title.next?.id,
+            ))
+              group.primary,
+          ];
     final next = seasonNext(items, title.next);
     final row = '${_Rows.episodes}-${season.number ?? _noSeason}';
     _memory.restore(context, () {
@@ -843,7 +914,7 @@ class _TvSeasonScreenState extends ConsumerState<TvSeasonScreen>
             SizedBox(
               height: _seasonRowHeight,
               child: switch (itemsLoad) {
-                AsyncValue(value: final list?) => _episodeRow(list, row),
+                AsyncValue(value: final _?) => _episodeRow(collapsed!, row),
                 AsyncValue(error: final cause?) => Padding(
                   padding: const EdgeInsetsDirectional.only(
                     start: TvPage.start,
@@ -1122,7 +1193,7 @@ class _TvEpisodeScreenState extends ConsumerState<TvEpisodeScreen>
       child: TvHeaderList(
         header: _header(item),
         rows: [
-          if (title != null)
+          if (title != null && item.role == MediaItemRole.main)
             _EpisodesRow(
               heading: l.titleEpisodeMoreFrom(seasonName(season, l)),
               row: _Rows.more,
@@ -1184,6 +1255,10 @@ class _TvEpisodeScreenState extends ConsumerState<TvEpisodeScreen>
             contentRating: item.title?.contentRating,
             // The episode's own score, never its show's.
             rating: item.episode?.rating,
+            flags: [
+              if (item.role != MediaItemRole.main) extraRoleLabel(item.role, l),
+              ?item.edition,
+            ],
           ),
         ),
         _aboutRow(

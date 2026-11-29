@@ -23,6 +23,7 @@ import { art, type ImageSource, present, seasonName } from "@/lib/media"
 import { errorMessage, orpc } from "@/lib/rpc"
 import { isPhone } from "@/lib/viewport"
 
+import { groupEpisodes } from "./episode-groups"
 import { RestOfSeasonCard } from "./rest-of-season"
 import { Score } from "./score"
 import { SeasonsRail } from "./seasons-rail"
@@ -382,6 +383,9 @@ function SeasonEpisodes(props: {
   const gaps = useShowGaps(() => props.title)
   const partial = () =>
     gaps()?.partial.find((entry) => entry.number === props.season)
+  const episodes = createMemo(() =>
+    props.items ? groupEpisodes(props.items, props.title.next?.id) : undefined,
+  )
   return (
     <section aria-labelledby="episodes-heading">
       <h2
@@ -413,13 +417,16 @@ function SeasonEpisodes(props: {
             </Repeat>
           </ul>
         </Match>
-        <Match when={props.items}>
-          {(items) => (
+        <Match when={episodes()}>
+          {(groups) => (
             <ul class={episodeList}>
-              <For each={items()} keyed={(item) => item.id}>
-                {(item) => (
+              <For each={groups()} keyed={(group) => group.key}>
+                {(group) => (
                   <li>
-                    <EpisodeRow item={item()} />
+                    <EpisodeRow
+                      item={group().primary}
+                      versions={group().versions}
+                    />
                   </li>
                 )}
               </For>

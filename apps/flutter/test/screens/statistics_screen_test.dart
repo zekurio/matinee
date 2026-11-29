@@ -1,6 +1,10 @@
+import 'dart:async';
+import 'dart:convert';
+
 import 'package:flutter/material.dart' show MaterialApp;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:matinee/api/matinee_api.dart';
 import 'package:matinee/core/device.dart';
@@ -100,6 +104,94 @@ void main() {
     await _pump(tester, client, []);
     expect(find.text(l.adminAccessNotAllowed), findsOneWidget);
     expect(calls, isEmpty);
+  });
+
+  testWidgets('playback view shows transcoding summary figures', (
+    tester,
+  ) async {
+    final live = StreamController<List<int>>();
+    live.add(utf8.encode('data: {"sessions":[],"streams":0}\n\n'));
+    addTearDown(live.close);
+    final client = MockClient.streaming((request, _) async {
+      final uri = request.url;
+      final range = uri.queryParameters['range'] ?? '30d';
+      if (uri.path == '/api/v1/stats/live') {
+        return http.StreamedResponse(
+          live.stream,
+          200,
+          headers: const {'content-type': 'text/event-stream'},
+        );
+      }
+      if (uri.path == '/api/v1/stats') {
+        final body = jsonEncode(
+          ServerStats(
+            range: range,
+            unit: StatsUnit.day,
+            totals: const WatchTotals(
+              watchSeconds: 3600,
+              plays: 10,
+              movies: 2,
+              episodes: 8,
+              shows: 1,
+            ),
+            viewers: 1,
+            buckets: [],
+            scaleTop: 60,
+            activity: [],
+            titles: [],
+            genres: [],
+            users: [],
+            methods: const [
+              MethodStat(
+                method: PlaybackMethod.transcode,
+                watchSeconds: 3600,
+                plays: 10,
+                share: 1,
+              ),
+            ],
+            clients: [],
+            transcoding: const TranscodingStats(
+              videoTranscodes: 8,
+              hardwareEncodes: 6,
+              audioConversions: 3,
+              toneMapped: 2,
+              encodeSeconds: 3720,
+              encoders: [],
+              videoCodecs: [],
+              audioCodecs: [],
+            ),
+          ).toJson(),
+        );
+        return http.StreamedResponse(
+          Stream.value(utf8.encode(body)),
+          200,
+          headers: const {'content-type': 'application/json'},
+        );
+      }
+      throw StateError('Unexpected request: $uri');
+    });
+    addTearDown(client.close);
+
+    await _pump(tester, client, [
+      Permission.statsRead,
+      Permission.serverStatsRead,
+    ]);
+    await tester.tap(find.text(l.webStatsViewPlayback));
+    await tester.pumpAndSettle();
+
+    expect(find.text(l.webStatsServerTranscoding), findsOneWidget);
+    expect(find.text(l.webStatsServerVideoTranscodes), findsOneWidget);
+    expect(find.text('8'), findsOneWidget);
+    expect(
+      find.text(l.webStatsServerHardwareShare('6', '75%')),
+      findsOneWidget,
+    );
+    expect(find.text(l.webStatsServerAudioConversions), findsOneWidget);
+    expect(find.text('3'), findsOneWidget);
+    expect(find.text(l.webStatsServerToneMapped), findsOneWidget);
+    expect(find.text('2'), findsOneWidget);
+    expect(find.text(l.webStatsServerEncodeTime), findsOneWidget);
+    expect(find.text('1h 2m'), findsOneWidget);
   });
 }
 

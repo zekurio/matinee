@@ -1,6 +1,11 @@
 import type { MediaItem, Title } from "@matinee/contracts"
 import { type QueryClient, skipToken, useQuery } from "@tanstack/solid-query"
-import { createFileRoute, Link, Navigate } from "@tanstack/solid-router"
+import {
+  createFileRoute,
+  Link,
+  Navigate,
+  useNavigate,
+} from "@tanstack/solid-router"
 import { ChevronRight, Play } from "lucide"
 import { createMemo, For, Match, Show, Switch, untrack } from "solid-js"
 
@@ -11,6 +16,12 @@ import { EpisodeCard, Thumb } from "@/components/media-item"
 import { useDocumentTitle } from "@/components/page-header"
 import { ItemTopBar, parentLink } from "@/components/phone-nav"
 import { Rail, RailItem } from "@/components/rail"
+import {
+  episodeGroupKey,
+  groupEpisodes,
+} from "@/components/title/episode-groups"
+import { extraRoleLabel } from "@/components/title/extras-rail"
+import { FilePicker } from "@/components/title/file-picker"
 import { MediaInfo } from "@/components/title/media-info"
 import { railStart } from "@/components/title/rail-start"
 import { Score } from "@/components/title/score"
@@ -75,8 +86,8 @@ async function preloadEpisode(queryClient: QueryClient, id: string) {
 /** The show an episode is in, and its season, for the row of the rest. */
 function seasonShow(item: MediaItem | undefined) {
   const owner = item?.title
-  return owner?.kind === "show"
-    ? { id: owner.id, season: item?.seasonNumber ?? null }
+  return item?.role === "main" && owner?.kind === "show"
+    ? { id: owner.id, season: item.seasonNumber ?? null }
     : null
 }
 
@@ -126,8 +137,14 @@ function EpisodeDetail(props: { itemId: string }) {
           </Link>
         </div>
       </Match>
-      {/* A movie's page is its title's. */}
-      <Match when={data()?.title?.kind === "movie" && data()?.title}>
+      {/* A movie's feature page is its title's; extras keep their own page. */}
+      <Match
+        when={
+          data()?.role === "main" &&
+          data()?.title?.kind === "movie" &&
+          data()?.title
+        }
+      >
         {(owner) => (
           <Navigate
             to="/titles/$titleId"
@@ -261,6 +278,22 @@ function EpisodeHeader(props: { item: MediaItem }) {
     const id = owner()
     return orpc.titles.get.queryOptions({ input: id ? { id } : skipToken })
   })
+  const season = createMemo(() => seasonShow(props.item), {
+    equals: (a, b) => a?.id === b?.id && a?.season === b?.season,
+  })
+  const seasonItems = useQuery(() => {
+    const target = season()
+    return orpc.titles.items.queryOptions({
+      input: target ? { id: target.id, season: target.season } : skipToken,
+    })
+  })
+  const versions = createMemo(() => {
+    if (!seasonItems.isSuccess) return []
+    const key = episodeGroupKey(props.item)
+    return seasonItems.data.filter((other) => episodeGroupKey(other) === key)
+  })
+  const navigate = useNavigate()
+  const roleLabel = () => extraRoleLabel(props.item.role)
 
   return (
     <DetailHero
@@ -289,6 +322,13 @@ function EpisodeHeader(props: { item: MediaItem }) {
       </h1>
 
       <div class="text-foreground/80 mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-sm">
+        <Show when={roleLabel()}>
+          {(role) => (
+            <span class="bg-foreground/10 text-foreground/90 rounded px-1.5 text-xs leading-5 font-medium">
+              {role()}
+            </span>
+          )}
+        </Show>
         <Show when={facts()}>
           <span>{facts()}</span>
         </Show>
@@ -299,6 +339,13 @@ function EpisodeHeader(props: { item: MediaItem }) {
         </Show>
         {/* The episode's own score, never its show's. */}
         <Score score={props.item.episode?.rating ?? null} />
+        <Show when={props.item.edition}>
+          {(edition) => (
+            <span class="bg-foreground/10 text-foreground/90 rounded px-1.5 text-xs leading-5 font-medium">
+              {edition()}
+            </span>
+          )}
+        </Show>
       </div>
 
       <div class={heroActions}>
@@ -328,6 +375,19 @@ function EpisodeHeader(props: { item: MediaItem }) {
 
       <div class={heroBody}>
         <MediaInfo item={props.item} />
+        <Show when={versions().length > 1}>
+          <FilePicker
+            files={versions()}
+            selected={props.item}
+            onSelect={(file) =>
+              void navigate({
+                to: "/episodes/$itemId",
+                params: { itemId: file.id },
+                replace: true,
+              })
+            }
+          />
+        </Show>
         <OverviewAndDetails
           tagline={null}
           overview={props.item.episode?.overview ?? null}
@@ -374,11 +434,14 @@ function SeasonRail(props: { item: MediaItem }) {
     title.isSuccess && items.isSuccess
       ? { title: title.data, items: items.data }
       : undefined
+  const groups = createMemo(() => {
+    const found = loaded()
+    return found ? groupEpisodes(found.items, props.item.id) : []
+  })
+  const currentKey = () => episodeGroupKey(props.item)
   return (
     <Show
-      when={
-        loaded()?.items.some((other) => other.id !== props.item.id) && loaded()
-      }
+      when={groups().some((group) => group.key !== currentKey()) && loaded()}
     >
       {(found) => <SeasonRow item={props.item} found={found()} />}
     </Show>
@@ -389,13 +452,17 @@ function SeasonRow(props: {
   item: MediaItem
   found: { title: Title; items: MediaItem[] }
 }) {
+  const groups = createMemo(() =>
+    groupEpisodes(props.found.items, props.item.id),
+  )
+  const currentKey = () => episodeGroupKey(props.item)
   const others = createMemo(() =>
-    props.found.items.filter((other) => other.id !== props.item.id),
+    groups().filter((group) => group.key !== currentKey()),
   )
   // Where the row starts is kept from the first render, as a new episode
   // builds the row again.
   const at = untrack(() =>
-    props.found.items.findIndex((other) => other.id === props.item.id),
+    groups().findIndex((group) => group.key === currentKey()),
   )
   const season = createMemo(() =>
     props.found.title.seasons.find(
@@ -452,10 +519,14 @@ function SeasonRow(props: {
       heading={heading()}
       ref={railStart(Math.max(0, at - 1))}
     >
-      <For each={others()} keyed={(other) => other.id}>
+      <For each={others()} keyed={(other) => other.key}>
         {(other) => (
           <RailItem>
-            <EpisodeCard item={other()} lead="episode" />
+            <EpisodeCard
+              item={other().primary}
+              versions={other().versions}
+              lead="episode"
+            />
           </RailItem>
         )}
       </For>

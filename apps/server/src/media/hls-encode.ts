@@ -60,6 +60,32 @@ export type HlsRequest = {
   videoCodecs: readonly TranscodeVideoCodec[]
   /** A picture subtitle to burn into the video. */
   subtitle: BurnInSource | null
+  /** Preserve HDR10/HLG on 10-bit encodes instead of tone mapping to SDR. */
+  keepHdr?: boolean
+}
+
+export type HlsEncodeKeyInput = {
+  ffmpeg: string
+  path: string
+  size: number
+  modified: number
+  segmentSeconds: number
+  keepHdr: boolean
+  input: readonly string[]
+  video: readonly string[]
+  audio: readonly (string | number)[]
+  subtitle: BurnInSource | null
+}
+
+/**
+ * Cache key for an HLS encode's output directory. Everything that changes
+ * the output, including whether HDR is preserved or tone mapped, goes in.
+ */
+export function hlsEncodeKey(spec: HlsEncodeKeyInput): string {
+  return createHash("sha256")
+    .update(JSON.stringify({ version: FORMAT_VERSION, ...spec }))
+    .digest("hex")
+    .slice(0, 32)
 }
 
 export type EncodeSpec = {
@@ -84,6 +110,7 @@ function videoTarget(
   segmentSeconds: number,
   startSeconds: number,
   burnIn: string | undefined,
+  keepHdr: boolean,
 ): VideoTarget {
   return {
     codec,
@@ -92,7 +119,7 @@ function videoTarget(
     bitrate: quality.bitrate,
     segmentSeconds,
     startSeconds,
-    keepHdr: false,
+    keepHdr,
     burnIn,
   }
 }
@@ -160,10 +187,18 @@ export async function encodeSpec(
   const { settings, capabilities } = await currentTranscoding()
   const burnIn = subtitleStream(request.subtitle)
   const codec = encodeCodecFor(request.videoCodecs, settings, capabilities)
+  const keepHdr = request.keepHdr ?? false
   const build = (segmentSeconds: number, startSeconds: number) =>
     buildVideoPipeline(
       video,
-      videoTarget(codec, quality, segmentSeconds, startSeconds, burnIn),
+      videoTarget(
+        codec,
+        quality,
+        segmentSeconds,
+        startSeconds,
+        burnIn,
+        keepHdr,
+      ),
       settings,
       capabilities,
     )
@@ -187,23 +222,18 @@ export async function encodeSpec(
     // either track's later timestamps or rebasing runs after a seek.
     ["setts=ts=max(TS\\,0)"],
   )
-  const key = createHash("sha256")
-    .update(
-      JSON.stringify({
-        version: FORMAT_VERSION,
-        ffmpeg: env.MATINEE_FFMPEG_PATH,
-        path: item.path,
-        size: info.size,
-        modified: info.mtimeMs,
-        segmentSeconds,
-        input: template.inputArgs,
-        video: pipelineArgs(video, template),
-        audio: [audio.index, ...sound.args],
-        subtitle: request.subtitle,
-      }),
-    )
-    .digest("hex")
-    .slice(0, 32)
+  const key = hlsEncodeKey({
+    ffmpeg: env.MATINEE_FFMPEG_PATH,
+    path: item.path,
+    size: info.size,
+    modified: info.mtimeMs,
+    segmentSeconds,
+    keepHdr: template.hdr,
+    input: template.inputArgs,
+    video: pipelineArgs(video, template),
+    audio: [audio.index, ...sound.args],
+    subtitle: request.subtitle,
+  })
 
   const pauseKeys = capabilities.features.pauseKeys
   // A quarter frame early, so rounding never drops the boundary's frame.

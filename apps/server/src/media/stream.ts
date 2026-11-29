@@ -172,12 +172,18 @@ const VideoCodecList = t
     }),
   )
 
+const KeepHdrFlag = t
+  .enum(["0", "1", "false", "true"])
+  .$default("0")
+  .transform((value) => value === "1" || value === "true")
+
 const PlayQuery = t.object({
   audio: t.coerce.number().int().nonnegative(),
   start: t.coerce.number().min(0).$default(0),
   quality: PlaybackQuality.$default("original"),
   audioCodecs: AudioCodecList,
   videoCodecs: VideoCodecList,
+  keepHdr: KeepHdrFlag,
   /** The player's session id, for statistics. */
   session: t.uuid().optional(),
 })
@@ -302,6 +308,7 @@ function encodeQuery(query: t.infer<typeof HlsQuery>): string {
     audioCodecs: query.audioCodecs.join(","),
     videoCodecs: query.videoCodecs.join(","),
   })
+  if (query.keepHdr) params.set("keepHdr", "1")
   if (query.subtitle) params.set("subtitle", query.subtitle)
   if (query.session) params.set("session", query.session)
   return params.toString()

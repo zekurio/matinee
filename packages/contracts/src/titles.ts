@@ -135,6 +135,25 @@ export const ItemLabel = t.object({
 })
 export type ItemLabel = t.infer<typeof ItemLabel>
 
+/**
+ * What a file is to its title: the feature or episode itself, or an
+ * extra beside it, like a trailer or a deleted scene.
+ */
+export const MEDIA_ITEM_ROLES = [
+  "main",
+  "trailer",
+  "featurette",
+  "behind_the_scenes",
+  "deleted_scene",
+  "interview",
+  "scene",
+  "short",
+  "sample",
+  "other",
+] as const
+export const MediaItemRole = t.enum(MEDIA_ITEM_ROLES)
+export type MediaItemRole = t.infer<typeof MediaItemRole>
+
 export const MediaItem = t.object({
   id: t.uuid(),
   libraryId: t.uuid(),
@@ -144,6 +163,10 @@ export const MediaItem = t.object({
   label: ItemLabel,
   /** The movie or show the file belongs to. Null until scanned. */
   title: TitleSummary.nullable(),
+  /** The title's feature or episode, or an extra beside it. */
+  role: MediaItemRole,
+  /** Which cut of the title it is, like `Director's Cut`. Null for none. */
+  edition: t.string().nullable(),
   /** From the file name or its season folder. */
   seasonNumber: t.number().int().nullable(),
   episodeNumber: t.number().int().nullable(),
@@ -644,25 +667,6 @@ export type MetadataMatch = t.infer<typeof MetadataMatch>
 export const TITLE_IMAGE_SLOTS = ["poster", "backdrop", "logo"] as const
 export const TitleImageSlot = t.enum(TITLE_IMAGE_SLOTS)
 export type TitleImageSlot = t.infer<typeof TitleImageSlot>
-
-/**
- * What a file is to its title: the feature or episode itself, or an
- * extra beside it, like a trailer or a deleted scene.
- */
-export const MEDIA_ITEM_ROLES = [
-  "main",
-  "trailer",
-  "featurette",
-  "behind_the_scenes",
-  "deleted_scene",
-  "interview",
-  "scene",
-  "short",
-  "sample",
-  "other",
-] as const
-export const MediaItemRole = t.enum(MEDIA_ITEM_ROLES)
-export type MediaItemRole = t.infer<typeof MediaItemRole>
 
 /**
  * A title's fields an admin can set by hand, which a metadata refresh

@@ -132,7 +132,8 @@ export function PlaybackView(props: RangeProps) {
           <Show
             when={
               stats().transcoding.videoTranscodes > 0 ||
-              stats().transcoding.audioConversions > 0
+              stats().transcoding.audioConversions > 0 ||
+              stats().transcoding.encodeSeconds > 0
             }
             fallback={
               <p class="text-muted-foreground text-13px">

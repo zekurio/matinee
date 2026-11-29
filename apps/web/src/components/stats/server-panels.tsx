@@ -5,17 +5,25 @@ import {
   type NamedCount,
   type PlaybackMethod,
   type ServerStats,
+  type TranscodingStats,
   videoCodecName,
 } from "@matinee/contracts"
 import { Link } from "@tanstack/solid-router"
+import { AudioLines, Clock, Film, Sun } from "lucide"
 import { For, Show } from "solid-js"
 
 import { UserAvatar } from "@/components/user-avatar"
 import { tr } from "@/i18n"
-import { formatWatchTime } from "@/lib/format"
+import { formatCount, formatSpan, formatWatchTime } from "@/lib/format"
 import { methodName } from "@/lib/stats"
 
-import { percent, RankedBars, StatsSection } from "./stat-blocks"
+import {
+  percent,
+  RankedBars,
+  type StatFigure,
+  StatFigures,
+  StatsSection,
+} from "./stat-blocks"
 
 const METHOD_TONES = new Map<PlaybackMethod, string>([
   ["direct", "bg-primary"],
@@ -100,10 +108,57 @@ function encoderLabel(encoder: EncoderCount): string {
     : encoder.label
 }
 
-/** What transcoding needed: its encoders, and the codecs it converted. */
+/** Format total ffmpeg encode time without collapsing short runs to "0m". */
+function formatEncodeTime(seconds: number): string {
+  if (seconds <= 0) return formatWatchTime(0)
+  return seconds < 60 ? formatSpan(seconds) : formatWatchTime(seconds)
+}
+
+/** Headline transcoding figures: video/GPU share, audio, tone mapping, time. */
+function TranscodingSummary(props: { transcoding: TranscodingStats }) {
+  const figures = (): StatFigure[] => {
+    const t = props.transcoding
+    const gpuShare =
+      t.videoTranscodes > 0
+        ? tr("stats.server.hardwareShare", {
+            count: formatCount(t.hardwareEncodes),
+            share: percent(t.hardwareEncodes / t.videoTranscodes),
+          })
+        : undefined
+    return [
+      {
+        label: tr("stats.server.videoTranscodes"),
+        value: formatCount(t.videoTranscodes),
+        icon: Film,
+        detail: gpuShare,
+      },
+      {
+        label: tr("stats.server.audioConversions"),
+        value: formatCount(t.audioConversions),
+        icon: AudioLines,
+      },
+      {
+        label: tr("stats.server.toneMapped"),
+        value: formatCount(t.toneMapped),
+        icon: Sun,
+      },
+      {
+        label: tr("stats.server.encodeTime"),
+        value: formatEncodeTime(t.encodeSeconds),
+        icon: Clock,
+      },
+    ]
+  }
+  return (
+    <StatFigures title={tr("stats.server.transcoding")} figures={figures()} />
+  )
+}
+
+/** What transcoding needed: summary counts, encoders, and converted codecs. */
 export function TranscodingSections(props: { stats: ServerStats }) {
   return (
     <>
+      <TranscodingSummary transcoding={props.stats.transcoding} />
       <CodecSection
         title={tr("stats.server.encoders")}
         rows={props.stats.transcoding.encoders}

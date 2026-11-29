@@ -9,10 +9,12 @@ import 'actions.dart';
 import 'artwork.dart';
 import 'format.dart';
 
-/// The page a file opens: a movie's title page, or an episode's own.
+/// The page a file opens: a main movie's title page, or an episode's or extra's own.
 String itemRoute(MediaItem item) {
   final title = item.title;
-  return title != null && title.kind == TitleKind.movie
+  return item.role == MediaItemRole.main &&
+          title != null &&
+          title.kind == TitleKind.movie
       ? Routes.title(title.id)
       : Routes.episode(item.id);
 }

@@ -28,6 +28,9 @@ const depth = sql`length(${mediaItem.relativePath}) - length(replace(${mediaItem
 /** A title's feature or episode, not an extra beside it. */
 export const isMainFile = sql`${mediaItem.role} = 'main'`
 
+/** An extra beside a title's feature or episodes. */
+export const isExtraFile = sql`${mediaItem.role} <> 'main'`
+
 const extrasLast = sql`case when ${isMainFile} then 0 else 1 end`
 
 /**
@@ -274,7 +277,7 @@ export async function toSummaries(
 }
 
 /** What {@link toItem} looks a file's details up in. */
-type ItemDetails = {
+export type ItemDetails = {
   progress: ReadonlyMap<string, WatchProgressRow>
   favorites: ReadonlySet<string>
   titles: ReadonlyMap<string, TitleRow>
@@ -283,7 +286,7 @@ type ItemDetails = {
   states: ViewerStates
 }
 
-function toItem(row: MediaItemRow, details: ItemDetails): MediaItem {
+export function toItem(row: MediaItemRow, details: ItemDetails): MediaItem {
   const owner = row.titleId ? details.titles.get(row.titleId) : undefined
   const info =
     row.titleId && row.seasonNumber !== null && row.episodeNumber !== null
@@ -297,6 +300,8 @@ function toItem(row: MediaItemRow, details: ItemDetails): MediaItem {
     libraryId: row.libraryId,
     fileTitle: row.title,
     title: owner ? toSummary(owner, details.art, details.states) : null,
+    role: row.role,
+    edition: row.edition,
     seasonNumber: row.seasonNumber,
     episodeNumber: row.episodeNumber,
     episode: info

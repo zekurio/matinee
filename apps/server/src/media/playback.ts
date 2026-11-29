@@ -216,6 +216,7 @@ function videoArgs(
   quality: PlaybackQuality,
   start: number,
   codecs: readonly TranscodeVideoCodec[],
+  keepHdr: boolean,
   {
     settings,
     capabilities,
@@ -246,7 +247,7 @@ function videoArgs(
         bitrate: preset.bitrate,
         segmentSeconds: ENCODE_GOP_S,
         startSeconds: start,
-        keepHdr: false,
+        keepHdr,
       },
       settings,
       capabilities,
@@ -298,6 +299,8 @@ export type PlaybackRequest = {
   audioCodecs: readonly PlaybackAudioCodec[]
   /** The codecs the player takes an encode in, the one it wants first. */
   videoCodecs: readonly TranscodeVideoCodec[]
+  /** Preserve HDR10/HLG on 10-bit encodes instead of tone mapping to SDR. */
+  keepHdr?: boolean
 }
 
 /** A stream ffmpeg started. */
@@ -328,6 +331,7 @@ export async function openPlayback(
     request.quality,
     request.start,
     request.videoCodecs,
+    request.keepHdr ?? false,
     transcoding,
   )
   if (!video) return null

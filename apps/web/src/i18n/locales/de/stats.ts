@@ -75,6 +75,12 @@ export default {
   "stats.server.nothingTranscoded":
     "In diesem Zeitraum wurde nichts transkodiert.",
   "stats.server.methods": "Wie abgespielt wurde",
+  "stats.server.transcoding": "Transkodierung",
+  "stats.server.videoTranscodes": "Video-Transkodierungen",
+  "stats.server.hardwareShare": "{count} auf GPU ({share})",
+  "stats.server.audioConversions": "Audio-Umwandlungen",
+  "stats.server.toneMapped": "HDR-Tone-Mapping",
+  "stats.server.encodeTime": "Kodierzeit",
   "stats.server.encoders": "Encoder",
   "stats.server.videoFrom": "Video transkodiert aus",
   "stats.server.audioFrom": "Audio umgewandelt aus",

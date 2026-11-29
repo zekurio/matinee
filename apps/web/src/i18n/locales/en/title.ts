@@ -34,8 +34,24 @@ export default defineMessages("title", {
   // title-header.tsx: the button beside Play, which opens YouTube.
   "title.trailer": "Trailer",
   "title.trailerHint": "Watch the trailer on YouTube",
-  // A movie with several files: the button and menu that pick the one Play starts.
+  // A movie or episode with several files: the button and menu that pick the one Play starts.
   "title.filePick": "Choose a file",
+  "title.versions": plural({
+    one: "{count} version",
+    other: "{count} versions",
+  }),
+
+  // Extras / bonus material on movie and show pages.
+  "title.extras": "Extras",
+  "title.extra.trailer": "Trailer",
+  "title.extra.featurette": "Featurette",
+  "title.extra.behind_the_scenes": "Behind the scenes",
+  "title.extra.deleted_scene": "Deleted scene",
+  "title.extra.interview": "Interview",
+  "title.extra.scene": "Scene",
+  "title.extra.short": "Short",
+  "title.extra.sample": "Sample",
+  "title.extra.other": "Extra",
 
   // title-menu.tsx
   "title.menu.fixMatch": "Fix match",

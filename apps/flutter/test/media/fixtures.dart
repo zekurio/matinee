@@ -42,6 +42,8 @@ JsonMap itemJson(
   JsonMap? title,
   String? showName,
   String? episodeTitle,
+  String role = MediaItemRole.main,
+  String? edition,
   int? season,
   int? episode,
   double? duration = 3600,
@@ -68,6 +70,8 @@ JsonMap itemJson(
       'groupLabel': <Object?>[],
     },
     'title': show,
+    'role': role,
+    'edition': edition,
     'seasonNumber': season,
     'episodeNumber': episode,
     'episode': season == null

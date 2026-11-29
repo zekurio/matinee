@@ -443,7 +443,10 @@ class _OfflineHostState extends ConsumerState<_OfflineHost> {
     final api = ref.read(apiProvider);
     if (api != null && ref.read(authStateProvider) is SignedIn) {
       try {
-        final all = await api.titleItems(title.id);
+        final all = [
+          for (final item in await api.titleItems(title.id))
+            if (item.role == MediaItemRole.main) item,
+        ];
         final index = all.indexWhere((item) => item.id == _session.item.id);
         if (!mounted) return;
         if (index >= 0) {

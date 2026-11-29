@@ -79,8 +79,27 @@ String _encoderName(EncoderCount encoder, AppLocalizations l) =>
 
 List<Widget> playbackSections(BuildContext context, ServerStats stats) {
   final l = AppLocalizations.of(context);
+  final count = NumberFormat.decimalPattern(l.localeName);
   final percent = NumberFormat.percentPattern(l.localeName);
   final converted = stats.transcoding;
+  final hasTranscoding =
+      converted.videoTranscodes > 0 ||
+      converted.audioConversions > 0 ||
+      converted.encodeSeconds > 0;
+  final hardwareNote = converted.videoTranscodes > 0
+      ? l.webStatsServerHardwareShare(
+          count.format(converted.hardwareEncodes),
+          _percent(
+            converted.hardwareEncodes / converted.videoTranscodes,
+            percent,
+          ),
+        )
+      : null;
+  final encodeTime = converted.encodeSeconds <= 0
+      ? formatWatchTime(0, l)
+      : converted.encodeSeconds < 60
+      ? formatSpan(math.max(1, converted.encodeSeconds.round()), l)
+      : formatWatchTime(converted.encodeSeconds, l);
   return [
     _RankedStats(
       title: l.webStatsServerMethods,
@@ -100,8 +119,28 @@ List<Widget> playbackSections(BuildContext context, ServerStats stats) {
     ),
     if (stats.clients.isNotEmpty)
       _plays(l.webStatsServerClients, stats.clients, l),
-    if (converted.videoTranscodes == 0 && converted.audioConversions == 0)
-      Note(l.webStatsServerNothingTranscoded),
+    if (!hasTranscoding)
+      Note(l.webStatsServerNothingTranscoded)
+    else
+      StatsCard(
+        label: l.webStatsServerTranscoding,
+        children: [
+          _StatRow(
+            label: l.webStatsServerVideoTranscodes,
+            value: count.format(converted.videoTranscodes),
+            note: hardwareNote,
+          ),
+          _StatRow(
+            label: l.webStatsServerAudioConversions,
+            value: count.format(converted.audioConversions),
+          ),
+          _StatRow(
+            label: l.webStatsServerToneMapped,
+            value: count.format(converted.toneMapped),
+          ),
+          _StatRow(label: l.webStatsServerEncodeTime, value: encodeTime),
+        ],
+      ),
     if (converted.encoders.isNotEmpty)
       _RankedStats(
         title: l.webStatsServerEncoders,

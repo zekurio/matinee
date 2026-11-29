@@ -75,6 +75,8 @@ MediaItem item(String id) => MediaItem(
     groupLabel: const [],
   ),
   title: null,
+  role: MediaItemRole.main,
+  edition: null,
   seasonNumber: 1,
   episodeNumber: id == itemId ? 1 : 2,
   episode: null,

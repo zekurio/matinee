@@ -21,9 +21,14 @@ final seasonItemsProvider = serverQueryFamily(
 );
 
 /// A movie's files, best first as the server orders them, for the picker
-/// a movie with more than one has.
+/// a movie with more than one has (and its extras).
 final movieFilesProvider = serverQueryFamily(
   (api, String titleId) => api.titleItems(titleId),
+);
+
+/// A show's extras, fetched separately from its seasons.
+final showExtrasProvider = serverQueryFamily(
+  (api, String titleId) => api.extraItems(titleId),
 );
 
 /// The tracks a file holds as the server lists them for the player, with
@@ -64,28 +69,117 @@ RelatedKey? relatedKey(Title title) {
   );
 }
 
+/// The key that ties multiple versions of the same episode together, matching
+/// the server's `episodeOf` logic: main files with both a season and an episode
+/// number collapse under that pair; unnumbered files and extras stay separate.
+String episodeGroupKey(MediaItem item) {
+  if (item.role == MediaItemRole.main &&
+      item.seasonNumber != null &&
+      item.episodeNumber != null) {
+    return '${item.seasonNumber}:${item.episodeNumber}';
+  }
+  return 'id:${item.id}';
+}
+
+/// One episode entry after collapsing multi-version files.
+final class EpisodeGroup {
+  const EpisodeGroup({
+    required this.key,
+    required this.primary,
+    required this.versions,
+  });
+
+  final String key;
+  final MediaItem primary;
+  final List<MediaItem> versions;
+
+  bool get watched => versions.any(isWatched);
+  bool get resuming => versions.any(isResuming);
+}
+
+/// Collapses multiple versions of the same episode in their original order,
+/// picking [preferredId], then the latest in-progress version, then the latest
+/// completed version, else the first (the server's quality order).
+List<EpisodeGroup> groupEpisodes(List<MediaItem> items, {String? preferredId}) {
+  final grouped = <String, List<MediaItem>>{};
+  for (final item in items) {
+    grouped.putIfAbsent(episodeGroupKey(item), () => []).add(item);
+  }
+  return [
+    for (final entry in grouped.entries)
+      EpisodeGroup(
+        key: entry.key,
+        primary: _pickPrimary(entry.value, preferredId),
+        versions: entry.value,
+      ),
+  ];
+}
+
+MediaItem _pickPrimary(List<MediaItem> versions, String? preferredId) {
+  if (versions.length == 1) return versions.first;
+  if (preferredId != null) {
+    for (final item in versions) {
+      if (item.id == preferredId) return item;
+    }
+  }
+  MediaItem? resuming;
+  MediaItem? completed;
+  for (final item in versions) {
+    final progress = item.progress;
+    if (progress == null) continue;
+    if (!progress.completed && progress.positionSeconds > 0) {
+      if (resuming == null ||
+          progress.updatedAt.compareTo(resuming.progress!.updatedAt) > 0) {
+        resuming = item;
+      }
+    } else if (progress.completed) {
+      if (completed == null ||
+          progress.updatedAt.compareTo(completed.progress!.updatedAt) > 0) {
+        completed = item;
+      }
+    }
+  }
+  return resuming ?? completed ?? versions.first;
+}
+
+/// Localized label for a non-main media item's role.
+String extraRoleLabel(String role, AppLocalizations l) => switch (role) {
+  MediaItemRole.trailer => l.webTitleExtraTrailer,
+  MediaItemRole.featurette => l.webTitleExtraFeaturette,
+  MediaItemRole.behindTheScenes => l.webTitleExtraBehindTheScenes,
+  MediaItemRole.deletedScene => l.webTitleExtraDeletedScene,
+  MediaItemRole.interview => l.webTitleExtraInterview,
+  MediaItemRole.scene => l.webTitleExtraScene,
+  MediaItemRole.short => l.webTitleExtraShort,
+  MediaItemRole.sample => l.webTitleExtraSample,
+  _ => l.webTitleExtraOther,
+};
+
 /// What Play starts in a season: the episode the server names next for the show
 /// when it's in this season; else, since the server names none for a season,
 /// the one in progress, the first unwatched, or the first, as the web picks.
 MediaItem? seasonNext(List<MediaItem>? items, MediaItem? showNext) {
   if (items == null || items.isEmpty) return null;
+  final groups = groupEpisodes(items, preferredId: showNext?.id);
   if (showNext != null) {
-    for (final item in items) {
-      if (item.id == showNext.id) return item;
+    for (final group in groups) {
+      if (group.primary.id == showNext.id) return group.primary;
     }
   }
-  for (final item in items) {
-    if (isResuming(item)) return item;
+  for (final group in groups) {
+    if (group.resuming) return group.primary;
   }
-  for (final item in items) {
-    if (!isWatched(item)) return item;
+  for (final group in groups) {
+    if (!group.watched) return group.primary;
   }
-  return items.first;
+  return groups.first.primary;
 }
 
 /// Every episode of the season is watched.
 bool seasonWatched(List<MediaItem>? items) =>
-    items != null && items.isNotEmpty && items.every(isWatched);
+    items != null &&
+    items.isNotEmpty &&
+    groupEpisodes(items).every((group) => group.watched);
 
 /// A show's page leads with the episode up next: one not finished, of a
 /// show with more than one season.
