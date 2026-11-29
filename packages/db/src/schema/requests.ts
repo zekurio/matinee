@@ -182,6 +182,10 @@ export const request = pgTable(
     }),
     options: jsonb().$type<FulfilmentValues>(),
     sentAt: instant(),
+    /** Release or air date, YYYY-MM-DD, from the provider or connection. */
+    releaseDate: text(),
+    /** Whether the connection or provider reports this title is not out yet. */
+    waitingForRelease: boolean().notNull().default(false),
     /** When the film first arrived. Never read as availability. */
     arrivedAt: instant(),
     approvedAt: instant(),
@@ -224,6 +228,10 @@ export const requestSeason = pgTable(
       .notNull()
       .references(() => request.id, { onDelete: "cascade" }),
     number: integer().notNull(),
+    /** First or next air date, YYYY-MM-DD, from the provider or connection. */
+    releaseDate: text(),
+    /** Whether this season is still waiting for its release or air date. */
+    waitingForRelease: boolean().notNull().default(false),
     /** First playable episode noticed in this season, not cached availability. */
     arrivedAt: instant(),
     createdAt: createdAt(),

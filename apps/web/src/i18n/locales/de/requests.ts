@@ -17,6 +17,8 @@ export default {
   "requests.state.needsAttention": "Fehlerhaft",
   "requests.state.onTheWay": "In Bearbeitung",
   "requests.state.onTheWayPercent": "In Bearbeitung · {percent}",
+  "requests.state.upcoming": "Demnächst",
+  "requests.state.upcomingDate": "Ab {date}",
   "requests.state.here": "Verfügbar",
   "requests.state.declined": "Abgelehnt",
   "requests.cancel": "Zurückziehen",

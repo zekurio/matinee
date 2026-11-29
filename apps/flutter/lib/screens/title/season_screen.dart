@@ -106,6 +106,8 @@ class _SeasonScreenState extends ConsumerState<SeasonScreen> with PendingMarks {
     final up = Routes.title(title.id);
     final gaps = watchShowGaps(ref, title);
     final partial = gaps?.partialOf(number);
+    final missingEpisodes =
+        gaps?.missingEpisodesOf(number) ?? const <MissingEpisode>[];
     final aired = formatDayRange([season.firstAired, season.lastAired], l);
     final page = TitleScaffold(
       gap: 20,
@@ -254,6 +256,8 @@ class _SeasonScreenState extends ConsumerState<SeasonScreen> with PendingMarks {
               ),
             ),
           ),
+        if (missingEpisodes.isNotEmpty && items != null)
+          UpcomingEpisodesSection(toneKey: title.id, episodes: missingEpisodes),
         if (SeasonsRail.any(title, onSeason: true, current: number, gaps: gaps))
           SeasonsRail(
             title: title,

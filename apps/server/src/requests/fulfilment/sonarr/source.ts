@@ -17,7 +17,8 @@ import {
   settings,
   tagIds,
 } from "../arr/shared"
-import type { FulfilmentSource } from "../types"
+import { isoDay, sonarrRelease, utcDay } from "../release"
+import type { FulfilmentSource, TrackedSeason, TrackedTitle } from "../types"
 
 const SERIES_TYPES = ["standard", "daily", "anime"] as const
 const seriesType = t.enum(SERIES_TYPES)
@@ -57,22 +58,41 @@ const typeChoices = SERIES_TYPES.map((value) => ({
 }))
 
 const object = t.record(t.string(), t.unknown())
+const seasonStats = t.object({
+  nextAiring: t.string().nullable().optional(),
+  previousAiring: t.string().nullable().optional(),
+  episodeFileCount: t.number().optional(),
+  episodeCount: t.number().optional(),
+  totalEpisodeCount: t.number().optional(),
+})
 const title = t.object({
   firstAired: t.string().nullable().optional(),
   nextAiring: t.string().nullable().optional(),
+  status: t.string().nullable().optional(),
   id: t.number(),
   tvdbId: t.number(),
-  titleSlug: t.string().optional(),
+  tmdbId: t.number().nullable().optional(),
+  imdbId: t.string().nullable().optional(),
+  titleSlug: t.string().nullable().optional(),
+  rootFolderPath: t.string().nullable().optional(),
+  path: t.string().nullable().optional(),
   monitored: t.boolean(),
+  statistics: seasonStats.nullable().optional(),
   seasons: t
-    .array(t.object({ seasonNumber: t.number(), monitored: t.boolean() }))
+    .array(
+      t.object({
+        seasonNumber: t.number(),
+        monitored: t.boolean(),
+        statistics: seasonStats.nullable().optional(),
+      }),
+    )
     .optional(),
 })
 
 const episode = t.object({
   seasonNumber: t.number(),
   hasFile: t.boolean(),
-  airDateUtc: t.string().optional(),
+  airDateUtc: t.string().nullable().optional(),
 })
 
 /**
@@ -83,6 +103,7 @@ const episode = t.object({
 const RECORD_MS = 5 * 60_000
 const titleRecords = remember<t.infer<typeof title> | null>(RECORD_MS)
 const episodeLists = remember<t.infer<typeof episode>[]>(RECORD_MS)
+const allSeries = remember<t.infer<typeof title>[]>(RECORD_MS)
 
 const queue = t.object({
   totalRecords: t.number(),
@@ -90,7 +111,13 @@ const queue = t.object({
     t.object({
       seriesId: t.number().optional(),
       seasonNumber: t.number().optional(),
-      episode: t.object({ seasonNumber: t.number() }).nullable().optional(),
+      episode: t
+        .object({
+          seasonNumber: t.number(),
+          episodeNumber: t.number().optional(),
+        })
+        .nullable()
+        .optional(),
       size: t.number(),
       sizeleft: t.number(),
       status: t.string(),
@@ -99,6 +126,27 @@ const queue = t.object({
     }),
   ),
 })
+
+function transferStats(
+  active: readonly t.infer<typeof queue>["records"][number][],
+) {
+  const size = active.reduce((sum, value) => sum + value.size, 0)
+  const remaining = active.reduce((sum, value) => sum + value.sizeleft, 0)
+  const eta = active
+    .map((value) =>
+      value.estimatedCompletionTime
+        ? Date.parse(value.estimatedCompletionTime)
+        : NaN,
+    )
+    .filter(Number.isFinite)
+  return {
+    downloading: active.length > 0,
+    progress: size ? Math.max(0, Math.min(1, 1 - remaining / size)) : null,
+    etaSeconds: eta.length
+      ? Math.max(0, Math.round((Math.max(...eta) - Date.now()) / 1000))
+      : null,
+  }
+}
 async function queueRecords(connection: Parameters<typeof call>[0]) {
   const records: t.infer<typeof queue>["records"] = []
   let page = 1
@@ -324,6 +372,9 @@ export const adapter = {
         })
       }
     }
+    allSeries.forget(connection.id)
+    titleRecords.forget(connection.id, `series/${saved.id}`)
+    episodeLists.forget(connection.id, `episode?seriesId=${saved.id}`)
     return {
       id: saved.id,
       slug: saved.titleSlug ?? null,
@@ -343,6 +394,7 @@ export const adapter = {
         const requested = t
           .object({ seasons: t.array(t.number()).optional() })
           .parse(item.ref)
+        const requestedSeasons = requested.seasons ?? []
         // The whole list is kept, and read for the seasons asked for now,
         // so a season added since is in it.
         const episodes = current
@@ -357,57 +409,71 @@ export const adapter = {
               )
             ).filter(
               (value) =>
-                !value.hasFile &&
-                requested.seasons?.includes(value.seasonNumber),
+                !value.hasFile && requestedSeasons.includes(value.seasonNumber),
             )
           : []
+        const statsFor = (season: number | null) => {
+          if (season !== null) {
+            return (
+              current?.seasons?.find((each) => each.seasonNumber === season)
+                ?.statistics ?? null
+            )
+          }
+          if (!requestedSeasons.length) return current?.statistics ?? null
+          const matching = (current?.seasons ?? []).filter((each) =>
+            requestedSeasons.includes(each.seasonNumber),
+          )
+          if (!matching.length) return null
+          const nextAirings = matching
+            .map((each) => isoDay(each.statistics?.nextAiring))
+            .filter((day): day is string => day !== null)
+            .sort()
+          return {
+            nextAiring: nextAirings[0] ?? null,
+            episodeFileCount: matching.reduce(
+              (sum, each) => sum + (each.statistics?.episodeFileCount ?? 0),
+              0,
+            ),
+            episodeCount: matching.reduce(
+              (sum, each) => sum + (each.statistics?.episodeCount ?? 0),
+              0,
+            ),
+            totalEpisodeCount: matching.reduce(
+              (sum, each) => sum + (each.statistics?.totalEpisodeCount ?? 0),
+              0,
+            ),
+          }
+        }
         const summarize = (season: number | null) => {
           const active = forTitle.filter(
             (value) =>
               season === null ||
               (value.episode?.seasonNumber ?? value.seasonNumber) === season,
           )
-          const size = active.reduce((sum, value) => sum + value.size, 0)
-          const remaining = active.reduce(
-            (sum, value) => sum + value.sizeleft,
-            0,
-          )
-          const eta = active
-            .map((value) =>
-              value.estimatedCompletionTime
-                ? Date.parse(value.estimatedCompletionTime)
-                : NaN,
-            )
-            .filter(Number.isFinite)
+          const transfer = transferStats(active)
           const missing = episodes.filter(
             (value) => season === null || value.seasonNumber === season,
           )
-          const upcoming = missing
-            .map((value) => value.airDateUtc)
-            .filter((value) => value !== undefined)
-            .sort()
-          const allUnreleased =
-            missing.length > 0 &&
-            missing.every(
-              (value) => Date.parse(value.airDateUtc ?? "") > Date.now(),
-            )
-          const releaseDate = allUnreleased ? (upcoming[0] ?? null) : null
-          const waitingForRelease = Boolean(
-            releaseDate && Date.parse(releaseDate) > Date.now(),
-          )
+          const release = current
+            ? sonarrRelease({
+                status: current.status,
+                firstAired: current.firstAired,
+                seriesNextAiring: current.nextAiring,
+                seasonNumber: season,
+                stats: statsFor(season),
+                missingEpisodes: missing,
+                activeDownloads: active.length,
+              })
+            : { waitingForRelease: false, releaseDate: null }
           return {
             requestId: item.requestId,
             season,
-            fraction: size
-              ? Math.max(0, Math.min(1, 1 - remaining / size))
-              : null,
-            etaSeconds: eta.length
-              ? Math.max(0, Math.round((Math.max(...eta) - Date.now()) / 1000))
-              : null,
-            waitingForRelease,
-            releaseDate,
+            fraction: transfer.progress,
+            etaSeconds: transfer.etaSeconds,
+            waitingForRelease: release.waitingForRelease,
+            releaseDate: release.releaseDate,
             stillLooking: Boolean(
-              current && !active.length && !waitingForRelease,
+              current && !active.length && !release.waitingForRelease,
             ),
             problem: !current
               ? "The title was removed from the connection. Retry the request."
@@ -423,12 +489,121 @@ export const adapter = {
         }
         const seasons = [
           ...new Set([
-            ...(requested.seasons ?? []),
+            ...requestedSeasons,
             ...episodes.map((value) => value.seasonNumber),
           ]),
         ]
         return [summarize(null), ...seasons.map(summarize)]
       }),
     ).then((results) => results.flat())
+  },
+  async tracked(connection): Promise<TrackedTitle[]> {
+    const [seriesList, queued] = await Promise.all([
+      allSeries(connection, "series", async () =>
+        (await list(connection, "series")).flatMap((entry) => {
+          const parsed = title.safeParse(entry)
+          return parsed.success ? [parsed.data] : []
+        }),
+      ),
+      queueRecords(connection),
+    ])
+    const today = utcDay()
+    return seriesList.map((series) => {
+      const forTitle = queued.filter((value) => value.seriesId === series.id)
+      const seasons: TrackedSeason[] = (series.seasons ?? []).map((season) => {
+        const active = forTitle.filter(
+          (value) =>
+            (value.episode?.seasonNumber ?? value.seasonNumber) ===
+            season.seasonNumber,
+        )
+        const transfer = transferStats(active)
+        const episodeDownloads = new Map<number, number | null>()
+        for (const item of active) {
+          const ep = item.episode?.episodeNumber
+          if (ep === undefined) continue
+          const share = item.size
+            ? Math.max(0, Math.min(1, 1 - item.sizeleft / item.size))
+            : null
+          episodeDownloads.set(ep, share)
+        }
+        const release = sonarrRelease({
+          status: series.status,
+          firstAired: series.firstAired,
+          seriesNextAiring: series.nextAiring,
+          seasonNumber: season.seasonNumber,
+          stats: season.statistics,
+          activeDownloads: active.length,
+        })
+        return {
+          number: season.seasonNumber,
+          monitored: season.monitored,
+          episodeFileCount: season.statistics?.episodeFileCount ?? 0,
+          episodeCount: season.statistics?.episodeCount ?? 0,
+          totalEpisodeCount: season.statistics?.totalEpisodeCount ?? 0,
+          nextAiring: isoDay(season.statistics?.nextAiring),
+          waitingForRelease: release.waitingForRelease,
+          releaseDate: release.releaseDate,
+          downloading: transfer.downloading,
+          progress: transfer.progress,
+          etaSeconds: transfer.etaSeconds,
+          downloadingEpisodes: [...episodeDownloads.entries()].map(
+            ([ep, progress]) => ({ episode: ep, progress }),
+          ),
+        }
+      })
+      const transfer = transferStats(forTitle)
+      const monitoredSeasons = seasons.filter(
+        (season) => season.number > 0 && season.monitored,
+      )
+      const hasFile =
+        (series.statistics?.episodeFileCount ?? 0) > 0 ||
+        seasons.some((season) => season.episodeFileCount > 0)
+      const waitingForRelease =
+        !transfer.downloading &&
+        !hasFile &&
+        (monitoredSeasons.length > 0
+          ? monitoredSeasons.every((season) => season.waitingForRelease)
+          : series.status === "upcoming")
+      const waitingDates = monitoredSeasons
+        .flatMap((season) =>
+          season.waitingForRelease && season.releaseDate
+            ? [season.releaseDate]
+            : [],
+        )
+        .sort()
+      const showNextAirings = [
+        isoDay(series.nextAiring),
+        ...seasons.map((season) => season.nextAiring),
+      ]
+        .filter((day): day is string => day !== null && day >= today)
+        .sort()
+      const releaseDate = waitingForRelease
+        ? (waitingDates[0] ?? showNextAirings[0] ?? isoDay(series.firstAired))
+        : null
+      const ids: [string, string][] = [["tvdb", String(series.tvdbId)]]
+      if (series.tmdbId && series.tmdbId > 0)
+        ids.push(["tmdb", String(series.tmdbId)])
+      if (series.imdbId) ids.push(["imdb", series.imdbId])
+      return {
+        kind: "show",
+        remoteId: series.id,
+        remoteRef: {
+          id: series.id,
+          slug: series.titleSlug ?? null,
+        },
+        externalIds: Object.fromEntries(ids),
+        rootFolderPath: series.rootFolderPath || series.path || null,
+        monitored: series.monitored,
+        hasFile,
+        status: series.status ?? null,
+        waitingForRelease,
+        releaseDate,
+        nextAiring: showNextAirings[0] ?? null,
+        downloading: transfer.downloading,
+        progress: transfer.progress,
+        etaSeconds: transfer.etaSeconds,
+        seasons,
+      }
+    })
   },
 } satisfies FulfilmentSource

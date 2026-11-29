@@ -65,6 +65,7 @@ class _TitleScreenState extends ConsumerState<TitleScreen> with PendingMarks {
   }
 
   Widget _page(BuildContext context, Title title) {
+    final l = AppLocalizations.of(context);
     final wide = isWide(context);
     final summary = title.summary;
     final show = title.isShow;
@@ -80,10 +81,18 @@ class _TitleScreenState extends ConsumerState<TitleScreen> with PendingMarks {
     final watched = marked('watched', title, title.watched);
     final favorite = marked('favorite', title, title.favorite);
     final only = title.seasons.length == 1 ? title.seasons.single : null;
-    final more = TitleActions(summary, file: file, here: true);
+    final tracking = title.tracking;
+    final remote = tracking?.remoteUrl != null
+        ? (url: tracking!.remoteUrl!, sourceName: tracking.sourceName)
+        : null;
+    final trackingRows = trackingDetailRows(tracking, l);
+    final more = TitleActions(summary, file: file, remote: remote, here: true);
     final backdrop = title.images.backdrop;
     final related = relatedKey(title);
     final gaps = watchShowGaps(ref, title);
+    final onlyMissing = only == null
+        ? const <MissingEpisode>[]
+        : gaps?.missingEpisodesOf(only.number) ?? const <MissingEpisode>[];
     final sources = [
       if (backdrop != null) ArtSource(backdrop),
       if (play != null) FrameSource(play.id),
@@ -146,7 +155,8 @@ class _TitleScreenState extends ConsumerState<TitleScreen> with PendingMarks {
             sections: [
               heading,
               ...column,
-              if (OverviewDetails.any(title)) OverviewDetails(title: title),
+              if (OverviewDetails.any(title, extra: trackingRows))
+                OverviewDetails(title: title, extra: trackingRows),
               _MatchNote(title: title),
             ],
           )
@@ -162,7 +172,8 @@ class _TitleScreenState extends ConsumerState<TitleScreen> with PendingMarks {
           ...column,
           if (title.overview case final overview?)
             Overview(text: overview, tagline: title.tagline, lines: 6),
-          if (TitleDetails.any(title)) TitleDetails(title: title),
+          if (TitleDetails.any(title, extra: trackingRows))
+            TitleDetails(title: title, extra: trackingRows),
           _MatchNote(title: title),
         ],
         if (show) ...[
@@ -170,6 +181,8 @@ class _TitleScreenState extends ConsumerState<TitleScreen> with PendingMarks {
           // One season, so its episodes go right on the show's page too.
           if (only != null)
             _OnlySeason(title: title, season: only, next: next, gaps: gaps),
+          if (onlyMissing.isNotEmpty)
+            UpcomingEpisodesSection(toneKey: title.id, episodes: onlyMissing),
           if (SeasonsRail.any(title, gaps: gaps))
             SeasonsRail(title: title, gaps: gaps),
         ],

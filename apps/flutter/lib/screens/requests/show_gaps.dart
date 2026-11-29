@@ -22,6 +22,7 @@ final class ShowGaps {
     required this.libraryId,
     required this.missing,
     required this.partial,
+    required this.missingEpisodes,
     required this.first,
   });
 
@@ -29,12 +30,28 @@ final class ShowGaps {
   final String libraryId;
   final List<CatalogSeason> missing;
   final List<CatalogSeason> partial;
+  final List<MissingEpisode> missingEpisodes;
 
   /// Nothing of the show is asked for yet, so Undo may take an ask back.
   final bool first;
 
   CatalogSeason? partialOf(int? number) =>
       partial.where((season) => season.number == number).firstOrNull;
+
+  List<MissingEpisode> missingEpisodesOf(int? number) => number == null
+      ? const []
+      : [
+          for (final ep in missingEpisodes)
+            if (ep.season == number) ep,
+        ];
+
+  String? nextAirDateOf(int? number) {
+    final dates = [
+      for (final ep in missingEpisodesOf(number))
+        if (ep.upcoming && ep.airDate != null) ep.airDate!,
+    ]..sort();
+    return dates.firstOrNull;
+  }
 
   /// What the page follows, for the seasons' states.
   FollowedTitles get followed =>
@@ -63,6 +80,7 @@ ShowGaps? watchShowGaps(WidgetRef ref, Title title) {
     libraryId: title.libraryId,
     missing: missing,
     partial: partial,
+    missingEpisodes: data.missingEpisodes,
     first: [
       ...missing,
       ...partial,

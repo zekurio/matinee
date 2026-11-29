@@ -373,7 +373,9 @@ export function QueuePage() {
         setDeclining(item.id)
       } else if (
         key === "g" &&
-        (state === "needsAttention" || state === "onTheWay")
+        (state === "needsAttention" ||
+          state === "onTheWay" ||
+          state === "upcoming")
       ) {
         if (!allowed.decline) return
         event.preventDefault()

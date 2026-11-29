@@ -29,14 +29,16 @@ export const RequestId = t.object({ id: t.uuid() })
  * Where a request stands, the one state its card shows, the same for its
  * askers and in the admin's queue, where it's also the list it's in.
  * "waiting" until an admin answers it; "needsAttention" once sending it
- * failed; "onTheWay" once accepted, until it arrives; "here" once a film
- * arrived or every season a show asked for did, `arrivedAt` saying when;
- * "declined" when an admin declined it or gave up on it.
+ * failed; "onTheWay" once accepted and out, until it arrives; "upcoming"
+ * once accepted while still waiting for its release or air date; "here"
+ * once a film arrived or every season a show asked for did, `arrivedAt`
+ * saying when; "declined" when an admin declined it or gave up on it.
  */
 export const REQUEST_STATES = [
   "waiting",
   "needsAttention",
   "onTheWay",
+  "upcoming",
   "here",
   "declined",
 ] as const
@@ -153,6 +155,7 @@ export const RequestQueue = t.object({
   waiting: t.array(AdminRequestItem),
   needsAttention: t.array(AdminRequestItem),
   onTheWay: t.array(AdminRequestItem),
+  upcoming: t.array(AdminRequestItem),
   done: t.array(AdminRequestItem),
   doneCount: t.number().int(),
   nextCursor: t.string().nullable(),

@@ -368,12 +368,27 @@ export class Routing {
     if (!folder) return null
     const found = foundIn(this.folders, folder, kind)
     if (found) return found
-    const picked = entry.folderLibraries[bare(folder)]
+    const path = bare(folder)
+    const picked =
+      entry.folderLibraries[path] ??
+      Object.entries(entry.folderLibraries)
+        .toSorted(([a], [b]) => b.length - a.length)
+        .find(([root]) => inside(path, root))?.[1]
     return (
       this.libraries.find(
         (row) => row.id === picked && row.kind === libraryKind(kind),
       ) ?? null
     )
+  }
+
+  /** The library a connection's folder lands in, by connection id. */
+  libraryForFolder(
+    connectionId: string,
+    folder: string | null,
+    kind: Kind,
+  ): Library | null {
+    const entry = this.entries.find((each) => each.row.id === connectionId)
+    return entry ? this.landsIn(entry, folder, kind) : null
   }
 
   /** The library picked for each folder of a connection, by folder. */

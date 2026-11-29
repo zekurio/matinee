@@ -16,9 +16,24 @@ import { db } from "../db"
 import { defaultDestination, destinations } from "./destinations"
 import { loadRouting } from "./fulfilment/connections"
 import { noFacts } from "./fulfilment/facts"
+import {
+  isoDay,
+  isReleaseAhead,
+  isWaitingForRelease,
+} from "./fulfilment/release"
+import { findTrackedForViewer, hasTracked } from "./fulfilment/tracked"
 import type { TitleFacts } from "./fulfilment/types"
 import { getProgress } from "./progress"
 import { requestAction, requestLimit, undoable } from "./rules"
+
+type TrackedScope = {
+  monitored: boolean
+  waitingForRelease: boolean
+  releaseDate: string | null
+  downloading: boolean
+  progress: number | null
+  etaSeconds: number | null
+}
 
 export const ExternalIds = t.record(t.string(), t.string())
 export type AvailabilityInput = {
@@ -149,6 +164,7 @@ export async function availability(
     viewer.access.requestLimit,
     usage.map((row) => row.at),
   )
+  const trackedActive = hasTracked()
   return inputs.map((input) => {
     const externalIds = ExternalIds.parse({
       ...input.externalIds,
@@ -172,6 +188,28 @@ export async function availability(
             ([site, id]) => externalIds[site] === id,
           )),
     )
+    const tracked = trackedActive
+      ? (findTrackedForViewer(viewer, routing, {
+          kind: input.ref.kind,
+          externalIds,
+          libraryId: input.libraryId ?? null,
+        })?.tracked ?? null)
+      : null
+    const titleTracked: TrackedScope | null =
+      tracked &&
+      tracked.monitored &&
+      (tracked.kind === "movie" ||
+        tracked.seasons.length === 0 ||
+        tracked.seasons.some((season) => season.number > 0 && season.monitored))
+        ? {
+            monitored: true,
+            waitingForRelease: tracked.waitingForRelease,
+            releaseDate: tracked.releaseDate,
+            downloading: tracked.downloading,
+            progress: tracked.progress,
+            etaSeconds: tracked.etaSeconds,
+          }
+        : null
     const candidates = input.ref.kind === "movie" ? movies : shows
     const selected = input.libraryId
       ? candidates.find((library) => library.id === input.libraryId)
@@ -198,6 +236,22 @@ export async function availability(
       ? matching.find((entry) => entry.id === input.requestId)
       : pick(matching)
     const context = contextOf(row)
+    const unarrivedSeasons = row
+      ? scopes.filter((scope) => scope.requestId === row.id && !scope.arrivedAt)
+      : []
+    const titleDbWait = row
+      ? row.kind === "movie"
+        ? isWaitingForRelease(row)
+        : unarrivedSeasons.length > 0 &&
+          unarrivedSeasons.every((scope) => isWaitingForRelease(scope))
+      : false
+    const titleDbReleaseDate = row
+      ? row.kind === "movie"
+        ? row.releaseDate
+        : (unarrivedSeasons
+            .flatMap((scope) => (scope.releaseDate ? [scope.releaseDate] : []))
+            .sort()[0] ?? null)
+      : null
     return {
       ref: input.ref,
       libraryId: selected?.id ?? null,
@@ -207,6 +261,13 @@ export async function availability(
         owned[0]?.titleId ?? null,
         true,
         input.releaseDate ?? null,
+        false,
+        null,
+        {
+          dbWait: titleDbWait,
+          dbReleaseDate: titleDbReleaseDate,
+          trackedScope: titleTracked,
+        },
       ),
       seasons: (input.seasons ?? []).flatMap((season) => {
         const files = owned.filter((file) => file.season === season.number)
@@ -220,6 +281,27 @@ export async function availability(
           ),
         )
         if (input.requestId && covering?.id !== input.requestId) return []
+        const seasonRow = covering
+          ? scopes.find(
+              (scope) =>
+                scope.requestId === covering.id &&
+                scope.number === season.number,
+            )
+          : undefined
+        const trackedSeason = tracked?.seasons.find(
+          (entry) => entry.number === season.number,
+        )
+        const seasonTracked: TrackedScope | null =
+          tracked?.monitored && trackedSeason?.monitored
+            ? {
+                monitored: true,
+                waitingForRelease: trackedSeason.waitingForRelease,
+                releaseDate: trackedSeason.releaseDate,
+                downloading: trackedSeason.downloading,
+                progress: trackedSeason.progress,
+                etaSeconds: trackedSeason.etaSeconds,
+              }
+            : null
         return {
           ...availabilityForScope(
             viewer,
@@ -230,6 +312,11 @@ export async function availability(
             new Set(files.map((file) => file.episode)).size <
               season.episodesAired,
             season.number,
+            {
+              dbWait: seasonRow ? isWaitingForRelease(seasonRow) : false,
+              dbReleaseDate: seasonRow?.releaseDate ?? null,
+              trackedScope: seasonTracked,
+            },
           ),
           number: season.number,
           episodesHere: new Set(files.map((file) => file.episode)).size,
@@ -247,19 +334,14 @@ function availabilityState(
   here: string | null,
   status: "asked" | "approved" | "declined" | null,
   declined: boolean,
-  waiting: boolean,
-  releaseDate: string | null,
+  externallyTracked: boolean,
+  waitingForRelease: boolean,
 ): Availability["state"] {
   if (here) return "here"
   if (declined) return "unavailable"
   if (status === "asked") return "asked"
-  if (status === "approved") {
-    if (
-      waiting ||
-      (releaseDate && releaseDate > new Date().toISOString().slice(0, 10))
-    )
-      return "release"
-    return "coming"
+  if (status === "approved" || externallyTracked) {
+    return waitingForRelease ? "release" : "coming"
   }
   return "none"
 }
@@ -286,25 +368,37 @@ function availabilityForScope(
   incomplete = false,
   /** The season to read progress for. Null for the title as a whole. */
   season: number | null = null,
+  extra: {
+    dbWait: boolean
+    dbReleaseDate: string | null
+    trackedScope: TrackedScope | null
+  } = { dbWait: false, dbReleaseDate: null, trackedScope: null },
 ): Availability {
   const { row, people, destination, limit } = context
   const self = people.find((person) => person.userId === viewer.id)
   const progress = row ? getProgress(row.id, season) : undefined
   const status = covered ? (row?.status ?? null) : null
   const declined = row?.status === "declined"
-  const action = requestAction(viewer, {
-    destination: destination,
-    existingTitle:
-      !!self && (row?.status === "asked" || row?.status === "approved"),
-    approvedTitle: row?.status === "approved",
-    declined,
-    limit,
-    status,
-    asked: !!self,
-    undoable: !!row && undoable(row, people.length),
-    // An incomplete season still plays, but can ask for its missing episodes.
-    here: !!here && !incomplete,
-  })
+  const externallyTracked =
+    !declined &&
+    (!here || incomplete) &&
+    status === null &&
+    Boolean(extra.trackedScope?.monitored)
+  const action = externallyTracked
+    ? { action: null, disabledReason: null }
+    : requestAction(viewer, {
+        destination: destination,
+        existingTitle:
+          !!self && (row?.status === "asked" || row?.status === "approved"),
+        approvedTitle: row?.status === "approved",
+        declined,
+        limit,
+        status,
+        asked: !!self,
+        undoable: !!row && undoable(row, people.length),
+        // An incomplete season still plays, but can ask for its missing episodes.
+        here: !!here && !incomplete,
+      })
   // Who else asked is part of a request's story, so only someone it is
   // told to hears it: nobody hears who asked for a declined title unless
   // they asked for it too.
@@ -312,20 +406,49 @@ function availabilityForScope(
     row && (row.status !== "declined" || self)
       ? people.filter((f) => f.userId !== viewer.id)
       : []
+  const effectiveReleaseDate =
+    isoDay(progress?.releaseDate) ??
+    extra.dbReleaseDate ??
+    extra.trackedScope?.releaseDate ??
+    isoDay(releaseDate)
+  const waitingForRelease =
+    progress !== undefined
+      ? progress.waitingForRelease
+      : status === "approved"
+        ? extra.dbWait || isReleaseAhead(effectiveReleaseDate)
+        : externallyTracked
+          ? Boolean(
+              extra.trackedScope?.waitingForRelease ||
+              (!extra.trackedScope?.downloading &&
+                isReleaseAhead(effectiveReleaseDate)),
+            )
+          : false
   const state = availabilityState(
     incomplete ? null : here,
     status,
     declined,
-    progress?.waitingForRelease ?? false,
-    releaseDate,
+    externallyTracked,
+    waitingForRelease,
   )
   return {
     state,
     ...action,
-    progress: state === "coming" ? (progress?.progress ?? null) : null,
-    etaSeconds: state === "coming" ? (progress?.etaSeconds ?? null) : null,
+    progress:
+      state === "coming"
+        ? (progress?.progress ??
+          (extra.trackedScope?.downloading
+            ? extra.trackedScope.progress
+            : null))
+        : null,
+    etaSeconds:
+      state === "coming"
+        ? (progress?.etaSeconds ??
+          (extra.trackedScope?.downloading
+            ? extra.trackedScope.etaSeconds
+            : null))
+        : null,
     stillLooking: state === "coming" && (progress?.stillLooking ?? false),
-    releaseDate,
+    releaseDate: effectiveReleaseDate,
     // The reason is an answer to the people who requested it, and only
     // they hear it: it could point at a library someone can't see.
     reason:

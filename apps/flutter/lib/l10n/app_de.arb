@@ -2111,5 +2111,19 @@
   "webSettingsSectionTrickplayDescription": "Vorschaubilder auf der Zeitleiste",
   "webSettingsSectionNetworkDescription": "Lokale Netzwerke, Proxys und Upload-Geschwindigkeit",
   "webSettingsSectionJobsDescription": "Hintergrund-Warteschlangen und geplante Aufgaben",
-  "webSettingsSectionBrandingDescription": "Akzentfarbe und Anmeldeseite"
+  "webSettingsSectionBrandingDescription": "Akzentfarbe und Anmeldeseite",
+  "webRequestsStateUpcoming": "Demnächst",
+  "webRequestsStateUpcomingDate": "Ab {p1}",
+  "webTitleDetailsReleases": "Erscheint",
+  "webTitleDetailsNextEpisode": "Nächste Folge",
+  "webTitleDetailsDownloading": "Wird geladen",
+  "webTitleSeasonsNext": "Nächste {p1}",
+  "webTitleUpcomingHeading": "Kommende Folgen",
+  "webTitleUpcomingMoreHeading": "Fehlende & kommende",
+  "webTitleUpcomingTba": "Unbekannt",
+  "webTitleUpcomingMonitored": "Überwacht",
+  "webTitleUpcomingDownloading": "Wird geladen",
+  "webTitleUpcomingDownloadingPercent": "Wird geladen · {p1}",
+  "webTitleUpcomingShowMore": "{count, plural, one{{count} weitere zeigen} other{{count} weitere zeigen}}",
+  "webTitleUpcomingShowLess": "Weniger zeigen"
 }

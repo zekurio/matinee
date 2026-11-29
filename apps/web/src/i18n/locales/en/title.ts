@@ -30,7 +30,10 @@ export default defineMessages("title", {
   // season's first to last air date.
   "title.details.genres": plural({ one: "Genre", other: "Genres" }),
   "title.details.released": "Released",
+  "title.details.releases": "Releases",
   "title.details.aired": "Aired",
+  "title.details.nextEpisode": "Next episode",
+  "title.details.downloading": "Downloading",
   // title-header.tsx: the button beside Play, which opens YouTube.
   "title.trailer": "Trailer",
   "title.trailerHint": "Watch the trailer on YouTube",
@@ -136,6 +139,21 @@ export default defineMessages("title", {
     one: "{count} episode left to watch",
     other: "{count} episodes left to watch",
   }),
+  // Next unaired episode on a season card, {date} like "25 Dec".
+  "title.seasons.next": "Next {date}",
+
+  // upcoming-episodes.tsx
+  "title.upcoming.heading": "Upcoming episodes",
+  "title.upcoming.moreHeading": "Missing & upcoming",
+  "title.upcoming.tba": "TBA",
+  "title.upcoming.monitored": "Monitored",
+  "title.upcoming.downloading": "Downloading",
+  "title.upcoming.downloadingPercent": "Downloading · {percent}",
+  "title.upcoming.showMore": plural({
+    one: "Show {count} more",
+    other: "Show {count} more",
+  }),
+  "title.upcoming.showLess": "Show fewer",
 
   // season-page.tsx
   "title.season.showError": "Couldn't load this show",

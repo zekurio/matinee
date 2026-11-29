@@ -1,4 +1,4 @@
-import { type CatalogRef, CreditKind } from "@matinee/contracts"
+import { type CatalogRef, CreditKind, TitleStatus } from "@matinee/contracts"
 import { t } from "@matinee/contracts/schema"
 import { providerCache } from "@matinee/db"
 import { and, eq, lt, or, sql } from "drizzle-orm"
@@ -42,6 +42,8 @@ const Candidate = t.object({
   poster: text,
 })
 const Detail = Candidate.extend({
+  originalName: text.optional(),
+  tagline: text.optional(),
   overview: text,
   genres: t.array(t.string()),
   /** Missing from entries cached before it was asked for. */
@@ -54,14 +56,28 @@ const Detail = Candidate.extend({
   contentRating: text,
   releaseDate: text,
   /** Missing from entries cached before it was read. */
-  status: text.optional(),
+  status: TitleStatus.nullable().optional(),
+  runtimeMinutes: t.number().nullable().optional(),
   externalIds: ExternalIds,
   images: t.object({ poster: text, backdrop: text, logo: text }),
   seasons: t.array(
-    t.object({ number: t.number(), overview: text, poster: text }),
+    t.object({
+      number: t.number(),
+      overview: text,
+      poster: text,
+      rating: t.number().nullable().optional(),
+    }),
   ),
   episodes: t.array(
-    t.object({ season: t.number(), episode: t.number(), airDate: text }),
+    t.object({
+      season: t.number(),
+      episode: t.number(),
+      airDate: text,
+      name: text.optional(),
+      overview: text.optional(),
+      runtimeMinutes: t.number().nullable().optional(),
+      still: text.optional(),
+    }),
   ),
   /** These three are missing from entries cached before they were shown. */
   studios: t.array(t.string()).optional(),
@@ -208,7 +224,10 @@ export function detailProvider(ref: CatalogRef, language: string) {
       (ref.provider !== "tmdb" || value.keywordIds !== undefined) &&
       value.studios !== undefined &&
       value.credits !== undefined &&
-      value.trailers !== undefined,
+      value.trailers !== undefined &&
+      value.originalName !== undefined &&
+      value.tagline !== undefined &&
+      value.runtimeMinutes !== undefined,
   )
 }
 

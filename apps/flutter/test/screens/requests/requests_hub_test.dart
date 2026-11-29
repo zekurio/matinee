@@ -42,6 +42,7 @@ const _emptyQueue = {
   'waiting': <Object>[],
   'needsAttention': <Object>[],
   'onTheWay': <Object>[],
+  'upcoming': <Object>[],
   'done': <Object>[],
   'doneCount': 0,
   'nextCursor': null,

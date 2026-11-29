@@ -11,7 +11,12 @@ import type { QueueActions } from "@/lib/permissions"
 import { CardMenu } from "./card-menu"
 import { type Answer, DeclinePopover } from "./decline-popover"
 import { KeyTip } from "./key-tip"
-import { RequestCard, RequestStateBadge, requestProgress } from "./request-card"
+import {
+  RequestCard,
+  RequestStateBadge,
+  requestProgress,
+  requestReleaseDate,
+} from "./request-card"
 import { Askers, queueDetail } from "./request-lines"
 
 /*
@@ -66,6 +71,7 @@ export function QueueCard(props: {
       case "needsAttention":
         return props.may.retry || props.may.decline
       case "onTheWay":
+      case "upcoming":
         return props.may.decline
       case "declined":
         return props.may.approve
@@ -117,6 +123,7 @@ export function QueueCard(props: {
           <RequestStateBadge
             state={state()}
             progress={requestProgress(props.item)}
+            releaseDate={requestReleaseDate(props.item)}
             detail={queueDetail(props.item)}
           />
         }
@@ -152,7 +159,9 @@ export function QueueCard(props: {
             </Show>
             <Show
               when={
-                (state() === "needsAttention" || state() === "onTheWay") &&
+                (state() === "needsAttention" ||
+                  state() === "onTheWay" ||
+                  state() === "upcoming") &&
                 props.may.decline
               }
             >

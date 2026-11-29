@@ -14,6 +14,7 @@ import {
   RequestCardSkeleton,
   RequestStateBadge,
   requestProgress,
+  requestReleaseDate,
 } from "@/components/requests/request-card"
 import { Askers, queueDetail } from "@/components/requests/request-lines"
 import {
@@ -264,6 +265,7 @@ function QueueRequest(props: { item: AdminRequestItem }) {
         <RequestStateBadge
           state={props.item.state}
           progress={requestProgress(props.item)}
+          releaseDate={requestReleaseDate(props.item)}
           detail={queueDetail(props.item)}
         />
       }

@@ -22,6 +22,9 @@ export default defineMessages("requests", {
   "requests.state.onTheWay": "Processing",
   // {percent} like "42%".
   "requests.state.onTheWayPercent": "Processing · {percent}",
+  "requests.state.upcoming": "Upcoming",
+  // {date} like "25 Dec".
+  "requests.state.upcomingDate": "Out {date}",
   "requests.state.here": "Available",
   "requests.state.declined": "Declined",
   // A person's own card: taking the request back, small beside when they

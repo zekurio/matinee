@@ -17,7 +17,8 @@ import {
   settings,
   tagIds,
 } from "../arr/shared"
-import type { FulfilmentSource } from "../types"
+import { radarrRelease } from "../release"
+import type { FulfilmentSource, TrackedTitle } from "../types"
 
 const AVAILABILITY = ["announced", "inCinemas", "released"] as const
 
@@ -35,12 +36,18 @@ const object = t.record(t.string(), t.unknown())
 const title = t.object({
   id: t.number(),
   tmdbId: t.number(),
-  titleSlug: t.string().optional(),
+  imdbId: t.string().nullable().optional(),
+  titleSlug: t.string().nullable().optional(),
+  rootFolderPath: t.string().nullable().optional(),
+  path: t.string().nullable().optional(),
   monitored: t.boolean(),
+  hasFile: t.boolean().optional(),
   isAvailable: t.boolean(),
+  status: t.string().nullable().optional(),
   inCinemas: t.string().nullable().optional(),
   digitalRelease: t.string().nullable().optional(),
   physicalRelease: t.string().nullable().optional(),
+  releaseDate: t.string().nullable().optional(),
   seasons: t
     .array(t.object({ seasonNumber: t.number(), monitored: t.boolean() }))
     .optional(),
@@ -49,6 +56,7 @@ const title = t.object({
 /** How long a progress poll goes on a film's record before reading it again. */
 const RECORD_MS = 5 * 60_000
 const titleRecords = remember<t.infer<typeof title> | null>(RECORD_MS)
+const allMovies = remember<t.infer<typeof title>[]>(RECORD_MS)
 
 const queue = t.object({
   totalRecords: t.number(),
@@ -63,6 +71,27 @@ const queue = t.object({
     }),
   ),
 })
+
+function transferStats(
+  active: readonly t.infer<typeof queue>["records"][number][],
+) {
+  const size = active.reduce((sum, value) => sum + value.size, 0)
+  const remaining = active.reduce((sum, value) => sum + value.sizeleft, 0)
+  const eta = active
+    .map((value) =>
+      value.estimatedCompletionTime
+        ? Date.parse(value.estimatedCompletionTime)
+        : NaN,
+    )
+    .filter(Number.isFinite)
+  return {
+    downloading: active.length > 0,
+    progress: size ? Math.max(0, Math.min(1, 1 - remaining / size)) : null,
+    etaSeconds: eta.length
+      ? Math.max(0, Math.round((Math.max(...eta) - Date.now()) / 1000))
+      : null,
+  }
+}
 async function queueRecords(connection: Parameters<typeof call>[0]) {
   const records: t.infer<typeof queue>["records"] = []
   let page = 1
@@ -214,6 +243,8 @@ export const adapter = {
         name: "MoviesSearch",
         movieIds: [saved.id],
       })
+    allMovies.forget(connection.id)
+    titleRecords.forget(connection.id, `movie/${saved.id}`)
     return { id: saved.id, slug: saved.titleSlug ?? String(saved.tmdbId) }
   },
   link: (connection, ref) => link(connection, ref, "movie"),
@@ -226,34 +257,17 @@ export const adapter = {
           call(connection, `movie/${id}`, title, "GET", undefined, true),
         )
         const active = queued.filter((value) => value.movieId === id)
-        const size = active.reduce((sum, value) => sum + value.size, 0)
-        const remaining = active.reduce((sum, value) => sum + value.sizeleft, 0)
-        const eta = active
-          .map((value) =>
-            value.estimatedCompletionTime
-              ? Date.parse(value.estimatedCompletionTime)
-              : NaN,
-          )
-          .filter(Number.isFinite)
-        const releaseDate =
-          current?.digitalRelease ??
-          current?.physicalRelease ??
-          current?.inCinemas ??
-          null
-        const waitingForRelease = Boolean(current && !current.isAvailable)
+        const transfer = transferStats(active)
+        const release = radarrRelease(current, active.length)
         return {
           requestId: item.requestId,
           season: null,
-          fraction: size
-            ? Math.max(0, Math.min(1, 1 - remaining / size))
-            : null,
-          etaSeconds: eta.length
-            ? Math.max(0, Math.round((Math.max(...eta) - Date.now()) / 1000))
-            : null,
-          waitingForRelease,
-          releaseDate,
+          fraction: transfer.progress,
+          etaSeconds: transfer.etaSeconds,
+          waitingForRelease: release.waitingForRelease,
+          releaseDate: release.releaseDate,
           stillLooking: Boolean(
-            current && !active.length && !waitingForRelease,
+            current && !active.length && !release.waitingForRelease,
           ),
           problem: !current
             ? "The title was removed from the connection. Retry the request."
@@ -268,5 +282,43 @@ export const adapter = {
         }
       }),
     )
+  },
+  async tracked(connection): Promise<TrackedTitle[]> {
+    const [movies, queued] = await Promise.all([
+      allMovies(connection, "movie", async () =>
+        (await list(connection, "movie")).flatMap((entry) => {
+          const parsed = title.safeParse(entry)
+          return parsed.success ? [parsed.data] : []
+        }),
+      ),
+      queueRecords(connection),
+    ])
+    return movies.map((movie) => {
+      const active = queued.filter((value) => value.movieId === movie.id)
+      const transfer = transferStats(active)
+      const release = radarrRelease(movie, active.length)
+      const ids: [string, string][] = [["tmdb", String(movie.tmdbId)]]
+      if (movie.imdbId) ids.push(["imdb", movie.imdbId])
+      return {
+        kind: "movie",
+        remoteId: movie.id,
+        remoteRef: {
+          id: movie.id,
+          slug: movie.titleSlug ?? String(movie.tmdbId),
+        },
+        externalIds: Object.fromEntries(ids),
+        rootFolderPath: movie.rootFolderPath || movie.path || null,
+        monitored: movie.monitored,
+        hasFile: Boolean(movie.hasFile),
+        status: movie.status ?? null,
+        waitingForRelease: release.waitingForRelease,
+        releaseDate: release.releaseDate,
+        nextAiring: null,
+        downloading: transfer.downloading,
+        progress: transfer.progress,
+        etaSeconds: transfer.etaSeconds,
+        seasons: [],
+      }
+    })
   },
 } satisfies FulfilmentSource

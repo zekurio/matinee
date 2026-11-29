@@ -60,11 +60,16 @@ export function useRequestQueue(
 
 /**
  * The work lists in the order the server declares them, the one order
- * every list of requests takes: waiting, needs attention, on the way.
- * Each item's `state` says which it's in.
+ * every list of requests takes: waiting, needs attention, on the way,
+ * upcoming. Each item's `state` says which it's in.
  */
 export function workItems(queue: RequestQueue): AdminRequestItem[] {
-  return [...queue.waiting, ...queue.needsAttention, ...queue.onTheWay]
+  return [
+    ...queue.waiting,
+    ...queue.needsAttention,
+    ...queue.onTheWay,
+    ...queue.upcoming,
+  ]
 }
 
 /** How many requests wait for an admin, less the ones held for Undo. */
