@@ -177,6 +177,79 @@ in
       '';
     };
 
+    logging = {
+      level = mkOption {
+        type = nullOr (
+          types.enum [
+            "debug"
+            "info"
+            "warn"
+            "error"
+          ]
+        );
+        default = null;
+        description = ''
+          Minimum log level written by the server. Null leaves Matinee's
+          default, info.
+        '';
+      };
+
+      format = mkOption {
+        type = nullOr (
+          types.enum [
+            "text"
+            "json"
+          ]
+        );
+        default = null;
+        description = ''
+          Log output format: human-readable lines or single-line JSON. Null
+          leaves Matinee's default, text.
+        '';
+      };
+    };
+
+    network = {
+      trustedProxies = mkOption {
+        type = nullOr (types.listOf types.str);
+        default = null;
+        example = [
+          "127.0.0.1"
+          "::1"
+        ];
+        description = ''
+          Reverse proxies in front of the server, as IP addresses or CIDR
+          ranges. Only from these does Matinee believe `X-Forwarded-For`.
+          Null leaves none. An admin can still change it in Settings → Network.
+        '';
+      };
+
+      localNetworks = mkOption {
+        type = nullOr (types.nonEmptyListOf types.str);
+        default = null;
+        example = [
+          "127.0.0.0/8"
+          "192.168.1.0/24"
+        ];
+        description = ''
+          Addresses counted as local, as IP addresses or CIDR ranges. Null
+          leaves Matinee's default private, loopback, and link-local ranges.
+          An admin can still change it in Settings → Network.
+        '';
+      };
+
+      uploadBitrate = mkOption {
+        type = nullOr (types.ints.between 1000000 100000000000);
+        default = null;
+        example = 50000000;
+        description = ''
+          Upload bandwidth in bits per second, at least 1000000 (1 Mbps),
+          split evenly between a watch party's remote members. Null leaves
+          no limit. An admin can still change it in Settings → Network.
+        '';
+      };
+    };
+
     user = mkOption {
       type = types.str;
       default = "matinee";
@@ -538,6 +611,17 @@ in
         MATINEE_FFPROBE_PATH = lib.getExe' cfg.ffmpegPackage "ffprobe";
       }
       // optionalAttrs (cfg.publicUrl != null) { PUBLIC_URL = cfg.publicUrl; }
+      // optionalAttrs (cfg.logging.level != null) { MATINEE_LOG_LEVEL = cfg.logging.level; }
+      // optionalAttrs (cfg.logging.format != null) { MATINEE_LOG_FORMAT = cfg.logging.format; }
+      // optionalAttrs (cfg.network.trustedProxies != null) {
+        MATINEE_TRUSTED_PROXIES = lib.concatStringsSep "," cfg.network.trustedProxies;
+      }
+      // optionalAttrs (cfg.network.localNetworks != null) {
+        MATINEE_LOCAL_NETWORKS = lib.concatStringsSep "," cfg.network.localNetworks;
+      }
+      // optionalAttrs (cfg.network.uploadBitrate != null) {
+        MATINEE_UPLOAD_BITRATE = cfg.network.uploadBitrate;
+      }
       // optionalAttrs (cfg.passkeys != null) { MATINEE_PASSKEYS_ENABLED = cfg.passkeys; }
       // optionalAttrs (cfg.oidc.issuerUrl != null) { MATINEE_OIDC_ISSUER_URL = cfg.oidc.issuerUrl; }
       // optionalAttrs (cfg.oidc.clientId != null) { MATINEE_OIDC_CLIENT_ID = cfg.oidc.clientId; }

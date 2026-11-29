@@ -234,6 +234,47 @@ let
       failed (server {
         secrets."tmdb key" = "/run/secrets/tmdb";
       }) != [ ];
+    "network and logging options are omitted by default and render when set" =
+      let
+        configured = server {
+          logging = {
+            level = "debug";
+            format = "json";
+          };
+          network = {
+            trustedProxies = [
+              "127.0.0.1"
+              "::1"
+            ];
+            localNetworks = [
+              "127.0.0.0/8"
+              "192.168.1.0/24"
+            ];
+            uploadBitrate = 50000000;
+          };
+        };
+      in
+      !((env plain) ? MATINEE_LOG_LEVEL)
+      && !((env plain) ? MATINEE_LOG_FORMAT)
+      && !((env plain) ? MATINEE_TRUSTED_PROXIES)
+      && !((env plain) ? MATINEE_LOCAL_NETWORKS)
+      && !((env plain) ? MATINEE_UPLOAD_BITRATE)
+      && failed configured == [ ]
+      && (env configured).MATINEE_LOG_LEVEL == "debug"
+      && (env configured).MATINEE_LOG_FORMAT == "json"
+      && (env configured).MATINEE_TRUSTED_PROXIES == "127.0.0.1,::1"
+      && (env configured).MATINEE_LOCAL_NETWORKS == "127.0.0.0/8,192.168.1.0/24"
+      && (env configured).MATINEE_UPLOAD_BITRATE == "50000000";
+    "network.uploadBitrate below 1 Mbps and empty network.localNetworks are rejected" =
+      throws
+        (server {
+          network.uploadBitrate = 500000;
+        }).services.matinee.network.uploadBitrate
+      &&
+        throws
+          (server {
+            network.localNetworks = [ ];
+          }).services.matinee.network.localNetworks;
   };
 
   failures = lib.attrNames (lib.filterAttrs (_: ok: !ok) results);

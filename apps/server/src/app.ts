@@ -22,7 +22,10 @@ import { avatarRoutes } from "./auth/avatars"
 import { oidcRoutes } from "./auth/oidc"
 import { limitBodies } from "./body-limit"
 import { compressBytes, compressJson, pickEncoding } from "./compress"
+import { pool } from "./db"
 import { env } from "./env"
+import { checkDatabase, healthHandler, READY_PATH } from "./health"
+import { log } from "./log"
 import { artworkRoutes } from "./media/artwork"
 import { downloadRoutes } from "./media/download-routes"
 import { streamRoutes } from "./media/stream"
@@ -115,9 +118,19 @@ export function createApp() {
   )
 
   app.use("/api/*", compressJson)
-  app.get(HEALTH_PATH, async (c) =>
-    c.json({ ok: true, contract: await contractFingerprint() }),
-  )
+  const health = healthHandler({
+    checkDb: () =>
+      checkDatabase(
+        async () => {
+          await pool.query("SELECT 1")
+        },
+        undefined,
+        (cause) => log.warn("Database health check failed", cause),
+      ),
+    contract: contractFingerprint,
+  })
+  app.get(HEALTH_PATH, health)
+  app.get(READY_PATH, health)
   app.route("/api/auth/oidc", oidcRoutes)
   app.route("/api/auth/app", appRoutes)
   app.route("/api/media", streamRoutes)

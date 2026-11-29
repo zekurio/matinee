@@ -5,6 +5,12 @@ import { DevicePath, HardwareAcceleration } from "@matinee/contracts"
 import { t } from "@matinee/contracts/schema"
 
 import { PLAIN_HTTP_REFUSED, plainHttpRefused } from "./auth/oidc-transport"
+import { configureLog, LogFormat, LogLevel } from "./log"
+import {
+  LocalNetworksEnv,
+  TrustedProxiesEnv,
+  UploadBitrateEnv,
+} from "./network/ranges"
 
 // Fill unset variables from the nearest `.env` above the working directory.
 // Variables already in the environment win.
@@ -52,6 +58,17 @@ const EnvSchema = t.object({
     .transform((value) => new URL(value).origin),
   /** Answer IPv4 LAN discovery probes, unless PUBLIC_URL is loopback. */
   MATINEE_DISCOVERY_ENABLED: flag(true),
+  /** Minimum severity written to stdout/stderr. */
+  MATINEE_LOG_LEVEL: LogLevel.$default("info"),
+  /** Output format: human-readable lines or single-line JSON. */
+  MATINEE_LOG_FORMAT: LogFormat.$default("text"),
+  /**
+   * Defaults for Settings -> Network. Comma-separated IPs/CIDRs and optional
+   * upload bandwidth cap in bps; values saved in Settings override these.
+   */
+  MATINEE_TRUSTED_PROXIES: TrustedProxiesEnv,
+  MATINEE_LOCAL_NETWORKS: LocalNetworksEnv,
+  MATINEE_UPLOAD_BITRATE: UploadBitrateEnv,
   /** Built web app to serve. Unset in dev, where Vite serves it. */
   MATINEE_WEB_DIST: optional,
   MATINEE_MIGRATIONS_DIR: optional,
@@ -183,6 +200,10 @@ function parseEnv() {
   }
   const publicUrl = new URL(env.PUBLIC_URL)
   const dataDir = resolve(env.MATINEE_DATA_DIR)
+  configureLog({
+    level: env.MATINEE_LOG_LEVEL,
+    format: env.MATINEE_LOG_FORMAT,
+  })
   return {
     ...env,
     dataDir,

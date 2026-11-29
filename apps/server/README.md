@@ -34,6 +34,34 @@ so it runs on plain Node 24. A service manager can skip pnpm and run
 `node dist/server/index.mjs` from `apps/server` with
 `NODE_ENV=production`.
 
+### Running with Docker
+
+The root [`Dockerfile`](../../Dockerfile) builds the server and web app
+into a Debian Bookworm image with `jellyfin-ffmpeg7` and Mesa VA-API
+drivers, running as a non-root `matinee` user. State goes to `/data` and
+encodes to `/cache/transcodes`.
+
+[`docker-compose.yml`](../../docker-compose.yml) runs Matinee beside
+PostgreSQL 17 with Compose profiles for transcoding (`cpu`, `vaapi`,
+`qsv`, `nvidia`):
+
+```sh
+COMPOSE_PROFILES=cpu docker compose up -d
+```
+
+Switch `cpu` to `vaapi`, `qsv`, or `nvidia` for GPU transcoding. You can
+also put `COMPOSE_PROFILES` in `.env` along with `PUBLIC_URL`,
+`POSTGRES_PASSWORD`, `MATINEE_MEDIA_DIR`, and `MATINEE_TRUSTED_PROXIES`
+(your reverse proxy's address or Docker network CIDR).
+
+For `vaapi` and `qsv`, set `VIDEO_GID` and `RENDER_GID` to match the
+host's `/dev/dri` groups (`stat -c %g /dev/dri/renderD128`) so the
+`matinee` user can open the render node. `nvidia` requires the NVIDIA
+Container Toolkit on the host. Mount media directories read-only under
+`/media`. If you want [local server discovery](#local-server-discovery)
+on UDP 8421, switch the service to `network_mode: host`, since UDP
+broadcasts don't cross bridge networks.
+
 ### Running on NixOS
 
 The flake has a package for `x86_64-linux` and a NixOS module that runs it
@@ -142,11 +170,14 @@ Any of them can come from a file with `NAME_FILE`. The ones to know:
 - `MATINEE_WEB_DIST` is the built web app.
 - `MATINEE_WATCH_LIBRARIES` and `MATINEE_SCAN_INTERVAL_HOURS` control
   [scanning](#scanning).
+- `MATINEE_LOG_LEVEL` (`debug`, `info`, `warn`, `error`) and
+  `MATINEE_LOG_FORMAT` (`text`, `json`) control server logging.
 
-The authentication and transcoding variables are defaults for those pages
-in Settings. The database keeps only the fields an admin changed, so the
-rest still follow their variables, and clearing a field goes back to its
-variable. The server logs every variable a saved value overrides.
+The authentication, network, and transcoding variables are defaults for
+those pages in Settings. The database keeps only the fields an admin
+changed, so the rest still follow their variables, and clearing a field
+goes back to its variable. The server logs every variable a saved value
+overrides.
 
 ## Libraries
 
@@ -506,8 +537,9 @@ Parties live in memory, so a restart ends them.
 
 ### Local and remote
 
-Settings → Network holds what the server is told about its network. It
-works none of it out.
+Settings → Network holds what the server is told about its network, with
+`MATINEE_LOCAL_NETWORKS`, `MATINEE_TRUSTED_PROXIES`, and
+`MATINEE_UPLOAD_BITRATE` as defaults. It works none of it out.
 
 - Local networks are the addresses at home, the private ranges by
   default. Friends on a VPN arrive with private addresses but through your
@@ -836,7 +868,9 @@ Browsers use the session cookie, apps send a bearer token from
 [API token](#api-tokens) the same way. Errors are JSON with `code`,
 `status`, and `message`.
 
-`/api/health` returns `{ "ok": true, "contract": "…" }` without a session.
+`/api/health` and `/api/ready` check PostgreSQL connectivity and return
+`{ "ok": true, "contract": "…" }` without a session, or HTTP 503 with
+`{ "ok": false, "contract": "…" }` when the database is unreachable.
 `contract` is a hash of the REST paths and schemas, also in the OpenAPI
 `info.version`, so a generated client can tell it's talking to a server on
 another version.

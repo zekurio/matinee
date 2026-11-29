@@ -16,6 +16,7 @@ import { TASKS } from "./jobs/tasks"
 import { startWatching, stopWatching } from "./library/watcher"
 import { log } from "./log"
 import { stopEncodes } from "./media/hls"
+import { networkRules } from "./network/settings"
 import { stopStreams } from "./realtime/events"
 import { currentTranscoding } from "./transcode/capabilities"
 import { transcodingSettings } from "./transcode/settings"
@@ -23,7 +24,12 @@ import { transcodingSettings } from "./transcode/settings"
 await migrateDb(db, env.MATINEE_MIGRATIONS_DIR)
 // Read the saved settings now, so the log says at start which MATINEE_*
 // variables they override.
-await Promise.all([oidcState(), passkeySettings(), transcodingSettings()])
+await Promise.all([
+  oidcState(),
+  passkeySettings(),
+  transcodingSettings(),
+  networkRules(),
+])
 await initSetupToken()
 // Before setup, initSetupToken says what can create the admin.
 if (!(await setupRequired())) await warnWithoutSignIn()
