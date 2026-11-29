@@ -12,7 +12,7 @@ import '../../kit/tv/tv.dart';
 import '../../l10n/app_localizations.dart';
 import '../../media/actions.dart';
 import '../../media/artwork.dart';
-import '../../media/format.dart' show seasonName;
+import '../../media/format.dart' show formatRuntime, seasonName;
 import '../../query/refresh.dart';
 import '../../router.dart';
 import '../requests/catalog_cards.dart';
@@ -20,6 +20,7 @@ import '../requests/request_sheet.dart' show dismissRecommendation;
 import '../requests/request_words.dart';
 import '../requests/requests_data.dart';
 import '../requests/requests_hub.dart';
+import '../title/title_data.dart' show titleStatusName;
 import 'tv_actions.dart';
 import 'tv_home.dart' show TvPageMessage, TvRowNotice;
 import 'tv_media.dart';
@@ -673,7 +674,9 @@ class _CatalogPageState extends ConsumerState<_CatalogPage> {
     final more =
         title.isShow &&
         posterAction(availability) == null &&
-        seasons.any((season) => season.availability.asTitle().asks);
+        seasons.any(
+          (season) => season.number > 0 && season.availability.asTitle().asks,
+        );
     final action = more ? PosterAction.request : posterAction(availability);
     // One node for Request and Cancel request, so focus stays put as one
     // becomes the other.
@@ -738,7 +741,11 @@ class _CatalogPageState extends ConsumerState<_CatalogPage> {
     final numbered = seasons.where((season) => season.number > 0).length;
     final facts = [
       ?detail.year?.toString(),
-      if (detail.ref.isShow && numbered > 0) l.requestsSeasonCount(numbered),
+      if (detail.ref.isShow) ...[
+        if (numbered > 0) l.requestsSeasonCount(numbered),
+        ?titleStatusName(detail.status, l),
+      ] else
+        ?formatRuntime(detail.runtimeMinutes, l),
     ];
     return Padding(
       padding: const EdgeInsetsDirectional.only(

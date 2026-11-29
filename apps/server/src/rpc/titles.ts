@@ -10,8 +10,8 @@ import {
 import { ORPCError } from "@orpc/server"
 import { and, asc, count, eq } from "drizzle-orm"
 
+import type { Viewer } from "../access/viewer"
 import { libraryFor, type Seer, titleFor } from "../access/visible"
-import type { SessionUser } from "../auth/session"
 import { db } from "../db"
 import { log } from "../log"
 import { placeholders, saveArtwork, toArtwork } from "../media/artwork"
@@ -32,6 +32,13 @@ import { refreshTitleNow, sourceFor } from "../metadata/refresh"
 import { providerList } from "../metadata/sources"
 import { youTubeUrl } from "../metadata/trailers"
 import { ProviderError } from "../metadata/types"
+import { ExternalIds } from "../requests/availability"
+import { loadRouting } from "../requests/fulfilment/connections"
+import {
+  findTrackedForViewer,
+  hasTracked,
+  toTitleTracking,
+} from "../requests/fulfilment/tracked"
 import { authed, badRequest, notFound } from "./base"
 import { tagCounts, titleOrder, titleWhere } from "./browse"
 import { filterOptions, ratingLimits } from "./title-filters"
@@ -73,9 +80,9 @@ async function creditsOf(row: TitleRow): Promise<Credit[]> {
  * What Play should start: the file the user is in the middle of, else the
  * first unwatched one after the last they finished, else the first.
  */
-async function toTitle(row: TitleRow, viewer: SessionUser): Promise<Title> {
+async function toTitle(row: TitleRow, viewer: Viewer): Promise<Title> {
   const userId = viewer.id
-  const [all, next, credits, states, art] = await Promise.all([
+  const [all, next, credits, states, art, tracking] = await Promise.all([
     row.kind === "show"
       ? seasonsByTitle([row.id], userId).then((by) => by.get(row.id) ?? [])
       : [],
@@ -83,6 +90,21 @@ async function toTitle(row: TitleRow, viewer: SessionUser): Promise<Title> {
     creditsOf(row),
     viewerStates([row.id], userId),
     placeholders(titleArtwork(row)),
+    hasTracked()
+      ? loadRouting().then((routing) => {
+          const ids: [string, string][] = Object.entries(
+            ExternalIds.parse(row.externalIds),
+          )
+          if (row.provider && row.providerId)
+            ids.push([row.provider, row.providerId])
+          const found = findTrackedForViewer(viewer, routing, {
+            kind: row.kind,
+            externalIds: Object.fromEntries(ids),
+            libraryId: row.libraryId,
+          })
+          return found ? toTitleTracking(viewer, found.tracked) : null
+        })
+      : Promise.resolve(null),
   ])
   // Hidden specials leave the list, unless they're all the show has.
   const hidden =
@@ -133,6 +155,7 @@ async function toTitle(row: TitleRow, viewer: SessionUser): Promise<Title> {
     seasons,
     specials: hidden,
     next,
+    tracking,
   }
 }
 

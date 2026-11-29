@@ -90,6 +90,7 @@ CatalogSeason withAvailability(CatalogSeason season, SeasonAvailability live) =>
       number: season.number,
       overview: season.overview,
       poster: season.poster,
+      rating: season.rating,
       episodeCount: season.episodeCount,
       airDate: season.airDate,
       availability: live,
@@ -100,6 +101,12 @@ CatalogSeason withAvailability(CatalogSeason season, SeasonAvailability live) =>
 DateTime? parseDay(String? day) {
   if (day == null || day.length < 10) return null;
   return DateTime.tryParse(day.substring(0, 10));
+}
+
+/// Whether [day] (`YYYY-MM-DD`) is strictly after today.
+bool isDayAhead(String? day, {DateTime? today}) {
+  final parsed = parseDay(day);
+  return parsed != null && parsed.isAfter(today ?? _today());
 }
 
 /// A state's word, as the four a viewer learns.
@@ -167,9 +174,9 @@ StateWord? stateWord(
 };
 
 /// The queue as one list, the server's lists one after another in its
-/// order: waiting, needs attention, on the way, then [done] (the queue's
-/// own when null), without the ids in [held]. Each card reads its state
-/// from the request itself.
+/// order: waiting, needs attention, on the way, upcoming, then [done] (the
+/// queue's own when null), without the ids in [held]. Each card reads its
+/// state from the request itself.
 List<AdminRequestItem> queueInOrder(
   RequestQueue queue, {
   Set<String> held = const {},
@@ -179,6 +186,7 @@ List<AdminRequestItem> queueInOrder(
     queue.waiting,
     queue.needsAttention,
     queue.onTheWay,
+    queue.upcoming,
     done ?? queue.done,
   ])
     for (final item in list)
@@ -644,8 +652,18 @@ String? scopeText(ShowScope? scope, AppLocalizations l) {
 String requestStateWord(String state, AppLocalizations l) => switch (state) {
   RequestState.needsAttention => l.webRequestsStateNeedsAttention,
   RequestState.onTheWay => l.webRequestsStateOnTheWay,
+  RequestState.upcoming => l.webRequestsStateUpcoming,
   RequestState.here => l.webRequestsStateHere,
   RequestState.declined => l.webRequestsStateDeclined,
   // Waiting, and a state this app doesn't know yet.
   _ => l.webRequestsStateWaiting,
 };
+
+/// When an upcoming request comes out, for its badge.
+String? requestReleaseDate(
+  String state,
+  Availability availability,
+  SeasonAvailability? season,
+) => state == RequestState.upcoming
+    ? (season?.releaseDate ?? availability.releaseDate)
+    : null;

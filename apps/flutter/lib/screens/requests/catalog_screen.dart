@@ -10,10 +10,11 @@ import '../../core/permissions.dart';
 import '../../kit/kit.dart';
 import '../../l10n/app_localizations.dart';
 import '../../media/artwork.dart';
+import '../../media/format.dart' show formatRuntime;
 import '../../media/layout.dart';
 import '../../query/refresh.dart';
 import '../../router.dart';
-import '../title/title_data.dart' show pickTrailer;
+import '../title/title_data.dart' show pickTrailer, titleStatusName;
 import '../title/title_parts.dart';
 import 'catalog_cards.dart';
 import 'related.dart';
@@ -22,12 +23,13 @@ import 'request_words.dart';
 import 'requests_data.dart';
 import 'requests_hub.dart';
 
-/// A title the server doesn't have, on a page built like a library title's so
-/// it reads as the same page: the backdrop, the poster beside the name and
-/// facts, carrying the state, the overview, the crew, then where a library
-/// title has Play, the request and Trailer, a show's seasons, each with its own
-/// state, the cast, and the related titles. When the title arrives while the
-/// page is open, the library title's page takes its place.
+/// A title the server doesn't have, laid out on the same [TitleAside] and
+/// [TitleDetails] hero as a library title's page so it reads as the same page
+/// without Play: the backdrop, the large poster with its availability pill,
+/// the name and facts, the request action and Trailer, the overview beside
+/// the details table, a show's seasons, the cast, and the related titles.
+/// When the title arrives while the page is open, the library title's page
+/// takes its place.
 class CatalogScreen extends ConsumerWidget {
   const CatalogScreen({super.key, required this.catalogKey});
 
@@ -79,6 +81,7 @@ class _CatalogPageState extends ConsumerState<_CatalogPage> {
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
+    final wide = isWide(context);
     final detail = widget.detail;
     final title = detail.ref;
     final destination = detail.destinations
@@ -96,12 +99,13 @@ class _CatalogPageState extends ConsumerState<_CatalogPage> {
         ),
       ),
     );
+    final waiting = waitingRequest(ref, availability);
+    final tip = waiting == null ? null : requestedText(waiting, l);
     // Once the title is in a library the viewer can see, this page becomes
     // that title's page, which Back leaves for wherever this one came
     // from. Only while it's on top: the router replaces the page on top,
     // so under another title's page or the request sheet it waits until
-    // the person comes back to it. Watching whether it's on top builds
-    // it again when that changes.
+    // the person comes back to it.
     final arrived = availability.state == AvailabilityState.here
         ? availability.libraryTitleId
         : null;
@@ -130,42 +134,111 @@ class _CatalogPageState extends ConsumerState<_CatalogPage> {
         only: only,
       ),
     );
-    final size = railCardSize(context, RailArt.poster);
+    final numbered = seasons.where((season) => season.number > 0).length;
+    final facts = [
+      ?detail.year?.toString(),
+      if (title.isShow) ...[
+        if (numbered > 0) l.requestsSeasonCount(numbered),
+        ?titleStatusName(detail.status, l),
+      ] else
+        ?formatRuntime(detail.runtimeMinutes, l),
+    ];
+    final heading = TitleHeading.custom(
+      name: detail.name,
+      originalName: detail.originalName,
+      facts: facts,
+      contentRating: detail.contentRating,
+      rating: detail.rating,
+    );
+    final actions = _actions(
+      context,
+      detail,
+      availability,
+      seasons,
+      destination,
+      () => openSheet(null),
+    );
+    final hasDetails = TitleDetails.anyCatalog(detail);
+    final hasOverviewOrDetails = detail.overview != null || hasDetails;
+    final badgeWord = stateWord(availability);
     final backdrop = detail.backdrop;
+    final sources = [if (backdrop != null) ArtSource(backdrop)];
+    final staleNote = detail.stale
+        ? Padding(
+            padding: const EdgeInsets.symmetric(horizontal: CardMetrics.gutter),
+            child: Text(
+              l.webCatalogPageStale,
+              style: KitText.xs.style(
+                color: MatineeTheme.of(context).mutedForeground,
+              ),
+            ),
+          )
+        : null;
+    final size = railCardSize(context, RailArt.poster);
     return FollowTitles(
       titles: FollowedTitles([
         CatalogInput(ref: title, libraryId: destination?.id),
       ]),
       child: TitleScaffold(
         sections: [
-          Backdrop(
-            sources: [if (backdrop != null) ArtSource(backdrop)],
-            toneKey: refKey(title),
-            top: headingTop(context),
-            child: _Heading(
-              detail: detail,
-              availability: availability,
-              seasons: seasons,
+          if (wide)
+            TitleAside.custom(
+              toneKey: refKey(title),
+              poster: detail.poster,
+              sources: sources,
+              posterOverlay: badgeWord == null
+                  ? null
+                  : Align(
+                      alignment: AlignmentDirectional.topEnd,
+                      child: Padding(
+                        padding: const EdgeInsets.all(8),
+                        child: PosterBadge(
+                          availability: availability,
+                          tip: tip,
+                        ),
+                      ),
+                    ),
+              sections: [
+                heading,
+                ?actions,
+                if (hasOverviewOrDetails)
+                  OverviewDetails.custom(
+                    overview: detail.overview,
+                    tagline: detail.tagline,
+                    details: hasDetails
+                        ? TitleDetails.catalog(
+                            detail: detail,
+                            padding: EdgeInsets.zero,
+                          )
+                        : null,
+                  ),
+                ?staleNote,
+              ],
+            )
+          else ...[
+            Backdrop(
+              sources: sources,
+              toneKey: refKey(title),
+              height: titleBackdropHeight(context),
+              top: titleTop(context),
+              child: heading,
             ),
-          ),
-          if (detail.stale)
-            Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: CardMetrics.gutter,
-              ),
-              child: Text(
-                l.webCatalogPageStale,
-                style: KitText.xs.style(
-                  color: MatineeTheme.of(context).mutedForeground,
+            if (badgeWord != null)
+              Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: CardMetrics.gutter,
+                ),
+                child: Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: PosterBadge(availability: availability, tip: tip),
                 ),
               ),
-            ),
-          if (detail.overview case final overview?) Overview(text: overview),
-          if (CrewLines.any(detail.credits, detail.studios))
-            CrewLines(credits: detail.credits, studios: detail.studios),
-          ?_actions(context, detail, availability, seasons, destination, () {
-            openSheet(null);
-          }),
+            ?actions,
+            if (detail.overview case final overview?)
+              Overview(text: overview, tagline: detail.tagline, lines: 6),
+            if (hasDetails) TitleDetails.catalog(detail: detail),
+            ?staleNote,
+          ],
           if (title.isShow && seasons.isNotEmpty)
             Rail(
               title: l.titleSeasons,
@@ -190,11 +263,9 @@ class _CatalogPageState extends ConsumerState<_CatalogPage> {
   }
 
   /// The page's row, as a library title's has Play first: the one thing
-  /// the viewer may do, then Trailer. A show's request and "Request more"
-  /// for a show requested already open the request sheet; a film's
-  /// requests at once. For an admin with the title's request to answer,
-  /// Add and Decline take the action's place until it's answered. Nothing
-  /// when there's neither an action nor a trailer.
+  /// the viewer may do, then Trailer, and for admins a link into the
+  /// connected app when tracked. Specials alone do not trigger "+ Request
+  /// more". Nothing when there is no action, trailer, or remote link.
   Widget? _actions(
     BuildContext context,
     CatalogTitleDetail detail,
@@ -209,7 +280,9 @@ class _CatalogPageState extends ConsumerState<_CatalogPage> {
     final more =
         title.isShow &&
         posterAction(availability) == null &&
-        seasons.any((season) => season.availability.asTitle().asks);
+        seasons.any(
+          (season) => season.number > 0 && season.availability.asTitle().asks,
+        );
     final waiting = waitingRequest(ref, availability);
     final held = ref.watch(requestsProvider.select((state) => state.held));
     final answering = waiting != null && !held.contains(waiting.id)
@@ -217,7 +290,12 @@ class _CatalogPageState extends ConsumerState<_CatalogPage> {
         : null;
     final action = more || hasPosterButton(availability);
     final trailer = pickTrailer(detail.trailers, l.localeName);
-    if (answering == null && !action && trailer == null) return null;
+    final remoteUrl = detail.remoteUrl;
+    final remoteSource = detail.remoteSourceName;
+    final hasRemote = remoteUrl != null && remoteSource != null;
+    if (answering == null && !action && trailer == null && !hasRemote) {
+      return null;
+    }
     final busy = ref.watch(
       requestsProvider.select((state) => state.busy.contains(refKey(title))),
     );
@@ -270,96 +348,15 @@ class _CatalogPageState extends ConsumerState<_CatalogPage> {
                 if (url != null) unawaited(ref.read(linkOpenerProvider)(url));
               },
             ),
-        ],
-      ),
-    );
-  }
-}
-
-/// Laid out as a season's page is: the poster beside the name, here
-/// carrying the state in its corner, then the year and how many seasons,
-/// the ratings, and the genres as plain text, since genre pages list the
-/// library's titles.
-class _Heading extends ConsumerWidget {
-  const _Heading({
-    required this.detail,
-    required this.availability,
-    required this.seasons,
-  });
-
-  final CatalogTitleDetail detail;
-  final Availability availability;
-  final List<CatalogSeason> seasons;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final l = AppLocalizations.of(context);
-    final colors = MatineeTheme.of(context);
-    final poster = detail.poster;
-    // For an admin with the title's request to answer, a tap on the badge
-    // says who requested it.
-    final waiting = waitingRequest(ref, availability);
-    final numbered = seasons.where((season) => season.number > 0).length;
-    final facts = [
-      ?detail.year?.toString(),
-      if (detail.ref.isShow && numbered > 0) l.requestsSeasonCount(numbered),
-    ];
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: CardMetrics.gutter),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.end,
-        spacing: 16,
-        children: [
-          SizedBox(
-            width: isWide(context) ? 180 : 132,
-            child: ArtFrame(
-              toneKey: refKey(detail.ref),
-              aspectRatio: CardMetrics.poster,
-              children: [
-                if (poster != null) Picture([ArtSource(poster)]),
-                Align(
-                  alignment: AlignmentDirectional.topEnd,
-                  child: Padding(
-                    padding: const EdgeInsets.all(6),
-                    child: PosterBadge(
-                      availability: availability,
-                      tip: waiting == null ? null : requestedText(waiting, l),
-                    ),
-                  ),
-                ),
-              ],
+          if (hasRemote)
+            RoundIconButton(
+              icon: Lucide.externalLink,
+              label: l.webRequestsOpenRemote(remoteSource),
+              onPressed: () {
+                final url = Uri.tryParse(remoteUrl);
+                if (url != null) unawaited(ref.read(linkOpenerProvider)(url));
+              },
             ),
-          ),
-          Expanded(
-            child: Padding(
-              padding: const EdgeInsets.only(bottom: 4),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                spacing: 8,
-                children: [
-                  Semantics(
-                    header: true,
-                    child: Text(
-                      detail.name,
-                      maxLines: 4,
-                      overflow: TextOverflow.ellipsis,
-                      style: headlineStyle(colors),
-                    ),
-                  ),
-                  HeadingFacts(
-                    facts: facts,
-                    contentRating: detail.contentRating,
-                    rating: detail.rating,
-                  ),
-                  if (detail.genres.isNotEmpty)
-                    Text(
-                      detail.genres.take(4).join(', '),
-                      style: KitText.sm.style(color: colors.mutedForeground),
-                    ),
-                ],
-              ),
-            ),
-          ),
         ],
       ),
     );

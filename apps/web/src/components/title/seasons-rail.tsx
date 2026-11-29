@@ -16,6 +16,7 @@ import { Rail, RailItem } from "@/components/rail"
 import { seasonKey, seasonParams } from "@/components/title/seasons"
 import { useSeasonWatched } from "@/components/watched-menu"
 import { tr } from "@/i18n"
+import { formatDay, parseDay } from "@/lib/format"
 import { art, seasonName } from "@/lib/media"
 
 import type { ShowGaps } from "./show-gaps"
@@ -32,6 +33,16 @@ export function SeasonsRail(props: {
   gaps: ShowGaps | null | undefined
 }) {
   const missing = () => props.gaps?.missing ?? []
+  const nextAirDate = (number: number | null) => {
+    if (number === null) return null
+    return (
+      props.gaps?.missingEpisodes
+        .filter((ep) => ep.season === number && ep.upcoming && ep.airDate)
+        .map((ep) => ep.airDate)
+        .filter((day): day is string => day !== null)
+        .sort()[0] ?? null
+    )
+  }
   return (
     <Show when={props.seasons.length > 0 || missing().length > 0}>
       <Rail title={props.heading}>
@@ -44,6 +55,7 @@ export function SeasonsRail(props: {
                 partial={props.gaps?.partial.find(
                   (entry) => entry.number === season().number,
                 )}
+                nextAirDate={nextAirDate(season().number)}
               />
             </RailItem>
           )}
@@ -85,6 +97,8 @@ function SeasonCard(props: {
   season: Season
   /** What the server says of the season when only part of it is here. */
   partial?: { availability: { episodesHere: number; episodesAired: number } }
+  /** Earliest upcoming episode air date for this season, YYYY-MM-DD. */
+  nextAirDate?: string | null
 }) {
   const watched = useSeasonWatched(
     () => props.title,
@@ -106,6 +120,19 @@ function SeasonCard(props: {
     const counted = props.season.itemCount - props.season.watchedCount
     return counted > 0 ? counted : props.season.itemCount
   }
+  const secondary = () => {
+    if (props.partial) {
+      return tr("title.seasons.partial", {
+        here: props.partial.availability.episodesHere,
+        count: props.partial.availability.episodesAired,
+      })
+    }
+    const base = tr("title.episodeCount", { count: props.season.itemCount })
+    const nextDate = props.nextAirDate ? parseDay(props.nextAirDate) : null
+    return nextDate
+      ? `${base} · ${tr("title.seasons.next", { date: formatDay(nextDate) })}`
+      : base
+  }
   return (
     <div class="group/card relative">
       <Link
@@ -123,14 +150,7 @@ function SeasonCard(props: {
         </PosterArt>
         <CardText
           primary={seasonName(props.season.number)}
-          secondary={
-            props.partial
-              ? tr("title.seasons.partial", {
-                  here: props.partial.availability.episodesHere,
-                  count: props.partial.availability.episodesAired,
-                })
-              : tr("title.episodeCount", { count: props.season.itemCount })
-          }
+          secondary={secondary()}
         />
       </Link>
       {/* The buttons can't sit in the link, so this box lies over the

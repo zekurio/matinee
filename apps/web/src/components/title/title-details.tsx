@@ -16,12 +16,18 @@ import { formatDate, formatDateRange, parseDay } from "@/lib/format"
 /** The table's row of dates: its label, and the day or days worded. */
 export type DetailDates = { label: string; value: string }
 
-/** "Released" and the day, when there is one. */
+/** "Released" or "Releases" and the day, when there is one. */
 export function releasedOn(day: string | null): DetailDates | null {
   const date = day ? parseDay(day) : null
-  return date
-    ? { label: tr("title.details.released"), value: formatDate(date) }
-    : null
+  if (!date) return null
+  return {
+    label: tr(
+      date.getTime() > Date.now()
+        ? "title.details.releases"
+        : "title.details.released",
+    ),
+    value: formatDate(date),
+  }
 }
 
 /**
@@ -60,7 +66,12 @@ export function TitleDetails(props: {
    */
   crew?: CreditKind[]
   dates: DetailDates | null
+  /** Extra label/value rows appended after dates, such as live tracking info. */
+  extra?: DetailDates[]
+  /** Whether genres and studios link to library facet pages. Default true. */
+  linkFacets?: boolean
 }) {
+  const linkFacets = () => props.linkFacets ?? true
   const crew = createMemo(() =>
     (props.crew ?? crewKinds)
       .map((kind) => ({
@@ -79,7 +90,8 @@ export function TitleDetails(props: {
     props.genres.length > 0 ||
     crew().length > 0 ||
     props.studios.length > 0 ||
-    props.dates !== null
+    props.dates !== null ||
+    (props.extra?.length ?? 0) > 0
   return (
     <Show when={any()}>
       <dl class="grid grid-cols-[max-content_minmax(0,1fr)] gap-x-6 gap-y-1.5 text-sm">
@@ -87,19 +99,27 @@ export function TitleDetails(props: {
           <Row
             label={tr("title.details.genres", { count: props.genres.length })}
           >
-            <For each={genres()} keyed={false}>
-              {(part) => (
-                <Show when={part().type === "element"} fallback={part().value}>
-                  <Link
-                    to="/genres/$genre"
-                    params={{ genre: part().value }}
-                    class={textLink}
+            <Show
+              when={linkFacets()}
+              fallback={unitList().format(props.genres)}
+            >
+              <For each={genres()} keyed={false}>
+                {(part) => (
+                  <Show
+                    when={part().type === "element"}
+                    fallback={part().value}
                   >
-                    {part().value}
-                  </Link>
-                </Show>
-              )}
-            </For>
+                    <Link
+                      to="/genres/$genre"
+                      params={{ genre: part().value }}
+                      class={textLink}
+                    >
+                      {part().value}
+                    </Link>
+                  </Show>
+                )}
+              </For>
+            </Show>
           </Row>
         </Show>
         <For each={crew()} keyed={(group) => group.kind}>
@@ -115,24 +135,35 @@ export function TitleDetails(props: {
         </For>
         <Show when={props.studios.length}>
           <Row label={tr("people.studio", { count: props.studios.length })}>
-            <For each={studios()} keyed={false}>
-              {(part) => (
-                <Show when={part().type === "element"} fallback={part().value}>
-                  <Link
-                    to="/studios/$studio"
-                    params={{ studio: part().value }}
-                    class={textLink}
+            <Show
+              when={linkFacets()}
+              fallback={conjunctionList().format(props.studios)}
+            >
+              <For each={studios()} keyed={false}>
+                {(part) => (
+                  <Show
+                    when={part().type === "element"}
+                    fallback={part().value}
                   >
-                    {part().value}
-                  </Link>
-                </Show>
-              )}
-            </For>
+                    <Link
+                      to="/studios/$studio"
+                      params={{ studio: part().value }}
+                      class={textLink}
+                    >
+                      {part().value}
+                    </Link>
+                  </Show>
+                )}
+              </For>
+            </Show>
           </Row>
         </Show>
         <Show when={props.dates}>
           {(dates) => <Row label={dates().label}>{dates().value}</Row>}
         </Show>
+        <For each={props.extra ?? []} keyed={(item) => item.label}>
+          {(item) => <Row label={item().label}>{item().value}</Row>}
+        </For>
       </dl>
     </Show>
   )

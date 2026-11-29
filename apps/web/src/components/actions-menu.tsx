@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/solid-query"
 import { getRouteApi, useNavigate } from "@tanstack/solid-router"
 import {
   Ellipsis,
+  ExternalLink,
   EyeOff,
   Image,
   Info,
@@ -75,6 +76,8 @@ export type ActionsTarget =
       title: TitleSummary
       /** The file Play starts, when known. */
       file?: MediaItem | null
+      /** External link in a connected app such as Sonarr or Radarr (admins only). */
+      remote?: { url: string; sourceName: string } | null
     }
   | {
       /** One season of a show. */
@@ -209,6 +212,8 @@ type MenuPlan = {
   admin: boolean
   /** Whose images the editor edits, for an admin. */
   images: ImageOwner | null
+  /** External link in a connected app such as Sonarr or Radarr. */
+  remote: { url: string; sourceName: string } | null
   /** "Not interested", for a recommended title. */
   dismiss: (() => void) | null
   look: MenuLook
@@ -268,6 +273,8 @@ export function ActionsMenu(props: {
       episode: item && show ? { item, show } : null,
       admin,
       images: admin && scope.title ? scope.images : null,
+      remote:
+        props.target.kind === "title" ? (props.target.remote ?? null) : null,
       dismiss: props.dismiss ?? null,
       look: props.look,
     }
@@ -282,6 +289,7 @@ export function ActionsMenu(props: {
       current.party ||
       current.episode ||
       current.images ||
+      current.remote ||
       current.dismiss,
     )
   }
@@ -440,7 +448,9 @@ function MountedActionsMenu(props: {
   }))
 
   const adminItems = () =>
-    adminProvider() !== null || props.plan.images !== null
+    adminProvider() !== null ||
+    props.plan.images !== null ||
+    props.plan.remote !== null
   const playItems = () => Boolean(props.plan.restart || props.plan.party)
   const episodeItems = () => props.plan.episode !== null
   return (
@@ -551,6 +561,25 @@ function MountedActionsMenu(props: {
               >
                 <Icon icon={Image} />
                 {tr("title.menu.editImages")}
+              </DropdownMenuItem>
+            )}
+          </Show>
+          <Show when={props.plan.remote}>
+            {(remote) => (
+              <DropdownMenuItem
+                render={(item) => (
+                  <a
+                    {...item}
+                    href={remote().url}
+                    target="_blank"
+                    rel="noreferrer"
+                  />
+                )}
+              >
+                <Icon icon={ExternalLink} />
+                {tr("requests.openRemote", {
+                  connection: remote().sourceName,
+                })}
               </DropdownMenuItem>
             )}
           </Show>

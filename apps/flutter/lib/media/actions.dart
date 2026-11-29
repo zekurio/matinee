@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 
 import '../api/matinee_api.dart';
 import '../core/failure_text.dart';
+import '../core/link_opener.dart';
 import '../core/session.dart';
 import '../core/toasts.dart';
 import '../downloads/downloads.dart';
@@ -276,18 +277,21 @@ final class ItemActions extends ActionTarget {
 
 /// [file] is what Play starts, when known, which Play from the start
 /// starts over. [recommended] is the title at the catalog when a
-/// recommendation row offered it, for "Not interested".
+/// recommendation row offered it, for "Not interested". [remote] opens the
+/// title in a connected app such as Sonarr or Radarr (admins only).
 final class TitleActions extends ActionTarget {
   const TitleActions(
     this.title, {
     this.file,
     this.recommended,
+    this.remote,
     super.here = false,
   });
 
   final TitleSummary title;
   final MediaItem? file;
   final CatalogRef? recommended;
+  final ({String url, String sourceName})? remote;
 }
 
 final class SeasonActions extends ActionTarget {
@@ -312,8 +316,11 @@ bool hasActions(
   return switch (target) {
     ItemActions(:final item) =>
       admin || isResuming(item) || stored.contains(item.id),
-    TitleActions(:final file) =>
-      admin || isResuming(file) || (file != null && stored.contains(file.id)),
+    TitleActions(:final file, :final remote) =>
+      admin ||
+          remote != null ||
+          isResuming(file) ||
+          (file != null && stored.contains(file.id)),
     SeasonActions(:final season) => admin && season.number != null,
   };
 }
@@ -374,9 +381,10 @@ class _ActionsSheet extends ConsumerWidget {
         :final title,
         :final file,
         :final recommended,
+        :final remote,
         :final here,
       ) =>
-        _title(l, title, file, recommended, here, downloads, run),
+        _title(l, title, file, recommended, remote, here, downloads, run),
       SeasonActions(:final title, :final season, :final here) => _season(
         l,
         title,
@@ -492,6 +500,7 @@ class _ActionsSheet extends ConsumerWidget {
     TitleSummary title,
     MediaItem? file,
     CatalogRef? recommended,
+    ({String url, String sourceName})? remote,
     bool here,
     _Downloads downloads,
     void Function(_Act) run,
@@ -568,6 +577,20 @@ class _ActionsSheet extends ConsumerWidget {
           matchable: true,
           onPicked: run,
         ),
+        if (remote != null)
+          SheetItem(
+            icon: Lucide.externalLink,
+            label: l.webRequestsOpenRemote(remote.sourceName),
+            onPressed: () => run((context) async {
+              final uri = Uri.tryParse(remote.url);
+              if (uri != null) {
+                await ProviderScope.containerOf(
+                  context,
+                  listen: false,
+                ).read(linkOpenerProvider)(uri);
+              }
+            }),
+          ),
       ],
     );
   }

@@ -307,10 +307,13 @@ export const useRequestActionsStore = createRequestActionsStore()
 const LEAVES = new Map<QueueAction["kind"], readonly RequestState[]>([
   ["add", ["waiting"]],
   ["decline", ["waiting"]],
-  ["giveUp", ["needsAttention", "onTheWay"]],
+  ["giveUp", ["needsAttention", "onTheWay", "upcoming"]],
   ["allowAgain", ["declined"]],
   ["addAfterAll", ["declined"]],
-  ["cancel", ["waiting", "needsAttention", "onTheWay", "here", "declined"]],
+  [
+    "cancel",
+    ["waiting", "needsAttention", "onTheWay", "upcoming", "here", "declined"],
+  ],
 ])
 
 /** The requests acted on, by id, with what was done: held, or sent and not gone yet. */

@@ -7,7 +7,12 @@ import { Button } from "@/kit/button"
 import { Icon } from "@/kit/icon"
 import { useRequestActionsStore } from "@/stores/request-actions"
 
-import { RequestCard, RequestStateBadge, requestProgress } from "./request-card"
+import {
+  RequestCard,
+  RequestStateBadge,
+  requestProgress,
+  requestReleaseDate,
+} from "./request-card"
 import { ownDetail } from "./request-lines"
 
 /**
@@ -28,6 +33,7 @@ export function OwnRequest(props: { item: AskedItem; size?: "rail" | "wide" }) {
         <RequestStateBadge
           state={props.item.state}
           progress={requestProgress(props.item)}
+          releaseDate={requestReleaseDate(props.item)}
           detail={ownDetail(props.item)}
         />
       }

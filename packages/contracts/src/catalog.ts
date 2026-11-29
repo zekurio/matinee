@@ -5,6 +5,7 @@ import {
   Credit,
   MetadataProviderId,
   TitleKind,
+  TitleStatus,
   TitleSummary,
   Trailer,
 } from "./schemas"
@@ -109,15 +110,46 @@ export const CatalogSeason = t.object({
   number: t.number().int().min(0),
   overview: t.string().nullable(),
   poster: Artwork.nullable(),
+  /** Community rating out of 10, as a library season's. */
+  rating: t.number().nullable(),
   episodeCount: t.number().int().nullable(),
   airDate: t.string().nullable(),
   availability: SeasonAvailability,
   selected: t.boolean(),
 })
 
+/** An episode of a library show that has no file on disk yet. */
+export const MissingEpisode = t.object({
+  season: t.number().int().min(0),
+  episode: t.number().int().min(0),
+  name: t.string().nullable(),
+  overview: t.string().nullable(),
+  /** YYYY-MM-DD. */
+  airDate: t.string().nullable(),
+  runtimeMinutes: t.number().int().nullable(),
+  still: Artwork.nullable(),
+  /** Whether its air date is still ahead, or unannounced. */
+  upcoming: t.boolean(),
+  /** Monitored by a connected Sonarr instance. */
+  monitored: t.boolean(),
+  /** Actively downloading in a connected Sonarr queue. */
+  downloading: t.boolean(),
+  /** Download share 0..1 while downloading. */
+  progress: t.number().min(0).max(1).nullable(),
+})
+export type MissingEpisode = t.infer<typeof MissingEpisode>
+
 export const CatalogTitleDetail = CatalogTitleSummary.extend({
   /** Provider metadata is from an expired cache entry after a provider failure. */
   stale: t.boolean(),
+  originalName: t.string().nullable(),
+  tagline: t.string().nullable(),
+  /** First release or air date, YYYY-MM-DD. */
+  releaseDate: t.string().nullable(),
+  /** A show's status. Null for movies, and when unknown. */
+  status: TitleStatus.nullable(),
+  /** A movie's length, or a show's episodes', in minutes. */
+  runtimeMinutes: t.number().int().nullable(),
   overview: t.string().nullable(),
   genres: t.array(t.string()),
   rating: t.number().nullable(),
@@ -131,6 +163,10 @@ export const CatalogTitleDetail = CatalogTitleSummary.extend({
   seasons: t.array(CatalogSeason),
   defaultScope: ShowScope.nullable(),
   destinations: t.array(CatalogDestination),
+  /** External URL in Sonarr or Radarr. Admins only; null for everyone else. */
+  remoteUrl: t.string().nullable(),
+  /** What kind of connection `remoteUrl` opens, like "Sonarr" or "Radarr". */
+  remoteSourceName: t.string().nullable(),
 })
 
 export const CatalogPage = t.object({
@@ -206,6 +242,8 @@ export const catalogContract = {
         stale: t.boolean(),
         seasons: t.array(CatalogSeason),
         partialSeasons: t.array(CatalogSeason),
+        /** Missing aired and upcoming episodes for seasons already in the library. */
+        missingEpisodes: t.array(MissingEpisode),
         defaultScope: ShowScope,
         destinations: t.array(CatalogDestination),
       }),

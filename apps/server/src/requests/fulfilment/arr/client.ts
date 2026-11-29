@@ -88,7 +88,7 @@ const limit = limiter(4)
  */
 export function remember<T>(ms: number) {
   const kept = new Map<string, { at: number; value: T }>()
-  return async function read(
+  async function read(
     connection: FulfilmentConnection,
     path: string,
     load: () => Promise<T>,
@@ -103,6 +103,13 @@ export function remember<T>(ms: number) {
     if (value !== null) kept.set(key, { at: now, value })
     return value
   }
+  read.forget = (connectionId: string, path?: string) => {
+    const prefix = path ? `${connectionId}:${path}` : `${connectionId}:`
+    for (const key of kept.keys()) {
+      if (path ? key === prefix : key.startsWith(prefix)) kept.delete(key)
+    }
+  }
+  return read
 }
 
 export async function list(connection: FulfilmentConnection, path: string) {

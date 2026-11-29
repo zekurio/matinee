@@ -4,10 +4,13 @@ import type {
   CatalogTitleSummary,
 } from "@matinee/contracts"
 import { t } from "@matinee/contracts/schema"
+import { fulfilmentConnection, mediaItem, request } from "@matinee/db"
 import { ORPCError } from "@orpc/server"
+import { eq } from "drizzle-orm"
 
-import type { Viewer } from "../access/viewer"
+import { can, type Viewer } from "../access/viewer"
 import { libraryFor, titleFor } from "../access/visible"
+import { db } from "../db"
 import {
   placeholders,
   queueArtwork,
@@ -16,7 +19,7 @@ import {
 } from "../media/artwork"
 import { searchRelevance } from "../metadata/match"
 import { youTubeUrl } from "../metadata/trailers"
-import { availability } from "../requests/availability"
+import { availability, ExternalIds } from "../requests/availability"
 import { withCachedDetails } from "../requests/cached-details"
 import {
   defaultDestination,
@@ -25,8 +28,18 @@ import {
   requestedIn,
 } from "../requests/destinations"
 import { titleFacts } from "../requests/facts"
-import { loadRouting, type Plan } from "../requests/fulfilment/connections"
+import {
+  loadRouting,
+  type Plan,
+  resolveConnection,
+} from "../requests/fulfilment/connections"
 import { noFacts } from "../requests/fulfilment/facts"
+import { isoDay, utcDay } from "../requests/fulfilment/release"
+import { sources } from "../requests/fulfilment/sources"
+import {
+  findTrackedForViewer,
+  hasTracked,
+} from "../requests/fulfilment/tracked"
 import { detailProvider, lookupProvider, searchProvider } from "./cache"
 
 async function artwork(urls: (string | null)[]) {
@@ -273,11 +286,64 @@ export async function routedDetails(
             .map((season) => season.number),
         }
       : null
+  let remoteUrl: string | null = null
+  let remoteSourceName: string | null = null
+  if (can(viewer, "adminRequest.read")) {
+    const mergedIds = ExternalIds.parse({
+      ...shown.externalIds,
+      ...data.externalIds,
+      [input.ref.provider]: input.ref.providerId,
+      [ref.provider]: ref.providerId,
+    })
+    const trackedMatch = hasTracked()
+      ? (findTrackedForViewer(viewer, routing, {
+          kind: ref.kind,
+          externalIds: mergedIds,
+          libraryId: target?.id ?? null,
+        }) ??
+        findTrackedForViewer(viewer, routing, {
+          kind: ref.kind,
+          externalIds: mergedIds,
+        }))
+      : null
+    if (trackedMatch?.tracked.remoteUrl) {
+      remoteUrl = trackedMatch.tracked.remoteUrl
+      remoteSourceName = trackedMatch.tracked.sourceName
+    } else if (state.availability.requestId) {
+      const [reqRow] = await db
+        .select({
+          connectionId: request.connectionId,
+          remoteRef: request.remoteRef,
+        })
+        .from(request)
+        .where(eq(request.id, state.availability.requestId))
+      if (reqRow?.connectionId && reqRow.remoteRef) {
+        const [conn] = await db
+          .select()
+          .from(fulfilmentConnection)
+          .where(eq(fulfilmentConnection.id, reqRow.connectionId))
+        const src = conn ? sources.get(conn.source) : undefined
+        if (conn && src?.link) {
+          try {
+            remoteUrl = src.link(resolveConnection(conn), reqRow.remoteRef)
+            remoteSourceName = remoteUrl ? src.name : null
+          } catch {
+            // Connection settings or key unavailable; omit link.
+          }
+        }
+      }
+    }
+  }
   const detail = {
     ref,
     stale: first.stale || result.stale,
     name: shown.name,
+    originalName: shown.originalName ?? null,
+    tagline: shown.tagline ?? null,
     year: shown.year,
+    releaseDate: isoDay(shown.releaseDate) ?? isoDay(data.releaseDate),
+    status: shown.status ?? data.status ?? null,
+    runtimeMinutes: shown.runtimeMinutes ?? data.runtimeMinutes ?? null,
     poster: art(shown.images.poster),
     availability: state.availability,
     overview: shown.overview,
@@ -306,6 +372,7 @@ export async function routedDetails(
               number: season.number,
               overview: season.overview,
               poster: art(season.poster),
+              rating: season.rating ?? null,
               episodeCount: season.episodeCount,
               airDate: season.airDate,
               availability,
@@ -320,6 +387,8 @@ export async function routedDetails(
       name: row.name,
       selected: row.id === target?.id,
     })),
+    remoteUrl,
+    remoteSourceName,
   }
   return { detail, plan }
 }
@@ -365,9 +434,78 @@ export async function missingSeasons(viewer: Viewer, titleId: string) {
     throw new ORPCError("NOT_FOUND", {
       message: "This title isn't in any library.",
     })
-  const detail = await details(viewer, {
-    ref: { kind: "show", provider: row.provider, providerId: row.providerId },
-    libraryId: row.libraryId,
+  const [lib, detail] = await Promise.all([
+    libraryFor(viewer, row.libraryId),
+    details(viewer, {
+      ref: { kind: "show", provider: row.provider, providerId: row.providerId },
+      libraryId: row.libraryId,
+    }),
+  ])
+  const [providerData, localItems, routing] = await Promise.all([
+    detailProvider(detail.ref, lib?.metadataLanguage ?? "en-US"),
+    // ACCESS: Media items belong to the visible title loaded via titleFor above.
+    db
+      .select({
+        season: mediaItem.seasonNumber,
+        episode: mediaItem.episodeNumber,
+      })
+      .from(mediaItem)
+      .where(eq(mediaItem.titleId, row.id)),
+    hasTracked() ? loadRouting() : Promise.resolve(null),
+  ])
+  const present = new Set(
+    localItems.flatMap((item) =>
+      item.season !== null && item.episode !== null
+        ? [`${item.season}:${item.episode}`]
+        : [],
+    ),
+  )
+  const localSeasons = new Set(
+    detail.seasons
+      .filter((season) => season.availability.episodesHere > 0)
+      .map((season) => season.number),
+  )
+  const tracked = routing
+    ? (findTrackedForViewer(viewer, routing, {
+        kind: "show",
+        externalIds: ExternalIds.parse({
+          ...providerData.value.externalIds,
+          ...ExternalIds.parse(row.externalIds),
+          [row.provider]: row.providerId,
+        }),
+        libraryId: row.libraryId,
+      })?.tracked ?? null)
+    : null
+  const rawMissing = providerData.value.episodes
+    .filter(
+      (ep) =>
+        localSeasons.has(ep.season) &&
+        !present.has(`${ep.season}:${ep.episode}`),
+    )
+    .toSorted((a, b) => a.season - b.season || a.episode - b.episode)
+  const epArt = await artwork(rawMissing.map((ep) => ep.still ?? null))
+  const today = utcDay()
+  const missingEpisodes = rawMissing.map((ep) => {
+    const trackedSeason = tracked?.seasons.find(
+      (season) => season.number === ep.season,
+    )
+    const transfer = trackedSeason?.downloadingEpisodes.find(
+      (entry) => entry.episode === ep.episode,
+    )
+    const airDate = isoDay(ep.airDate)
+    return {
+      season: ep.season,
+      episode: ep.episode,
+      name: ep.name ?? null,
+      overview: ep.overview ?? null,
+      airDate,
+      runtimeMinutes: ep.runtimeMinutes ?? null,
+      still: epArt(ep.still ?? null),
+      upcoming: !airDate || airDate > today,
+      monitored: Boolean(tracked?.monitored && trackedSeason?.monitored),
+      downloading: transfer !== undefined,
+      progress: transfer?.progress ?? null,
+    }
   })
   const missing = detail.seasons.filter(
     (season) => season.availability.episodesHere === 0,
@@ -381,6 +519,7 @@ export async function missingSeasons(viewer: Viewer, titleId: string) {
         season.availability.episodesHere > 0 &&
         season.availability.episodesHere < season.availability.episodesAired,
     ),
+    missingEpisodes,
     defaultScope: detail.defaultScope ?? { seasons: [] },
     destinations: detail.destinations,
   }

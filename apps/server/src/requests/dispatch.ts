@@ -18,6 +18,7 @@ import { sources } from "../metadata/sources"
 import { ProviderError } from "../metadata/types"
 import { events } from "../realtime/events"
 import { ExternalIds } from "./availability"
+import { failRequest } from "./fail"
 import {
   connectionById,
   getSource,
@@ -25,6 +26,7 @@ import {
   sendingFor,
 } from "./fulfilment/connections"
 import { UNREACHABLE } from "./fulfilment/types"
+import { progressPolls } from "./poll"
 
 /**
  * How long a request waits after its approval before it is sent. A client
@@ -48,19 +50,6 @@ function unreachable(cause: unknown): boolean {
       cause.message.includes("fetch failed") ||
       cause.message.includes("timed out"))
   )
-}
-
-export async function failRequest(id: string, message: string) {
-  const rows = await db
-    .update(request)
-    .set({
-      fulfilmentState: "failed",
-      fulfilmentError: message,
-      updatedAt: new Date(),
-    })
-    .where(and(eq(request.id, id), eq(request.status, "approved")))
-    .returning({ id: request.id })
-  if (rows.length) events.publish("requests", undefined)
 }
 
 export const dispatch = defineQueue({
@@ -191,6 +180,8 @@ export const dispatch = defineQueue({
               ),
             )
           events.publish("requests", undefined)
+          if (source.progress || source.tracked)
+            progressPolls.push(connection.id)
           break
         } catch (cause) {
           if (signal.aborted) throw cause

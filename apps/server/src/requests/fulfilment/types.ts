@@ -81,6 +81,48 @@ export type FulfilmentProgress = {
   diagnostics: { label: string; value: string }[]
 }
 
+/** One season of a show tracked by a connection such as Sonarr. */
+export type TrackedSeason = {
+  number: number
+  monitored: boolean
+  episodeFileCount: number
+  episodeCount: number
+  totalEpisodeCount: number
+  /** Next airing day, YYYY-MM-DD, when known. */
+  nextAiring: string | null
+  waitingForRelease: boolean
+  /** Release or air day, YYYY-MM-DD, while waiting for release. */
+  releaseDate: string | null
+  downloading: boolean
+  progress: number | null
+  etaSeconds: number | null
+  /** Episodes actively transferring in the queue, with their 0..1 share. */
+  downloadingEpisodes: { episode: number; progress: number | null }[]
+}
+
+/** A movie or show present in a connection such as Radarr or Sonarr. */
+export type TrackedTitle = {
+  kind: CatalogRef["kind"]
+  remoteId: number
+  /** Reference `source.link` takes to build its external URL. */
+  remoteRef: RemoteRef
+  externalIds: Record<string, string>
+  /** Root folder path on the connection's server, for mapping to a library. */
+  rootFolderPath: string | null
+  monitored: boolean
+  hasFile: boolean
+  status: string | null
+  waitingForRelease: boolean
+  /** Release or air day, YYYY-MM-DD, while waiting for release. */
+  releaseDate: string | null
+  /** Next airing day, YYYY-MM-DD, for continuing shows. */
+  nextAiring: string | null
+  downloading: boolean
+  progress: number | null
+  etaSeconds: number | null
+  seasons: TrackedSeason[]
+}
+
 export interface FulfilmentSource {
   id: FulfilmentSourceId
   name: string
@@ -154,6 +196,12 @@ export interface FulfilmentSource {
     connection: FulfilmentConnection,
     sent: FulfilmentSent[],
   ): Promise<FulfilmentProgress[]>
+  /**
+   * Every title the connection currently holds, with monitoring, release,
+   * and queue progress, so Matinee knows about titles added outside
+   * Matinee and ongoing shows already in the library.
+   */
+  tracked?(connection: FulfilmentConnection): Promise<TrackedTitle[]>
   /** Where a person opens what `submit` made, from the connection's external URL. */
   link?(connection: FulfilmentConnection, ref: RemoteRef): string | null
   cancel?(connection: FulfilmentConnection, ref: RemoteRef): Promise<void>

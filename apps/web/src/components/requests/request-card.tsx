@@ -2,7 +2,14 @@ import type { AdminRequestItem, RequestState } from "@matinee/contracts"
 import { cn } from "@matinee/ui/lib/utils"
 import type { JSX } from "@solidjs/web"
 import { Link } from "@tanstack/solid-router"
-import { Check, ChevronDown, CircleSlash, Clock, TriangleAlert } from "lucide"
+import {
+  Calendar,
+  Check,
+  ChevronDown,
+  CircleSlash,
+  Clock,
+  TriangleAlert,
+} from "lucide"
 import {
   children,
   createMemo,
@@ -27,7 +34,7 @@ import {
   PopoverTrigger,
 } from "@/kit/popover"
 import { Skeleton } from "@/kit/skeleton"
-import { formatPercent } from "@/lib/format"
+import { formatDay, formatPercent, parseDay } from "@/lib/format"
 import { art } from "@/lib/media"
 
 import { scopeLabel } from "./request-queue"
@@ -264,7 +271,11 @@ type Look = {
  * warning colour, on its way in the accent, here in green, and declined
  * or needing attention in red.
  */
-function stateLook(state: RequestState, progress: number | null): Look {
+function stateLook(
+  state: RequestState,
+  progress: number | null,
+  releaseDate: string | null,
+): Look {
   switch (state) {
     case "waiting":
       return {
@@ -289,6 +300,17 @@ function stateLook(state: RequestState, progress: number | null): Look {
               }),
         class: "border-primary bg-primary/80",
       }
+    case "upcoming": {
+      const date = releaseDate ? parseDay(releaseDate) : null
+      return {
+        icon: () => <Icon icon={Calendar} stroke-width={2.5} />,
+        label:
+          date && date.getTime() > Date.now()
+            ? tr("requests.state.upcomingDate", { date: formatDay(date) })
+            : tr("requests.state.upcoming"),
+        class: "border-info bg-info/80",
+      }
+    }
     case "here":
       return {
         icon: () => <Icon icon={Check} stroke-width={3} />,
@@ -313,9 +335,12 @@ function stateLook(state: RequestState, progress: number | null): Look {
 export function RequestStateBadge(props: {
   state: RequestState
   progress?: number | null
+  releaseDate?: string | null
   detail?: JSX.Element
 }) {
-  const look = createMemo(() => stateLook(props.state, props.progress ?? null))
+  const look = createMemo(() =>
+    stateLook(props.state, props.progress ?? null, props.releaseDate ?? null),
+  )
   const detail = children(() => props.detail)
   const pill = () =>
     cn(
@@ -370,6 +395,14 @@ export function requestProgress(
 ): number | null {
   if (item.state !== "onTheWay") return null
   return (item.season ?? item.availability).progress
+}
+
+/** When an upcoming request comes out, for its badge. */
+export function requestReleaseDate(
+  item: Pick<AdminRequestItem, "state" | "season" | "availability">,
+): string | null {
+  if (item.state !== "upcoming") return null
+  return (item.season ?? item.availability).releaseDate
 }
 
 /** The grid the requests pages lay their wide cards out in. */
