@@ -1,6 +1,13 @@
 import type { ImagePlaceholder } from "@matinee/contracts"
+import { cn } from "@matinee/ui/lib/utils"
 import { isBlurhashValid } from "blurhash"
-import { createEffect, createMemo } from "solid-js"
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  onSettled,
+  Show,
+} from "solid-js"
 
 // Jellyfin decodes at 20 pixels too. Scaling the image up smooths the rest.
 const LONG_SIDE = 20
@@ -21,23 +28,32 @@ function imageSize(aspectRatio: number): { width: number; height: number } {
 const waiting = new Map<Element, () => void>()
 let observer: IntersectionObserver | null = null
 
+function createObserver(): IntersectionObserver {
+  const onIntersect: IntersectionObserverCallback = (entries) => {
+    for (const entry of entries) {
+      if (!entry.isIntersecting) continue
+      observer?.unobserve(entry.target)
+      waiting.get(entry.target)?.()
+      waiting.delete(entry.target)
+    }
+  }
+  try {
+    return new IntersectionObserver(onIntersect, {
+      rootMargin: "50%",
+      scrollMargin: "50%",
+    })
+  } catch {
+    return new IntersectionObserver(onIntersect, { rootMargin: "50%" })
+  }
+}
+
 /**
  * Draws a placeholder once it comes within half a screen of view, also
  * inside a row that scrolls sideways. A page of cards decoded every one at
  * once, most of them out of sight. Returns what stops watching it.
  */
 function drawWhenNear(element: Element, draw: () => void) {
-  observer ??= new IntersectionObserver(
-    (entries) => {
-      for (const entry of entries) {
-        if (!entry.isIntersecting) continue
-        observer?.unobserve(entry.target)
-        waiting.get(entry.target)?.()
-        waiting.delete(entry.target)
-      }
-    },
-    { rootMargin: "50%", scrollMargin: "50%" },
-  )
+  observer ??= createObserver()
   waiting.set(element, draw)
   observer.observe(element)
   return () => {
@@ -171,6 +187,19 @@ const KEPT = 600
 /** Decoded placeholders, the most recently drawn last. */
 const decoded = new Map<string, string>()
 
+function cachedImage(
+  blurhash: string,
+  width: number,
+  height: number,
+): string | undefined {
+  const key = `${width}x${height}:${blurhash}`
+  const kept = decoded.get(key)
+  if (!kept) return undefined
+  decoded.delete(key)
+  decoded.set(key, kept)
+  return kept
+}
+
 /**
  * A placeholder's image. Kept, since a card in a windowed grid mounts
  * again each time it scrolls back in, and decoding its placeholder cost a
@@ -181,14 +210,10 @@ function placeholderImage(
   width: number,
   height: number,
 ): string | undefined {
-  const key = `${width}x${height}:${blurhash}`
-  const kept = decoded.get(key)
-  if (kept) {
-    decoded.delete(key)
-    decoded.set(key, kept)
-    return kept
-  }
+  const kept = cachedImage(blurhash, width, height)
+  if (kept) return kept
   if (!isBlurhashValid(blurhash).result) return undefined
+  const key = `${width}x${height}:${blurhash}`
   const image = bitmap(blurhash, width, height)
   decoded.set(key, image)
   if (decoded.size > KEPT) {
@@ -198,6 +223,65 @@ function placeholderImage(
     }
   }
   return image
+}
+
+type BlurhashSpec = { blurhash: string; width: number; height: number }
+
+const sameSpec = (a: BlurhashSpec, b: BlurhashSpec) =>
+  a.blurhash === b.blurhash && a.width === b.width && a.height === b.height
+
+/**
+ * Waits for the slot to come near view before decoding its BlurHash, using
+ * a plain element so Chrome never paints a broken-image icon on a sourceless
+ * `<img>` while it waits.
+ */
+function DeferredBlurhash(props: {
+  spec: BlurhashSpec
+  class?: string
+  onReady: (src: string) => void
+}) {
+  let sentinel: HTMLSpanElement | undefined
+  createEffect(
+    () => props.spec,
+    ({ blurhash, width, height }) => {
+      const target = sentinel
+      if (!target) return
+      return drawWhenNear(target, () => {
+        const image = placeholderImage(blurhash, width, height)
+        if (image) props.onReady(image)
+      })
+    },
+  )
+  return (
+    <span
+      ref={(element) => (sentinel = element)}
+      aria-hidden="true"
+      class={props.class}
+    />
+  )
+}
+
+/**
+ * The decoded BlurHash bitmap, kept transparent until the browser finishes
+ * decoding the `data:` URL so no broken-image icon flashes before paint.
+ */
+function DecodedBlurhash(props: { src: string; class?: string }) {
+  const [ready, setReady] = createSignal(false)
+  let image: HTMLImageElement | undefined
+  onSettled(() => {
+    if (image?.complete && image.naturalWidth > 0) setReady(true)
+  })
+  return (
+    <img
+      ref={(element) => (image = element)}
+      alt=""
+      aria-hidden="true"
+      draggable={false}
+      src={props.src}
+      onLoad={() => setReady(true)}
+      class={cn(props.class, !ready() && "opacity-0")}
+    />
+  )
 }
 
 /**
@@ -211,28 +295,37 @@ function placeholderImage(
  */
 export function Blurhash(props: {
   placeholder: ImagePlaceholder
+  eager?: boolean
   class?: string
 }) {
-  let element: HTMLImageElement | undefined
-  const size = createMemo(() => imageSize(props.placeholder.aspectRatio))
-  createEffect(
-    () => ({ blurhash: props.placeholder.blurhash, ...size() }),
-    ({ blurhash, width, height }) => {
-      const target = element
-      if (!target) return
-      return drawWhenNear(target, () => {
-        const image = placeholderImage(blurhash, width, height)
-        if (image) target.src = image
-      })
-    },
+  const spec = createMemo(
+    () => ({
+      blurhash: props.placeholder.blurhash,
+      ...imageSize(props.placeholder.aspectRatio),
+    }),
+    { equals: sameSpec },
   )
+  const [src, setSrc] = createSignal<string | undefined>(() => {
+    const { blurhash, width, height } = spec()
+    return props.eager
+      ? placeholderImage(blurhash, width, height)
+      : cachedImage(blurhash, width, height)
+  })
   return (
-    <img
-      ref={(image) => (element = image)}
-      alt=""
-      aria-hidden="true"
-      draggable={false}
-      class={props.class}
-    />
+    <Show
+      when={src()}
+      keyed
+      fallback={
+        <Show when={!props.eager}>
+          <DeferredBlurhash
+            spec={spec()}
+            class={props.class}
+            onReady={setSrc}
+          />
+        </Show>
+      }
+    >
+      {(url) => <DecodedBlurhash src={url} class={props.class} />}
+    </Show>
   )
 }
