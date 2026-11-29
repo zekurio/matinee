@@ -47,6 +47,7 @@ expr "$version" : '[0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*$' >/dev/null \
 
 # expr reads 08 as 8, where $((08)) would be a bad octal number. It exits
 # 1 when the result is 0, which isn't an error here.
+# shellcheck disable=SC2003
 number() { expr "$1" + 0 || true; }
 major=$(number "${version%%.*}")
 rest=${version#*.}

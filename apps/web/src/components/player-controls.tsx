@@ -30,14 +30,11 @@ import {
   Show,
 } from "solid-js"
 
-import {
-  formatClock,
-  formatPercent,
-  formatTime,
-} from "@/components/player-format"
+import { formatClock, formatTime } from "@/components/player-format"
 import { tr } from "@/i18n"
 import { Icon } from "@/kit/icon"
 import { Spinner } from "@/kit/spinner"
+import { formatPercent } from "@/lib/format"
 import { viewport } from "@/lib/viewport"
 import { selectBusy, usePlayerStore, usePlayerStoreApi } from "@/stores/player"
 

@@ -27,13 +27,13 @@ hosting, NixOS included, configuration, auth, and how the server behaves,
   (`src/auth`), scanner and title grouping (`src/library`), metadata
   providers and refresh (`src/metadata`), streaming and artwork (`src/media`),
   job queues and scheduled tasks (`src/jobs`), in-process events and live
-  streams (`src/realtime`), watch parties, which live in memory
-  (`src/party`).
+  streams (`src/realtime`), shared DB settings loader (`src/settings-store.ts`),
+  and in-memory watch parties (`src/party`). See `apps/server/AGENTS.md`.
 - `apps/server/src/access`: account policies, viewers, and the shared library visibility filters.
 - `apps/web`: the web app, on Solid 2.0, ui-sdk, and Vite, for a browser
   on a desktop or a phone. Its components live in `src/kit`, file routes
-  in `src/routes`, and `src/routeTree.gen.ts` is generated. See its
-  README before writing Solid code.
+  in `src/routes`, and `src/routeTree.gen.ts` is generated. See
+  `apps/web/AGENTS.md` and `apps/web/README.md` before writing Solid code.
 - `brand/`: the logo, the wordmark, and the app icons, with the
   scripts that draw the wordmark and render their PNGs, the web app's
   favicon, and `apps/web/src/components/logo.gen.ts`. See `brand/README.md`.
@@ -43,34 +43,38 @@ hosting, NixOS included, configuration, auth, and how the server behaves,
   `ios/Runner`, compiles in CI and has run on simulators, but not yet on
   a device. Its Apple TV side, `tvos/`, builds on Plezy's tvOS engine and
   shares `ios/Runner`'s player. CI compiles it, and nobody has run it
-  yet. Its API client,
-  `lib/api`, is
-  generated from the OpenAPI document by `pnpm api:dart`
-  (`apps/server/scripts/dart-client.ts`), and its theme presets, icons,
-  and logo by `pnpm themes:dart`, `pnpm icons:dart`, and
-  `pnpm logo:dart`.
-  `pnpm strings:dart` copies shared web messages into the ARBs and
-  generates the server message lookup. `pnpm verify` checks all five.
-  Screens build from `lib/kit`, its port of the web app's kit; only
-  the kit and `lib/app.dart` import Material or Cupertino, and
-  `test/kit_boundary_test.dart` holds that. Strings live in ARB files in
-  `lib/l10n`. Build it with `just flutter build` and check it with
-  `just flutter check`; see its README.
-- `tools/release`: the scripts behind `just tag` and
-  `.github/workflows/release.yml`, in `.mjs` on Node's own modules, since
-  the workflow runs them before any install. Workflow steps and `just`
-  recipes call a script there rather than hold shell of their own.
-- `nix/`: the flake's package (`package.nix`) and NixOS module
-  (`module.nix`), with tests in `nix/tests`. A server variable the module
-  should set for people gets a typed option there; any other goes through
-  the module's `settings`, and a secret through `secrets`.
+  yet. Generated files (`lib/api`, theme presets, Lucide icons, logo, and
+  shared strings) regenerate through `pnpm codegen` and verify through
+  `pnpm codegen:check`. Screens build from `lib/kit`, its port of the web
+  app's kit; only the kit and `lib/app.dart` import Material or Cupertino,
+  and `test/kit_boundary_test.dart` holds that. Strings live in ARB files
+  in `lib/l10n`. See `apps/flutter/AGENTS.md` and `apps/flutter/README.md`.
+- `tools/`: repository tooling, scripts, and custom lint rules. See
+  `tools/README.md` for the full command-to-script table:
+  - `tools/lib.mjs`: shared zero-dependency Node helpers.
+  - `tools/ci/`: PR/push path-change filter (`changes.mjs`) and its tests.
+  - `tools/codegen/`: shared strict CLI/file-sync helper (`lib.mjs`) and
+    unified runner (`run.mjs` for `pnpm codegen` / `pnpm codegen:check`).
+  - `tools/db/`: Drizzle snapshot, seed, and schema-drift check (`check.mjs`).
+  - `tools/oxlint/`: `anti-slop` and `matinee` oxlint plugins, typechecked
+    via `tools/oxlint/tsconfig.json` and tested in `matinee/index.test.mjs`.
+  - `tools/release/`: scripts behind `just tag` and
+    `.github/workflows/release.yml`, on Node's own modules only.
+- `nix/`: the flake's package (`package.nix`), dev shells (`dev-shell.nix`,
+  `flutter.nix`, `dev-postgres.sh`), source filter (`source.nix`), and
+  NixOS module (`module.nix`), with tests in `nix/tests`. A server variable
+  the module should set for people gets a typed option there; any other
+  goes through the module's `settings`, and a secret through `secrets`.
 
 ## Development
 
 - Use Node 24 and pnpm 11, not npm, Yarn, or Bun. `nix develop` provides
   both plus a repo-local Postgres.
-- Run `pnpm verify` before finishing a change. CI runs the same checks plus
-  `pnpm audit` and the web build.
+- Run `pnpm verify` before finishing a change. It runs `fmt:check`, `lint`,
+  `typecheck` (workspaces, `tools/oxlint`, and JS tools via `tsconfig.tools.json`),
+  `test` (server and tools suites), `db:check`, and `codegen:check`. CI runs
+  the same checks plus `pnpm audit`, `pnpm build`, `nix fmt -- --ci`,
+  `shellcheck`, and `nix flake check`.
 - Lint is type-aware oxlint plus the anti-slop rules in `tools/oxlint`
   (borrowed from alloy). In practice:
   - Parse untrusted values (search params, JSON columns, provider payloads,
@@ -86,18 +90,27 @@ hosting, NixOS included, configuration, auth, and how the server behaves,
 - Every part has the version in the root `package.json`. Don't set one
   anywhere else; `just tag <version>` changes it and releases (see Release
   below).
-- The web app has no automated tests yet, and the server has them only
-  for code that takes no database, so check their flows by hand in the
-  browser. A server test is a `*.test.ts` beside what it tests, on
-  `node:test`, and `pnpm test` runs them, as `pnpm verify` does. The
-  first is the recommendation scorer's, `recommendations/score.test.ts`:
-  change a weight in `score.ts` and it says which ranking moved. The
-  Flutter app's Dart tests run in `just flutter check`; check its screens
-  by eye as well.
+- Keep tests high signal. Test real invariants, security/access rules,
+  state machines, parsers, algorithms, and regressions; skip trivial getters,
+  animation curve timings, brittle pixel layout checks, and mock self-tests.
+  - Server tests live beside what they test (`apps/server/src/**/*.test.ts`,
+    on `node:test`, run by `pnpm test:server`).
+  - Tooling tests live beside the scripts (`tools/**/*.test.mjs`, run by
+    `pnpm test:tools`), covering CI path matching, release/version math,
+    and the `matinee/*` oxlint plugin.
+  - Flutter tests run via `just flutter check` and Android JVM tests via
+    `just flutter android-test`.
+  - Nix module evaluation and end-to-end VM boot tests live in `nix/tests/`
+    and run via `nix flake check`.
+  - The web app has no automated tests yet; check changed flows by hand in
+    the browser.
 - Generate migrations with a descriptive snake_case name:
-  `pnpm db:generate --name watch_progress`. Never edit a migration after it
-  ships in a release; add a new one. Unreleased migrations may be consolidated
-  before the next release.
+  `pnpm db:generate --name watch_progress`, and verify zero schema drift
+  with `pnpm db:check`. The baseline `0000_initial_schema.sql` seeds the
+  required `Everyone` access group. During pre-1.0 development, migrations
+  may be squashed into a clean baseline when breaking upgrades are planned;
+  once shipped for stable releases, add new migrations rather than editing
+  shipped ones.
 
 ## Release
 

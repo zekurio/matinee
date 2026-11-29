@@ -50,6 +50,7 @@ in
       sdk
       jdk
       pkgs.just
+      pkgs.nodejs_24
     ];
     # apps/flutter/justfile runs Flutter directly when it sees this, and
     # through this shell otherwise.

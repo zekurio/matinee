@@ -609,9 +609,8 @@ export async function buildDownload(
         size: info.size,
         modified: info.mtimeMs,
         burnIn,
-        // Left out when undefined, so downloads from before keep their key.
-        text: spec.subtitles.length > 0 ? spec.subtitles : undefined,
-        container: matroska ? "mkv" : undefined,
+        text: spec.subtitles,
+        container: spec.container,
         command: args(0, 0, "dir", null),
       }),
     )

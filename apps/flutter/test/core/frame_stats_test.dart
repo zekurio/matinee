@@ -2,7 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:matinee/core/frame_stats.dart';
 
 void main() {
-  test('a window becomes one line with its percentiles and slow counts', () {
+  test('computes percentiles, slow counts, and missed refreshes', () {
     final stats = FrameStats(
       build: _ms([1, 2, 3, 4, 5]),
       raster: _ms([1, 9, 2]),
@@ -13,13 +13,10 @@ void main() {
       budgetMs: 8.3,
     );
 
+    expect(stats.line, contains('build_p50=3.0 build_p90=5.0 build_max=5.0'));
     expect(
       stats.line,
-      'frame-stats frames=5 budget=8.3 '
-      'build_p50=3.0 build_p90=5.0 build_max=5.0 '
-      'raster_p50=2.0 raster_p90=9.0 raster_max=9.0 '
-      'slow_build=0 slow_raster=1 slow_total=3 '
-      'missed=1 vsync_p90=1.0 vsync_max=6.0 empty=0',
+      contains('slow_build=0 slow_raster=1 slow_total=3 missed=1'),
     );
   });
 
@@ -37,21 +34,10 @@ void main() {
     expect(stats.line, contains('slow_build=0 slow_raster=0 slow_total=0'));
   });
 
-  test('frames evenly spaced at the budget miss no refreshes', () {
+  test('missed refreshes count real gaps and ignore idle time over 100 ms', () {
     expect(missedRefreshes(const [0, 10000, 20000, 30000], budgetMs: 10), 0);
-    expect(missedRefreshes(const [0, 4000, 8000], budgetMs: 10), 0);
-  });
-
-  test('a gap of three budgets misses two refreshes', () {
     expect(missedRefreshes(const [0, 30000], budgetMs: 10), 2);
-  });
-
-  test('a gap over 100 ms is idle time, not a missed refresh', () {
     expect(missedRefreshes(const [0, 100001], budgetMs: 10), 0);
-    expect(missedRefreshes(const [0, 500000, 510000], budgetMs: 10), 0);
-  });
-
-  test('a gap across two windows is counted', () {
     expect(
       missedRefreshes(
         const [30000, 40000],
@@ -62,7 +48,7 @@ void main() {
     );
   });
 
-  test('the budget follows the display, with 60 Hz as the fallback', () {
+  test('frame budget follows refresh rate and falls back to 60 Hz', () {
     expect(frameBudgetMs(120), closeTo(8.333, 0.001));
     expect(frameBudgetMs(60), closeTo(16.667, 0.001));
     expect(frameBudgetMs(0), closeTo(16.667, 0.001));

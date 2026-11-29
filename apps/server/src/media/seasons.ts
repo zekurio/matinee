@@ -6,10 +6,11 @@ import {
   season,
   watchProgress,
 } from "@matinee/db"
-import { and, count, eq, max, min, sql } from "drizzle-orm"
+import { and, eq, max, min, sql } from "drizzle-orm"
 
 import { anyOf, arg, db } from "../db"
 import { placeholders, toArtwork } from "./artwork"
+import { isMainFile } from "./items"
 
 /**
  * Seasons are labelled by number. Provider names disagree with each other
@@ -21,15 +22,20 @@ function seasonName(number: number | null): string {
   return number === 0 ? "Specials" : `Season ${number}`
 }
 
-// Prepared once, for every show on Home and every title page.
+// An episode within its season: versions of it share its number, and a
+// file without one stands alone.
+const episodeOf = sql`coalesce(${mediaItem.episodeNumber}::text, ${mediaItem.id}::text)`
+
+// Prepared once, for every show on Home and every title page. Extras
+// aren't episodes, and an episode is watched when any version of it is.
 // ACCESS: Counts are keyed by the visible titles supplied to seasonsByTitle.
 const seasonCounts = db
   .select({
     titleId: mediaItem.titleId,
     number: mediaItem.seasonNumber,
-    n: count(),
+    n: sql<number>`count(distinct ${episodeOf})`.mapWith(Number),
     watched:
-      sql<number>`count(*) filter (where ${watchProgress.completed})`.mapWith(
+      sql<number>`count(distinct ${episodeOf}) filter (where ${watchProgress.completed})`.mapWith(
         Number,
       ),
     firstAired: min(episode.airDate),
@@ -52,7 +58,7 @@ const seasonCounts = db
       eq(episode.episodeNumber, mediaItem.episodeNumber),
     ),
   )
-  .where(anyOf(mediaItem.titleId, arg("ids"), "uuid"))
+  .where(and(anyOf(mediaItem.titleId, arg("ids"), "uuid"), isMainFile))
   .groupBy(mediaItem.titleId, mediaItem.seasonNumber)
   .orderBy(sql`${mediaItem.seasonNumber} asc nulls last`)
   .prepare("season_counts")

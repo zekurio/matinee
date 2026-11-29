@@ -1,8 +1,14 @@
-import type { MediaProbe, MediaSegmentKind } from "@matinee/contracts"
+import {
+  MEDIA_ITEM_ROLES,
+  type MediaItemRole,
+  type MediaProbe,
+  type MediaSegmentKind,
+} from "@matinee/contracts"
 import { sql } from "drizzle-orm"
 import {
   bigint,
   boolean,
+  check,
   doublePrecision,
   index,
   integer,
@@ -14,7 +20,7 @@ import {
   uuid,
 } from "drizzle-orm/pg-core"
 
-import { createdAt } from "./columns"
+import { createdAt, inValues } from "./columns"
 import { library, libraryFolder, title } from "./library"
 
 /** A playable file found by a library scan. */
@@ -33,6 +39,10 @@ export const mediaItem = pgTable(
     title: text().notNull(),
     /** Set by the scan after the file is found. */
     titleId: uuid().references(() => title.id, { onDelete: "set null" }),
+    /** The title's feature or episode, or an extra beside it. */
+    role: text().$type<MediaItemRole>().notNull().default("main"),
+    /** Which cut of the title it is, like `Director's Cut`. Null for none. */
+    edition: text(),
     seasonNumber: integer(),
     episodeNumber: integer(),
     container: text().notNull(),
@@ -75,6 +85,35 @@ export const mediaItem = pgTable(
     index("media_item_unprobed_idx")
       .on(t.libraryId)
       .where(sql`${t.probedAt} is null`),
+    // Deleting a library folder finds its files by it.
+    index("media_item_folder_idx").on(t.folderId),
+    // Files under a folder, by `starts_with(path, ...)`, whatever the
+    // database's collation.
+    index("media_item_path_pattern_idx").on(
+      t.libraryId,
+      t.path.op("text_pattern_ops"),
+    ),
+    // A scan groups files by the top folder of their path.
+    index("media_item_top_level_idx").on(
+      t.libraryId,
+      sql`split_part(${t.relativePath}, '/', 1)`,
+    ),
+    // Search matches names by trigrams.
+    index("media_item_title_trgm_idx").using("gin", t.title.op("gin_trgm_ops")),
+    check("media_item_role_check", inValues(t.role, MEDIA_ITEM_ROLES)),
+    check("media_item_size_check", sql`${t.sizeBytes} >= 0`),
+    check(
+      "media_item_duration_check",
+      sql`${t.durationSeconds} is null or ${t.durationSeconds} >= 0`,
+    ),
+    check(
+      "media_item_season_check",
+      sql`${t.seasonNumber} is null or ${t.seasonNumber} >= 0`,
+    ),
+    check(
+      "media_item_episode_check",
+      sql`${t.episodeNumber} is null or ${t.episodeNumber} >= 0`,
+    ),
   ],
 )
 
@@ -115,27 +154,37 @@ export type SubtitleFileRow = typeof subtitleFile.$inferSelect
  * and the images no longer fit it. Settings that differ from the row's
  * mean the images get made again, and show until then.
  */
-export const trickplay = pgTable("trickplay", {
-  mediaItemId: uuid()
-    .primaryKey()
-    .references(() => mediaItem.id, { onDelete: "cascade" }),
-  /** Names the folder of tiles. New images get a new key. */
-  key: text().notNull(),
-  /** The file the images were made from. */
-  sizeBytes: bigint({ mode: "number" }).notNull(),
-  modifiedAt: timestamp({ withTimezone: true }).notNull(),
-  /** One thumbnail's size in pixels. The width is the setting's. */
-  width: integer().notNull(),
-  height: integer().notNull(),
-  /** Thumbnails across and down a tile. */
-  columns: integer().notNull(),
-  rows: integer().notNull(),
-  /** Thumbnails in all. */
-  count: integer().notNull(),
-  intervalSeconds: doublePrecision().notNull(),
-  keyframesOnly: boolean().notNull(),
-  createdAt: createdAt(),
-})
+export const trickplay = pgTable(
+  "trickplay",
+  {
+    mediaItemId: uuid()
+      .primaryKey()
+      .references(() => mediaItem.id, { onDelete: "cascade" }),
+    /** Names the folder of tiles. New images get a new key. */
+    key: text().notNull(),
+    /** The file the images were made from. */
+    sizeBytes: bigint({ mode: "number" }).notNull(),
+    modifiedAt: timestamp({ withTimezone: true }).notNull(),
+    /** One thumbnail's size in pixels. The width is the setting's. */
+    width: integer().notNull(),
+    height: integer().notNull(),
+    /** Thumbnails across and down a tile. */
+    columns: integer().notNull(),
+    rows: integer().notNull(),
+    /** Thumbnails in all. */
+    count: integer().notNull(),
+    intervalSeconds: doublePrecision().notNull(),
+    keyframesOnly: boolean().notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    check("trickplay_size_check", sql`${t.sizeBytes} >= 0`),
+    check(
+      "trickplay_dimensions_check",
+      sql`${t.width} > 0 and ${t.height} > 0 and ${t.columns} > 0 and ${t.rows} > 0 and ${t.count} >= 0 and ${t.intervalSeconds} > 0`,
+    ),
+  ],
+)
 
 export type TrickplayRow = typeof trickplay.$inferSelect
 
@@ -157,22 +206,31 @@ export type StoredSegment = {
  * row's has changed and gets looked at again, as does one looked at by an
  * older `version` of the search.
  */
-export const mediaSegments = pgTable("media_segments", {
-  mediaItemId: uuid()
-    .primaryKey()
-    .references(() => mediaItem.id, { onDelete: "cascade" }),
-  /** The file the segments were found in. */
-  sizeBytes: bigint({ mode: "number" }).notNull(),
-  modifiedAt: timestamp({ withTimezone: true }).notNull(),
-  version: integer().notNull(),
-  segments: jsonb().$type<StoredSegment[]>().notNull(),
-  /**
-   * The other episodes its audio was compared with. One compared with
-   * fewer than it could be, as the first of a season, is looked at again
-   * when another arrives.
-   */
-  peers: integer().notNull(),
-  analyzedAt: createdAt(),
-})
+export const mediaSegments = pgTable(
+  "media_segments",
+  {
+    mediaItemId: uuid()
+      .primaryKey()
+      .references(() => mediaItem.id, { onDelete: "cascade" }),
+    /** The file the segments were found in. */
+    sizeBytes: bigint({ mode: "number" }).notNull(),
+    modifiedAt: timestamp({ withTimezone: true }).notNull(),
+    version: integer().notNull(),
+    segments: jsonb().$type<StoredSegment[]>().notNull(),
+    /**
+     * The other episodes its audio was compared with. One compared with
+     * fewer than it could be, as the first of a season, is looked at again
+     * when another arrives.
+     */
+    peers: integer().notNull(),
+    analyzedAt: createdAt(),
+  },
+  (t) => [
+    check(
+      "media_segments_bounds_check",
+      sql`${t.sizeBytes} >= 0 and ${t.version} > 0 and ${t.peers} >= 0`,
+    ),
+  ],
+)
 
 export type MediaSegmentsRow = typeof mediaSegments.$inferSelect

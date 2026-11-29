@@ -1,11 +1,14 @@
-import type {
-  DevicePlatform,
-  Permission,
-  SessionClient,
+import {
+  DEVICE_PLATFORMS,
+  type DevicePlatform,
+  type Permission,
+  SESSION_CLIENTS,
+  type SessionClient,
 } from "@matinee/contracts"
 import { sql } from "drizzle-orm"
 import {
   boolean,
+  check,
   index,
   integer,
   jsonb,
@@ -16,7 +19,7 @@ import {
   uuid,
 } from "drizzle-orm/pg-core"
 
-import { createdAt } from "./columns"
+import { createdAt, inValues, nullableInValues } from "./columns"
 import { user } from "./users"
 
 /** One row per signed-in client. Only the token's SHA-256 is stored. */
@@ -42,7 +45,16 @@ export const session = pgTable(
     createdAt: createdAt(),
     lastSeenAt: createdAt(),
   },
-  (t) => [index("session_user_idx").on(t.userId)],
+  (t) => [
+    index("session_user_idx").on(t.userId),
+    // Sweeping expired sessions.
+    index("session_expires_idx").on(t.expiresAt),
+    check("session_client_check", inValues(t.client, SESSION_CLIENTS)),
+    check(
+      "session_platform_check",
+      nullableInValues(t.platform, DEVICE_PLATFORMS),
+    ),
+  ],
 )
 
 /**
@@ -76,16 +88,23 @@ export const apiToken = pgTable(
 )
 
 /** A single-use sign-up link. Only the token's SHA-256 is stored. */
-export const invite = pgTable("invite", {
-  id: uuid().primaryKey().defaultRandom(),
-  tokenHash: text().notNull().unique(),
-  label: text(),
-  createdBy: uuid()
-    .notNull()
-    .references(() => user.id, { onDelete: "cascade" }),
-  expiresAt: timestamp({ withTimezone: true }).notNull(),
-  createdAt: createdAt(),
-})
+export const invite = pgTable(
+  "invite",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    tokenHash: text().notNull().unique(),
+    label: text(),
+    createdBy: uuid()
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    expiresAt: timestamp({ withTimezone: true }).notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index("invite_created_by_idx").on(t.createdBy),
+    index("invite_expires_idx").on(t.expiresAt),
+  ],
+)
 
 export const passkey = pgTable(
   "passkey",
@@ -105,7 +124,10 @@ export const passkey = pgTable(
     createdAt: createdAt(),
     lastUsedAt: timestamp({ withTimezone: true }),
   },
-  (t) => [index("passkey_user_idx").on(t.userId)],
+  (t) => [
+    index("passkey_user_idx").on(t.userId),
+    check("passkey_counter_check", sql`${t.counter} >= 0`),
+  ],
 )
 
 /**
@@ -183,7 +205,16 @@ export const deviceAuthorization = pgTable(
     expiresAt: timestamp({ withTimezone: true }).notNull(),
     createdAt: createdAt(),
   },
-  (t) => [index("device_authorization_expires_idx").on(t.expiresAt)],
+  (t) => [
+    index("device_authorization_expires_idx").on(t.expiresAt),
+    index("device_authorization_user_idx")
+      .on(t.userId)
+      .where(sql`${t.userId} is not null`),
+    check(
+      "device_authorization_platform_check",
+      inValues(t.platform, DEVICE_PLATFORMS),
+    ),
+  ],
 )
 
 export type PasskeyRow = typeof passkey.$inferSelect

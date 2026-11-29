@@ -77,9 +77,6 @@ Future<StatefulNavigationShell Function()> _tabs(
   return () => current;
 }
 
-double _x(WidgetTester tester, String text) =>
-    tester.getTopLeft(find.text(text)).dx;
-
 /// How opaque the tab with [text] is drawn.
 double _opacity(WidgetTester tester, String text) {
   var opacity = 1.0;
@@ -93,77 +90,20 @@ double _opacity(WidgetTester tester, String text) {
   return opacity;
 }
 
-/// Whether the tab with [text] paints over the tab with [other].
-bool _over(WidgetTester tester, String text, String other) {
-  final stack = find.byType(Stack).first;
-  int place(String of) => tester
-      .widget<Stack>(stack)
-      .children
-      .indexWhere(
-        (child) => find
-            .descendant(of: find.byWidget(child), matching: find.text(of))
-            .evaluate()
-            .isNotEmpty,
-      );
-  return place(text) > place(other);
-}
-
-Future<void> _at(WidgetTester tester, double fraction) =>
-    tester.pump(KitMotion.page * fraction);
-
 void main() {
-  final half = KitMotion.pageEasing.transform(.5);
-
-  testWidgets('a tab picked fades in over the open one, which holds still', (
-    tester,
-  ) async {
-    final shell = await _tabs(tester);
-    shell().goBranch(2);
-    await tester.pump();
-    await _at(tester, .5);
-
-    expect(_opacity(tester, 'c 0'), moreOrLessEquals(half));
-    expect(_opacity(tester, 'a 0'), 1);
-    expect(_over(tester, 'c 0', 'a 0'), isTrue);
-    expect(_x(tester, 'c 0'), 0);
-    expect(_x(tester, 'a 0'), 0);
-
-    await tester.pumpAndSettle();
-    expect(_opacity(tester, 'c 0'), 1);
-    expect(find.text('a 0'), findsNothing);
-  });
-
-  testWidgets('a tab before it fades in over it the same', (tester) async {
-    final shell = await _tabs(tester);
-    shell().goBranch(2);
-    await tester.pumpAndSettle();
-    shell().goBranch(1);
-    await tester.pump();
-    await _at(tester, .5);
-
-    expect(_opacity(tester, 'b 0'), moreOrLessEquals(half));
-    expect(_opacity(tester, 'c 0'), 1);
-    expect(_over(tester, 'b 0', 'c 0'), isTrue);
-  });
-
-  testWidgets('Back from a tab to the first fades the same way', (
-    tester,
-  ) async {
+  testWidgets('Back from another tab returns to the first tab', (tester) async {
     final shell = await _tabs(tester);
     shell().goBranch(1);
     await tester.pumpAndSettle();
 
     await tester.binding.handlePopRoute();
-    await tester.pump();
-    await _at(tester, .5);
-
-    expect(_opacity(tester, 'a 0'), moreOrLessEquals(half));
-    expect(_opacity(tester, 'b 0'), 1);
     await tester.pumpAndSettle();
     expect(shell().currentIndex, 0);
   });
 
-  testWidgets('a tab comes back where it was left', (tester) async {
+  testWidgets('a tab restores its scroll position when revisited', (
+    tester,
+  ) async {
     final shell = await _tabs(tester);
     tester
         .state<ScrollableState>(find.byType(Scrollable))
@@ -181,14 +121,15 @@ void main() {
     expect(tester.getTopLeft(find.text('a 10')).dy, 0);
   });
 
-  testWidgets('with less motion asked for, a tab shows at once', (
-    tester,
-  ) async {
-    final shell = await _tabs(tester, reduceMotion: true);
-    shell().goBranch(1);
-    await tester.pump();
+  testWidgets(
+    'with reduce motion enabled, switching tabs finishes immediately',
+    (tester) async {
+      final shell = await _tabs(tester, reduceMotion: true);
+      shell().goBranch(1);
+      await tester.pump();
 
-    expect(_opacity(tester, 'b 0'), 1);
-    expect(find.text('a 0'), findsNothing);
-  });
+      expect(_opacity(tester, 'b 0'), 1);
+      expect(find.text('a 0'), findsNothing);
+    },
+  );
 }

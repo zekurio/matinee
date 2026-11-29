@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto"
 
-import type { WatchedAt } from "@matinee/contracts"
+import type { MediaItemRole, TitleKind, WatchedAt } from "@matinee/contracts"
 import {
   episode,
   mediaItem,
@@ -61,9 +61,29 @@ function watchedTime(
 }
 
 /**
- * Add a marked play for each of the user's files in `files` that isn't
- * watched yet. It holds the runtime past the resume point; the player
- * counted any time before it.
+ * Which feature or episode a file is, so its versions share one: a movie's
+ * features are versions of it, and a show's episodes match by number.
+ */
+function partOf(row: {
+  itemId: string
+  titleId: string | null
+  kind: TitleKind | null
+  role: MediaItemRole
+  season: number | null
+  episode: number | null
+}): string {
+  if (row.role !== "main" || !row.titleId) return row.itemId
+  if (row.kind === "movie") return row.titleId
+  return row.season !== null && row.episode !== null
+    ? `${row.titleId}/${row.season}x${row.episode}`
+    : row.itemId
+}
+
+/**
+ * Add a marked play for each feature or episode among the user's files in
+ * `files` that isn't watched yet, in any version. It goes to the version
+ * the user got furthest in, and holds the runtime past the resume point;
+ * the player counted any time before it.
  */
 async function addMarkedPlays(
   tx: Tx,
@@ -77,8 +97,12 @@ async function addMarkedPlays(
       itemId: mediaItem.id,
       titleId: title.id,
       kind: title.kind,
+      role: mediaItem.role,
+      season: mediaItem.seasonNumber,
+      episode: mediaItem.episodeNumber,
       runtime,
       position: watchProgress.positionSeconds,
+      completed: watchProgress.completed,
       airDate: episode.airDate,
       releaseDate: title.releaseDate,
     })
@@ -99,28 +123,41 @@ async function addMarkedPlays(
         eq(watchProgress.userId, userId),
       ),
     )
-    .where(and(files, sql`${watchProgress.completed} is not true`))
-  const now = new Date()
-  const plays = rows.map((row) => {
-    const released = row.kind === "show" ? row.airDate : row.releaseDate
-    const { at, precision } = watchedTime(watchedAt, released, now)
-    const seconds = Math.max(0, row.runtime - (row.position ?? 0))
-    return {
-      id: randomUUID(),
-      userId,
-      mediaItemId: row.itemId,
-      titleId: row.titleId,
-      titleKind: row.kind,
-      positionSeconds: row.runtime,
-      watchedSeconds: seconds,
-      completed: true,
-      marked: true,
-      precision,
-      startedAt: new Date(at.getTime() - seconds * 1000),
-      updatedAt: at,
-      endedAt: at,
+    .where(files)
+  // Versions of one episode get one play, and none once any is watched.
+  const picks = new Map<string, (typeof rows)[number]>()
+  const watched = new Set<string>()
+  for (const row of rows) {
+    const part = partOf(row)
+    const pick = picks.get(part)
+    if (row.completed) watched.add(part)
+    else if (!pick || (row.position ?? 0) > (pick.position ?? 0)) {
+      picks.set(part, row)
     }
-  })
+  }
+  const now = new Date()
+  const plays = [...picks]
+    .filter(([part]) => !watched.has(part))
+    .map(([, row]) => {
+      const released = row.kind === "show" ? row.airDate : row.releaseDate
+      const { at, precision } = watchedTime(watchedAt, released, now)
+      const seconds = Math.max(0, row.runtime - (row.position ?? 0))
+      return {
+        id: randomUUID(),
+        userId,
+        mediaItemId: row.itemId,
+        titleId: row.titleId,
+        titleKind: row.kind,
+        positionSeconds: row.runtime,
+        watchedSeconds: seconds,
+        completed: true,
+        marked: true,
+        precision,
+        startedAt: new Date(at.getTime() - seconds * 1000),
+        updatedAt: at,
+        endedAt: at,
+      }
+    })
   for (let start = 0; start < plays.length; start += INSERT_BATCH) {
     await tx
       .insert(playbackSession)

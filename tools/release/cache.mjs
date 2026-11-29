@@ -5,7 +5,9 @@
  * garbage. Needs nix, cachix, and CACHIX_AUTH_TOKEN.
  */
 
-import { env, read, readVersion, run } from "./lib.mjs"
+import { env, fail, read, readVersion, run } from "./lib.mjs"
+
+if (process.argv.length > 2) fail("Usage: node tools/release/cache.mjs", 2)
 
 const cache = "zekurio"
 

@@ -7,6 +7,8 @@
 
 import { env, fail, read, readVersion } from "./lib.mjs"
 
+if (process.argv.length > 2) fail("Usage: node tools/release/version.mjs", 2)
+
 const tag = env("GITHUB_REF_NAME")
 const version = readVersion()
 

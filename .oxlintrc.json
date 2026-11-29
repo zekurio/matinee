@@ -41,9 +41,9 @@
     ".git/**",
     "apps/web/src/routeTree.gen.ts",
     "packages/db/drizzle/**",
-    "build/**",
+    "**/build/**",
     "data/**",
-    "dist/**",
+    "**/dist/**",
     "node_modules/**"
   ],
   "rules": {
@@ -192,7 +192,13 @@
       "rules": { "matinee/no-arbitrary-font-size": "error" }
     },
     {
-      "files": ["**/*.config.ts"],
+      "files": [
+        "**/*.config.ts",
+        "tools/**/*.mjs",
+        "apps/flutter/scripts/**/*.mjs",
+        "apps/server/scripts/**/*.ts",
+        "apps/server/build.mjs"
+      ],
       "rules": {
         "no-console": "off"
       }

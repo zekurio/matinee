@@ -10,6 +10,7 @@ import { inArray } from "drizzle-orm"
 
 import { db } from "../db"
 import { log } from "../log"
+import { cachedLoader, upsertSetting } from "../settings-store"
 
 /*
  * How the server looks to everyone on it, signed in or not: the accents
@@ -23,10 +24,7 @@ const BACKDROP_KEY = "login_backdrop"
 
 const SavedBackdrop = LoginBackdrop.partial()
 
-let saved: Branding | null = null
-let loading: Promise<Branding> | null = null
-
-async function readSaved(): Promise<Branding> {
+const cache = cachedLoader<Branding>(async () => {
   const rows = await db
     .select()
     .from(setting)
@@ -46,26 +44,16 @@ async function readSaved(): Promise<Branding> {
       backdrop.error,
     )
   }
-  // Settings saved before one was added take its default.
   const loginBackdrop = { ...DEFAULT_LOGIN_BACKDROP }
   if (backdrop.success) Object.assign(loginBackdrop, backdrop.data)
   return {
     themeAccents: accents.success ? accents.data : NO_THEME_ACCENTS,
     loginBackdrop,
   }
-}
+})
 
-export async function branding(): Promise<Branding> {
-  if (saved) return saved
-  loading ??= readSaved()
-    .then((read) => {
-      saved = read
-      return read
-    })
-    .finally(() => {
-      loading = null
-    })
-  return loading
+export function branding(): Promise<Branding> {
+  return cache.load()
 }
 
 export async function themeAccents(): Promise<ThemeAccents> {
@@ -85,19 +73,9 @@ export async function saveBranding(input: Branding): Promise<Branding> {
     loginBackdrop: { ...input.loginBackdrop },
   }
   await db.transaction(async (tx) => {
-    for (const [key, value] of [
-      [ACCENTS_KEY, next.themeAccents],
-      [BACKDROP_KEY, next.loginBackdrop],
-    ] as const) {
-      await tx
-        .insert(setting)
-        .values({ key, value })
-        .onConflictDoUpdate({
-          target: setting.key,
-          set: { value, updatedAt: new Date() },
-        })
-    }
+    await upsertSetting(ACCENTS_KEY, next.themeAccents, tx)
+    await upsertSetting(BACKDROP_KEY, next.loginBackdrop, tx)
   })
-  saved = next
+  cache.set(next)
   return next
 }

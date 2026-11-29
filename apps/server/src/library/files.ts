@@ -23,7 +23,6 @@ export type KnownFile = Pick<
   | "container"
   | "sizeBytes"
   | "modifiedAt"
-  | "fileCreatedAt"
 >
 
 /** A new file held back until the scan knows whether it was moved. */
@@ -98,57 +97,44 @@ export async function flush(
     })
 }
 
-/**
- * Give rows from before `fileCreatedAt` existed the one the walk read,
- * without writing them as changed.
- */
-export async function dateFiles(
-  files: { id: string; fileCreatedAt: Date }[],
-): Promise<void> {
-  if (files.length === 0) return
-  const values = sql.join(
-    files.map(
-      (file) => sql`(${file.id}::uuid, ${file.fileCreatedAt}::timestamptz)`,
-    ),
-    sql`, `,
-  )
-  await db.execute(
-    sql`update ${mediaItem} set file_created_at = dated.at from (values ${values}) as dated(id, at) where ${mediaItem.id} = dated.id and ${mediaItem.fileCreatedAt} is null`,
-  )
-}
-
 /** Point the rows of moved files at their new paths. Ids stay. */
 async function moveFiles(
   moves: [KnownFile, HeldFile][],
   seenAt: Date,
 ): Promise<void> {
-  for (const [row, file] of moves) {
-    const changed =
-      row.sizeBytes !== file.sizeBytes ||
-      row.modifiedAt.getTime() !== file.modifiedAt.getTime()
-    await db
-      .update(mediaItem)
-      .set({
-        folderId: file.folderId,
-        path: file.path,
-        relativePath: file.relativePath,
-        title: fileTitle(file),
-        container: file.container,
-        sizeBytes: file.sizeBytes,
-        modifiedAt: file.modifiedAt,
-        // A copy to another disk is newer than the file it moved.
-        fileCreatedAt: sql`least(${mediaItem.fileCreatedAt}, ${file.fileCreatedAt}::timestamptz)`,
-        seenAt,
-        // A move matched on name can bring a new mtime, and a failed probe
-        // may have tried the old path, so probe either again.
-        probedAt: changed
-          ? null
-          : sql`case when ${mediaItem.probeError} is null then ${mediaItem.probedAt} end`,
-        // The regroup after the scan sets it. If the scan stops first, a
-        // file without a title makes the next one regroup everything.
-        titleId: null,
-      })
-      .where(eq(mediaItem.id, row.id))
+  for (let i = 0; i < moves.length; i += BATCH_SIZE) {
+    const values = moves.slice(i, i + BATCH_SIZE).map(([row, file]) => {
+      const changed =
+        row.sizeBytes !== file.sizeBytes ||
+        row.modifiedAt.getTime() !== file.modifiedAt.getTime()
+      return sql`(${row.id}::uuid, ${file.folderId}::uuid, ${file.path}::text, ${file.relativePath}::text, ${fileTitle(file)}::text, ${file.container}::text, ${file.sizeBytes}::bigint, ${file.modifiedAt}::timestamptz, ${file.fileCreatedAt}::timestamptz, ${changed}::boolean)`
+    })
+    await db.execute(sql`
+      update ${mediaItem} set
+        folder_id = v.folder_id,
+        path = v.path,
+        relative_path = v.relative_path,
+        title = v.title,
+        container = v.container,
+        size_bytes = v.size_bytes,
+        modified_at = v.modified_at,
+        -- A copy to another disk is newer than the file it moved.
+        file_created_at = least(${mediaItem.fileCreatedAt}, v.file_created_at),
+        seen_at = ${seenAt}::timestamptz,
+        -- A move matched on name can bring a new mtime, and a failed probe
+        -- may have tried the old path, so probe either again.
+        probed_at = case
+          when not v.changed and ${mediaItem.probeError} is null
+          then ${mediaItem.probedAt}
+        end,
+        -- The regroup after the scan sets it. If the scan stops first, a
+        -- file without a title makes the next one regroup everything.
+        title_id = null
+      from (values ${sql.join(values, sql`, `)})
+        as v(id, folder_id, path, relative_path, title, container, size_bytes,
+          modified_at, file_created_at, changed)
+      where ${mediaItem.id} = v.id
+    `)
   }
 }
 
@@ -182,7 +168,6 @@ export async function loadKnown(
         container: mediaItem.container,
         sizeBytes: mediaItem.sizeBytes,
         modifiedAt: mediaItem.modifiedAt,
-        fileCreatedAt: mediaItem.fileCreatedAt,
       })
       .from(mediaItem)
       .where(

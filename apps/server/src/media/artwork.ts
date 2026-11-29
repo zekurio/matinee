@@ -11,8 +11,27 @@ import {
   type ArtworkSize,
   type ImagePlaceholder,
 } from "@matinee/contracts"
-import { artwork, credit, episode, season, title } from "@matinee/db"
-import { and, eq, isNotNull, isNull, or } from "drizzle-orm"
+import {
+  artwork,
+  credit,
+  episode,
+  person,
+  request,
+  season,
+  title,
+} from "@matinee/db"
+import {
+  and,
+  eq,
+  inArray,
+  isNotNull,
+  isNull,
+  lt,
+  notExists,
+  or,
+  type SQL,
+  sql,
+} from "drizzle-orm"
 import type { PgColumn, PgTable } from "drizzle-orm/pg-core"
 import { Hono } from "hono"
 
@@ -70,14 +89,17 @@ export async function saveArtwork(
   for (let i = 0; i < rows.length; i += 500) {
     const insert = executor.insert(artwork).values(rows.slice(i, i + 500))
     // The catalog showing an image makes it public, also when a library
-    // saved it first; a library saving it never takes that back.
-    await (catalog
-      ? insert.onConflictDoUpdate({
-          target: artwork.id,
-          set: { catalog: true },
-          where: eq(artwork.catalog, false),
-        })
-      : insert.onConflictDoNothing())
+    // saved it first; a library saving it never takes that back. Refresh
+    // `createdAt` once a week so an image still seen by a refresh or
+    // catalog view isn't swept as unused.
+    const stale = sql`${artwork.createdAt} < now() - interval '7 days'`
+    await insert.onConflictDoUpdate({
+      target: artwork.id,
+      set: catalog
+        ? { catalog: true, createdAt: sql`now()` }
+        : { createdAt: sql`now()` },
+      where: catalog ? or(eq(artwork.catalog, false), stale) : stale,
+    })
   }
   return ids
 }
@@ -247,15 +269,7 @@ async function resize(
 ): Promise<Cached> {
   if (webp) {
     const made = await scale(id, original, size, "webp")
-    if (made) {
-      // Copies an older server made in another format are no longer read.
-      await Promise.all(
-        (["jpg", "png"] as const).map((format) =>
-          rm(join(dir, `${id}-${size}.${format}`), { force: true }),
-        ),
-      )
-      return made
-    }
+    if (made) return made
     webp = false
     log.warn("ffmpeg can't write WebP; artwork stays JPEG and PNG")
   }
@@ -450,9 +464,9 @@ export async function uploadedArtwork(
   return new Set(rows.map((row) => row.id))
 }
 
-/** Whether a title, season, or episode still shows the image. */
+/** Whether a title, season, episode, person, or request still shows the image. */
 async function inUse(id: string): Promise<boolean> {
-  const [titles, seasons, episodes] = await Promise.all([
+  const [titles, seasons, episodes, people, requests] = await Promise.all([
     // ACCESS: Upload cleanup must check all titles before deleting shared artwork.
     db
       .select({ id: title.id })
@@ -475,8 +489,39 @@ async function inUse(id: string): Promise<boolean> {
       .from(episode)
       .where(eq(episode.stillId, id))
       .limit(1),
+    db
+      .select({ id: person.id })
+      .from(person)
+      .where(eq(person.photoId, id))
+      .limit(1),
+    db
+      .select({ id: request.id })
+      .from(request)
+      .where(eq(request.posterId, id))
+      .limit(1),
   ])
-  return titles.length + seasons.length + episodes.length > 0
+  return (
+    titles.length +
+      seasons.length +
+      episodes.length +
+      people.length +
+      requests.length >
+    0
+  )
+}
+
+/** Delete the original and every scaled copy of the artwork `id`. */
+async function removeFiles(id: string): Promise<void> {
+  const formats = ["jpg", "png", "webp"] as const
+  const names = formats.flatMap((format) => [
+    `${id}.${format}`,
+    ...ARTWORK_SIZES.map((size) => `${id}-${size}.${format}`),
+  ])
+  await Promise.all(
+    names.map((name) => rm(join(dir, name), { force: true })),
+  ).catch((cause: unknown) =>
+    log.warn(`Couldn't delete the files of artwork ${id}`, cause),
+  )
 }
 
 /**
@@ -490,17 +535,96 @@ export async function dropUnusedUploads(
   for (const id of await uploadedArtwork(ids)) {
     if (await inUse(id)) continue
     await db.delete(artwork).where(eq(artwork.id, id))
-    const formats = ["jpg", "png", "webp"] as const
-    const names = formats.flatMap((format) => [
-      `${id}.${format}`,
-      ...ARTWORK_SIZES.map((size) => `${id}-${size}.${format}`),
-    ])
-    await Promise.all(
-      names.map((name) => rm(join(dir, name), { force: true })),
-    ).catch((cause: unknown) =>
-      log.warn(`Couldn't delete the files of artwork ${id}`, cause),
+    await removeFiles(id)
+  }
+}
+
+// A provider image nothing has shown for this long is deleted, row and
+// files. It costs only a download to get back.
+const ARTWORK_RETENTION_DAYS = 30
+const SWEEP_BATCH_SIZE = 500
+
+/** Whether no row of `table` has `artwork.id` in `column`. */
+function unusedBy(table: PgTable, column: PgColumn): SQL {
+  return notExists(
+    db
+      .select({ one: sql`1` })
+      .from(table)
+      .where(eq(column, artwork.id)),
+  )
+}
+
+/**
+ * Delete the people no title credits any more, then the provider images
+ * older than `ARTWORK_RETENTION_DAYS` that no title, season, episode,
+ * person, or request shows, with their files. Rows a metadata fetch has
+ * locked meanwhile are skipped, so it keeps what it is saving. Uploads
+ * are left to `dropUnusedUploads`.
+ */
+export async function sweepUnusedArtwork(): Promise<{
+  people: number
+  artwork: number
+}> {
+  let people = 0
+  for (;;) {
+    const orphans = db
+      .select({ id: person.id })
+      .from(person)
+      .where(
+        notExists(
+          db
+            .select({ one: sql`1` })
+            .from(credit)
+            .where(eq(credit.personId, person.id)),
+        ),
+      )
+      .limit(SWEEP_BATCH_SIZE)
+      .for("update", { skipLocked: true })
+    const deleted = await db
+      .delete(person)
+      .where(inArray(person.id, orphans))
+      .returning({ id: person.id })
+    people += deleted.length
+    if (deleted.length < SWEEP_BATCH_SIZE) break
+  }
+
+  let images = 0
+  const cutoff = new Date(Date.now() - ARTWORK_RETENTION_DAYS * 24 * 3600_000)
+  for (;;) {
+    // ACCESS: The sweep checks every title, whoever can see it.
+    const unused = db
+      .select({ id: artwork.id })
+      .from(artwork)
+      .where(
+        and(
+          isNotNull(artwork.url),
+          lt(artwork.createdAt, cutoff),
+          unusedBy(title, title.posterId),
+          unusedBy(title, title.backdropId),
+          unusedBy(title, title.logoId),
+          unusedBy(season, season.posterId),
+          unusedBy(episode, episode.stillId),
+          unusedBy(person, person.photoId),
+          unusedBy(request, request.posterId),
+        ),
+      )
+      .limit(SWEEP_BATCH_SIZE)
+      .for("update", { skipLocked: true })
+    const deleted = await db
+      .delete(artwork)
+      .where(inArray(artwork.id, unused))
+      .returning({ id: artwork.id })
+    for (const { id } of deleted) await removeFiles(id)
+    images += deleted.length
+    if (deleted.length < SWEEP_BATCH_SIZE) break
+  }
+
+  if (people > 0 || images > 0) {
+    log.info(
+      `Deleted ${people} uncredited ${people === 1 ? "person" : "people"} and ${images} unused provider image${images === 1 ? "" : "s"}`,
     )
   }
+  return { people, artwork: images }
 }
 
 /**
@@ -536,7 +660,7 @@ function lackingPlaceholder(table: PgTable, column: PgColumn) {
 }
 
 /**
- * Download every image a title, season, episode, or credit uses that the
+ * Download every image a title, season, episode, or person uses that the
  * server has no placeholder for, as when a restart dropped the queued
  * downloads or one failed. Title posters and backdrops go first. Resolves
  * once those jobs are done.
@@ -553,7 +677,7 @@ export async function prefetchArtwork(
       lackingPlaceholder(season, season.posterId),
       lackingPlaceholder(episode, episode.stillId),
       lackingPlaceholder(title, title.logoId),
-      lackingPlaceholder(credit, credit.photoId),
+      lackingPlaceholder(person, person.photoId),
     ]),
   ])
   const due = new Map<string, Prefetch>()

@@ -85,18 +85,6 @@ export function formatNames(names: readonly string[]): string {
   return lists().format(names)
 }
 
-const percents = perLocale(
-  (locale) =>
-    new Intl.NumberFormat(locale, {
-      style: "percent",
-      maximumFractionDigits: 0,
-    }),
-)
-
-export function formatPercent(fraction: number): string {
-  return percents().format(fraction)
-}
-
 /** "1–4, 6": season numbers, runs of three or more as a range. */
 function seasonRuns(numbers: readonly number[]): string {
   const runs: string[] = []

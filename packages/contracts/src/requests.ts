@@ -15,9 +15,13 @@ import { post } from "./contract-routes"
 import { t } from "./schema"
 import { TitleKind } from "./titles"
 import { AvatarUrl } from "./users"
-export const RequestStatus = t.enum(["asked", "approved", "declined"])
+export const REQUEST_STATUSES = ["asked", "approved", "declined"] as const
+export const RequestStatus = t.enum(REQUEST_STATUSES)
+export type RequestStatus = t.infer<typeof RequestStatus>
 
-export const FulfilmentState = t.enum(["queued", "sent", "failed"])
+export const FULFILMENT_STATES = ["queued", "sent", "failed"] as const
+export const FulfilmentState = t.enum(FULFILMENT_STATES)
+export type FulfilmentState = t.infer<typeof FulfilmentState>
 
 export const RequestId = t.object({ id: t.uuid() })
 

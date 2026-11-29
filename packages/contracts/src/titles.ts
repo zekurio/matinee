@@ -646,6 +646,67 @@ export const TitleImageSlot = t.enum(TITLE_IMAGE_SLOTS)
 export type TitleImageSlot = t.infer<typeof TitleImageSlot>
 
 /**
+ * What a file is to its title: the feature or episode itself, or an
+ * extra beside it, like a trailer or a deleted scene.
+ */
+export const MEDIA_ITEM_ROLES = [
+  "main",
+  "trailer",
+  "featurette",
+  "behind_the_scenes",
+  "deleted_scene",
+  "interview",
+  "scene",
+  "short",
+  "sample",
+  "other",
+] as const
+export const MediaItemRole = t.enum(MEDIA_ITEM_ROLES)
+export type MediaItemRole = t.infer<typeof MediaItemRole>
+
+/**
+ * A title's fields an admin can set by hand, which a metadata refresh
+ * then leaves alone.
+ */
+export const TITLE_LOCKABLE_FIELDS = [
+  ...TITLE_IMAGE_SLOTS,
+  "name",
+  "sortName",
+  "originalName",
+  "originalLanguage",
+  "year",
+  "overview",
+  "tagline",
+  "genres",
+  "rating",
+  "contentRating",
+  "releaseDate",
+  "status",
+  "runtimeMinutes",
+  "studios",
+  "trailers",
+] as const
+export const TitleLockableField = t.enum(TITLE_LOCKABLE_FIELDS)
+export type TitleLockableField = t.infer<typeof TitleLockableField>
+
+/** A season's fields a refresh leaves alone once an admin set them. */
+export const SEASON_LOCKABLE_FIELDS = ["poster", "overview", "rating"] as const
+export const SeasonLockableField = t.enum(SEASON_LOCKABLE_FIELDS)
+export type SeasonLockableField = t.infer<typeof SeasonLockableField>
+
+/** An episode's fields a refresh leaves alone once an admin set them. */
+export const EPISODE_LOCKABLE_FIELDS = [
+  "still",
+  "name",
+  "overview",
+  "airDate",
+  "runtimeMinutes",
+  "rating",
+] as const
+export const EpisodeLockableField = t.enum(EPISODE_LOCKABLE_FIELDS)
+export type EpisodeLockableField = t.infer<typeof EpisodeLockableField>
+
+/**
  * Every kind of image there is to edit: a title's, a season's poster, and
  * an episode's still.
  */

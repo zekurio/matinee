@@ -18,6 +18,7 @@ import {
   VERSION_FIELD,
 } from "./lib.mjs"
 
+if (process.argv.length !== 3) fail("Usage: just tag <major.minor.patch>", 2)
 const version = process.argv[2] ?? ""
 const tag = `v${version}`
 
@@ -37,6 +38,7 @@ if (read("git", ["tag", "--list", tag]) !== "") fail(`${tag} exists`)
 
 // The first release tags the version package.json starts with, so there
 // is nothing to commit.
+let committed = false
 if (readVersion() !== version) {
   writeFileSync(
     packageJson,
@@ -52,7 +54,15 @@ if (readVersion() !== version) {
     `chore: release ${tag}`,
     packageJson,
   ])
+  committed = true
 }
 
 run("git", ["tag", "--annotate", "--message", tag, tag])
-run("git", ["push", "--atomic", "origin", "main", tag])
+try {
+  run("git", ["push", "--atomic", "origin", "main", tag])
+} catch {
+  const undo = committed
+    ? `git tag -d ${tag} && git reset --hard origin/main`
+    : `git tag -d ${tag}`
+  fail(`Push failed after creating local ${tag}. To roll back locally: ${undo}`)
+}

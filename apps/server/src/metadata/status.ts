@@ -2,8 +2,6 @@ import type { TitleStatus } from "@matinee/contracts"
 
 /*
  * A show's status from the provider's word for it, as Jellyfin maps them.
- * Migration 0009 maps the rows stored before this with the same table, in
- * SQL; keep the two alike.
  */
 
 /** Provider words, lowercase, by the status they map to. */

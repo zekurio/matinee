@@ -1,0 +1,14 @@
+{
+  "extends": "./tsconfig.base.json",
+  "include": [
+    "tools/**/*.mjs",
+    "apps/flutter/scripts/*.mjs",
+    "apps/server/build.mjs"
+  ],
+  "compilerOptions": {
+    "allowJs": true,
+    "checkJs": true,
+    "lib": ["ES2023"],
+    "types": ["node"]
+  }
+}

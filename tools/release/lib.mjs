@@ -1,16 +1,22 @@
 /*
- * What the release scripts share. They use Node's own modules only, so the
- * release workflow runs them with the Node its runner has, before any
- * install.
+ * Release-specific helpers layered over tools/lib.mjs. Uses Node's own
+ * modules only, so .github/workflows/release.yml runs them before any install.
  */
 
-import { execFileSync } from "node:child_process"
-import { appendFileSync, readFileSync } from "node:fs"
-import { dirname, join } from "node:path"
-import { fileURLToPath } from "node:url"
+import { readFileSync } from "node:fs"
 
-export const root = dirname(dirname(dirname(fileURLToPath(import.meta.url))))
-export const packageJson = join(root, "package.json")
+import { fail, packageJson } from "../lib.mjs"
+
+export {
+  env,
+  fail,
+  isMain,
+  packageJson,
+  read,
+  root,
+  run,
+  setForWorkflow,
+} from "../lib.mjs"
 
 /**
  * A version `just tag` takes. Minor and patch stay under 100, to fit the
@@ -19,49 +25,69 @@ export const packageJson = join(root, "package.json")
 export const VERSION = /^(?:0|[1-9]\d*)\.(?:0|[1-9]\d?)\.(?:0|[1-9]\d?)$/
 export const VERSION_FIELD = /"version": "[^"]*"/
 
-/** The version in the root package.json, the one every part has. */
-export function readVersion() {
-  const match = /"version": "([^"]*)"/.exec(readFileSync(packageJson, "utf8"))
-  if (!match) fail("The root package.json has no version")
+/**
+ * The version in the root package.json, the one every part has.
+ *
+ * @param {string} [file]
+ * @returns {string}
+ */
+export function readVersion(file = packageJson) {
+  const match = /"version": "([^"]*)"/.exec(readFileSync(file, "utf8"))
+  if (!match || !match[1]) fail("The root package.json has no version")
   return match[1]
 }
 
 /**
- * The Android version code of [version]: major, minor, patch, two digits
+ * The Android version code of `version`: major, minor, patch, two digits
  * for each of the last two. apps/flutter/android/app/build.gradle.kts
- * packs it the same way, and every APK of a release has it.
+ * and apps/flutter/ios/version.sh pack it the same way.
+ *
+ * @param {string} version
+ * @returns {number}
  */
 export function versionCode(version) {
-  const [major, minor, patch] = version.split(".").map(Number)
+  if (!VERSION.test(version)) {
+    throw new Error(
+      `Version '${version}' must be major.minor.patch with minor and patch under 100`,
+    )
+  }
+  const [major = 0, minor = 0, patch = 0] = version.split(".").map(Number)
   return major * 10000 + minor * 100 + patch
 }
 
-/** Prints why and exits, as an error annotation on a workflow run. */
-export function fail(message) {
-  process.stderr.write(
-    `${process.env.GITHUB_ACTIONS ? `::error::${message}` : message}\n`,
-  )
-  process.exit(1)
-}
-
-/** Runs a command from the repository root, or [cwd], showing its output. */
-export function run(command, args, cwd = root) {
-  execFileSync(command, args, { cwd, stdio: "inherit" })
-}
-
-/** Runs a command from the repository root and returns what it printed. */
-export function read(command, args) {
-  return execFileSync(command, args, { cwd: root, encoding: "utf8" }).trim()
-}
-
-/** A variable the workflow must have set. */
-export function env(name) {
-  const value = process.env[name]
-  if (!value) fail(`${name} isn't set`)
+/**
+ * Escape a value for Java `java.util.Properties.load()`.
+ * Escapes backslashes, control characters, and leading spaces so passwords
+ * with special characters are never mangled or split across lines.
+ *
+ * @param {string} value
+ * @returns {string}
+ */
+export function escapePropertiesValue(value) {
   return value
+    .replaceAll("\\", "\\\\")
+    .replaceAll("\n", "\\n")
+    .replaceAll("\r", "\\r")
+    .replaceAll("\t", "\\t")
+    .replaceAll("\f", "\\f")
+    .replace(/^ +/, (spaces) => spaces.replaceAll(" ", "\\ "))
 }
 
-/** Sets a variable in a file the runner reads, like GITHUB_ENV. */
-export function setForWorkflow(file, name, value) {
-  appendFileSync(env(file), `${name}=${value}\n`)
+/**
+ * Compare dotted numeric version strings (e.g. Android build-tools "36.0.0")
+ * in ascending numeric order.
+ *
+ * @param {string} a
+ * @param {string} b
+ * @returns {number}
+ */
+export function compareDottedVersion(a, b) {
+  const left = a.split(".").map((part) => Number.parseInt(part, 10) || 0)
+  const right = b.split(".").map((part) => Number.parseInt(part, 10) || 0)
+  const len = Math.max(left.length, right.length)
+  for (let i = 0; i < len; i++) {
+    const diff = (left[i] ?? 0) - (right[i] ?? 0)
+    if (diff !== 0) return diff
+  }
+  return a.localeCompare(b)
 }

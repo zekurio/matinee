@@ -9,14 +9,13 @@ import {
 import {
   artwork,
   episode,
-  type EpisodeRow,
   type LibraryRow,
   season,
-  type SeasonRow,
   title,
   type TitleRow,
 } from "@matinee/db"
-import { and, eq } from "drizzle-orm"
+import { and, eq, type SQL, sql } from "drizzle-orm"
+import type { AnyPgColumn } from "drizzle-orm/pg-core"
 
 import { db } from "../db"
 import {
@@ -89,20 +88,24 @@ async function currentImages(
     return TITLE_IMAGE_SLOTS.map((slot) => ({
       slot,
       id: row[TITLE_IMAGE_COLUMNS[slot]],
-      chosen: row.chosenImages.includes(slot),
+      chosen: row.lockedFields.includes(slot),
     }))
   }
   if (scope.kind === "season") {
     const [row] = await db
-      .select({ id: season.posterId, chosen: season.posterChosen })
+      .select({ id: season.posterId, locked: season.lockedFields })
       .from(season)
       .where(and(eq(season.titleId, titleId), eq(season.number, scope.season)))
     return [
-      { slot: "poster", id: row?.id ?? null, chosen: row?.chosen ?? false },
+      {
+        slot: "poster",
+        id: row?.id ?? null,
+        chosen: row?.locked.includes("poster") ?? false,
+      },
     ]
   }
   const [row] = await db
-    .select({ id: episode.stillId, chosen: episode.stillChosen })
+    .select({ id: episode.stillId, locked: episode.lockedFields })
     .from(episode)
     .where(
       and(
@@ -111,7 +114,13 @@ async function currentImages(
         eq(episode.episodeNumber, scope.episode),
       ),
     )
-  return [{ slot: "still", id: row?.id ?? null, chosen: row?.chosen ?? false }]
+  return [
+    {
+      slot: "still",
+      id: row?.id ?? null,
+      chosen: row?.locked.includes("still") ?? false,
+    },
+  ]
 }
 
 async function itemImages(
@@ -130,6 +139,18 @@ async function itemImages(
     chosen: c.chosen,
     uploaded: c.id !== null && uploads.has(c.id),
   }))
+}
+
+/** `column`'s locks with `field` added, or taken out, and the others kept. */
+function setLock<Field extends string>(
+  column: AnyPgColumn,
+  field: Field,
+  locked: boolean,
+): SQL<Field[]> {
+  const without = sql<Field[]>`array_remove(${column}, ${field}::text)`
+  return locked
+    ? sql<Field[]>`array_append(${without}, ${field}::text)`
+    : without
 }
 
 /**
@@ -155,10 +176,10 @@ async function setSlot(
     if (scope.kind === "title") {
       if (!isTitleSlot(slot)) return null
       const column = TITLE_IMAGE_COLUMNS[slot]
-      const others = row.chosenImages.filter((s) => s !== slot)
+      const others = row.lockedFields.filter((field) => field !== slot)
       const set: Partial<Pick<TitleRow, typeof column>> &
-        Pick<TitleRow, "chosenImages"> = {
-        chosenImages: change.chosen ? [...others, slot] : others,
+        Pick<TitleRow, "lockedFields"> = {
+        lockedFields: change.chosen ? [...others, slot] : others,
       }
       if (change.id !== undefined) set[column] = change.id
       await tx.update(title).set(set).where(eq(title.id, titleId))
@@ -173,13 +194,22 @@ async function setSlot(
         .select({ id: season.posterId })
         .from(season)
         .where(where)
-      const set: Partial<Pick<SeasonRow, "posterId">> &
-        Pick<SeasonRow, "posterChosen"> = { posterChosen: change.chosen }
-      if (change.id !== undefined) set.posterId = change.id
+      const poster = change.id === undefined ? {} : { posterId: change.id }
       await tx
         .insert(season)
-        .values({ titleId, number: scope.season, ...set })
-        .onConflictDoUpdate({ target: [season.titleId, season.number], set })
+        .values({
+          titleId,
+          number: scope.season,
+          ...poster,
+          lockedFields: change.chosen ? ["poster"] : [],
+        })
+        .onConflictDoUpdate({
+          target: [season.titleId, season.number],
+          set: {
+            ...poster,
+            lockedFields: setLock(season.lockedFields, "poster", change.chosen),
+          },
+        })
       return before?.id ?? null
     }
     const where = and(
@@ -191,20 +221,22 @@ async function setSlot(
       .select({ id: episode.stillId })
       .from(episode)
       .where(where)
-    const set: Partial<Pick<EpisodeRow, "stillId">> &
-      Pick<EpisodeRow, "stillChosen"> = { stillChosen: change.chosen }
-    if (change.id !== undefined) set.stillId = change.id
+    const still = change.id === undefined ? {} : { stillId: change.id }
     await tx
       .insert(episode)
       .values({
         titleId,
         seasonNumber: scope.season,
         episodeNumber: scope.episode,
-        ...set,
+        ...still,
+        lockedFields: change.chosen ? ["still"] : [],
       })
       .onConflictDoUpdate({
         target: [episode.titleId, episode.seasonNumber, episode.episodeNumber],
-        set,
+        set: {
+          ...still,
+          lockedFields: setLock(episode.lockedFields, "still", change.chosen),
+        },
       })
     return before?.id ?? null
   })

@@ -4,7 +4,7 @@
  * one, fails unless each is the app at this version signed with a release
  * key, and writes them as matinee-v<version>-<abi>.apk with a
  * checksums.txt into the folder given. Run it in the Flutter shell, which
- * has Flutter and the SDK's aapt2 and apksigner. MATINEE_KEYSTORE_PROPERTIES
+ * has Flutter, Node, and the SDK's aapt2 and apksigner. MATINEE_KEYSTORE_PROPERTIES
  * names the signing key, see keystore.mjs.
  *
  *     nix develop .#flutter -c node tools/release/apk.mjs <folder>
@@ -20,10 +20,21 @@ import {
 } from "node:fs"
 import { join } from "node:path"
 
-import { env, fail, read, readVersion, root, run, versionCode } from "./lib.mjs"
+import {
+  compareDottedVersion,
+  env,
+  fail,
+  read,
+  readVersion,
+  root,
+  run,
+  versionCode,
+} from "./lib.mjs"
 
+if (process.argv.length !== 3 || !process.argv[2]) {
+  fail("Usage: node tools/release/apk.mjs <output-folder>", 2)
+}
 const folder = process.argv[2]
-if (!folder) fail("Name the folder to write the APKs to")
 
 // Without it, Gradle signs with the debug key.
 env("MATINEE_KEYSTORE_PROPERTIES")
@@ -31,8 +42,11 @@ env("MATINEE_KEYSTORE_PROPERTIES")
 const app = join(root, "apps/flutter")
 const built = join(app, "build/app/outputs/flutter-apk")
 const buildTools = join(env("ANDROID_HOME"), "build-tools")
-const [buildToolsVersion] = readdirSync(buildTools)
+const buildToolsVersion = readdirSync(buildTools)
+  .toSorted(compareDottedVersion)
+  .at(-1)
 if (!buildToolsVersion) fail(`No build tools in ${buildTools}`)
+/** @param {string} name */
 const tool = (name) => join(buildTools, buildToolsVersion, name)
 
 const version = readVersion()
@@ -43,11 +57,14 @@ const applicationId = "io.github.zekurio.matinee"
 // app-<abi>-release.apk. Each build replaces the folder's APKs, so each
 // one's are taken before the next.
 mkdirSync(folder, { recursive: true })
+/** @type {string[]} */
 const apks = []
-for (const [args, abis] of [
+/** @type {readonly (readonly [readonly string[], readonly string[]])[]} */
+const targets = [
   [[], ["universal"]],
   [["--split-per-abi"], ["arm64-v8a", "armeabi-v7a", "x86_64"]],
-]) {
+]
+for (const [args, abis] of targets) {
   run("flutter", ["build", "apk", "--release", ...args], app)
   for (const abi of abis) {
     const file =

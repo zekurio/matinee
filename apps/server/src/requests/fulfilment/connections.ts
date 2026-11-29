@@ -7,7 +7,9 @@ import type {
 } from "@matinee/contracts"
 import {
   fulfilmentConnection,
+  fulfilmentConnectionFolder,
   fulfilmentRule,
+  fulfilmentRuleUser,
   libraryFolder,
   library,
 } from "@matinee/db"
@@ -185,7 +187,7 @@ export function redactConnection(
     options: row.options,
     defaultFor: defaultFor(row),
     folderLibraries: Object.fromEntries(
-      Object.entries(row.folderLibraries).filter(([, library]) =>
+      Object.entries(routing.folderLibraries(row.id)).filter(([, library]) =>
         seesLibrary(viewer, library),
       ),
     ),
@@ -264,16 +266,30 @@ export async function landing(kind: Kind, folder: string, viewer: Seer) {
   return shown(foundIn(await scannedFolders(), folder, kind), viewer)
 }
 
-/** How many of a rule's conditions a title meets, or 0 when one fails. */
+/** What a rule's conditions read: its columns, and the accounts it names. */
+type RuleConditions = Pick<
+  RuleRow,
+  "matchUsers" | "genres" | "languages" | "keywords"
+> & {
+  /** `fulfilmentRuleUser`: empty for a rule that applies to anyone. */
+  users: readonly string[]
+}
+
+/**
+ * How many of a rule's conditions a title meets, or 0 when one fails. A
+ * rule scoped to accounts goes by `matchUsers`, not by the accounts it
+ * names: deleting one of them leaves none behind, and the rule must not
+ * widen to everyone's requests.
+ */
 export function matchedConditions(
-  rule: Pick<RuleRow, "users" | "genres" | "languages" | "keywords">,
+  rule: RuleConditions,
   facts: TitleFacts,
   user: string | null,
 ) {
   const primary = (tag: string) => tag.split("-")[0]?.toLowerCase()
   const language = facts.language ? primary(facts.language) : null
   const conditions: [boolean, () => boolean][] = [
-    [rule.users.length > 0, () => !!user && rule.users.includes(user)],
+    [rule.matchUsers, () => !!user && rule.users.includes(user)],
     [
       rule.genres.length > 0,
       () => rule.genres.some((genre) => facts.genres.includes(genre)),
@@ -297,13 +313,23 @@ export function matchedConditions(
   return matched
 }
 
+/** A connection's override rule, with its settings and the accounts it applies to. */
+type RuleEntry = {
+  row: RuleRow
+  settings: FulfilmentValues
+  /** `fulfilmentRuleUser`, empty unless `row.matchUsers`. */
+  users: string[]
+}
+
 /** A connection, with its options and rules parsed by its source. */
 type Entry = {
   row: ConnectionRow
   source: FulfilmentSource
   /** Null when they no longer parse, as after its server changed. */
   options: FulfilmentValues | null
-  rules: { row: RuleRow; settings: FulfilmentValues }[]
+  /** The library each folder no library holds lands in, by `bare` folder. */
+  folderLibraries: Record<string, string>
+  rules: RuleEntry[]
 }
 
 /**
@@ -342,11 +368,19 @@ export class Routing {
     if (!folder) return null
     const found = foundIn(this.folders, folder, kind)
     if (found) return found
-    const picked = entry.row.folderLibraries[bare(folder)]
+    const picked = entry.folderLibraries[bare(folder)]
     return (
       this.libraries.find(
         (row) => row.id === picked && row.kind === libraryKind(kind),
       ) ?? null
+    )
+  }
+
+  /** The library picked for each folder of a connection, by folder. */
+  folderLibraries(connectionId: string): Record<string, string> {
+    return (
+      this.entries.find((entry) => entry.row.id === connectionId)
+        ?.folderLibraries ?? {}
     )
   }
 
@@ -365,7 +399,11 @@ export class Routing {
     const matches = entry.rules
       .map((rule) => ({
         rule,
-        count: matchedConditions(rule.row, facts, user),
+        count: matchedConditions(
+          { ...rule.row, users: rule.users },
+          facts,
+          user,
+        ),
       }))
       .filter((match) => match.count > 0)
     // The most conditions met wins, then the one listed first.
@@ -541,18 +579,39 @@ export class Routing {
 
 /** Reads every connection, rule, and library folder for routing. */
 export async function loadRouting(tx: Reader = db): Promise<Routing> {
-  const [connections, rules, folders, libraries] = await Promise.all([
-    tx.select().from(fulfilmentConnection),
-    tx
-      .select()
-      .from(fulfilmentRule)
-      .orderBy(asc(fulfilmentRule.position), asc(fulfilmentRule.createdAt)),
-    scannedFolders(tx),
-    // ACCESS: routing reads every library a folder can be picked for, so
-    // it sends to the same place whoever asked. What a procedure returns
-    // goes through `shownLandings`, and a write through `checkLandings`.
-    tx.select().from(library).where(isNotNull(library.metadataProvider)),
-  ])
+  const [connections, rules, ruleUsers, folderPicks, folders, libraries] =
+    await Promise.all([
+      tx.select().from(fulfilmentConnection),
+      tx
+        .select()
+        .from(fulfilmentRule)
+        .orderBy(asc(fulfilmentRule.position), asc(fulfilmentRule.createdAt)),
+      tx.select().from(fulfilmentRuleUser),
+      tx.select().from(fulfilmentConnectionFolder),
+      scannedFolders(tx),
+      // ACCESS: routing reads every library a folder can be picked for, so
+      // it sends to the same place whoever asked. What a procedure returns
+      // goes through `shownLandings`, and a write through `checkLandings`.
+      tx.select().from(library).where(isNotNull(library.metadataProvider)),
+    ])
+  const usersByRule = new Map<string, string[]>()
+  for (const row of ruleUsers) {
+    const users = usersByRule.get(row.ruleId) ?? []
+    users.push(row.userId)
+    usersByRule.set(row.ruleId, users)
+  }
+  const rulesByConnection = new Map<string, RuleRow[]>()
+  for (const rule of rules) {
+    const siblings = rulesByConnection.get(rule.connectionId) ?? []
+    siblings.push(rule)
+    rulesByConnection.set(rule.connectionId, siblings)
+  }
+  const picksByConnection = new Map<string, Record<string, string>>()
+  for (const pick of folderPicks) {
+    const picks = picksByConnection.get(pick.connectionId) ?? {}
+    picks[pick.folder] = pick.libraryId
+    picksByConnection.set(pick.connectionId, picks)
+  }
   const entries = connections.flatMap((row): Entry[] => {
     const source = sources.get(row.source)
     if (!source) return []
@@ -561,13 +620,17 @@ export async function loadRouting(tx: Reader = db): Promise<Routing> {
         row,
         source,
         options: parsed(() => source.parseOptions(row.options)),
-        rules: rules.flatMap((rule) => {
-          if (rule.connectionId !== row.id) return []
-          const settings = parsed(
-            () => source.parseRule?.(rule.settings) ?? rule.settings,
-          )
-          return settings ? [{ row: rule, settings }] : []
-        }),
+        folderLibraries: picksByConnection.get(row.id) ?? {},
+        rules: (rulesByConnection.get(row.id) ?? []).flatMap(
+          (rule): RuleEntry[] => {
+            const settings = parsed(
+              () => source.parseRule?.(rule.settings) ?? rule.settings,
+            )
+            return settings
+              ? [{ row: rule, settings, users: usersByRule.get(rule.id) ?? [] }]
+              : []
+          },
+        ),
       },
     ]
   })

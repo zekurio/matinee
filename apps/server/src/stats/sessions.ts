@@ -87,9 +87,11 @@ async function startValues(owner: SessionOwner) {
  * filled in when it had none. The first request of a play can arrive
  * before the client has named itself.
  */
-const ownerColumns = {
-  client: sql`coalesce(${playbackSession.client}, excluded.client)`,
-  authSessionId: sql`coalesce(${playbackSession.authSessionId}, excluded.auth_session_id)`,
+function keptOwner(owner: SessionOwner) {
+  return {
+    client: sql`coalesce(${playbackSession.client}, ${owner.client})`,
+    authSessionId: sql`coalesce(${playbackSession.authSessionId}, ${owner.authSessionId})`,
+  }
 }
 
 /** Updates only touch a session of the same user and file. */
@@ -175,6 +177,33 @@ export async function recordReport(
   const guard = report.closed
     ? undefined
     : mayGoLive(owner.userId, owner.id, limit)
+  const changed = {
+    positionSeconds: report.positionSeconds,
+    // The player's count, but no more than the time that has passed.
+    // A report that arrives late never takes time away.
+    watchedSeconds: sql`greatest(${playbackSession.watchedSeconds}, least(${report.playedSeconds}::double precision, extract(epoch from now() - ${playbackSession.startedAt})::double precision + ${PLAYED_SLACK_S}))`,
+    completed: sql`${playbackSession.completed} or ${report.completed}`,
+    paused: report.paused,
+    endedAt,
+    leftAt: leftAtOnSign(owner),
+    updatedAt: now,
+    ...keptOwner(owner),
+  }
+  // Nearly every report lands on a session that's already playing: one
+  // update, with no reading of the title it's on.
+  const [updated] = await db
+    .update(playbackSession)
+    .set(changed)
+    .where(and(eq(playbackSession.id, owner.id), sameOwner(owner), guard))
+    .returning({ id: playbackSession.id })
+  if (updated) {
+    if (report.closed || report.completed) queueRecommendations(owner.userId)
+    events.publish("playback", undefined)
+    return null
+  }
+  // Nothing to update: the session's first report, or a resumption the
+  // account's stream limit keeps from coming back. The upsert tells them
+  // apart, and creates the row only for the first.
   const [row] = await db
     .insert(playbackSession)
     .values({
@@ -187,18 +216,7 @@ export async function recordReport(
     })
     .onConflictDoUpdate({
       target: playbackSession.id,
-      set: {
-        positionSeconds: report.positionSeconds,
-        // The player's count, but no more than the time that has passed.
-        // A report that arrives late never takes time away.
-        watchedSeconds: sql`greatest(${playbackSession.watchedSeconds}, least(${report.playedSeconds}::double precision, extract(epoch from now() - ${playbackSession.startedAt})::double precision + ${PLAYED_SLACK_S}))`,
-        completed: sql`${playbackSession.completed} or ${report.completed}`,
-        paused: report.paused,
-        endedAt,
-        leftAt: leftAtOnSign(owner),
-        updatedAt: now,
-        ...ownerColumns,
-      },
+      set: changed,
       setWhere: and(sameOwner(owner), guard),
     })
     .returning({ inserted })
@@ -284,7 +302,7 @@ export async function admitStream(
         endedAt: null,
         leftAt: leftAtOnSign(owner),
         updatedAt: new Date(),
-        ...ownerColumns,
+        ...keptOwner(owner),
       },
       setWhere: and(sameOwner(owner), guard),
     })
@@ -321,7 +339,7 @@ export async function recordStream(
         toneMapper: sql`coalesce(excluded.tone_mapper, ${playbackSession.toneMapper})`,
         audioEncoder: sql`coalesce(excluded.audio_encoder, ${playbackSession.audioEncoder})`,
         quality: sql`excluded.quality`,
-        ...ownerColumns,
+        ...keptOwner(owner),
       },
       setWhere: sameOwner(owner),
     })

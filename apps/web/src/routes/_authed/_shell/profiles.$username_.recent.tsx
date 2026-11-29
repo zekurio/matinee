@@ -1,4 +1,3 @@
-import type { Profile } from "@matinee/contracts"
 import { useQuery } from "@tanstack/solid-query"
 import { createFileRoute } from "@tanstack/solid-router"
 import { Clock, Lock } from "lucide"
@@ -10,6 +9,7 @@ import { PageHeader, useDocumentTitle } from "@/components/page-header"
 import { StatsEmpty } from "@/components/stats/stat-blocks"
 import { tr } from "@/i18n"
 import { Skeleton } from "@/kit/skeleton"
+import { profileDisplayName, profileOptions } from "@/lib/profile"
 import { reloadOnEnter } from "@/lib/route-loading"
 import { errorMessage, orpc } from "@/lib/rpc"
 
@@ -27,16 +27,8 @@ export const Route = createFileRoute(
   component: RecentPage,
 })
 
-function profileOptions(username: string) {
-  return orpc.profiles.get.queryOptions({ input: { username } })
-}
-
 function recentOptions(username: string) {
   return orpc.profiles.recent.queryOptions({ input: { username } })
-}
-
-function displayName(profile: Profile): string {
-  return profile.user.displayName ?? profile.user.username
 }
 
 /**
@@ -47,7 +39,8 @@ function RecentPage() {
   const params = Route.useParams()
   const profile = useQuery(() => profileOptions(params().username))
   const recent = useQuery(() => recentOptions(params().username))
-  const name = () => (profile.isSuccess ? displayName(profile.data) : null)
+  const name = () =>
+    profile.isSuccess ? profileDisplayName(profile.data) : null
   // Only the owner's own page exists without the profile: its statistics
   // are the server's to share.
   const own = () => profile.isSuccess && profile.data.self

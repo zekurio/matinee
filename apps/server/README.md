@@ -658,8 +658,7 @@ them. A saved secret is bound to the ones it was saved with, and
 is in use takes the new client's secret, or removing the saved one for a
 public client. Moving away from the environment's issuer or client ID
 leaves its secret out, so enter one in Settings if the new client needs
-it. A secret saved by an older version, without that binding, is removed
-at startup. Enter it again before the next sign-in.
+it.
 
 A new account takes its username and display name from
 `MATINEE_OIDC_USERNAME_CLAIM` and `MATINEE_OIDC_NAME_CLAIM`,

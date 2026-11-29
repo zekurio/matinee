@@ -14,6 +14,38 @@ import { fileURLToPath } from "node:url"
 import { dartClient } from "./dart-client"
 import type { Document } from "./openapi-walker"
 
+function parseArgs(argv: readonly string[]) {
+  let check = false
+  for (const arg of argv) {
+    if (arg === "--check") {
+      check = true
+    } else if (arg === "--help" || arg === "-h") {
+      process.stdout.write(
+        "Generate the Flutter app's API client from the server's OpenAPI document.\n\nUsage:\n  pnpm api:dart [--check]\n",
+      )
+      process.exit(0)
+    } else {
+      process.stderr.write(
+        `Unknown argument: ${arg}\nUsage: pnpm api:dart [--check]\n`,
+      )
+      process.exit(2)
+    }
+  }
+  return { check }
+}
+
+async function readOptional(path: string): Promise<string | null> {
+  try {
+    return await readFile(path, "utf8")
+  } catch (cause) {
+    if (cause instanceof Error && "code" in cause && cause.code === "ENOENT") {
+      return null
+    }
+    throw cause
+  }
+}
+
+const { check } = parseArgs(process.argv.slice(2))
 const root = join(dirname(fileURLToPath(import.meta.url)), "../../..")
 const folder = "apps/flutter/lib/api"
 
@@ -24,11 +56,10 @@ const { openapiSpec } = await import("../src/rpc/openapi")
 // Document names the parts of that document the generator reads.
 const document = (await openapiSpec()) as Document
 
-const check = process.argv.includes("--check")
 const stale: string[] = []
 for (const [name, contents] of dartClient(document)) {
   const path = join(folder, name)
-  const current = await readFile(join(root, path), "utf8").catch(() => null)
+  const current = await readOptional(join(root, path))
   if (current === contents) continue
   if (check) stale.push(path)
   else await writeFile(join(root, path), contents)

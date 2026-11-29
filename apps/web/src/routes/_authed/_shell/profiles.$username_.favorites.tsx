@@ -1,4 +1,4 @@
-import type { Favorites, Profile } from "@matinee/contracts"
+import type { Favorites } from "@matinee/contracts"
 import type { JSX } from "@solidjs/web"
 import { useQuery } from "@tanstack/solid-query"
 import { createFileRoute } from "@tanstack/solid-router"
@@ -13,6 +13,7 @@ import { Rail, RailItem } from "@/components/rail"
 import { StatsEmpty } from "@/components/stats/stat-blocks"
 import { tr } from "@/i18n"
 import { Skeleton } from "@/kit/skeleton"
+import { profileDisplayName, profileOptions } from "@/lib/profile"
 import { reloadOnEnter } from "@/lib/route-loading"
 import { errorMessage, orpc } from "@/lib/rpc"
 
@@ -30,16 +31,8 @@ export const Route = createFileRoute(
   component: FavoritesPage,
 })
 
-function profileOptions(username: string) {
-  return orpc.profiles.get.queryOptions({ input: { username } })
-}
-
 function favoritesOptions(username: string) {
   return orpc.profiles.favorites.queryOptions({ input: { username } })
-}
-
-function displayName(profile: Profile): string {
-  return profile.user.displayName ?? profile.user.username
 }
 
 /**
@@ -50,7 +43,8 @@ function FavoritesPage() {
   const params = Route.useParams()
   const profile = useQuery(() => profileOptions(params().username))
   const favorites = useQuery(() => favoritesOptions(params().username))
-  const name = () => (profile.isSuccess ? displayName(profile.data) : null)
+  const name = () =>
+    profile.isSuccess ? profileDisplayName(profile.data) : null
   useDocumentTitle(() => {
     const shown = name()
     return shown

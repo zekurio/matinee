@@ -1,5 +1,12 @@
 import type { Credit, Title } from "@matinee/contracts"
-import { credit, library, mediaItem, title, type TitleRow } from "@matinee/db"
+import {
+  credit,
+  library,
+  mediaItem,
+  person,
+  title,
+  type TitleRow,
+} from "@matinee/db"
 import { ORPCError } from "@orpc/server"
 import { and, asc, count, eq } from "drizzle-orm"
 
@@ -44,19 +51,21 @@ async function creditsOf(row: TitleRow): Promise<Credit[]> {
   const rows = await db
     .select({
       kind: credit.kind,
-      name: credit.name,
+      name: person.name,
       role: credit.role,
-      photo: credit.photoId,
-      personId: credit.personId,
+      photo: person.photoId,
+      provider: person.provider,
+      providerId: person.providerId,
     })
     .from(credit)
+    .innerJoin(person, eq(person.id, credit.personId))
     .where(eq(credit.titleId, row.id))
     .orderBy(asc(credit.position))
   const art = await placeholders(rows.map((c) => c.photo))
-  return rows.map(({ personId, ...c }) => ({
+  return rows.map(({ provider, providerId, ...c }) => ({
     ...c,
     photo: toArtwork(c.photo, art),
-    tmdbId: row.provider === "tmdb" ? personId : null,
+    tmdbId: provider === "tmdb" ? providerId : null,
   }))
 }
 
@@ -90,6 +99,7 @@ async function toTitle(row: TitleRow, viewer: SessionUser): Promise<Title> {
   const numbered = seasons.filter(
     (season) => season.number !== null && season.number > 0,
   ).length
+  const episodes = seasons.reduce((sum, season) => sum + season.itemCount, 0)
   const files = total?.n ?? 0
   const seconds = next?.durationSeconds
   return {
@@ -101,7 +111,7 @@ async function toTitle(row: TitleRow, viewer: SessionUser): Promise<Title> {
       row.kind === "show"
         ? numbered > 1
           ? { unit: "seasons", count: numbered }
-          : { unit: "episodes", count: files }
+          : { unit: "episodes", count: episodes }
         : null,
     originalName: row.originalName,
     tagline: row.tagline,

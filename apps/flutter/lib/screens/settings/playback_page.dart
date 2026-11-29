@@ -543,8 +543,7 @@ class _LanguagesSection extends ConsumerWidget {
             ),
           SwitchRow(
             title: l.playbackAudioRemember,
-            // The contract's default, for an account saved before it.
-            checked: playback.rememberAudio ?? true,
+            checked: playback.rememberAudio,
             onChanged: (on) => save(withPlayback(playback, rememberAudio: on)),
           ),
           SwitchRow(

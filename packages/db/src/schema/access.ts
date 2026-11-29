@@ -1,13 +1,16 @@
-import type {
-  AccessSource,
-  ManagedAccess,
-  RequestLimit,
-  RequestMode,
+import {
+  ACCESS_SOURCES,
+  type AccessSource,
+  type ManagedAccess,
+  REQUEST_MODES,
+  type RequestLimit,
+  type RequestMode,
 } from "@matinee/contracts"
 import { sql } from "drizzle-orm"
 import {
   jsonb,
   boolean,
+  check,
   index,
   integer,
   pgTable,
@@ -18,7 +21,7 @@ import {
 } from "drizzle-orm/pg-core"
 
 import { invite } from "./auth"
-import { createdAt } from "./columns"
+import { createdAt, inValues } from "./columns"
 import { library } from "./library"
 import { user } from "./users"
 
@@ -64,6 +67,11 @@ export const accessGroup = pgTable(
     uniqueIndex("access_group_everyone")
       .on(t.everyone)
       .where(sql`${t.everyone}`),
+    check("access_group_requests_check", inValues(t.requests, REQUEST_MODES)),
+    check(
+      "access_group_limits_check",
+      sql`(${t.maxBitrate} is null or ${t.maxBitrate} > 0) and (${t.maxStreams} is null or ${t.maxStreams} > 0)`,
+    ),
   ],
 )
 
@@ -77,7 +85,10 @@ export const accessGroupLibrary = pgTable(
       .notNull()
       .references(() => library.id, { onDelete: "cascade" }),
   },
-  (t) => [primaryKey({ columns: [t.groupId, t.libraryId] })],
+  (t) => [
+    primaryKey({ columns: [t.groupId, t.libraryId] }),
+    index("access_group_library_library_idx").on(t.libraryId),
+  ],
 )
 
 /**
@@ -99,6 +110,10 @@ export const accessGroupMember = pgTable(
   (t) => [
     primaryKey({ columns: [t.groupId, t.userId, t.source] }),
     index("access_group_member_user_idx").on(t.userId),
+    check(
+      "access_group_member_source_check",
+      inValues(t.source, ACCESS_SOURCES),
+    ),
   ],
 )
 
@@ -113,7 +128,10 @@ export const inviteGroup = pgTable(
       .notNull()
       .references(() => accessGroup.id, { onDelete: "cascade" }),
   },
-  (t) => [primaryKey({ columns: [t.inviteId, t.groupId] })],
+  (t) => [
+    primaryKey({ columns: [t.inviteId, t.groupId] }),
+    index("invite_group_group_idx").on(t.groupId),
+  ],
 )
 
 export type AccessGroupRow = typeof accessGroup.$inferSelect

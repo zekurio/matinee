@@ -1,4 +1,4 @@
-import { artwork, credit, episode, season, title } from "@matinee/db"
+import { artwork, credit, episode, person, season, title } from "@matinee/db"
 import { and, eq, exists, or, type SQL, sql } from "drizzle-orm"
 
 import { db } from "../db"
@@ -11,8 +11,8 @@ import { type Seer, visibleTitles } from "./visible"
  * titles, episodes, and people the libraries they can't open hold. An
  * image is served when the catalog showed it, which anyone may browse,
  * or when a title the viewer sees uses it: as its poster, backdrop, or
- * logo, or through one of its seasons, episodes, or credits. The columns
- * each have an index for this.
+ * logo, or through one of its seasons, episodes, or the people it
+ * credits. The columns each have an index for this.
  */
 
 /** Whether `viewer` may load the artwork `id`. False for an id that doesn't exist. */
@@ -57,10 +57,11 @@ function usedBySeen(viewer: Seer, id: string): SQL {
     .from(episode)
     .innerJoin(title, eq(title.id, episode.titleId))
     .where(and(eq(episode.stillId, id), seen))
-  const credits = db
+  const people = db
     .select({ id: title.id })
-    .from(credit)
+    .from(person)
+    .innerJoin(credit, eq(credit.personId, person.id))
     .innerJoin(title, eq(title.id, credit.titleId))
-    .where(and(eq(credit.photoId, id), seen))
-  return sql`(${exists(titles)} or ${exists(seasons)} or ${exists(episodes)} or ${exists(credits)})`
+    .where(and(eq(person.photoId, id), seen))
+  return sql`(${exists(titles)} or ${exists(seasons)} or ${exists(episodes)} or ${exists(people)})`
 }

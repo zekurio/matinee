@@ -42,47 +42,53 @@ pnpm dev           # server on :8420, web app on http://localhost:5173
 
 The dev shell has Node 24, pnpm 11, jellyfin-ffmpeg, `just`, and a Postgres
 on a Unix socket in `data/postgres`. It creates `.env` from `.env.example`
-the first time. Migrations run when the server starts. `/setup` asks for
-the setup token the server logs, even on localhost. `matinee-postgres stop`
+the first time and overrides `DATABASE_URL` in the shell to point at that
+Unix socket. Migrations run when the server starts. `/setup` asks for the
+setup token the server logs, even on localhost. `matinee-postgres stop`
 stops the database.
 
 Without Nix, install Node 24 and pnpm 11, copy `.env.example` to `.env`,
-and point `DATABASE_URL` at your own Postgres.
+and point `DATABASE_URL` at your own Postgres (`.env.example` defaults to
+TCP on `127.0.0.1`).
 
-| Command                          | What it does                              |
-| -------------------------------- | ----------------------------------------- |
-| `pnpm db:generate --name <what>` | Writes a migration for a schema change    |
-| `pnpm api:dart`                  | Regenerates the Flutter app's API client  |
-| `nix build`                      | Builds the server package                 |
-| `nix flake check`                | Builds it and runs the NixOS module tests |
-| `nix develop .#flutter`          | Shell with Flutter and the Android SDK    |
-| `just`                           | Lists the shortcuts                       |
+| Command                          | What it does                                                                |
+| -------------------------------- | --------------------------------------------------------------------------- |
+| `pnpm verify`                    | Format, lint, typecheck, tests, DB drift, and codegen check                 |
+| `pnpm codegen`                   | Regenerates all Flutter generated files (API, themes, icons, logo, strings) |
+| `pnpm db:generate --name <what>` | Writes a migration for a schema change                                      |
+| `pnpm db:check`                  | Verifies Drizzle snapshots and zero unmigrated schema drift                 |
+| `nix build`                      | Builds the server package                                                   |
+| `nix flake check`                | Builds it and runs the NixOS module tests                                   |
+| `nix develop .#flutter`          | Shell with Flutter, Node 24, and the Android SDK                            |
+| `just`                           | Lists the shortcuts                                                         |
 
-The [Flutter app](apps/flutter/README.md#build) builds on its own, as its
+See [`tools/README.md`](tools/README.md) for the full map of scripts,
+generators, and what each one reads and writes. The
+[Flutter app](apps/flutter/README.md#build) builds on its own, as its
 README says.
 
-[`AGENTS.md`](AGENTS.md) has the conventions: where code goes, the lint
-rules and what they want from you, how translations, queues, and live
-updates work, and what the server decides instead of the clients. Read it
-before your first PR. It's written for coding agents, but it's the same
-list a reviewer checks against.
+[`AGENTS.md`](AGENTS.md) and the per-app `AGENTS.md` files (`apps/server`,
+`apps/web`, `apps/flutter`) hold the conventions: where code goes, the lint
+rules, how translations, queues, and live updates work, and what the server
+decides instead of the clients. Read them before your first PR.
 
 ## Before you open a PR
 
-Run `pnpm verify`. CI runs the same checks plus `pnpm audit` and the web
-build.
+Run `pnpm verify`. CI runs the same checks plus `pnpm audit`, `pnpm build`,
+`nix fmt -- --ci`, `shellcheck`, and `nix flake check`.
 
-There are no automated tests for the server or web app yet, so try the
-flows you touched in a browser. Then, depending on what changed:
+Pure server logic and repo tooling run under `pnpm test`, and Flutter runs
+under `just flutter check`. The web app and DB-backed routes still need a
+manual pass in the browser. Then, depending on what changed:
 
-| You changed                         | Also do                                                         |
-| ----------------------------------- | --------------------------------------------------------------- |
-| A contract in `packages/contracts`  | `pnpm api:dart`, and commit the client                          |
-| The Drizzle schema in `packages/db` | `pnpm db:generate --name <what>`. Never edit a merged migration |
-| Text a user reads                   | Add it to `locales/en/` and translate it in the other languages |
-| `pnpm-lock.yaml`                    | Update `pnpmDepsHash` in `nix/package.nix` from `nix build`     |
-| `nix/`                              | `nix flake check`                                               |
-| `apps/flutter`                      | `just flutter check` and `just flutter build`                   |
+| You changed                                    | Also do                                                                      |
+| ---------------------------------------------- | ---------------------------------------------------------------------------- |
+| Contracts, theme presets, icons, logo, strings | `pnpm codegen`, and commit the generated Flutter files                       |
+| The Drizzle schema in `packages/db`            | `pnpm db:generate --name <what>` and `pnpm db:check`                         |
+| Text a user reads                              | Add it to `locales/en/`, translate in `locales/de/`, run `pnpm strings:dart` |
+| `pnpm-lock.yaml`                               | Update `pnpmDepsHash` in `nix/package.nix` from `nix build`                  |
+| `nix/`                                         | `nix fmt -- --ci` and `nix flake check`                                      |
+| `apps/flutter`                                 | `just flutter check` and `just flutter build`                                |
 
 Don't bump the version. `just tag` does that when a release goes out.
 

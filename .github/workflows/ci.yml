@@ -18,7 +18,8 @@ permissions:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  # Cancel stale PR runs, but never abort a main run mid-cachix push.
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   changes:
@@ -58,7 +59,9 @@ jobs:
             flake.nix
             flake.lock
             package.json
+            tools/lib.mjs
             tools/ci/**
+            tools/codegen/**
             .github/workflows/ci.yml
             !**/*.md
           # What the iOS and tvOS builds compile: the Dart and the two
@@ -71,7 +74,9 @@ jobs:
             packages/contracts/**
             apps/server/scripts/**
             package.json
+            tools/lib.mjs
             tools/ci/**
+            tools/codegen/**
             .github/workflows/ci.yml
             !**/*.md
             !apps/flutter/android/**
@@ -87,7 +92,9 @@ jobs:
             pnpm-workspace.yaml
             .envrc
             .env.example
+            tools/lib.mjs
             tools/ci/**
+            tools/db/**
             .github/workflows/ci.yml
             !**/*.md
             !apps/flutter/**
@@ -136,6 +143,8 @@ jobs:
   flutter:
     name: flutter analyze, test, and build
     needs: changes
+    # Flutter jobs run on pull requests (and release tags via release.yml);
+    # main push runs stay focused on building and pushing the Nix cache.
     if: needs.changes.outputs.flutter == 'true' && github.event_name != 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -157,11 +166,8 @@ jobs:
       - name: set up gradle cache
         uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
 
-      - name: analyze, format check, and test
-        run: nix shell nixpkgs#just -c just flutter check
-
-      - name: build debug apk
-        run: nix shell nixpkgs#just -c just flutter build
+      - name: analyze, format check, test, and build debug apk
+        run: nix develop .#flutter -c bash -euo pipefail -c 'just flutter check && just flutter build'
 
   flutter-ios:
     name: flutter ios build
@@ -292,6 +298,16 @@ jobs:
 
       # A pnpm-lock.yaml change needs a new pnpmDepsHash in nix/package.nix;
       # this step fails with the hash to put there.
+      - name: check nix formatting and shell scripts
+        run: |
+          nix fmt -- --ci
+          nix shell nixpkgs#shellcheck -c shellcheck \
+            nix/dev-postgres.sh \
+            brand/render.sh \
+            apps/flutter/ios/version.sh \
+            apps/flutter/tvos/scripts/fetch_engine.sh \
+            apps/flutter/tvos/scripts/build.sh
+
       - name: check nix flake
         run: nix flake check --print-build-logs
 

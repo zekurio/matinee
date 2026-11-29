@@ -1,13 +1,17 @@
-import type {
-  AccessOverride,
-  AccessSource,
-  AvatarSource,
-  PlaybackPreferences,
-  UserRole,
+import {
+  ACCESS_SOURCES,
+  type AccessOverride,
+  type AccessSource,
+  AVATAR_SOURCES,
+  type AvatarSource,
+  type PlaybackPreferences,
+  USER_ROLES,
+  type UserRole,
 } from "@matinee/contracts"
 import { sql } from "drizzle-orm"
 import {
   boolean,
+  check,
   jsonb,
   pgTable,
   text,
@@ -15,7 +19,7 @@ import {
   uuid,
 } from "drizzle-orm/pg-core"
 
-import { createdAt } from "./columns"
+import { createdAt, inValues } from "./columns"
 
 export const user = pgTable(
   "user",
@@ -53,7 +57,15 @@ export const user = pgTable(
     createdAt: createdAt(),
     updatedAt: createdAt(),
   },
-  (t) => [uniqueIndex("user_username_lower").on(sql`lower(${t.username})`)],
+  (t) => [
+    uniqueIndex("user_username_lower").on(sql`lower(${t.username})`),
+    check("user_role_check", inValues(t.role, USER_ROLES)),
+    check(
+      "user_access_override_source_check",
+      inValues(t.accessOverrideSource, ACCESS_SOURCES),
+    ),
+    check("user_avatar_source_check", inValues(t.avatarSource, AVATAR_SOURCES)),
+  ],
 )
 
 export type UserRow = typeof user.$inferSelect

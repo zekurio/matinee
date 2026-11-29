@@ -78,8 +78,8 @@ const defaultPlaybackPreferences = PlaybackPreferences(
 );
 
 extension PlaybackPreferencesExtensions on PlaybackPreferences {
-  int get skipBack => skipBackSeconds ?? defaultSkipSeconds;
-  int get skipForward => skipForwardSeconds ?? defaultSkipSeconds;
+  int get skipBack => skipBackSeconds;
+  int get skipForward => skipForwardSeconds;
 }
 
 const playbackUnplayable = 'UNPLAYABLE';

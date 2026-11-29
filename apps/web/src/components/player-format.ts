@@ -29,19 +29,6 @@ export function formatClock(ms: number): string {
   return clock().format(ms)
 }
 
-const percents = perLocale(
-  (locale) =>
-    new Intl.NumberFormat(locale, {
-      style: "percent",
-      maximumFractionDigits: 0,
-    }),
-)
-
-/** A volume like `0.45` as `45%`, or `45 %` where that's the custom. */
-export function formatPercent(fraction: number): string {
-  return percents().format(fraction)
-}
-
 const delays = perLocale(
   (locale) =>
     new Intl.NumberFormat(locale, {
