@@ -22,13 +22,14 @@ import 'admin_data.dart';
 import 'admin_parts.dart';
 
 /// What an admin is about to do to an account, waiting for a yes.
-enum _UserAction { role, signOut, revokeTokens, delete }
+enum _UserAction { role, unlinkOidc, signOut, revokeTokens, delete }
 
 /// What the account in use may do to others, as the web's users panel
 /// reads it from its permissions. The server also keeps anyone from
 /// changing an account that may do more than they may.
 typedef _May = ({
   bool access,
+  bool oidc,
   bool role,
   bool signOut,
   bool revokeTokens,
@@ -39,6 +40,7 @@ _May _mayOf(WidgetRef ref) => (
   access:
       ref.watch(canProvider(Permission.adminUserUpdate)) &&
       ref.watch(canProvider(Permission.groupRead)),
+  oidc: ref.watch(canProvider(Permission.adminUserUpdate)),
   // Making an admin hands over every permission, so it takes them all.
   role: ref.watch(canProvider(Permission.allValue)),
   signOut: ref.watch(canProvider(Permission.adminSessionDelete)),
@@ -103,6 +105,7 @@ class UsersPage extends ConsumerWidget {
                             ref,
                             user,
                             may,
+                            signIn: signIn,
                             self: user.id == me,
                             lastAdmin: lastAdmin(user),
                           ).isEmpty
@@ -113,6 +116,7 @@ class UsersPage extends ConsumerWidget {
                                 ref,
                                 user,
                                 may,
+                                signIn: signIn,
                                 self: user.id == me,
                                 lastAdmin: lastAdmin(user),
                               ),
@@ -135,6 +139,7 @@ class UsersPage extends ConsumerWidget {
     WidgetRef ref,
     AdminUser user,
     _May may, {
+    required _SignIn signIn,
     required bool self,
     required bool lastAdmin,
   }) {
@@ -166,6 +171,20 @@ class UsersPage extends ConsumerWidget {
           () => lastAdmin ? blocked() : ask(_UserAction.role),
           false,
         ),
+      if (may.oidc && user.oidcLinked && signIn.oidc != null)
+        (
+          Lucide.refreshCw,
+          l.webUsersMenuSyncOidc,
+          () => unawaited(_syncOidc(context, ref, user)),
+          false,
+        ),
+      if (may.oidc && user.oidcLinked)
+        (
+          Lucide.unlink,
+          l.webUsersMenuUnlinkOidc,
+          () => ask(_UserAction.unlinkOidc),
+          true,
+        ),
       if (may.signOut && user.sessions > (self ? 1 : 0))
         (
           Lucide.logOut,
@@ -195,14 +214,48 @@ class UsersPage extends ConsumerWidget {
     WidgetRef ref,
     AdminUser user,
     _May may, {
+    required _SignIn signIn,
     required bool self,
     required bool lastAdmin,
   }) => pickFrom(
     context,
     title: user.name,
     description: '@${user.username}',
-    items: _items(context, ref, user, may, self: self, lastAdmin: lastAdmin),
+    items: _items(
+      context,
+      ref,
+      user,
+      may,
+      signIn: signIn,
+      self: self,
+      lastAdmin: lastAdmin,
+    ),
   );
+
+  Future<void> _syncOidc(
+    BuildContext context,
+    WidgetRef ref,
+    AdminUser user,
+  ) async {
+    final l = AppLocalizations.of(context);
+    final api = ref.read(apiProvider);
+    if (api == null) return;
+    final toasts = ref.read(toastProvider);
+    final done = await runAction(ref, l, () async {
+      final updated = await api.admin.users.syncOidc(user.id);
+      unawaited(
+        toasts.show(
+          l.webUsersSyncedOidc(updated.name),
+          kind: ToastKind.success,
+        ),
+      );
+    });
+    if (done && context.mounted) {
+      ref
+        ..invalidate(adminUsersProvider)
+        ..invalidate(adminGroupsProvider);
+    }
+  }
 
   Future<void> _confirm(
     BuildContext context,
@@ -232,6 +285,16 @@ class UsersPage extends ConsumerWidget {
         l.webUsersRoleRemoveTitle(user.name),
         l.webUsersRoleRemoveDescription,
         l.webUsersRoleRemoveConfirm,
+      ),
+      _UserAction.unlinkOidc when self => (
+        l.webUsersUnlinkOidcOwnTitle,
+        l.webUsersUnlinkOidcOwnDescription,
+        l.webUsersUnlinkOidcConfirm,
+      ),
+      _UserAction.unlinkOidc => (
+        l.webUsersUnlinkOidcTitle(user.name),
+        l.webUsersUnlinkOidcDescription,
+        l.webUsersUnlinkOidcConfirm,
       ),
       _UserAction.signOut when self => (
         l.webUsersSignOutOwnTitle,
@@ -295,6 +358,14 @@ class UsersPage extends ConsumerWidget {
             if (context.mounted) context.pop();
             return;
           }
+        case _UserAction.unlinkOidc:
+          await api.admin.users.unlinkOidc(user.id);
+          unawaited(
+            toasts.show(
+              l.webUsersUnlinkedOidc(user.name),
+              kind: ToastKind.success,
+            ),
+          );
         case _UserAction.signOut:
           final ended = (await api.admin.users.signOut(user.id)).ended;
           unawaited(
@@ -326,7 +397,12 @@ class UsersPage extends ConsumerWidget {
           );
       }
     });
-    if (context.mounted) ref.invalidate(adminUsersProvider);
+    if (context.mounted) {
+      ref.invalidate(adminUsersProvider);
+      if (action == _UserAction.unlinkOidc) {
+        ref.invalidate(adminGroupsProvider);
+      }
+    }
   }
 }
 

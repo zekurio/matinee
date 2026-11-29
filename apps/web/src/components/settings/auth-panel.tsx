@@ -3,9 +3,11 @@ import {
   type AuthSettingsInput,
   type OidcSettings,
   OidcSettingsInput,
+  type ProviderGroup,
 } from "@matinee/contracts"
 import { cn } from "@matinee/ui/lib/utils"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/solid-query"
+import { useRouteContext } from "@tanstack/solid-router"
 import { Check, ChevronDown, Copy, Trash2, Undo2 } from "lucide"
 import {
   createEffect,
@@ -22,10 +24,12 @@ import { Icon } from "@/kit/icon"
 import { Input } from "@/kit/input"
 import { Skeleton } from "@/kit/skeleton"
 import { createForm, type Form } from "@/lib/form"
+import { can } from "@/lib/permissions"
 import { client, errorMessage, orpc } from "@/lib/rpc"
 import { ShownError } from "@/lib/shown-error"
 import { useActionFeedback } from "@/lib/use-action-feedback"
 
+import { ProviderGroupsPicker } from "./provider-groups-picker"
 import { InputField, SettingWarning, SwitchField } from "./setting-controls"
 import {
   SettingNote,
@@ -59,7 +63,12 @@ type Draft = Record<TextField, string> & {
   passkeySignUp: boolean
   enabled: boolean
   allowSignUp: boolean
+  autoRedirect: boolean
+  syncProfile: boolean
+  rpInitiatedLogout: boolean
   signOutRefused: boolean
+  adminGroups: string[]
+  allowedGroups: string[]
   /** A new secret to save; empty keeps the current one. */
   clientSecret: string
   /** Drop the saved secret, so the environment's applies again. */
@@ -83,7 +92,12 @@ function draftFrom({ passkeys, oidc, defaults }: AdminAuthSettings): Draft {
     policyClaim: text("policyClaim"),
     enabled: oidc.enabled,
     allowSignUp: oidc.allowSignUp,
+    autoRedirect: oidc.autoRedirect,
+    syncProfile: oidc.syncProfile,
+    rpInitiatedLogout: oidc.rpInitiatedLogout,
     signOutRefused: oidc.signOutRefused,
+    adminGroups: [...oidc.adminGroups],
+    allowedGroups: [...oidc.allowedGroups],
     clientSecret: "",
     dropSecret: false,
   }
@@ -95,6 +109,9 @@ function inputFrom(draft: Draft) {
   return OidcSettingsInput.safeParse({
     enabled: draft.enabled,
     allowSignUp: draft.allowSignUp,
+    autoRedirect: draft.autoRedirect,
+    syncProfile: draft.syncProfile,
+    rpInitiatedLogout: draft.rpInitiatedLogout,
     signOutRefused: draft.signOutRefused,
     displayName: draft.displayName.trim(),
     issuerUrl: draft.issuerUrl.trim(),
@@ -104,6 +121,8 @@ function inputFrom(draft: Draft) {
     nameClaim: draft.nameClaim.trim(),
     roleClaim: draft.roleClaim.trim(),
     groupsClaim: draft.groupsClaim.trim(),
+    adminGroups: draft.adminGroups,
+    allowedGroups: draft.allowedGroups,
     policyClaim: draft.policyClaim.trim(),
     clientSecret: secret ? secret : draft.dropSecret ? null : undefined,
   })
@@ -118,6 +137,8 @@ const FIELD_NAMES = new Map<string, MessageKey>([
   ["nameClaim", "oidc.field.nameClaim"],
   ["roleClaim", "oidc.field.roleClaim"],
   ["groupsClaim", "oidc.field.groupsClaim"],
+  ["adminGroups", "oidc.field.adminGroups"],
+  ["allowedGroups", "oidc.field.allowedGroups"],
   ["policyClaim", "oidc.field.policyClaim"],
   ["clientSecret", "oidc.field.clientSecret"],
 ])
@@ -140,9 +161,18 @@ function inputError(
   )
 }
 
+const sameList = (a: readonly string[], b: readonly string[]) =>
+  a.length === b.length && a.every((item, index) => item === b[index])
+
 const sameDraft = (a: Draft, b: Draft) => {
   const other = new Map(Object.entries(b))
-  return Object.entries(a).every(([key, value]) => other.get(key) === value)
+  return Object.entries(a).every(([key, value]) => {
+    const target = other.get(key)
+    if (Array.isArray(value) && Array.isArray(target)) {
+      return sameList(value, target)
+    }
+    return target === value
+  })
 }
 
 export function AuthPanel() {
@@ -171,6 +201,13 @@ export function AuthPanel() {
 
 function OidcForm(props: { settings: AdminAuthSettings }) {
   const queryClient = useQueryClient()
+  const context = useRouteContext({ from: "/_authed" })
+  const providerGroups = useQuery(() => ({
+    ...orpc.admin.groups.providerGroups.queryOptions(),
+    enabled: can(context().user, "group.read"),
+  }))
+  const suggestions = () =>
+    providerGroups.isSuccess ? providerGroups.data : []
   const initial = createMemo(() => draftFrom(props.settings))
   const save = useMutation(() => ({
     mutationFn: (input: AuthSettingsInput) => client.admin.auth.update(input),
@@ -212,7 +249,11 @@ function OidcForm(props: { settings: AdminAuthSettings }) {
     <form class="contents" onSubmit={(event) => event.preventDefault()}>
       <PasskeysSection form={form} settings={props.settings} />
       <SingleSignOnSection form={form} settings={props.settings} />
-      <ProviderAccessSection form={form} defaults={props.settings.defaults} />
+      <ProviderAccessSection
+        form={form}
+        defaults={props.settings.defaults}
+        suggestions={suggestions()}
+      />
       <AdvancedSection form={form} defaults={props.settings.defaults} />
       <SettingsSaveBar
         dirty={dirty()}
@@ -295,6 +336,45 @@ function SingleSignOnSection(props: SectionProps) {
           name="allowSignUp"
           title={tr("oidc.allowSignUp")}
         />
+        <SwitchField
+          form={props.form}
+          name="autoRedirect"
+          title={tr("oidc.autoRedirect")}
+          footer={
+            <SettingNote>{tr("oidc.autoRedirect.description")}</SettingNote>
+          }
+        />
+        <SwitchField
+          form={props.form}
+          name="syncProfile"
+          title={tr("oidc.syncProfile")}
+          footer={
+            <SettingNote>{tr("oidc.syncProfile.description")}</SettingNote>
+          }
+        />
+        <SwitchField
+          form={props.form}
+          name="rpInitiatedLogout"
+          title={tr("oidc.rpInitiatedLogout")}
+          footer={
+            <>
+              <SettingNote>
+                {tr("oidc.rpInitiatedLogout.description")}
+              </SettingNote>
+              <Show
+                when={
+                  props.settings.active &&
+                  props.form.values().rpInitiatedLogout &&
+                  !props.settings.endSessionEndpoint
+                }
+              >
+                <SettingNote>
+                  {tr("oidc.rpInitiatedLogout.noEndpoint")}
+                </SettingNote>
+              </Show>
+            </>
+          }
+        />
         <InputField
           form={props.form}
           name="displayName"
@@ -343,6 +423,7 @@ function SingleSignOnSection(props: SectionProps) {
 function ProviderAccessSection(props: {
   form: Form<Draft>
   defaults: OidcSettings
+  suggestions: readonly ProviderGroup[]
 }) {
   return (
     <SettingsSubsection
@@ -361,6 +442,40 @@ function ProviderAccessSection(props: {
           spellcheck={false}
           placeholder={props.defaults.groupsClaim || tr("oidc.claim.off")}
         />
+        <SettingRow
+          title={tr("oidc.field.adminGroups")}
+          layout="stack"
+          footer={
+            <SettingNote>{tr("oidc.adminGroups.description")}</SettingNote>
+          }
+        >
+          {(ids) => (
+            <ProviderGroupsPicker
+              id={ids.controlId}
+              value={props.form.values().adminGroups}
+              suggestions={props.suggestions}
+              placeholder={tr("oidc.adminGroups.placeholder")}
+              onChange={(next) => props.form.set("adminGroups", next)}
+            />
+          )}
+        </SettingRow>
+        <SettingRow
+          title={tr("oidc.field.allowedGroups")}
+          layout="stack"
+          footer={
+            <SettingNote>{tr("oidc.allowedGroups.description")}</SettingNote>
+          }
+        >
+          {(ids) => (
+            <ProviderGroupsPicker
+              id={ids.controlId}
+              value={props.form.values().allowedGroups}
+              suggestions={props.suggestions}
+              placeholder={tr("oidc.allowedGroups.placeholder")}
+              onChange={(next) => props.form.set("allowedGroups", next)}
+            />
+          )}
+        </SettingRow>
         <InputField
           form={props.form}
           name="policyClaim"

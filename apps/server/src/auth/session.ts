@@ -262,13 +262,21 @@ export async function signIn(c: Context, userId: string): Promise<string> {
  * API token has no session to end, and signing out doesn't revoke the
  * token: only a session can.
  */
-export async function signOut(c: Context): Promise<void> {
+export async function signOut(
+  c: Context,
+): Promise<{ userId: string; client: Session["client"] } | null> {
   const current = await readCaller(c)
+  let ended: { userId: string; client: Session["client"] } | null = null
   if (current?.credential.kind === "session") {
-    await db.delete(session).where(eq(session.id, current.credential.id))
+    const [row] = await db
+      .delete(session)
+      .where(eq(session.id, current.credential.id))
+      .returning({ userId: session.userId, client: session.client })
+    ended = row ?? null
   }
   deleteCookie(c, SESSION_COOKIE, { path: "/", secure: env.secureCookies })
   c.set("sessionUser", null)
+  return ended
 }
 
 export async function deleteExpiredSessions(): Promise<void> {

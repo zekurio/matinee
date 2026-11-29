@@ -2,23 +2,36 @@ import {
   AUTH_ERROR_QUERY_KEY,
   type AuthConfig,
   OIDC_LINK_QUERY_KEY,
+  oidcStartPath,
 } from "@matinee/contracts"
 import { t } from "@matinee/contracts/schema"
 import { createFileRoute, redirect } from "@tanstack/solid-router"
-import { Show } from "solid-js"
+import { createEffect, createMemo, Show } from "solid-js"
 
 import { AuthScreen } from "@/components/auth-screen"
 import { PublicLoginBackdrop } from "@/components/login-backdrop"
 import { OidcLinkPage, type PendingLink } from "@/components/oidc-link-page"
 import { SignInForm } from "@/components/sign-in-form"
 import { tr } from "@/i18n"
+import { Spinner } from "@/kit/spinner"
 import { safeRedirect } from "@/lib/redirect"
 import { client, orpc } from "@/lib/rpc"
 import { useAuthErrorToast } from "@/lib/use-auth-error-toast"
 
+const FlagParam = t
+  .union([t.boolean(), t.number(), t.string()])
+  .transform((value) => {
+    if (value === false || value === 0) return false
+    const text = String(value).trim().toLowerCase()
+    return text !== "" && text !== "0" && text !== "false"
+  })
+
 const LoginSearch = t.object({
   redirect: t.string().optional().catch(undefined),
   [AUTH_ERROR_QUERY_KEY]: t.string().optional().catch(undefined),
+  error: t.string().optional().catch(undefined),
+  // Escape hatch (?local=1) to bypass OIDC auto-redirect for recovery.
+  local: FlagParam.optional().catch(undefined),
   // The callback sends link=1, which the router parses as a number.
   [OIDC_LINK_QUERY_KEY]: t
     .union([t.string(), t.literal(1)])
@@ -74,6 +87,11 @@ function LoginPage() {
           config={context().config}
           target={target()}
           authError={search()[AUTH_ERROR_QUERY_KEY]}
+          error={search().error}
+          local={
+            search().local === true ||
+            search()[OIDC_LINK_QUERY_KEY] !== undefined
+          }
         />
       }
     >
@@ -86,7 +104,30 @@ function SignInPage(props: {
   config: AuthConfig
   target: string
   authError: string | undefined
+  error: string | undefined
+  local: boolean
 }) {
+  // Once suppressed (by `?local=1`, `?error=...`, or `?auth_error=...`), stay
+  // suppressed for this mount: `useAuthErrorToast` clears `auth_error` from the
+  // URL right after showing it, and clearing it must not start a redirect loop.
+  let suppressed = false
+  const autoRedirectProvider = createMemo(() => {
+    if (props.local || props.authError || props.error) {
+      suppressed = true
+      return null
+    }
+    if (suppressed) return null
+    return props.config.oidc?.autoRedirect ? props.config.oidc : null
+  })
+
+  createEffect(
+    () =>
+      autoRedirectProvider() ? oidcStartPath("sign-in", props.target) : null,
+    (href) => {
+      if (href) window.location.replace(href)
+    },
+  )
+
   useAuthErrorToast(
     () => props.authError,
     () =>
@@ -100,7 +141,21 @@ function SignInPage(props: {
       title={tr("auth.signIn.title")}
       backdrop={<PublicLoginBackdrop settings={props.config.loginBackdrop} />}
     >
-      <SignInForm config={props.config} target={props.target} />
+      <Show
+        when={autoRedirectProvider()}
+        fallback={<SignInForm config={props.config} target={props.target} />}
+      >
+        {(provider) => (
+          <div class="text-muted-foreground flex items-center justify-center gap-2.5 py-4 text-sm">
+            <Spinner />
+            <span>
+              {tr("auth.signIn.redirecting", {
+                provider: provider().displayName,
+              })}
+            </span>
+          </div>
+        )}
+      </Show>
     </AuthScreen>
   )
 }

@@ -14,12 +14,14 @@ import {
   startDeviceSignIn,
 } from "../auth/devices"
 import { consumeInvite, findInvite, INVITE_GONE } from "../auth/invites"
+import { assertAllowedGroups } from "../auth/oidc"
 import {
   createOidcUser,
   linkOidcAccount,
   noLinkedAccount,
   OidcError,
 } from "../auth/oidc-accounts"
+import { oidcLogoutUrl } from "../auth/oidc-client"
 import { readPendingLink, takePendingLink } from "../auth/oidc-pending"
 import { activeOidc } from "../auth/oidc-settings"
 import { passkeysEnabled, passkeySignUpOpen } from "../auth/passkey-settings"
@@ -132,6 +134,7 @@ export const auth = {
         ? {
             displayName: provider.settings.displayName,
             allowSignUp: provider.settings.allowSignUp,
+            autoRedirect: provider.settings.autoRedirect,
           }
         : null,
       ...(await branding()),
@@ -152,7 +155,9 @@ export const auth = {
   }),
 
   signOut: pub.auth.signOut.handler(async ({ context }) => {
-    await signOut(context.hono)
+    const ended = await signOut(context.hono)
+    if (!ended || ended.client !== "web") return { logoutUrl: null }
+    return { logoutUrl: await oidcLogoutUrl(ended.userId) }
   }),
 
   unlockSetup: pub.auth.unlockSetup
@@ -292,12 +297,13 @@ export const auth = {
         requireWholeAccount(context.user)
         const pending = await takePendingLink(context.hono)
         if (!pending) throw badRequest(PENDING_GONE)
-        if (!(await activeOidc())) {
+        const provider = await activeOidc()
+        if (!provider) {
           throw badRequest("Single sign-on is turned off.")
         }
-        await linkOidcAccount(context.user.id, pending.identity).catch(
-          oidcFailure,
-        )
+        await linkOidcAccount(context.user.id, pending.identity, {
+          syncProfile: provider.settings.syncProfile,
+        }).catch(oidcFailure)
         log.info(`Linked a pending OIDC sign-in to ${context.user.username}`)
         return { redirect: pending.redirect }
       }),
@@ -313,6 +319,11 @@ export const auth = {
         const provider = await activeOidc()
         if (!provider?.settings.allowSignUp) {
           throw badRequest(await noLinkedAccount())
+        }
+        try {
+          assertAllowedGroups(pending.identity, provider.settings)
+        } catch (cause) {
+          oidcFailure(cause)
         }
         const created = await createOidcUser(pending.identity, false).catch(
           oidcFailure,

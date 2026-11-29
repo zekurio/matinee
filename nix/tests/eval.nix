@@ -52,7 +52,16 @@ let
         "profile"
         "groups"
       ];
+      groupsClaim = "groups";
+      adminGroups = [
+        "matinee-admins"
+        "ops"
+      ];
+      allowedGroups = [ "matinee-users" ];
       allowSignUp = true;
+      autoRedirect = true;
+      syncProfile = false;
+      rpInitiatedLogout = true;
     };
     transcoding.hardwareAcceleration = "qsv";
     settings = {
@@ -141,7 +150,13 @@ let
       && (env oidc).MATINEE_OIDC_ISSUER_URL == "https://id.example.com"
       && (env oidc).MATINEE_OIDC_CLIENT_ID == "matinee"
       && (env oidc).MATINEE_OIDC_SCOPES == "openid profile groups"
+      && (env oidc).MATINEE_OIDC_GROUPS_CLAIM == "groups"
+      && (env oidc).MATINEE_OIDC_ADMIN_GROUPS == "matinee-admins,ops"
+      && (env oidc).MATINEE_OIDC_ALLOWED_GROUPS == "matinee-users"
       && (env oidc).MATINEE_OIDC_ALLOW_SIGN_UP == "true"
+      && (env oidc).MATINEE_OIDC_AUTO_REDIRECT == "true"
+      && (env oidc).MATINEE_OIDC_SYNC_PROFILE == "false"
+      && (env oidc).MATINEE_OIDC_RP_INITIATED_LOGOUT == "true"
       && !((env oidc) ? MATINEE_OIDC_ROLE_CLAIM);
     "settings override the typed options and escape %" =
       (env oidc).MATINEE_OIDC_DISPLAY_NAME == "100%% Pocket ID"

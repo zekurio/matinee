@@ -2,6 +2,7 @@ import {
   AUTH_ERROR_QUERY_KEY,
   OIDC_CALLBACK_PATH,
   type OidcMode,
+  type OidcSettings,
 } from "@matinee/contracts"
 import { t } from "@matinee/contracts/schema"
 import { type Context, Hono } from "hono"
@@ -18,11 +19,13 @@ import {
   linkOidcAccount,
   noLinkedAccount,
   OidcError,
+  type OidcIdentity,
   syncAccess,
+  syncProfile,
   syncRole,
   takePicture,
 } from "./oidc-accounts"
-import { readOidcIdentity } from "./oidc-claims"
+import { checkAllowedGroups, claimValue, readOidcIdentity } from "./oidc-claims"
 import {
   InsecureIssuerError,
   oidcConfig,
@@ -35,6 +38,31 @@ import { endSetupAccess, markSetupDone, setupRequired } from "./setup"
 import { findUserByUsernameHint } from "./users"
 
 export { discover, InsecureIssuerError, WrongIssuerError } from "./oidc-client"
+
+export const NOT_IN_ALLOWED_GROUPS =
+  "Your account isn't in a group allowed to sign in to Matinee. Ask an admin for access."
+export const GROUPS_UNVERIFIED =
+  "Couldn't verify your group membership with the sign-in provider. Try again, or ask an admin to check the groups claim."
+
+/** Enforce `allowedGroups` on interactive sign-in and account creation. */
+export function assertAllowedGroups(
+  identity: Pick<OidcIdentity, "groups" | "role" | "label" | "subject">,
+  settings: Pick<OidcSettings, "allowedGroups" | "adminGroups">,
+): void {
+  const allowed = checkAllowedGroups(identity, settings)
+  if (allowed === "denied") {
+    log.warn(
+      `OIDC sign-in refused ${identity.label ?? identity.subject}: not in an allowed group`,
+    )
+    throw new OidcError(NOT_IN_ALLOWED_GROUPS)
+  }
+  if (allowed === "unknown") {
+    log.warn(
+      `OIDC sign-in refused ${identity.label ?? identity.subject}: groups claim couldn't be verified`,
+    )
+    throw new OidcError(GROUPS_UNVERIFIED)
+  }
+}
 
 const FLOW_COOKIE = "matinee_oidc"
 const FLOW_TTL_MS = 10 * 60 * 1000
@@ -243,14 +271,20 @@ export const oidcRoutes = new Hono()
         if (!current || current.id !== payload.userId) {
           throw new OidcError("Sign in again before linking an account.")
         }
-        await linkOidcAccount(current.id, identity)
+        await linkOidcAccount(current.id, identity, {
+          syncProfile: provider.settings.syncProfile,
+        })
         return c.redirect(redirect)
       }
 
       const linked = await linkedUserId(identity)
       if (linked) {
+        assertAllowedGroups(identity, provider.settings)
         await syncRole(linked, identity)
         await syncAccess(linked, identity)
+        if (provider.settings.syncProfile) {
+          await syncProfile(linked, identity)
+        }
         await takePicture(linked, identity)
         await signIn(c, linked)
         return c.redirect(redirect)
@@ -258,14 +292,27 @@ export const oidcRoutes = new Hono()
 
       const isSetup = setup && (await setupRequired())
       if (isSetup && identity.role !== "admin") {
-        const held = claims[roleClaim]
+        const held = roleClaim ? claimValue(claims, roleClaim) : undefined
         log.warn(
-          `OIDC setup refused ${identity.label ?? identity.subject}: the ${roleClaim} claim held ${held === undefined ? "nothing" : JSON.stringify(held)}`,
+          roleClaim
+            ? `OIDC setup refused ${identity.label ?? identity.subject}: the ${roleClaim} claim held ${held === undefined ? "nothing" : JSON.stringify(held)}`
+            : `OIDC setup refused ${identity.label ?? identity.subject}: admin groups did not match`,
         )
+        if (provider.settings.adminGroups.length > 0 && !roleClaim) {
+          throw new OidcError(
+            `Only an admin at ${provider.settings.displayName} can set up Matinee. Add your account to ${provider.settings.adminGroups.join(", ")}, then sign in again.`,
+          )
+        }
+        if (provider.settings.adminGroups.length > 0) {
+          throw new OidcError(
+            `Only an admin at ${provider.settings.displayName} can set up Matinee. Add your account to ${provider.settings.adminGroups.join(", ")} or give it the ${roleClaim} claim with the value admin, then sign in again.`,
+          )
+        }
         throw new OidcError(
           `Only an admin at ${provider.settings.displayName} can set up Matinee. Give your account the ${roleClaim} claim with the value admin, then sign in again.`,
         )
       }
+      assertAllowedGroups(identity, provider.settings)
       if (!isSetup) {
         // Linking on the claim alone would hand the account to whoever
         // controls that claim at the provider, so its owner signs in first.

@@ -29,8 +29,22 @@ function changed(
   ]
 }
 
+/** Whether two lists of provider group names match regardless of order or case. */
+function sameProviderGroups(
+  before: readonly string[],
+  after: readonly string[],
+): boolean {
+  const normalize = (list: readonly string[]) =>
+    [
+      ...new Set(list.map((name) => name.trim().toLowerCase()).filter(Boolean)),
+    ].sort()
+  const a = normalize(before)
+  const b = normalize(after)
+  return a.length === b.length && a.every((name, i) => name === b[i])
+}
+
 // Whoever saves a group holds every permission its capabilities add or
-// take away, see `requireOwn`. Following another provider group swaps the
+// take away, see `requireOwn`. Following different provider groups swaps the
 // members the provider picks, which moves everything the group grants.
 // Its libraries and limits are theirs to set with `group.update` alone.
 export const adminGroups = {
@@ -49,7 +63,7 @@ export const adminGroups = {
     const updated = await updateGroup(id, group, (before) => {
       const remapped =
         !before.everyone &&
-        before.providerGroup !== (group.providerGroup || null)
+        !sameProviderGroups(before.providerGroups, group.providerGroups)
       requireOwn(
         context.user,
         remapped

@@ -32,6 +32,7 @@ import { cachedLoader, deleteSetting, upsertSetting } from "../settings-store"
 
 const OIDC_KEY = "oidc"
 const SECRET_KEY = "oidc_client_secret"
+const METADATA_KEY = "oidc_metadata"
 
 const TEXT_FIELDS = [
   "displayName",
@@ -55,8 +56,13 @@ const VARIABLES = new Map<keyof OidcSettings, string>([
   ["nameClaim", "MATINEE_OIDC_NAME_CLAIM"],
   ["roleClaim", "MATINEE_OIDC_ROLE_CLAIM"],
   ["groupsClaim", "MATINEE_OIDC_GROUPS_CLAIM"],
+  ["adminGroups", "MATINEE_OIDC_ADMIN_GROUPS"],
+  ["allowedGroups", "MATINEE_OIDC_ALLOWED_GROUPS"],
   ["policyClaim", "MATINEE_OIDC_POLICY_CLAIM"],
   ["allowSignUp", "MATINEE_OIDC_ALLOW_SIGN_UP"],
+  ["autoRedirect", "MATINEE_OIDC_AUTO_REDIRECT"],
+  ["syncProfile", "MATINEE_OIDC_SYNC_PROFILE"],
+  ["rpInitiatedLogout", "MATINEE_OIDC_RP_INITIATED_LOGOUT"],
   ["signOutRefused", "MATINEE_OIDC_SIGN_OUT_REFUSED"],
 ])
 
@@ -66,11 +72,21 @@ const BoundSecret = t.object({
   issuerUrl: t.string(),
   clientId: t.string(),
 })
+const BoundMetadata = t.object({
+  issuerUrl: t.string(),
+  endSessionEndpoint: t.string().nullable(),
+})
 
 /** A client secret and the client it was given for. */
 type BoundSecret = t.infer<typeof BoundSecret>
+/** Discovery metadata remembered for one issuer. */
+type BoundMetadata = t.infer<typeof BoundMetadata>
 
-type Saved = { oidc: Partial<OidcSettings>; secret: BoundSecret | null }
+type Saved = {
+  oidc: Partial<OidcSettings>
+  secret: BoundSecret | null
+  metadata: BoundMetadata | null
+}
 
 export type OidcState = {
   settings: OidcSettings
@@ -80,6 +96,11 @@ export type OidcState = {
    */
   secret: string | undefined
   secretSource: SecretSource
+  /**
+   * The provider's `end_session_endpoint` from discovery metadata for the
+   * active issuer, or null if not yet discovered or not advertised.
+   */
+  endSessionEndpoint: string | null
   /** Changes on every save, so anything built from older settings can tell. */
   version: number
 }
@@ -98,8 +119,13 @@ export function oidcDefaults(): OidcSettings {
     nameClaim: env.MATINEE_OIDC_NAME_CLAIM,
     roleClaim: env.MATINEE_OIDC_ROLE_CLAIM,
     groupsClaim: env.MATINEE_OIDC_GROUPS_CLAIM,
+    adminGroups: env.MATINEE_OIDC_ADMIN_GROUPS,
+    allowedGroups: env.MATINEE_OIDC_ALLOWED_GROUPS,
     policyClaim: env.MATINEE_OIDC_POLICY_CLAIM,
     allowSignUp: env.MATINEE_OIDC_ALLOW_SIGN_UP,
+    autoRedirect: env.MATINEE_OIDC_AUTO_REDIRECT,
+    syncProfile: env.MATINEE_OIDC_SYNC_PROFILE,
+    rpInitiatedLogout: env.MATINEE_OIDC_RP_INITIATED_LOGOUT,
     signOutRefused: env.MATINEE_OIDC_SIGN_OUT_REFUSED,
   }
 }
@@ -110,17 +136,19 @@ async function readSaved(): Promise<Saved> {
   const rows = await db
     .select()
     .from(setting)
-    .where(inArray(setting.key, [OIDC_KEY, SECRET_KEY]))
+    .where(inArray(setting.key, [OIDC_KEY, SECRET_KEY, METADATA_KEY]))
   const byKey = new Map(rows.map((row) => [row.key, row.value]))
   const oidc = SavedOidc.safeParse(byKey.get(OIDC_KEY) ?? {})
   if (!oidc.success) {
     log.warn("Ignoring saved OIDC settings that no longer validate", oidc.error)
   }
   const secret = BoundSecret.safeParse(byKey.get(SECRET_KEY))
+  const metadata = BoundMetadata.safeParse(byKey.get(METADATA_KEY))
   const overrides = oidc.success ? oidc.data : {}
   const stored: Saved = {
     oidc: overrides,
     secret: secret.success ? secret.data : null,
+    metadata: metadata.success ? metadata.data : null,
   }
   // Drop overrides that now match the environment defaults.
   const next = trimmed(stored)
@@ -183,6 +211,7 @@ function trimmed(next: Saved): Saved {
   return {
     oidc: overridesOf(next.oidc, oidcDefaults()),
     secret: same ? null : next.secret,
+    metadata: next.metadata,
   }
 }
 
@@ -195,10 +224,17 @@ function resolve(current: Saved): OidcState {
   const fallback = environmentSecretFits(settings)
     ? env.MATINEE_OIDC_CLIENT_SECRET
     : undefined
+  const endSessionEndpoint =
+    current.metadata &&
+    settings.issuerUrl &&
+    sameIssuer(current.metadata.issuerUrl, settings.issuerUrl)
+      ? current.metadata.endSessionEndpoint
+      : null
   return {
     settings,
     secret: saved ?? fallback,
     secretSource: saved ? "saved" : fallback ? "environment" : null,
+    endSessionEndpoint,
     version,
   }
 }
@@ -245,12 +281,23 @@ function nextSaved(current: Saved, input: OidcSettingsInput): Saved {
   const oidc: Partial<OidcSettings> = {
     enabled: input.enabled,
     allowSignUp: input.allowSignUp,
+    autoRedirect: input.autoRedirect,
+    syncProfile: input.syncProfile,
+    rpInitiatedLogout: input.rpInitiatedLogout,
     signOutRefused: input.signOutRefused,
+    adminGroups: input.adminGroups,
+    allowedGroups: input.allowedGroups,
   }
   for (const key of TEXT_FIELDS) {
     if (input[key]) oidc[key] = input[key]
   }
   const settings = { ...oidcDefaults(), ...oidc }
+  const metadata =
+    current.metadata &&
+    settings.issuerUrl &&
+    sameIssuer(current.metadata.issuerUrl, settings.issuerUrl)
+      ? current.metadata
+      : null
   return trimmed({
     oidc,
     secret:
@@ -263,6 +310,7 @@ function nextSaved(current: Saved, input: OidcSettingsInput): Saved {
               issuerUrl: settings.issuerUrl,
               clientId: settings.clientId,
             },
+    metadata,
   })
 }
 
@@ -286,7 +334,31 @@ async function write(next: Saved): Promise<void> {
     } else {
       await deleteSetting(SECRET_KEY, tx)
     }
+    if (next.metadata) {
+      await upsertSetting(METADATA_KEY, next.metadata, tx)
+    } else {
+      await deleteSetting(METADATA_KEY, tx)
+    }
   })
+}
+
+/** Remember discovered endpoints for the active issuer without resetting discovery. */
+export async function saveOidcMetadata(
+  issuerUrl: string,
+  endSessionEndpoint: string | null,
+): Promise<OidcState> {
+  const current = await cache.load()
+  const resolved = resolve(current)
+  if (!sameIssuer(resolved.settings.issuerUrl, issuerUrl)) return resolved
+  const metadata: BoundMetadata = {
+    issuerUrl: issuerKey(issuerUrl),
+    endSessionEndpoint,
+  }
+  if (isDeepStrictEqual(current.metadata, metadata)) return resolved
+  await upsertSetting(METADATA_KEY, metadata)
+  const next: Saved = { ...current, metadata }
+  cache.set(next)
+  return resolve(next)
 }
 
 export async function saveOidc(input: OidcSettingsInput): Promise<OidcState> {

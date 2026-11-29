@@ -9,6 +9,7 @@ import { and, count, countDistinct, eq, notExists } from "drizzle-orm"
 import * as client from "openid-client"
 
 import { discover, InsecureIssuerError, WrongIssuerError } from "../auth/oidc"
+import { discoveredEndSessionEndpoint } from "../auth/oidc-client"
 import {
   environmentSecretFits,
   isActive,
@@ -19,6 +20,7 @@ import {
   previewOidc,
   sameIssuer,
   saveOidc,
+  saveOidcMetadata,
 } from "../auth/oidc-settings"
 import { PLAIN_HTTP_REFUSED, plainHttpRefused } from "../auth/oidc-transport"
 import { passkeySettings, savePasskeys } from "../auth/passkey-settings"
@@ -97,6 +99,7 @@ async function describe(
       environment: environmentSecretFits(state.settings),
     },
     callbackUrl: `${env.PUBLIC_URL}${OIDC_CALLBACK_PATH}`,
+    endSessionEndpoint: state.endSessionEndpoint,
     active: isActive(state.settings),
     ssoOnlyUsers: await ssoOnlyUsers(),
     unlinkedUsers: await unlinkedUsers(state),
@@ -224,6 +227,15 @@ export const adminAuth = {
     }
     if (
       settings.enabled &&
+      !settings.groupsClaim &&
+      (settings.adminGroups.length > 0 || settings.allowedGroups.length > 0)
+    ) {
+      throw badRequest(
+        "Set a groups claim to use admin groups or allowed groups.",
+      )
+    }
+    if (
+      settings.enabled &&
       plainHttpRefused(settings.issuerUrl, env.MATINEE_OIDC_ALLOW_HTTP)
     ) {
       throw badRequest(PLAIN_HTTP_REFUSED)
@@ -277,15 +289,21 @@ export const adminAuth = {
       }
     }
 
-    // Catch a mistyped issuer now rather than at someone's next sign-in.
+    // Catch a mistyped issuer now rather than at someone's next sign-in, and
+    // refresh discovered endpoints (such as end_session_endpoint).
     const connectionChanged =
       !wasActive ||
       issuerChanged ||
       before.settings.clientId !== settings.clientId ||
       before.secret !== next.secret
-    if (willBeActive && connectionChanged) {
+    const needsDiscovery =
+      willBeActive &&
+      (connectionChanged ||
+        (settings.rpInitiatedLogout && before.endSessionEndpoint === null))
+    let discovered: client.Configuration | null = null
+    if (needsDiscovery) {
       try {
-        await discover(next)
+        discovered = await discover(next)
       } catch (cause) {
         log.warn(
           `Couldn't load the sign-in provider's discovery document at ${settings.issuerUrl}`,
@@ -295,7 +313,13 @@ export const adminAuth = {
       }
     }
 
-    const saved = await saveOidc(input.oidc)
+    let saved = await saveOidc(input.oidc)
+    if (discovered) {
+      saved = await saveOidcMetadata(
+        saved.settings.issuerUrl,
+        discoveredEndSessionEndpoint(discovered),
+      )
+    }
     const passkeys = await savePasskeys(input.passkeys)
     log.info(
       `Sign-in settings saved by ${context.user.username}${passkeysLost ? ", with passkeys turned off" : ""}`,

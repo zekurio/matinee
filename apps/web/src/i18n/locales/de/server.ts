@@ -186,8 +186,24 @@ export default {
     "Dein Konto ist bereits mit einer anderen Anmeldung bei diesem Anbieter verknüpft. Trenne sie zuerst in den Einstellungen.",
   "server.oidc.setupFirst":
     "Erstelle zuerst das Admin-Konto auf der Einrichtungsseite.",
+  "server.oidc.setupNotAdminGroups":
+    "Nur wer bei {provider} Admin ist, kann Matinee einrichten. Füge dein Konto dort zu {groups} hinzu oder gib ihm den Claim {claim} mit dem Wert admin und melde dich noch einmal an.",
+  "server.oidc.setupNotAdminGroupsOnly":
+    "Nur wer bei {provider} Admin ist, kann Matinee einrichten. Füge dein Konto dort zu {groups} hinzu und melde dich noch einmal an.",
   "server.oidc.setupNotAdmin":
     "Nur wer bei {provider} Admin ist, kann Matinee einrichten. Gib deinem Konto dort den Claim {claim} mit dem Wert admin und melde dich noch einmal an.",
+  "server.oidc.notInAllowedGroups":
+    "Dein Konto gehört zu keiner Gruppe, die sich bei Matinee anmelden darf. Bitte einen Admin um Zugang.",
+  "server.oidc.groupsUnverified":
+    "Deine Gruppenzugehörigkeit konnte beim Anmeldeanbieter nicht geprüft werden. Versuch es noch einmal oder frag einen Admin, den Gruppen-Claim zu prüfen.",
+  "server.oidc.differentProvider":
+    "Dieses Konto ist mit einem anderen Anmeldeanbieter verknüpft.",
+  "server.oidc.noRefreshToken":
+    "Dieses Konto hat kein Refresh-Token. Nimm den Scope offline_access auf und lass die Person sich neu anmelden.",
+  "server.oidc.syncFailed":
+    "Die Claims konnten beim Anmeldeanbieter nicht aktualisiert werden. Details stehen im Server-Log.",
+  "server.oidc.syncRefused":
+    "Der Anmeldeanbieter hat das Aktualisieren dieses Kontos abgelehnt.",
   "server.oidc.unreachable": "Der Anmeldeanbieter war nicht erreichbar.",
   "server.oidc.misconfigured":
     "Single Sign-on ist nicht richtig eingerichtet. Frag einen Admin, im Server-Log nachzusehen.",
@@ -252,6 +268,10 @@ export default {
     "Diesen Benutzer gibt es nicht mehr. Lade die Liste neu.",
   "server.adminUsers.above":
     "{name} ist Admin, und das Konto eines Admins ändert nur ein Admin.",
+  "server.adminUsers.lastSignInMethod":
+    "Füge einen Passkey hinzu, bevor du die einzige Anmeldemöglichkeit dieses Kontos trennst.",
+  "server.adminUsers.lastLinkPasskeysOff":
+    "Passkeys sind aus, also ist Single Sign-on die einzige Anmeldemöglichkeit dieses Kontos.",
   "server.adminInvites.gone":
     "Diese Einladung gibt es nicht mehr. Lade die Liste neu.",
   // access/media.ts and rpc/playback-start.ts: an account's limits.
@@ -287,6 +307,8 @@ export default {
     "Gib eine Issuer-URL ein, um Single Sign-on einzuschalten.",
   "server.adminAuth.clientIdRequired":
     "Gib eine Client-ID ein, um Single Sign-on einzuschalten.",
+  "server.adminAuth.groupsClaimRequired":
+    "Setze einen Gruppen-Claim, um Admin-Gruppen oder erlaubte Gruppen zu verwenden.",
   "server.adminAuth.plainHttp":
     "Verwende eine https-Issuer-URL. Einfaches http geht nur für einen Anbieter auf localhost, außer der Server setzt MATINEE_OIDC_ALLOW_HTTP=true.",
   "server.adminAuth.secretForOldClient":

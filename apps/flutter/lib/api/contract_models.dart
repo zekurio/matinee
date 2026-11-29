@@ -4131,8 +4131,13 @@ final class OidcSettings {
     required this.nameClaim,
     required this.roleClaim,
     required this.groupsClaim,
+    required this.adminGroups,
+    required this.allowedGroups,
     required this.policyClaim,
     required this.allowSignUp,
+    required this.autoRedirect,
+    required this.syncProfile,
+    required this.rpInitiatedLogout,
     required this.signOutRefused,
   });
 
@@ -4148,8 +4153,16 @@ final class OidcSettings {
       nameClaim: fields['nameClaim'] as String,
       roleClaim: fields['roleClaim'] as String,
       groupsClaim: fields['groupsClaim'] as String,
+      adminGroups: readList(fields['adminGroups'], (value) => value as String),
+      allowedGroups: readList(
+        fields['allowedGroups'],
+        (value) => value as String,
+      ),
       policyClaim: fields['policyClaim'] as String,
       allowSignUp: fields['allowSignUp'] as bool,
+      autoRedirect: fields['autoRedirect'] as bool,
+      syncProfile: fields['syncProfile'] as bool,
+      rpInitiatedLogout: fields['rpInitiatedLogout'] as bool,
       signOutRefused: fields['signOutRefused'] as bool,
     );
   }
@@ -4163,8 +4176,13 @@ final class OidcSettings {
   final String nameClaim;
   final String roleClaim;
   final String groupsClaim;
+  final List<String> adminGroups;
+  final List<String> allowedGroups;
   final String policyClaim;
   final bool allowSignUp;
+  final bool autoRedirect;
+  final bool syncProfile;
+  final bool rpInitiatedLogout;
   final bool signOutRefused;
 
   JsonMap toJson() => {
@@ -4177,8 +4195,13 @@ final class OidcSettings {
     'nameClaim': nameClaim,
     'roleClaim': roleClaim,
     'groupsClaim': groupsClaim,
+    'adminGroups': adminGroups,
+    'allowedGroups': allowedGroups,
     'policyClaim': policyClaim,
     'allowSignUp': allowSignUp,
+    'autoRedirect': autoRedirect,
+    'syncProfile': syncProfile,
+    'rpInitiatedLogout': rpInitiatedLogout,
     'signOutRefused': signOutRefused,
   };
 }
@@ -4190,6 +4213,7 @@ final class AdminAuthSettings {
     required this.defaults,
     required this.clientSecret,
     required this.callbackUrl,
+    required this.endSessionEndpoint,
     required this.active,
     required this.ssoOnlyUsers,
     required this.unlinkedUsers,
@@ -4205,6 +4229,7 @@ final class AdminAuthSettings {
         fields['clientSecret'],
       ),
       callbackUrl: fields['callbackUrl'] as String,
+      endSessionEndpoint: fields['endSessionEndpoint'] as String?,
       active: fields['active'] as bool,
       ssoOnlyUsers: fields['ssoOnlyUsers'] as int,
       unlinkedUsers: fields['unlinkedUsers'] as int,
@@ -4216,6 +4241,7 @@ final class AdminAuthSettings {
   final OidcSettings defaults;
   final AdminAuthSettingsClientSecret clientSecret;
   final String callbackUrl;
+  final String? endSessionEndpoint;
   final bool active;
   final int ssoOnlyUsers;
   final int unlinkedUsers;
@@ -4226,6 +4252,7 @@ final class AdminAuthSettings {
     'defaults': defaults.toJson(),
     'clientSecret': clientSecret.toJson(),
     'callbackUrl': callbackUrl,
+    'endSessionEndpoint': endSessionEndpoint,
     'active': active,
     'ssoOnlyUsers': ssoOnlyUsers,
     'unlinkedUsers': unlinkedUsers,
@@ -5707,20 +5734,30 @@ final class AuthConfigSetup {
 }
 
 final class AuthConfigOidc {
-  const AuthConfigOidc({required this.displayName, required this.allowSignUp});
+  const AuthConfigOidc({
+    required this.displayName,
+    required this.allowSignUp,
+    required this.autoRedirect,
+  });
 
   factory AuthConfigOidc.fromJson(Object? json) {
     final fields = json as JsonMap;
     return AuthConfigOidc(
       displayName: fields['displayName'] as String,
       allowSignUp: fields['allowSignUp'] as bool,
+      autoRedirect: fields['autoRedirect'] as bool,
     );
   }
 
   final String displayName;
   final bool allowSignUp;
+  final bool autoRedirect;
 
-  JsonMap toJson() => {'displayName': displayName, 'allowSignUp': allowSignUp};
+  JsonMap toJson() => {
+    'displayName': displayName,
+    'allowSignUp': allowSignUp,
+    'autoRedirect': autoRedirect,
+  };
 }
 
 final class Branding {
@@ -10529,6 +10566,9 @@ final class OidcSettingsInput {
   const OidcSettingsInput({
     required this.enabled,
     required this.allowSignUp,
+    required this.autoRedirect,
+    required this.syncProfile,
+    required this.rpInitiatedLogout,
     required this.signOutRefused,
     required this.displayName,
     required this.issuerUrl,
@@ -10538,6 +10578,8 @@ final class OidcSettingsInput {
     required this.nameClaim,
     required this.roleClaim,
     required this.groupsClaim,
+    required this.adminGroups,
+    required this.allowedGroups,
     required this.policyClaim,
     this.clientSecret,
   });
@@ -10547,6 +10589,9 @@ final class OidcSettingsInput {
     return OidcSettingsInput(
       enabled: fields['enabled'] as bool,
       allowSignUp: fields['allowSignUp'] as bool,
+      autoRedirect: fields['autoRedirect'] as bool,
+      syncProfile: fields['syncProfile'] as bool,
+      rpInitiatedLogout: fields['rpInitiatedLogout'] as bool,
       signOutRefused: fields['signOutRefused'] as bool,
       displayName: fields['displayName'] as String,
       issuerUrl: fields['issuerUrl'] as String,
@@ -10556,6 +10601,11 @@ final class OidcSettingsInput {
       nameClaim: fields['nameClaim'] as String,
       roleClaim: fields['roleClaim'] as String,
       groupsClaim: fields['groupsClaim'] as String,
+      adminGroups: readList(fields['adminGroups'], (value) => value as String),
+      allowedGroups: readList(
+        fields['allowedGroups'],
+        (value) => value as String,
+      ),
       policyClaim: fields['policyClaim'] as String,
       clientSecret: readExplicit(
         fields,
@@ -10567,6 +10617,9 @@ final class OidcSettingsInput {
 
   final bool enabled;
   final bool allowSignUp;
+  final bool autoRedirect;
+  final bool syncProfile;
+  final bool rpInitiatedLogout;
   final bool signOutRefused;
   final String displayName;
   final String issuerUrl;
@@ -10576,12 +10629,17 @@ final class OidcSettingsInput {
   final String nameClaim;
   final String roleClaim;
   final String groupsClaim;
+  final List<String> adminGroups;
+  final List<String> allowedGroups;
   final String policyClaim;
   final Explicit<String>? clientSecret;
 
   JsonMap toJson() => {
     'enabled': enabled,
     'allowSignUp': allowSignUp,
+    'autoRedirect': autoRedirect,
+    'syncProfile': syncProfile,
+    'rpInitiatedLogout': rpInitiatedLogout,
     'signOutRefused': signOutRefused,
     'displayName': displayName,
     'issuerUrl': issuerUrl,
@@ -10591,6 +10649,8 @@ final class OidcSettingsInput {
     'nameClaim': nameClaim,
     'roleClaim': roleClaim,
     'groupsClaim': groupsClaim,
+    'adminGroups': adminGroups,
+    'allowedGroups': allowedGroups,
     'policyClaim': policyClaim,
     if (clientSecret case final field?) 'clientSecret': field.value,
   };
@@ -11070,6 +11130,19 @@ final class AuthSessionOutput {
   final User? user;
 
   JsonMap toJson() => {'user': user?.toJson()};
+}
+
+final class AuthSignOutOutput {
+  const AuthSignOutOutput({required this.logoutUrl});
+
+  factory AuthSignOutOutput.fromJson(Object? json) {
+    final fields = json as JsonMap;
+    return AuthSignOutOutput(logoutUrl: fields['logoutUrl'] as String?);
+  }
+
+  final String? logoutUrl;
+
+  JsonMap toJson() => {'logoutUrl': logoutUrl};
 }
 
 final class AuthUnlockSetupInput {
@@ -12324,7 +12397,7 @@ final class AdminGroupsListOutput {
     required this.id,
     required this.name,
     required this.everyone,
-    required this.providerGroup,
+    required this.providerGroups,
     required this.policy,
     required this.members,
     required this.createdAt,
@@ -12336,7 +12409,10 @@ final class AdminGroupsListOutput {
       id: fields['id'] as String,
       name: fields['name'] as String,
       everyone: fields['everyone'] as bool,
-      providerGroup: fields['providerGroup'] as String?,
+      providerGroups: readList(
+        fields['providerGroups'],
+        (value) => value as String,
+      ),
       policy: AccessPolicy.fromJson(fields['policy']),
       members: fields['members'] as int,
       createdAt: fields['createdAt'] as String,
@@ -12346,7 +12422,7 @@ final class AdminGroupsListOutput {
   final String id;
   final String name;
   final bool everyone;
-  final String? providerGroup;
+  final List<String> providerGroups;
   final AccessPolicy policy;
   final int members;
   final String createdAt;
@@ -12355,7 +12431,7 @@ final class AdminGroupsListOutput {
     'id': id,
     'name': name,
     'everyone': everyone,
-    'providerGroup': providerGroup,
+    'providerGroups': providerGroups,
     'policy': policy.toJson(),
     'members': members,
     'createdAt': createdAt,
@@ -12365,7 +12441,7 @@ final class AdminGroupsListOutput {
 final class AdminGroupsCreateInput {
   const AdminGroupsCreateInput({
     required this.name,
-    required this.providerGroup,
+    required this.providerGroups,
     required this.policy,
   });
 
@@ -12373,18 +12449,21 @@ final class AdminGroupsCreateInput {
     final fields = json as JsonMap;
     return AdminGroupsCreateInput(
       name: fields['name'] as String,
-      providerGroup: fields['providerGroup'] as String?,
+      providerGroups: readList(
+        fields['providerGroups'],
+        (value) => value as String,
+      ),
       policy: AccessPolicy.fromJson(fields['policy']),
     );
   }
 
   final String name;
-  final String? providerGroup;
+  final List<String> providerGroups;
   final AccessPolicy policy;
 
   JsonMap toJson() => {
     'name': name,
-    'providerGroup': providerGroup,
+    'providerGroups': providerGroups,
     'policy': policy.toJson(),
   };
 }
@@ -12394,7 +12473,7 @@ final class AdminGroupsCreateOutput {
     required this.id,
     required this.name,
     required this.everyone,
-    required this.providerGroup,
+    required this.providerGroups,
     required this.policy,
     required this.members,
     required this.createdAt,
@@ -12406,7 +12485,10 @@ final class AdminGroupsCreateOutput {
       id: fields['id'] as String,
       name: fields['name'] as String,
       everyone: fields['everyone'] as bool,
-      providerGroup: fields['providerGroup'] as String?,
+      providerGroups: readList(
+        fields['providerGroups'],
+        (value) => value as String,
+      ),
       policy: AccessPolicy.fromJson(fields['policy']),
       members: fields['members'] as int,
       createdAt: fields['createdAt'] as String,
@@ -12416,7 +12498,7 @@ final class AdminGroupsCreateOutput {
   final String id;
   final String name;
   final bool everyone;
-  final String? providerGroup;
+  final List<String> providerGroups;
   final AccessPolicy policy;
   final int members;
   final String createdAt;
@@ -12425,7 +12507,7 @@ final class AdminGroupsCreateOutput {
     'id': id,
     'name': name,
     'everyone': everyone,
-    'providerGroup': providerGroup,
+    'providerGroups': providerGroups,
     'policy': policy.toJson(),
     'members': members,
     'createdAt': createdAt,
@@ -12435,7 +12517,7 @@ final class AdminGroupsCreateOutput {
 final class AdminGroupsUpdateInput {
   const AdminGroupsUpdateInput({
     required this.name,
-    required this.providerGroup,
+    required this.providerGroups,
     required this.policy,
   });
 
@@ -12443,18 +12525,21 @@ final class AdminGroupsUpdateInput {
     final fields = json as JsonMap;
     return AdminGroupsUpdateInput(
       name: fields['name'] as String,
-      providerGroup: fields['providerGroup'] as String?,
+      providerGroups: readList(
+        fields['providerGroups'],
+        (value) => value as String,
+      ),
       policy: AccessPolicy.fromJson(fields['policy']),
     );
   }
 
   final String name;
-  final String? providerGroup;
+  final List<String> providerGroups;
   final AccessPolicy policy;
 
   JsonMap toJson() => {
     'name': name,
-    'providerGroup': providerGroup,
+    'providerGroups': providerGroups,
     'policy': policy.toJson(),
   };
 }
@@ -12464,7 +12549,7 @@ final class AdminGroupsUpdateOutput {
     required this.id,
     required this.name,
     required this.everyone,
-    required this.providerGroup,
+    required this.providerGroups,
     required this.policy,
     required this.members,
     required this.createdAt,
@@ -12476,7 +12561,10 @@ final class AdminGroupsUpdateOutput {
       id: fields['id'] as String,
       name: fields['name'] as String,
       everyone: fields['everyone'] as bool,
-      providerGroup: fields['providerGroup'] as String?,
+      providerGroups: readList(
+        fields['providerGroups'],
+        (value) => value as String,
+      ),
       policy: AccessPolicy.fromJson(fields['policy']),
       members: fields['members'] as int,
       createdAt: fields['createdAt'] as String,
@@ -12486,7 +12574,7 @@ final class AdminGroupsUpdateOutput {
   final String id;
   final String name;
   final bool everyone;
-  final String? providerGroup;
+  final List<String> providerGroups;
   final AccessPolicy policy;
   final int members;
   final String createdAt;
@@ -12495,7 +12583,7 @@ final class AdminGroupsUpdateOutput {
     'id': id,
     'name': name,
     'everyone': everyone,
-    'providerGroup': providerGroup,
+    'providerGroups': providerGroups,
     'policy': policy.toJson(),
     'members': members,
     'createdAt': createdAt,

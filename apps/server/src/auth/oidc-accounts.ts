@@ -100,6 +100,7 @@ export function takePicture(userId: string, identity: OidcIdentity) {
 export async function linkOidcAccount(
   userId: string,
   identity: OidcIdentity,
+  options?: { syncProfile?: boolean },
 ): Promise<void> {
   const linked = await linkedUserId(identity)
   if (linked && linked !== userId) {
@@ -131,7 +132,56 @@ export async function linkOidcAccount(
   }
   await syncRole(userId, identity)
   await syncAccess(userId, identity)
+  if (options?.syncProfile) await syncProfile(userId, identity)
   await takePicture(userId, identity)
+}
+
+/**
+ * Keep the user's display name and linked provider label in step with the
+ * provider's claims, leaving `username` untouched so profile URLs stay stable
+ * and unique constraints never collide. Missing claims leave current values
+ * alone so a partial refresh doesn't blank a profile.
+ */
+export async function syncProfile(
+  userId: string,
+  identity: OidcIdentity,
+): Promise<void> {
+  const nextDisplayName = identity.name?.slice(0, 64) ?? null
+  const nextLabel = identity.label
+  if (nextDisplayName === null && nextLabel === null) return
+  await db.transaction(async (tx) => {
+    // Lock `user` before `oidc_account` to match `syncAccess` lock ordering.
+    const [current] = await tx
+      .select({ id: user.id, displayName: user.displayName })
+      .from(user)
+      .where(eq(user.id, userId))
+      .for("update")
+    if (!current) return
+    const [account] = await tx
+      .select({ id: oidcAccount.id, label: oidcAccount.label })
+      .from(oidcAccount)
+      .where(
+        and(
+          eq(oidcAccount.userId, userId),
+          eq(oidcAccount.issuer, identity.issuer),
+          eq(oidcAccount.subject, identity.subject),
+        ),
+      )
+      .for("update")
+    if (!account) return
+    if (nextDisplayName !== null && current.displayName !== nextDisplayName) {
+      await tx
+        .update(user)
+        .set({ displayName: nextDisplayName, updatedAt: new Date() })
+        .where(eq(user.id, userId))
+    }
+    if (nextLabel !== null && account.label !== nextLabel) {
+      await tx
+        .update(oidcAccount)
+        .set({ label: nextLabel })
+        .where(eq(oidcAccount.id, account.id))
+    }
+  })
 }
 
 /**

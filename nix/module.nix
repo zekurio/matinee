@@ -448,9 +448,32 @@ in
         default = null;
         description = ''
           The claim listing provider groups as a string or list. Access
-          groups that follow a provider group update at every sign-in.
+          groups that follow provider groups update at every sign-in.
           Dotted paths such as realm_access.roles work. Only the provider's
           admins should be able to set this claim. Null or empty turns it off.
+        '';
+      };
+
+      adminGroups = mkOption {
+        type = nullOr (types.listOf types.str);
+        default = null;
+        example = [ "matinee-admins" ];
+        description = ''
+          Provider group names that grant the admin role on sign-in, refresh,
+          and first-run setup. Requires {option}`services.matinee.oidc.groupsClaim`.
+          Null leaves Matinee's default, none.
+        '';
+      };
+
+      allowedGroups = mkOption {
+        type = nullOr (types.listOf types.str);
+        default = null;
+        example = [ "matinee-users" ];
+        description = ''
+          Provider group names allowed to sign in or create accounts. Members
+          of {option}`services.matinee.oidc.adminGroups` are always allowed.
+          Requires {option}`services.matinee.oidc.groupsClaim`. Null allows
+          any account authenticated by the provider.
         '';
       };
 
@@ -469,10 +492,11 @@ in
         type = nullOr types.bool;
         default = null;
         description = ''
-          End all of an account's sessions when the provider refuses its
-          refresh token. Requires offline_access in the scopes and a token
-          from the provider. Off keeps sessions and the last claims. Null
-          leaves Matinee's default, off.
+          End all of an account's sessions and revoke its API tokens when the
+          provider refuses its refresh token or removes it from allowed groups.
+          Requires offline_access in the scopes and a token from the provider.
+          Off keeps sessions and the last claims. Null leaves Matinee's
+          default, off.
         '';
       };
 
@@ -482,6 +506,35 @@ in
         description = ''
           Create an account for a first sign-in that matches none. Null
           leaves Matinee's default, off.
+        '';
+      };
+
+      autoRedirect = mkOption {
+        type = nullOr types.bool;
+        default = null;
+        description = ''
+          Send visitors on /login straight to the provider unless ?local=1 is
+          present. Null leaves Matinee's default, off.
+        '';
+      };
+
+      syncProfile = mkOption {
+        type = nullOr types.bool;
+        default = null;
+        description = ''
+          Keep display names and linked provider labels in step with the
+          provider on sign-in and background refresh. Null leaves Matinee's
+          default, on.
+        '';
+      };
+
+      rpInitiatedLogout = mkOption {
+        type = nullOr types.bool;
+        default = null;
+        description = ''
+          Redirect browser sign-out to the provider's end_session_endpoint
+          when advertised by discovery metadata. Null leaves Matinee's
+          default, off.
         '';
       };
     };
@@ -639,6 +692,12 @@ in
       // optionalAttrs (cfg.oidc.groupsClaim != null) {
         MATINEE_OIDC_GROUPS_CLAIM = cfg.oidc.groupsClaim;
       }
+      // optionalAttrs (cfg.oidc.adminGroups != null) {
+        MATINEE_OIDC_ADMIN_GROUPS = lib.concatStringsSep "," cfg.oidc.adminGroups;
+      }
+      // optionalAttrs (cfg.oidc.allowedGroups != null) {
+        MATINEE_OIDC_ALLOWED_GROUPS = lib.concatStringsSep "," cfg.oidc.allowedGroups;
+      }
       // optionalAttrs (cfg.oidc.policyClaim != null) {
         MATINEE_OIDC_POLICY_CLAIM = cfg.oidc.policyClaim;
       }
@@ -647,6 +706,15 @@ in
       }
       // optionalAttrs (cfg.oidc.allowSignUp != null) {
         MATINEE_OIDC_ALLOW_SIGN_UP = cfg.oidc.allowSignUp;
+      }
+      // optionalAttrs (cfg.oidc.autoRedirect != null) {
+        MATINEE_OIDC_AUTO_REDIRECT = cfg.oidc.autoRedirect;
+      }
+      // optionalAttrs (cfg.oidc.syncProfile != null) {
+        MATINEE_OIDC_SYNC_PROFILE = cfg.oidc.syncProfile;
+      }
+      // optionalAttrs (cfg.oidc.rpInitiatedLogout != null) {
+        MATINEE_OIDC_RP_INITIATED_LOGOUT = cfg.oidc.rpInitiatedLogout;
       }
       // optionalAttrs (accel != null) { MATINEE_HARDWARE_ACCELERATION = accel; }
       // optionalAttrs (cfg.transcoding.vaapiDevice != null) {

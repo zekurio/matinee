@@ -191,8 +191,24 @@ export default defineMessages("server", {
   "server.oidc.alreadyLinked":
     "Your account is already linked to another sign-in at this provider. Unlink it in settings first.",
   "server.oidc.setupFirst": "Create the admin account on the setup page first.",
+  "server.oidc.setupNotAdminGroups":
+    "Only an admin at {provider} can set up Matinee. Add your account to {groups} or give it the {claim} claim with the value admin, then sign in again.",
+  "server.oidc.setupNotAdminGroupsOnly":
+    "Only an admin at {provider} can set up Matinee. Add your account to {groups}, then sign in again.",
   "server.oidc.setupNotAdmin":
     "Only an admin at {provider} can set up Matinee. Give your account the {claim} claim with the value admin, then sign in again.",
+  "server.oidc.notInAllowedGroups":
+    "Your account isn't in a group allowed to sign in to Matinee. Ask an admin for access.",
+  "server.oidc.groupsUnverified":
+    "Couldn't verify your group membership with the sign-in provider. Try again, or ask an admin to check the groups claim.",
+  "server.oidc.differentProvider":
+    "This account is linked to a different sign-in provider.",
+  "server.oidc.noRefreshToken":
+    "This account has no refresh token. Include the offline_access scope and have the user sign in again.",
+  "server.oidc.syncFailed":
+    "Couldn't refresh claims from the sign-in provider. Check the server log for details.",
+  "server.oidc.syncRefused":
+    "The sign-in provider refused to refresh this account.",
   "server.oidc.unreachable": "Couldn't reach the sign-in provider.",
   "server.oidc.misconfigured":
     "Single sign-on isn't set up correctly. Ask an admin to check the server log.",
@@ -253,6 +269,10 @@ export default defineMessages("server", {
   "server.adminUsers.gone": "That user no longer exists. Reload the list.",
   "server.adminUsers.above":
     "{name} is an admin, and only an admin changes an admin's account.",
+  "server.adminUsers.lastSignInMethod":
+    "Add a passkey before unlinking this account's only way to sign in.",
+  "server.adminUsers.lastLinkPasskeysOff":
+    "Passkeys are off, so single sign-on is this account's only way to sign in.",
   "server.adminInvites.gone": "That invite no longer exists. Reload the list.",
   // access/media.ts and rpc/playback-start.ts: an account's limits.
   "server.access.downloadVideoOff":
@@ -290,6 +310,8 @@ export default defineMessages("server", {
     "Enter an issuer URL to turn on single sign-on.",
   "server.adminAuth.clientIdRequired":
     "Enter a client ID to turn on single sign-on.",
+  "server.adminAuth.groupsClaimRequired":
+    "Set a groups claim to use admin groups or allowed groups.",
   "server.adminAuth.plainHttp":
     "Use an https issuer URL. Plain http only works for a provider on localhost, unless the server sets MATINEE_OIDC_ALLOW_HTTP=true.",
   "server.adminAuth.secretForOldClient":

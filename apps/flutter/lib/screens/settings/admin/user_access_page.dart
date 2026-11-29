@@ -413,13 +413,12 @@ class _AccessFormState extends ConsumerState<_AccessForm> {
                       else
                         _GroupRow(
                           name: group.name,
-                          note: switch (group.providerGroup) {
-                            final name? => l.adminAccessGroupFollows(
-                              provider,
-                              name,
-                            ),
-                            null => null,
-                          },
+                          note: group.providerGroups.isEmpty
+                              ? null
+                              : l.adminAccessGroupFollows(
+                                  provider,
+                                  group.providerGroups.join(', '),
+                                ),
                           checked: draft.groupIds.contains(group.id),
                           onChanged: (on) => _edit(
                             draft.copy(

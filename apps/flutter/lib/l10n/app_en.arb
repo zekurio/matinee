@@ -6518,7 +6518,7 @@
   "@webOidcFieldUsernameClaim": {
     "description": "strings_web_oidc.xml"
   },
-  "webOidcGroupsClaimDescription": "The claim that lists an account's groups at the provider. At each sign-in, an access group holds the accounts in the provider group named in its settings. An account without the claim is in no provider groups.",
+  "webOidcGroupsClaimDescription": "The claim that lists an account's groups at the provider. At each sign-in, an access group holds the accounts in any of the provider groups named in its settings. An account without the claim is in no provider groups.",
   "@webOidcGroupsClaimDescription": {
     "description": "strings_web_oidc.xml"
   },
@@ -6570,7 +6570,7 @@
   "@webOidcSignOutRefused": {
     "description": "strings_web_oidc.xml"
   },
-  "webOidcSignOutRefusedDescription": "Ends every session of an account once the provider refuses to renew its sign-in, as it does for one it disabled or deleted. This reaches only accounts with a refresh token, which takes the offline_access scope.",
+  "webOidcSignOutRefusedDescription": "Ends every session and revokes API tokens of an account once the provider refuses to renew its sign-in or removes it from allowed groups. This reaches only accounts with a refresh token, which takes the offline_access scope.",
   "@webOidcSignOutRefusedDescription": {
     "description": "strings_web_oidc.xml"
   },
@@ -9810,7 +9810,7 @@
   "@webAccessGroupNamePlaceholder": {
     "description": "access.group.namePlaceholder"
   },
-  "webAccessGroupProviderGroup": "Provider group",
+  "webAccessGroupProviderGroup": "Provider groups",
   "@webAccessGroupProviderGroup": {
     "description": "access.group.providerGroup"
   },
@@ -9818,7 +9818,7 @@
   "@webAccessGroupProviderGroupPlaceholder": {
     "description": "access.group.providerGroupPlaceholder"
   },
-  "webAccessGroupProviderGroupHint": "Accounts in this provider group join at sign-in and leave when removed there.",
+  "webAccessGroupProviderGroupHint": "Accounts in any of these provider groups join at sign-in and leave when removed there.",
   "@webAccessGroupProviderGroupHint": {
     "description": "access.group.providerGroupHint"
   },
@@ -11188,5 +11188,175 @@
   "webTitleExtraOther": "Extra",
   "@webTitleExtraOther": {
     "description": "title.extra.other"
+  },
+  "webOidcFieldAdminGroups": "Admin groups",
+  "@webOidcFieldAdminGroups": {
+    "description": "oidc.field.adminGroups"
+  },
+  "webOidcFieldAllowedGroups": "Allowed groups",
+  "@webOidcFieldAllowedGroups": {
+    "description": "oidc.field.allowedGroups"
+  },
+  "webOidcAutoRedirect": "Redirect to provider automatically",
+  "@webOidcAutoRedirect": {
+    "description": "oidc.autoRedirect"
+  },
+  "webOidcAutoRedirectDescription": "Sends visitors on the login page straight to the provider. Add ?local=1 to the login URL to sign in with a passkey instead.",
+  "@webOidcAutoRedirectDescription": {
+    "description": "oidc.autoRedirect.description"
+  },
+  "webOidcSyncProfile": "Sync display name from provider",
+  "@webOidcSyncProfile": {
+    "description": "oidc.syncProfile"
+  },
+  "webOidcSyncProfileDescription": "Updates an account's display name and linked provider label on sign-in and background refresh. Usernames stay unchanged.",
+  "@webOidcSyncProfileDescription": {
+    "description": "oidc.syncProfile.description"
+  },
+  "webOidcRpInitiatedLogout": "Sign out at the provider",
+  "@webOidcRpInitiatedLogout": {
+    "description": "oidc.rpInitiatedLogout"
+  },
+  "webOidcRpInitiatedLogoutDescription": "On browser sign-out, redirects to the provider's end-session endpoint when supported.",
+  "@webOidcRpInitiatedLogoutDescription": {
+    "description": "oidc.rpInitiatedLogout.description"
+  },
+  "webOidcRpInitiatedLogoutNoEndpoint": "The provider's discovery document didn't advertise an end-session endpoint, so sign-out ends only the Matinee session.",
+  "@webOidcRpInitiatedLogoutNoEndpoint": {
+    "description": "oidc.rpInitiatedLogout.noEndpoint"
+  },
+  "webOidcAdminGroupsPlaceholder": "None",
+  "@webOidcAdminGroupsPlaceholder": {
+    "description": "oidc.adminGroups.placeholder"
+  },
+  "webOidcAdminGroupsDescription": "Accounts in any of these provider groups get the admin role on sign-in, refresh, and first-run setup.",
+  "@webOidcAdminGroupsDescription": {
+    "description": "oidc.adminGroups.description"
+  },
+  "webOidcAllowedGroupsPlaceholder": "Any authenticated user",
+  "@webOidcAllowedGroupsPlaceholder": {
+    "description": "oidc.allowedGroups.placeholder"
+  },
+  "webOidcAllowedGroupsDescription": "Only accounts in one of these provider groups can sign in or create accounts. Empty allows anyone. Admin groups are always allowed.",
+  "@webOidcAllowedGroupsDescription": {
+    "description": "oidc.allowedGroups.description"
+  },
+  "webServerOidcSetupNotAdminGroups": "Only an admin at {p1} can set up Matinee. Add your account to {p2} or give it the {p3} claim with the value admin, then sign in again.",
+  "@webServerOidcSetupNotAdminGroups": {
+    "description": "server.oidc.setupNotAdminGroups",
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      },
+      "p2": {
+        "type": "String"
+      },
+      "p3": {
+        "type": "String"
+      }
+    }
+  },
+  "webServerOidcSetupNotAdminGroupsOnly": "Only an admin at {p1} can set up Matinee. Add your account to {p2}, then sign in again.",
+  "@webServerOidcSetupNotAdminGroupsOnly": {
+    "description": "server.oidc.setupNotAdminGroupsOnly",
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      },
+      "p2": {
+        "type": "String"
+      }
+    }
+  },
+  "webServerOidcNotInAllowedGroups": "Your account isn't in a group allowed to sign in to Matinee. Ask an admin for access.",
+  "@webServerOidcNotInAllowedGroups": {
+    "description": "server.oidc.notInAllowedGroups"
+  },
+  "webServerOidcGroupsUnverified": "Couldn't verify your group membership with the sign-in provider. Try again, or ask an admin to check the groups claim.",
+  "@webServerOidcGroupsUnverified": {
+    "description": "server.oidc.groupsUnverified"
+  },
+  "webServerOidcDifferentProvider": "This account is linked to a different sign-in provider.",
+  "@webServerOidcDifferentProvider": {
+    "description": "server.oidc.differentProvider"
+  },
+  "webServerOidcNoRefreshToken": "This account has no refresh token. Include the offline_access scope and have the user sign in again.",
+  "@webServerOidcNoRefreshToken": {
+    "description": "server.oidc.noRefreshToken"
+  },
+  "webServerOidcSyncFailed": "Couldn't refresh claims from the sign-in provider. Check the server log for details.",
+  "@webServerOidcSyncFailed": {
+    "description": "server.oidc.syncFailed"
+  },
+  "webServerOidcSyncRefused": "The sign-in provider refused to refresh this account.",
+  "@webServerOidcSyncRefused": {
+    "description": "server.oidc.syncRefused"
+  },
+  "webServerAdminUsersLastSignInMethod": "Add a passkey before unlinking this account's only way to sign in.",
+  "@webServerAdminUsersLastSignInMethod": {
+    "description": "server.adminUsers.lastSignInMethod"
+  },
+  "webServerAdminUsersLastLinkPasskeysOff": "Passkeys are off, so single sign-on is this account's only way to sign in.",
+  "@webServerAdminUsersLastLinkPasskeysOff": {
+    "description": "server.adminUsers.lastLinkPasskeysOff"
+  },
+  "webServerAdminAuthGroupsClaimRequired": "Set a groups claim to use admin groups or allowed groups.",
+  "@webServerAdminAuthGroupsClaimRequired": {
+    "description": "server.adminAuth.groupsClaimRequired"
+  },
+  "webUsersSyncedOidc": "Synced single sign-on claims for {p1}",
+  "@webUsersSyncedOidc": {
+    "description": "users.syncedOidc",
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "webUsersUnlinkedOidc": "Unlinked single sign-on from {p1}",
+  "@webUsersUnlinkedOidc": {
+    "description": "users.unlinkedOidc",
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "webUsersUnlinkOidcOwnTitle": "Unlink your single sign-on account?",
+  "@webUsersUnlinkOidcOwnTitle": {
+    "description": "users.unlinkOidc.ownTitle"
+  },
+  "webUsersUnlinkOidcTitle": "Unlink {p1}'s single sign-on account?",
+  "@webUsersUnlinkOidcTitle": {
+    "description": "users.unlinkOidc.title",
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "webUsersUnlinkOidcOwnDescription": "Groups and limits set by the provider are removed. Your manual access and passkeys stay.",
+  "@webUsersUnlinkOidcOwnDescription": {
+    "description": "users.unlinkOidc.ownDescription"
+  },
+  "webUsersUnlinkOidcDescription": "Groups and limits set by the provider are removed. Their manual access and passkeys stay.",
+  "@webUsersUnlinkOidcDescription": {
+    "description": "users.unlinkOidc.description"
+  },
+  "webUsersUnlinkOidcConfirm": "Unlink single sign-on",
+  "@webUsersUnlinkOidcConfirm": {
+    "description": "users.unlinkOidc.confirm"
+  },
+  "webUsersMenuSyncOidc": "Sync single sign-on",
+  "@webUsersMenuSyncOidc": {
+    "description": "users.menu.syncOidc"
+  },
+  "webUsersMenuUnlinkOidc": "Unlink single sign-on",
+  "@webUsersMenuUnlinkOidc": {
+    "description": "users.menu.unlinkOidc"
+  },
+  "webValidationProviderGroupName": "Enter a provider group name.",
+  "@webValidationProviderGroupName": {
+    "description": "validation.providerGroupName"
   }
 }

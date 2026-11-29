@@ -7,6 +7,7 @@ export default defineMessages("auth", {
   "auth.signIn.title": "Sign in to Matinee",
   "auth.signIn.passkey": "Sign in with a passkey",
   "auth.signIn.oidc": "Continue with {provider}",
+  "auth.signIn.redirecting": "Redirecting to {provider}…",
   "auth.signIn.errorHint":
     "Use a passkey from this server, or ask the admin for access.",
   "auth.signIn.errorHintSso": "Ask the admin for access.",

@@ -44,7 +44,14 @@ export const authContract = oc.tag("Auth").router({
    */
   loginBackdrop: get("/auth/login-backdrop").output(LoginBackdropTiles),
   session: get("/auth/session").output(t.object({ user: User.nullable() })),
-  signOut: post("/auth/sign-out").output(t.void()),
+  /**
+   * End the current session. For a browser session linked to an OIDC provider
+   * with RP-initiated logout enabled and an `end_session_endpoint`, `logoutUrl`
+   * gives the provider's sign-out URL to navigate to; otherwise null.
+   */
+  signOut: post("/auth/sign-out").output(
+    t.object({ logoutUrl: t.string().nullable() }),
+  ),
   /** Prove the setup token once; the server remembers it in a cookie. */
   unlockSetup: post("/auth/setup/unlock")
     .input(

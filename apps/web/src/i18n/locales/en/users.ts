@@ -9,6 +9,8 @@ export default defineMessages("users", {
   "users.steppedDown": "You're no longer an admin",
   "users.removedAdmin": "{name} is no longer an admin",
   "users.deleted": "Deleted {name}",
+  "users.syncedOidc": "Synced single sign-on claims for {name}",
+  "users.unlinkedOidc": "Unlinked single sign-on from {name}",
   "users.endedOwnSessions": plural({
     one: "Ended {count} session on other devices",
     other: "Ended {count} sessions on other devices",
@@ -28,6 +30,13 @@ export default defineMessages("users", {
   "users.revokeTokens.description":
     "Every service using one stops working with Matinee. Sessions stay signed in.",
   "users.revokeTokens.confirm": "Revoke tokens",
+  "users.unlinkOidc.ownTitle": "Unlink your single sign-on account?",
+  "users.unlinkOidc.title": "Unlink {name}'s single sign-on account?",
+  "users.unlinkOidc.ownDescription":
+    "Groups and limits set by the provider are removed. Your manual access and passkeys stay.",
+  "users.unlinkOidc.description":
+    "Groups and limits set by the provider are removed. Their manual access and passkeys stay.",
+  "users.unlinkOidc.confirm": "Unlink single sign-on",
   "users.signOut.ownTitle": "Sign out your other sessions?",
   "users.signOut.title": "Sign {name} out everywhere?",
   "users.signOut.ownDescription": "Every other device has to sign in again.",
@@ -53,6 +62,8 @@ export default defineMessages("users", {
   "users.menu.signOutOthers": "Sign out other sessions",
   "users.menu.signOut": "Sign out everywhere",
   "users.menu.revokeTokens": "Revoke API tokens",
+  "users.menu.syncOidc": "Sync single sign-on",
+  "users.menu.unlinkOidc": "Unlink single sign-on",
   "users.menu.deleteOwn": "Delete my account",
   "users.menu.delete": "Delete user",
   "users.lastAdmin": "Make someone else an admin first.",

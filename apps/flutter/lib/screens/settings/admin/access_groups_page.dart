@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart' show mapEquals, setEquals;
+import 'package:flutter/foundation.dart' show listEquals, mapEquals, setEquals;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -158,7 +158,22 @@ void _invalidateNamers(WidgetRef ref) => ref
   ..invalidate(adminUsersProvider)
   ..invalidate(adminInvitesProvider);
 
-/// A group: its name and members, the provider group it follows, and what
+/// Split comma-separated provider group names, trimming and dropping
+/// case-insensitive duplicates while keeping the first spelling.
+List<String> _parseProviderGroups(String raw) {
+  final seen = <String>{};
+  final result = <String>[];
+  for (final part in raw.split(',')) {
+    final trimmed = part.trim();
+    if (trimmed.isEmpty) continue;
+    final key = trimmed.toLowerCase();
+    if (!seen.add(key)) continue;
+    result.add(trimmed);
+  }
+  return result;
+}
+
+/// A group: its name and members, the provider groups it follows, and what
 /// it allows, as the web's list shows them.
 class _GroupRow extends StatelessWidget {
   const _GroupRow({
@@ -181,8 +196,8 @@ class _GroupRow extends StatelessWidget {
     final name = _groupName(l, group);
     final policy = group.policy;
     final lines = [
-      if (group.providerGroup case final provider?)
-        l.webAccessGroupFollows(provider),
+      if (group.providerGroups.isNotEmpty)
+        l.webAccessGroupFollows(group.providerGroups.join(', ')),
       [
         words.libraries(policy.libraries.all, policy.libraries.ids),
         words.bitrate(policy.maxBitrate),
@@ -259,7 +274,7 @@ class _GroupRow extends StatelessWidget {
 final class _Draft {
   const _Draft({
     required this.name,
-    required this.providerGroup,
+    required this.providerGroups,
     required this.allLibraries,
     required this.libraryIds,
     required this.maxBitrate,
@@ -281,7 +296,7 @@ final class _Draft {
     final manages = policy?.manages;
     return _Draft(
       name: group?.name ?? '',
-      providerGroup: group?.providerGroup ?? '',
+      providerGroups: group?.providerGroups.join(', ') ?? '',
       allLibraries: policy?.libraries.all ?? true,
       libraryIds: {...?policy?.libraries.ids},
       maxBitrate: policy?.maxBitrate,
@@ -299,7 +314,7 @@ final class _Draft {
   }
 
   final String name;
-  final String providerGroup;
+  final String providerGroups;
   final bool allLibraries;
   final Set<String> libraryIds;
   final int? maxBitrate;
@@ -317,7 +332,7 @@ final class _Draft {
 
   _Draft copy({
     String? name,
-    String? providerGroup,
+    String? providerGroups,
     bool? allLibraries,
     Set<String>? libraryIds,
     int? Function()? maxBitrate,
@@ -330,7 +345,7 @@ final class _Draft {
     Map<String, String>? manages,
   }) => _Draft(
     name: name ?? this.name,
-    providerGroup: providerGroup ?? this.providerGroup,
+    providerGroups: providerGroups ?? this.providerGroups,
     allLibraries: allLibraries ?? this.allLibraries,
     libraryIds: libraryIds ?? this.libraryIds,
     maxBitrate: maxBitrate == null ? this.maxBitrate : maxBitrate(),
@@ -369,7 +384,10 @@ final class _Draft {
   bool operator ==(Object other) =>
       other is _Draft &&
       name == other.name &&
-      providerGroup == other.providerGroup &&
+      listEquals(
+        _parseProviderGroups(providerGroups),
+        _parseProviderGroups(other.providerGroups),
+      ) &&
       allLibraries == other.allLibraries &&
       (allLibraries || setEquals(libraryIds, other.libraryIds)) &&
       maxBitrate == other.maxBitrate &&
@@ -477,13 +495,14 @@ class _GroupFormState extends ConsumerState<_GroupForm> {
 
   bool get _everyone => widget.group?.everyone ?? false;
 
-  /// What's sent: the server keeps Everyone's name and provider group.
-  ({String name, String? providerGroup, AccessPolicy policy}) _input() {
+  /// What's sent: the server keeps Everyone's name and provider groups.
+  ({String name, List<String> providerGroups, AccessPolicy policy}) _input() {
     final group = widget.group;
-    final provider = _draft.providerGroup.trim();
     return (
       name: _everyone && group != null ? group.name : _draft.name,
-      providerGroup: _everyone || provider.isEmpty ? null : provider,
+      providerGroups: _everyone
+          ? const []
+          : _parseProviderGroups(_draft.providerGroups),
       policy: _draft.policy(),
     );
   }
@@ -492,18 +511,17 @@ class _GroupFormState extends ConsumerState<_GroupForm> {
     final api = ref.read(apiProvider);
     final group = widget.group;
     if (api == null || group == null) return;
-    final provider = _draft.providerGroup.trim();
+    final input = _input();
     setState(() {
       _errors = const {};
-      // What's sent is trimmed, so the field shows what went.
-      _draft = _draft.copy(providerGroup: provider);
+      // What's sent is trimmed and deduplicated, so the field shows what went.
+      _draft = _draft.copy(providerGroups: input.providerGroups.join(', '));
     });
-    final input = _input();
     try {
       await api.admin.groups.update(
         group.id,
         name: input.name,
-        providerGroup: input.providerGroup,
+        providerGroups: input.providerGroups,
         policy: input.policy,
       );
     } on Object catch (error) {
@@ -534,7 +552,7 @@ class _GroupFormState extends ConsumerState<_GroupForm> {
     try {
       await api.admin.groups.create(
         name: input.name,
-        providerGroup: input.providerGroup,
+        providerGroups: input.providerGroups,
         policy: input.policy,
       );
       _invalidateNamers(ref);
@@ -567,7 +585,7 @@ class _GroupFormState extends ConsumerState<_GroupForm> {
     for (final MapEntry(:key, :value) in _errors.entries)
       if (![
         'name',
-        'providerGroup',
+        'providerGroups',
         'requestLimit',
       ].any((field) => _namesField(key, field)))
         value,
@@ -607,13 +625,13 @@ class _GroupFormState extends ConsumerState<_GroupForm> {
             ),
             TextRow(
               label: l.webAccessGroupProviderGroup,
-              value: draft.providerGroup,
+              value: draft.providerGroups,
               placeholder: l.webAccessGroupProviderGroupPlaceholder,
-              error: _error('providerGroup'),
+              error: _error('providerGroups'),
               hint: providerGroups?.isEmpty ?? false
                   ? l.webAccessGroupProviderGroupHintNoClaim
                   : l.webAccessGroupProviderGroupHint,
-              onChanged: (value) => _edit(draft.copy(providerGroup: value)),
+              onChanged: (value) => _edit(draft.copy(providerGroups: value)),
             ),
           ],
         ),

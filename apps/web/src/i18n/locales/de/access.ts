@@ -185,12 +185,13 @@ export default {
     "Jedes Konto ist in dieser Gruppe. Nimm ihr die Mediatheken weg, damit Zugriff nur noch über andere Gruppen geht. Ihre Grenzen gelten dann nur für Konten, denen keine Gruppe etwas öffnet.",
   "access.group.name": "Name",
   "access.group.namePlaceholder": "Familie",
-  "access.group.providerGroup": "Anbietergruppe",
+  "access.group.providerGroup": "Anbietergruppen",
   "access.group.providerGroupPlaceholder": "Keine",
   "access.group.providerGroupHint":
-    "Konten aus dieser Anbietergruppe kommen bei der Anmeldung hinzu und gehen, wenn sie dort entfernt werden.",
+    "Konten aus einer dieser Anbietergruppen kommen bei der Anmeldung hinzu und gehen, wenn sie dort entfernt werden.",
   "access.group.providerGroupHintNoClaim":
     "Noch keine Anbietergruppen. Setze den Gruppen-Claim unter Einstellungen → Authentifizierung.",
+  "access.group.addProviderGroup": "{name} hinzufügen",
   "access.group.providerAccounts": plural({
     one: "{count} Konto",
     other: "{count} Konten",

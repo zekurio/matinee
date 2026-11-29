@@ -16,6 +16,8 @@ export default defineMessages("oidc", {
   "oidc.field.roleClaim": "Role claim",
   "oidc.field.clientSecret": "Client secret",
   "oidc.field.groupsClaim": "Groups claim",
+  "oidc.field.adminGroups": "Admin groups",
+  "oidc.field.allowedGroups": "Allowed groups",
   "oidc.field.policyClaim": "Policy claim",
 
   // The passkeys section, above single sign-on.
@@ -38,6 +40,17 @@ export default defineMessages("oidc", {
       "{count} accounts sign in only through {provider}. They can't sign in again until this is back on.",
   }),
   "oidc.allowSignUp": "Create accounts",
+  "oidc.autoRedirect": "Redirect to provider automatically",
+  "oidc.autoRedirect.description":
+    "Sends visitors on the login page straight to the provider. Add ?local=1 to the login URL to sign in with a passkey instead.",
+  "oidc.syncProfile": "Sync display name from provider",
+  "oidc.syncProfile.description":
+    "Updates an account's display name and linked provider label on sign-in and background refresh. Usernames stay unchanged.",
+  "oidc.rpInitiatedLogout": "Sign out at the provider",
+  "oidc.rpInitiatedLogout.description":
+    "On browser sign-out, redirects to the provider's end-session endpoint when supported.",
+  "oidc.rpInitiatedLogout.noEndpoint":
+    "The provider's discovery document didn't advertise an end-session endpoint, so sign-out ends only the Matinee session.",
   "oidc.issuerUrl.override":
     "Overrides MATINEE_OIDC_ISSUER_URL. Changing it unlinks every linked account.",
   "oidc.issuerUrl.description":
@@ -64,12 +77,18 @@ export default defineMessages("oidc", {
   // A claim's placeholder while none is set here or in the environment.
   "oidc.claim.off": "Off",
   "oidc.groupsClaim.description":
-    "The claim that lists an account's groups at the provider. At each sign-in, an access group holds the accounts in the provider group named in its settings. An account without the claim is in no provider groups.",
+    "The claim that lists an account's groups at the provider. At each sign-in, an access group holds the accounts in any of the provider groups named in its settings. An account without the claim is in no provider groups.",
+  "oidc.adminGroups.placeholder": "None",
+  "oidc.adminGroups.description":
+    "Accounts in any of these provider groups get the admin role on sign-in, refresh, and first-run setup.",
+  "oidc.allowedGroups.placeholder": "Any authenticated user",
+  "oidc.allowedGroups.description":
+    "Only accounts in one of these provider groups can sign in or create accounts. Empty allows anyone. Admin groups are always allowed.",
   "oidc.policyClaim.description":
     "The claim that holds one account's limits, an object with any of libraries, maxBitrate, transcode, downloads, and maxStreams. At each sign-in it replaces what's set on the account under Users.",
   "oidc.signOutRefused": "Sign out accounts the provider refuses",
   "oidc.signOutRefused.description":
-    "Ends every session of an account once the provider refuses to renew its sign-in, as it does for one it disabled or deleted. This reaches only accounts with a refresh token, which takes the offline_access scope.",
+    "Ends every session and revokes API tokens of an account once the provider refuses to renew its sign-in or removes it from allowed groups. This reaches only accounts with a refresh token, which takes the offline_access scope.",
 
   // The advanced section.
   "oidc.advanced": "Advanced",

@@ -16,6 +16,8 @@ export default {
   "oidc.field.roleClaim": "Rollen-Claim",
   "oidc.field.clientSecret": "Client-Secret",
   "oidc.field.groupsClaim": "Gruppen-Claim",
+  "oidc.field.adminGroups": "Admin-Gruppen",
+  "oidc.field.allowedGroups": "Erlaubte Gruppen",
   "oidc.field.policyClaim": "Richtlinien-Claim",
 
   "oidc.passkeys.title": "Passkeys",
@@ -36,6 +38,17 @@ export default {
       "{count} Konten melden sich nur über {provider} an. Sie können sich erst wieder anmelden, wenn das wieder an ist.",
   }),
   "oidc.allowSignUp": "Konten erstellen",
+  "oidc.autoRedirect": "Automatisch zum Anbieter weiterleiten",
+  "oidc.autoRedirect.description":
+    "Leitet Besucher von der Anmeldeseite direkt zum Anbieter weiter. Mit ?local=1 in der Anmelde-URL lässt sich weiterhin ein Passkey nutzen.",
+  "oidc.syncProfile": "Anzeigenamen vom Anbieter übernehmen",
+  "oidc.syncProfile.description":
+    "Aktualisiert den Anzeigenamen und das verknüpfte Anbieterkonto bei der Anmeldung und beim Hintergrundabgleich. Benutzernamen bleiben unverändert.",
+  "oidc.rpInitiatedLogout": "Auch beim Anbieter abmelden",
+  "oidc.rpInitiatedLogout.description":
+    "Leitet beim Abmelden im Browser zum Abmelde-Endpunkt des Anbieters weiter, sofern dieser einen unterstützt.",
+  "oidc.rpInitiatedLogout.noEndpoint":
+    "Das Discovery-Dokument des Anbieters enthält keinen Abmelde-Endpunkt, daher beendet das Abmelden nur die Matinee-Sitzung.",
   "oidc.issuerUrl.override":
     "Überschreibt MATINEE_OIDC_ISSUER_URL. Eine Änderung trennt alle verknüpften Konten.",
   "oidc.issuerUrl.description":
@@ -59,12 +72,18 @@ export default {
   "oidc.access.title": "Gruppen und Zugriff",
   "oidc.claim.off": "Aus",
   "oidc.groupsClaim.description":
-    "Der Claim, der die Gruppen eines Kontos beim Anbieter auflistet. Bei jeder Anmeldung enthält eine Zugriffsgruppe die Konten der Anbietergruppe, die in ihren Einstellungen steht. Ein Konto ohne den Claim ist in keiner Anbietergruppe.",
+    "Der Claim, der die Gruppen eines Kontos beim Anbieter auflistet. Bei jeder Anmeldung enthält eine Zugriffsgruppe die Konten aller Anbietergruppen, die in ihren Einstellungen stehen. Ein Konto ohne den Claim ist in keiner Anbietergruppe.",
+  "oidc.adminGroups.placeholder": "Keine",
+  "oidc.adminGroups.description":
+    "Konten in einer dieser Anbietergruppen erhalten bei der Anmeldung, beim Abgleich und bei der Ersteinrichtung die Admin-Rolle.",
+  "oidc.allowedGroups.placeholder": "Jeder angemeldete Benutzer",
+  "oidc.allowedGroups.description":
+    "Nur Konten aus einer dieser Anbietergruppen dürfen sich anmelden oder ein Konto erstellen. Leer erlaubt alle. Admin-Gruppen sind immer erlaubt.",
   "oidc.policyClaim.description":
     "Der Claim mit den Grenzen eines Kontos, ein Objekt mit beliebigen von libraries, maxBitrate, transcode, downloads und maxStreams. Bei jeder Anmeldung ersetzt er, was unter Benutzer für das Konto eingestellt ist.",
   "oidc.signOutRefused": "Konten abmelden, die der Anbieter ablehnt",
   "oidc.signOutRefused.description":
-    "Beendet jede Sitzung eines Kontos, sobald der Anbieter es ablehnt, seine Anmeldung zu erneuern, wie bei einem Konto, das er gesperrt oder gelöscht hat. Das erreicht nur Konten mit einem Refresh-Token, wofür es den Scope offline_access braucht.",
+    "Beendet jede Sitzung und widerruft alle API-Tokens eines Kontos, sobald der Anbieter die Erneuerung ablehnt oder das Konto aus erlaubten Gruppen entfernt. Das erreicht nur Konten mit einem Refresh-Token, wofür es den Scope offline_access braucht.",
   "oidc.advanced": "Erweitert",
   "oidc.advanced.show": "Anzeigen",
   "oidc.advanced.hide": "Ausblenden",

@@ -45,6 +45,8 @@ export const AuthConfig = t.object({
       displayName: t.string(),
       /** Signing in with the provider can create a new account. */
       allowSignUp: t.boolean(),
+      /** Send visitors on /login straight to the provider unless ?local=1 is set. */
+      autoRedirect: t.boolean(),
     })
     .nullable(),
   /** Accents an admin picked for the Matinee theme on this server. */

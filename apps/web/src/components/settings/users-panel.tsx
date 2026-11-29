@@ -15,6 +15,7 @@ import {
   SlidersHorizontal,
   Trash2,
   TriangleAlert,
+  Unlink,
 } from "lucide"
 import { For, omit, Show } from "solid-js"
 
@@ -154,11 +155,53 @@ export function UsersPanel() {
     onError: (error: Error) => toast.error(errorMessage(error)),
   }))
 
+  const syncOidc = useMutation(() => ({
+    mutationFn: (user: AdminUser) =>
+      client.admin.users.syncOidc({ id: user.id }),
+    onSuccess: async (updated: AdminUser) => {
+      toast.success(tr("users.syncedOidc", { name: displayName(updated) }))
+      await Promise.all([
+        refresh(),
+        queryClient.invalidateQueries({ queryKey: orpc.admin.groups.key() }),
+      ])
+      if (updated.id === me()?.id) {
+        await queryClient.invalidateQueries({
+          queryKey: orpc.auth.session.key(),
+        })
+      }
+    },
+    onError: async (error: Error) => {
+      toast.error(errorMessage(error))
+      // A refused refresh drops the refresh token and may end sessions.
+      await refresh()
+    },
+  }))
+
+  const unlinkOidc = useMutation(() => ({
+    mutationFn: (user: AdminUser) =>
+      client.admin.users.unlinkOidc({ id: user.id }),
+    onSuccess: async (updated: AdminUser) => {
+      store.closeConfirm()
+      toast.success(tr("users.unlinkedOidc", { name: displayName(updated) }))
+      await Promise.all([
+        refresh(),
+        queryClient.invalidateQueries({ queryKey: orpc.admin.groups.key() }),
+      ])
+      if (updated.id === me()?.id) {
+        await queryClient.invalidateQueries({
+          queryKey: orpc.account.oidc.key(),
+        })
+      }
+    },
+    onError: (error: Error) => toast.error(errorMessage(error)),
+  }))
+
   const ask = (action: UserAction, user: AdminUser) => {
     setRole.reset()
     remove.reset()
     signOut.reset()
     revokeTokens.reset()
+    unlinkOidc.reset()
     store.openConfirm(action, user)
   }
 
@@ -190,6 +233,8 @@ export function UsersPanel() {
         return signOut
       case "revoke-tokens":
         return revokeTokens
+      case "unlink-oidc":
+        return unlinkOidc
       case "delete":
         return remove
     }
@@ -240,6 +285,10 @@ export function UsersPanel() {
                     may={may}
                     onConfirm={(action) => ask(action, user())}
                     onAccess={() => store.openAccess(user())}
+                    onSyncOidc={() => syncOidc.mutate(user())}
+                    syncingOidc={
+                      syncOidc.isPending && syncOidc.variables?.id === user().id
+                    }
                   />
                 )}
               </For>
@@ -294,12 +343,15 @@ function UserItem(props: {
   may: (permission: Permission) => boolean
   onConfirm: (action: UserAction) => void
   onAccess: () => void
+  onSyncOidc: () => void
+  syncingOidc: boolean
 }) {
   const name = () => displayName(props.user)
   const lastAdminNote = tr("users.lastAdmin")
+  const mayUpdate = () => props.may("adminUser.update")
   // The access dialog lists the groups to put the account in.
-  const mayAccess = () =>
-    props.may("adminUser.update") && props.may("group.read")
+  const mayAccess = () => mayUpdate() && props.may("group.read")
+  const mayOidc = () => mayUpdate() && props.user.oidcLinked
   // Making an admin hands over every permission, so it takes them all.
   const mayRole = () => props.may("all")
   const maySignOut = () => props.may("adminSession.delete")
@@ -309,7 +361,12 @@ function UserItem(props: {
   const reachable = () => props.user.role !== "admin" || mayRole() || props.self
   const anything = () =>
     reachable() &&
-    (mayAccess() || mayRole() || maySignOut() || mayRevoke() || mayDelete())
+    (mayAccess() ||
+      mayOidc() ||
+      mayRole() ||
+      maySignOut() ||
+      mayRevoke() ||
+      mayDelete())
   const admin = () => props.user.role === "admin"
 
   return (
@@ -371,8 +428,24 @@ function UserItem(props: {
                 {tr("users.menu.access")}
               </BlockableItem>
             </Show>
+            <Show when={mayOidc()}>
+              <DropdownMenuItem
+                disabled={!props.oidcName || props.syncingOidc}
+                onSelect={() => props.onSyncOidc()}
+              >
+                <Icon icon={RefreshCw} />
+                {tr("users.menu.syncOidc")}
+              </DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => props.onConfirm("unlink-oidc")}>
+                <Icon icon={Unlink} />
+                {tr("users.menu.unlinkOidc")}
+              </DropdownMenuItem>
+            </Show>
             <Show
-              when={mayAccess() && (mayRole() || maySignOut() || mayRevoke())}
+              when={
+                (mayAccess() || mayOidc()) &&
+                (mayRole() || maySignOut() || mayRevoke())
+              }
             >
               <DropdownMenuSeparator />
             </Show>
@@ -412,7 +485,11 @@ function UserItem(props: {
             <Show
               when={
                 mayDelete() &&
-                (mayAccess() || mayRole() || maySignOut() || mayRevoke())
+                (mayAccess() ||
+                  mayOidc() ||
+                  mayRole() ||
+                  maySignOut() ||
+                  mayRevoke())
               }
             >
               <DropdownMenuSeparator />

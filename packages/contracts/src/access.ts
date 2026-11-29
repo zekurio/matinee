@@ -283,22 +283,39 @@ export const GroupName = t
 export const ProviderGroupName = t
   .string()
   .trim()
+  .min(1, "Enter a provider group name.")
   .max(256, "Use at most 256 characters.")
+
+/** Provider group names, deduplicated without regard to case. */
+export const ProviderGroupList = t
+  .array(ProviderGroupName)
+  .max(100)
+  .transform((groups) => {
+    const seen = new Set<string>()
+    const unique: string[] = []
+    for (const group of groups) {
+      const key = group.toLowerCase()
+      if (seen.has(key)) continue
+      seen.add(key)
+      unique.push(group)
+    }
+    return unique
+  })
 
 export const AccessGroup = t.object({
   id: t.uuid(),
   name: t.string(),
   /**
    * The built-in group that every account is in. It can't be deleted,
-   * renamed, or follow a provider group. A client shows its own word for
+   * renamed, or follow provider groups. A client shows its own word for
    * it instead of `name`.
    */
   everyone: t.boolean(),
   /**
-   * The provider group whose members are in this group, kept in step at
-   * every sign-in. Null for a group only admins and invites fill.
+   * The provider groups whose members are in this group, kept in step at
+   * every sign-in. Empty for a group only admins and invites fill.
    */
-  providerGroup: t.string().nullable(),
+  providerGroups: t.array(t.string()),
   policy: AccessPolicy,
   /** How many accounts are in it. Every account, for `everyone`. */
   members: t.number().int(),
@@ -308,8 +325,8 @@ export type AccessGroup = t.infer<typeof AccessGroup>
 
 export const AccessGroupInput = t.object({
   name: GroupName,
-  /** Empty or null for none. */
-  providerGroup: ProviderGroupName.nullable(),
+  /** Empty for none. */
+  providerGroups: ProviderGroupList,
   policy: AccessPolicy,
 })
 export type AccessGroupInput = t.infer<typeof AccessGroupInput>

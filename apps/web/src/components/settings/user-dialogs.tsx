@@ -91,6 +91,17 @@ export function confirmCopy(
       confirmLabel: tr("users.revokeTokens.confirm"),
     }
   }
+  if (action === "unlink-oidc") {
+    return {
+      title: self
+        ? tr("users.unlinkOidc.ownTitle")
+        : tr("users.unlinkOidc.title", { name }),
+      description: self
+        ? tr("users.unlinkOidc.ownDescription")
+        : tr("users.unlinkOidc.description"),
+      confirmLabel: tr("users.unlinkOidc.confirm"),
+    }
+  }
   return {
     title: self
       ? tr("users.delete.ownTitle")

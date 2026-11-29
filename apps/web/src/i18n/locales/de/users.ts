@@ -9,6 +9,8 @@ export default {
   "users.steppedDown": "Du bist kein Admin mehr",
   "users.removedAdmin": "{name} ist kein Admin mehr",
   "users.deleted": "{name} gelöscht",
+  "users.syncedOidc": "Single-Sign-on-Claims für {name} abgeglichen",
+  "users.unlinkedOidc": "Single Sign-on von {name} getrennt",
   "users.endedOwnSessions": plural({
     one: "{count} Sitzung auf anderen Geräten beendet",
     other: "{count} Sitzungen auf anderen Geräten beendet",
@@ -34,6 +36,13 @@ export default {
   "users.revokeTokens.description":
     "Jeder Dienst, der eines nutzt, funktioniert nicht mehr mit Matinee. Sitzungen bleiben angemeldet.",
   "users.revokeTokens.confirm": "Tokens widerrufen",
+  "users.unlinkOidc.ownTitle": "Dein Single-Sign-on-Konto trennen?",
+  "users.unlinkOidc.title": "Single-Sign-on-Konto von {name} trennen?",
+  "users.unlinkOidc.ownDescription":
+    "Gruppen und Grenzen vom Anbieter werden entfernt. Dein manueller Zugriff und deine Passkeys bleiben.",
+  "users.unlinkOidc.description":
+    "Gruppen und Grenzen vom Anbieter werden entfernt. Manueller Zugriff und Passkeys des Kontos bleiben.",
+  "users.unlinkOidc.confirm": "Single Sign-on trennen",
   "users.delete.ownTitle": "Dein Konto löschen?",
   "users.delete.title": "{name} löschen?",
   "users.delete.ownDescription":
@@ -52,6 +61,8 @@ export default {
   "users.menu.signOutOthers": "Andere Sitzungen abmelden",
   "users.menu.signOut": "Überall abmelden",
   "users.menu.revokeTokens": "API-Tokens widerrufen",
+  "users.menu.syncOidc": "Single Sign-on abgleichen",
+  "users.menu.unlinkOidc": "Single Sign-on trennen",
   "users.menu.deleteOwn": "Mein Konto löschen",
   "users.menu.delete": "Benutzer löschen",
   "users.lastAdmin": "Mach zuerst jemand anderen zum Admin.",

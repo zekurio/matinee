@@ -109,19 +109,20 @@ export function atIssuer(issuerUrl: string) {
  */
 export async function signInMethods(
   userId: string,
+  tx: Tx | typeof db = db,
 ): Promise<{ passkeys: number; linked: number }> {
   const [passkeys, provider] = await Promise.all([
     passkeysEnabled(),
     activeOidc(),
   ])
   const [keys] = passkeys
-    ? await db
+    ? await tx
         .select({ n: count() })
         .from(passkey)
         .where(eq(passkey.userId, userId))
     : []
   const [accounts] = provider
-    ? await db
+    ? await tx
         .select({ n: count() })
         .from(oidcAccount)
         .where(

@@ -28,7 +28,8 @@ import {
 } from "@matinee/db"
 import { and, asc, count, desc, eq, inArray, ne, sql } from "drizzle-orm"
 
-import type { Tx } from "../auth/users"
+import { activeOidc } from "../auth/oidc-settings"
+import { atIssuer, type Tx } from "../auth/users"
 import { db } from "../db"
 import {
   type Access,
@@ -227,6 +228,16 @@ export function manualGroupIdsIn(state: AccessState, userId: string): string[] {
     .map((membership) => membership.groupId)
 }
 
+/** The groups the OIDC provider put the account in. */
+export function providerGroupIdsIn(
+  state: AccessState,
+  userId: string,
+): string[] {
+  return (state.members.get(userId) ?? [])
+    .filter((membership) => membership.source === "provider")
+    .map((membership) => membership.groupId)
+}
+
 /** Each account's access as the admin's user list shows it, by user id. */
 export async function describeAccess(
   accounts: readonly (Account & { accessOverrideSource: AccessSource })[],
@@ -276,7 +287,7 @@ async function toGroups(
     id: row.id,
     name: row.name,
     everyone: row.everyone,
-    providerGroup: row.providerGroup,
+    providerGroups: row.providerGroups,
     policy,
     members: row.everyone
       ? (everyone?.n ?? 0)
@@ -353,15 +364,15 @@ async function writePolicy(tx: Tx, groupId: string, policy: AccessPolicy) {
 }
 
 /**
- * Fill a group from the provider group it follows, with the linked
- * accounts whose last claims had them in it, so a new or renamed mapping
- * holds its members before they next sign in. Without one, nobody the
- * provider put there stays.
+ * Fill a group from the provider groups it follows, with the linked accounts
+ * at the active OIDC issuer whose last claims had them in any of those groups,
+ * so a new or updated mapping holds its members before they next sign in.
+ * Without any, or while single sign-on is off, nobody the provider put there stays.
  */
-async function followProviderGroup(
+async function followProviderGroups(
   tx: Tx,
   groupId: string,
-  providerGroup: string | null,
+  providerGroups: readonly string[],
 ) {
   await tx
     .delete(accessGroupMember)
@@ -371,12 +382,25 @@ async function followProviderGroup(
         eq(accessGroupMember.source, "provider"),
       ),
     )
-  if (!providerGroup) return
+  const wanted = [
+    ...new Set(
+      providerGroups.map((name) => name.trim().toLowerCase()).filter(Boolean),
+    ),
+  ]
+  if (wanted.length === 0) return
+  const provider = await activeOidc()
+  if (!provider) return
   const accounts = await tx
     .select({ userId: oidcAccount.userId })
     .from(oidcAccount)
     .where(
-      sql`exists (select 1 from unnest(${oidcAccount.groups}) as held(name) where lower(trim(held.name)) = ${providerGroup.trim().toLowerCase()})`,
+      and(
+        atIssuer(provider.settings.issuerUrl),
+        sql`exists (select 1 from unnest(${oidcAccount.groups}) as held(name) where lower(trim(held.name)) in (${sql.join(
+          wanted.map((name) => sql`${name}`),
+          sql`, `,
+        )}))`,
+      ),
     )
   if (accounts.length === 0) return
   await tx.insert(accessGroupMember).values(
@@ -411,13 +435,13 @@ export async function createGroup(
       .insert(accessGroup)
       .values({
         name: input.name,
-        providerGroup: input.providerGroup || null,
+        providerGroups: input.providerGroups,
         ...policyColumns(input.policy),
       })
       .returning({ id: accessGroup.id })
     if (!row) throw new Error("Could not create the group.")
     await writePolicy(tx, row.id, input.policy)
-    await followProviderGroup(tx, row.id, input.providerGroup || null)
+    await followProviderGroups(tx, row.id, input.providerGroups)
     return row.id
   })
   forgetGroups()
@@ -433,14 +457,14 @@ export async function createGroup(
 export type GroupBefore = {
   everyone: boolean
   permissions: Permission[]
-  providerGroup: string | null
+  providerGroups: string[]
 }
 
 function beforeOf(
   current: Pick<
     AccessGroupRow,
     | "everyone"
-    | "providerGroup"
+    | "providerGroups"
     | "downloads"
     | "requests"
     | "apiTokens"
@@ -449,14 +473,14 @@ function beforeOf(
 ): GroupBefore {
   return {
     everyone: current.everyone,
-    providerGroup: current.providerGroup,
+    providerGroups: current.providerGroups,
     permissions: permissionsOf(capabilitiesOf(current)),
   }
 }
 
 /**
  * Save a group. The built-in one keeps its name and follows no provider
- * group. `allow` sees the group as it is with its row locked and throws
+ * groups. `allow` sees the group as it is with its row locked and throws
  * to refuse, so it never judges a copy someone has changed since. Null
  * when the group is gone.
  */
@@ -469,7 +493,7 @@ export async function updateGroup(
     const [current] = await tx
       .select({
         everyone: accessGroup.everyone,
-        providerGroup: accessGroup.providerGroup,
+        providerGroups: accessGroup.providerGroups,
         downloads: accessGroup.downloads,
         requests: accessGroup.requests,
         apiTokens: accessGroup.apiTokens,
@@ -483,17 +507,17 @@ export async function updateGroup(
     if (!current.everyone && (await nameTaken(tx, input.name, id))) {
       throw new GroupError(NAME_TAKEN)
     }
-    // The built-in group keeps its name and follows no provider group.
+    // The built-in group keeps its name and follows no provider groups.
     const named = current.everyone
       ? null
-      : { name: input.name, providerGroup: input.providerGroup || null }
+      : { name: input.name, providerGroups: input.providerGroups }
     await tx
       .update(accessGroup)
       .set({ ...named, ...policyColumns(input.policy), updatedAt: new Date() })
       .where(eq(accessGroup.id, id))
     await writePolicy(tx, id, input.policy)
     if (!current.everyone) {
-      await followProviderGroup(tx, id, input.providerGroup || null)
+      await followProviderGroups(tx, id, input.providerGroups)
     }
     return true
   })
@@ -510,7 +534,7 @@ export async function removeGroup(
     const [current] = await tx
       .select({
         everyone: accessGroup.everyone,
-        providerGroup: accessGroup.providerGroup,
+        providerGroups: accessGroup.providerGroups,
         downloads: accessGroup.downloads,
         requests: accessGroup.requests,
         apiTokens: accessGroup.apiTokens,
@@ -570,7 +594,34 @@ export async function setMemberships(
 }
 
 /**
- * The groups that follow one of the provider's group `names`, for
+ * Pure matching helper for which Matinee groups follow any of the provider's
+ * claimed group `names`, ignoring case and surrounding whitespace.
+ */
+export function matchProviderGroups(
+  groups: readonly {
+    id: string
+    everyone: boolean
+    providerGroups: readonly string[]
+  }[],
+  names: readonly string[],
+): string[] {
+  const wanted = new Set(
+    names.map((name) => name.trim().toLowerCase()).filter(Boolean),
+  )
+  if (wanted.size === 0) return []
+  return groups
+    .filter(
+      (group) =>
+        !group.everyone &&
+        group.providerGroups.some((name) =>
+          wanted.has(name.trim().toLowerCase()),
+        ),
+    )
+    .map((group) => group.id)
+}
+
+/**
+ * The groups that follow any of the provider's group `names`, for
  * `setMemberships` with the `provider` source. Names compare without
  * regard to case. From what `readAccess` read, so a remap of a group
  * waits for whoever writes the memberships.
@@ -579,14 +630,10 @@ export function groupsFollowingIn(
   state: AccessState,
   names: readonly string[],
 ): string[] {
-  const wanted = new Set(names.map((name) => name.trim().toLowerCase()))
-  return [...state.groups.values()]
-    .filter(
-      (group) =>
-        group.row.providerGroup !== null &&
-        wanted.has(group.row.providerGroup.trim().toLowerCase()),
-    )
-    .map((group) => group.row.id)
+  return matchProviderGroups(
+    [...state.groups.values()].map((group) => group.row),
+    names,
+  )
 }
 
 /** The groups an invite's account starts in. Read it before the invite is used up. */
@@ -601,11 +648,18 @@ export async function inviteGroupIds(
   return rows.map((row) => row.groupId)
 }
 
-/** The group names the provider sent for linked accounts, most accounts first. */
+/**
+ * The group names the active OIDC provider sent for linked accounts, most
+ * accounts first. Scoped to the active issuer so stale links from a previous
+ * provider don't pollute suggestions.
+ */
 export async function providerGroups(): Promise<ProviderGroup[]> {
+  const provider = await activeOidc()
+  if (!provider) return []
   const held = db
     .select({ name: sql<string>`unnest(${oidcAccount.groups})`.as("name") })
     .from(oidcAccount)
+    .where(atIssuer(provider.settings.issuerUrl))
     .as("held")
   const accounts = count()
   return db

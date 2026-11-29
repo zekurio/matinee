@@ -1,4 +1,4 @@
-import { UserAccess } from "./access"
+import { ProviderGroupList, UserAccess } from "./access"
 import { t } from "./schema"
 import { User } from "./schemas"
 import { Presence } from "./sessions"
@@ -32,6 +32,18 @@ export const OidcSettings = t.object({
    */
   groupsClaim: t.string(),
   /**
+   * Provider group names whose members receive the admin role on sign-in
+   * and refresh, including during first-run setup. Empty leaves admin role
+   * assignment to `roleClaim` and Matinee admins.
+   */
+  adminGroups: t.array(t.string()),
+  /**
+   * Provider group names allowed to sign in or create accounts. Empty allows
+   * any account authenticated by the provider. Members of `adminGroups` and
+   * accounts resolved as admin are always allowed.
+   */
+  allowedGroups: t.array(t.string()),
+  /**
    * Claim that holds an access override for the account, an object with
    * any of `libraries` (`"all"`, or a list of library names or ids),
    * `maxBitrate`, `transcode`, `downloads`, and `maxStreams`. Synced on
@@ -40,11 +52,20 @@ export const OidcSettings = t.object({
   policyClaim: t.string(),
   /** Create an account on first sign-in instead of only accepting links. */
   allowSignUp: t.boolean(),
+  /** Send visitors on /login straight to the provider unless ?local=1 is set. */
+  autoRedirect: t.boolean(),
+  /** Keep display name and linked account label in step with the provider. */
+  syncProfile: t.boolean(),
   /**
-   * Sign an account out everywhere once the provider refuses to refresh
-   * it, as it does for one it disabled or deleted. Off, the account keeps
-   * its sessions and what it last had. Either way this only reaches
-   * accounts the provider gave a refresh token, which takes the
+   * Redirect browser sign-out to the provider's `end_session_endpoint` when
+   * discovered, signing the account out of the provider as well.
+   */
+  rpInitiatedLogout: t.boolean(),
+  /**
+   * Sign an account out everywhere and revoke its API tokens once the
+   * provider refuses to refresh it, or removes it from `allowedGroups`. Off,
+   * the account keeps its sessions and what it last had. Either way this only
+   * reaches accounts the provider gave a refresh token, which takes the
    * `offline_access` scope.
    */
   signOutRefused: t.boolean(),
@@ -89,6 +110,11 @@ export const AdminAuthSettings = t.object({
   }),
   /** The redirect URI to register with the provider. */
   callbackUrl: t.string(),
+  /**
+   * The provider's `end_session_endpoint` from discovery metadata, or null if
+   * not discovered or not advertised.
+   */
+  endSessionEndpoint: t.string().nullable(),
   /** Whether sign-in works: enabled, with an issuer and client ID. */
   active: t.boolean(),
   /** Accounts with a linked sign-in and no passkey. */
@@ -113,6 +139,9 @@ export const OidcSettingsInput = t
   .object({
     enabled: t.boolean(),
     allowSignUp: t.boolean(),
+    autoRedirect: t.boolean(),
+    syncProfile: t.boolean(),
+    rpInitiatedLogout: t.boolean(),
     signOutRefused: t.boolean(),
     displayName: text(64),
     /**
@@ -132,6 +161,8 @@ export const OidcSettingsInput = t
     nameClaim: text(128),
     roleClaim: text(128),
     groupsClaim: text(128),
+    adminGroups: ProviderGroupList,
+    allowedGroups: ProviderGroupList,
     policyClaim: text(128),
     /**
      * A new secret, bound to the issuer and client ID saved with it. Null

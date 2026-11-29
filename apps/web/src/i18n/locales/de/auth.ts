@@ -8,6 +8,7 @@ export default {
   "auth.signIn.title": "Bei Matinee anmelden",
   "auth.signIn.passkey": "Mit Passkey anmelden",
   "auth.signIn.oidc": "Weiter mit {provider}",
+  "auth.signIn.redirecting": "Weiterleitung zu {provider}…",
   "auth.signIn.errorHint":
     "Nutze einen Passkey dieses Servers oder bitte den Admin um Zugang.",
   "auth.signIn.errorHintSso": "Bitte den Admin um Zugang.",

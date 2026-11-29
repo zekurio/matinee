@@ -198,12 +198,13 @@ export default defineMessages("access", {
     "Every account is in this group. Take its libraries away to make access opt-in, then open them through other groups. Its limits then count only for accounts no group opens anything for.",
   "access.group.name": "Name",
   "access.group.namePlaceholder": "Family",
-  "access.group.providerGroup": "Provider group",
+  "access.group.providerGroup": "Provider groups",
   "access.group.providerGroupPlaceholder": "None",
   "access.group.providerGroupHint":
-    "Accounts in this provider group join at sign-in and leave when removed there.",
+    "Accounts in any of these provider groups join at sign-in and leave when removed there.",
   "access.group.providerGroupHintNoClaim":
     "No provider groups yet. Set the groups claim under Settings → Authentication.",
+  "access.group.addProviderGroup": "Add {name}",
   // How many linked accounts the provider has in a group it sent.
   "access.group.providerAccounts": plural({
     one: "{count} account",

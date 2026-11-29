@@ -53,6 +53,7 @@ export default defineMessages("validation", {
   "validation.bitrateLimit": "Pick a limit of at least 1 Mbps.",
   "validation.streamLimit": "Allow at least one stream.",
   "validation.groupName": "Give the group a name.",
+  "validation.providerGroupName": "Enter a provider group name.",
   "validation.max256": "Use at most 256 characters.",
 
   // network.ts: the network settings.

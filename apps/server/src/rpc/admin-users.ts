@@ -23,6 +23,7 @@ import {
   groupPermissionsIn,
   manualGroupIdsIn,
   overrideOf,
+  providerGroupIdsIn,
   readAccess,
   setMemberships,
 } from "../access/groups"
@@ -30,6 +31,9 @@ import { overridePermissions } from "../access/policy"
 import { can, type Viewer } from "../access/viewer"
 import { revokeUserApiTokens } from "../auth/api-tokens"
 import { deleteAvatarFile } from "../auth/avatars"
+import { clearProviderAccess, OidcError } from "../auth/oidc-accounts"
+import { syncUserOidcAccount } from "../auth/oidc-refresh"
+import { passkeysEnabled } from "../auth/passkey-settings"
 import {
   deleteUserSessions,
   presenceOf,
@@ -37,7 +41,12 @@ import {
   sessionIdOf,
   signOut,
 } from "../auth/session"
-import { lockUsers, otherAdminCanSignIn, type Tx } from "../auth/users"
+import {
+  lockUsers,
+  otherAdminCanSignIn,
+  signInMethods,
+  type Tx,
+} from "../auth/users"
 import { db } from "../db"
 import { log } from "../log"
 import { authed, badRequest, forbidden, notFound, requireOwn } from "./base"
@@ -351,4 +360,79 @@ export const adminUsers = {
       return { revoked }
     },
   ),
+
+  unlinkOidc: authed.admin.users.unlinkOidc.handler(
+    async ({ context, input }) => {
+      const row = await db.transaction(async (tx) => {
+        const { target, actor, state } = await lockedUser(
+          tx,
+          input.id,
+          context.user,
+          "adminUser.update",
+        )
+        requirePeer(actor, target)
+        const [linked] = await tx
+          .select({ id: oidcAccount.id })
+          .from(oidcAccount)
+          .where(eq(oidcAccount.userId, target.id))
+          .limit(1)
+        if (!linked) throw notFound("No account is linked.")
+        const providerOverride =
+          target.accessOverrideSource === "provider"
+            ? overridePermissions(overrideOf(target))
+            : { allow: [], deny: [] }
+        requireOwn(actor, [
+          ...groupPermissionsIn(state, providerGroupIdsIn(state, target.id)),
+          ...providerOverride.allow,
+          ...providerOverride.deny,
+        ])
+        const methods = await signInMethods(target.id, tx)
+        if (methods.linked > 0 && methods.passkeys + methods.linked <= 1) {
+          const self = target.id === context.user.id
+          const passkeys = await passkeysEnabled()
+          if (self) {
+            throw badRequest(
+              passkeys
+                ? "Add another passkey or link an account before removing your last way to sign in."
+                : "Passkeys are off, so single sign-on is your only way to sign in. Keep it linked.",
+            )
+          }
+          throw badRequest(
+            passkeys
+              ? "Add a passkey before unlinking this account's only way to sign in."
+              : "Passkeys are off, so single sign-on is this account's only way to sign in.",
+          )
+        }
+        await clearProviderAccess(tx, target.id)
+        await tx.delete(oidcAccount).where(eq(oidcAccount.userId, target.id))
+        const [updated] = await tx
+          .select()
+          .from(user)
+          .where(eq(user.id, target.id))
+        if (!updated) throw notFound(USER_GONE)
+        return updated
+      })
+      forgetGroups()
+      log.info(
+        `${context.user.username} unlinked single sign-on from ${row.username}`,
+      )
+      return toAdminUser(row, context.user.id)
+    },
+  ),
+
+  syncOidc: authed.admin.users.syncOidc.handler(async ({ context, input }) => {
+    const [target] = await db.select().from(user).where(eq(user.id, input.id))
+    if (!target) throw notFound(USER_GONE)
+    requirePeer(context.user, target)
+    await syncUserOidcAccount(target.id).catch((cause: unknown) => {
+      if (cause instanceof OidcError) throw badRequest(cause.message)
+      throw cause
+    })
+    const [updated] = await db.select().from(user).where(eq(user.id, target.id))
+    if (!updated) throw notFound(USER_GONE)
+    log.info(
+      `${context.user.username} synced single sign-on claims for ${updated.username}`,
+    )
+    return toAdminUser(updated, context.user.id)
+  }),
 }

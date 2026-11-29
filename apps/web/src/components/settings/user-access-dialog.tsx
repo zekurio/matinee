@@ -52,6 +52,7 @@ import {
   areaLabel,
   bitrateLimitLabel,
   Fact,
+  formatList,
   levelLabel,
   librariesLabel,
   PolicyFacts,
@@ -672,10 +673,10 @@ function GroupSwitch(props: {
               title={props.group.name}
               checked={props.checked}
               hint={
-                props.group.providerGroup
+                props.group.providerGroups.length > 0
                   ? tr("access.user.groupFollows", {
                       provider: props.provider,
-                      group: props.group.providerGroup,
+                      group: formatList(props.group.providerGroups),
                     })
                   : undefined
               }

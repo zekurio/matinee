@@ -2,7 +2,12 @@ import type { AdminUser } from "@matinee/contracts"
 import { createSignal } from "solid-js"
 
 /** What the users panel asks about before it does it. */
-export type UserAction = "role" | "sign-out" | "revoke-tokens" | "delete"
+export type UserAction =
+  | "role"
+  | "sign-out"
+  | "revoke-tokens"
+  | "unlink-oidc"
+  | "delete"
 
 /**
  * The users panel's dialogs. Each panel makes its own, so one opened again

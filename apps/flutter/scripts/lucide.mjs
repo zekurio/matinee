@@ -113,6 +113,7 @@ const resources = {
   trash: "trash-2",
   tv: "tv",
   tvPlay: "tv-minimal-play",
+  unlink: "unlink",
   userRound: "user-round",
   users: "users",
   volume: "volume-2",

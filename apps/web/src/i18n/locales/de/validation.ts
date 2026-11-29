@@ -40,6 +40,7 @@ export default {
     "Nutze eine Adresse oder einen Bereich wie 192.168.0.0/16.",
   "validation.streamLimit": "Erlaube mindestens einen Stream.",
   "validation.groupName": "Gib der Gruppe einen Namen.",
+  "validation.providerGroupName": "Gib den Namen einer Anbietergruppe ein.",
   "validation.max256": "Verwende höchstens 256 Zeichen.",
   "validation.inviteToken": "Dieser Einladungslink ist unvollständig.",
 

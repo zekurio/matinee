@@ -194,6 +194,20 @@ export const adminContract = oc.tag("Admin").router({
     )
       .input(IdInput)
       .output(t.object({ revoked: t.number().int() })),
+    /**
+     * Unlink the user's single sign-on account and remove provider-assigned
+     * access. Fails when single sign-on is their only way to sign in.
+     */
+    unlinkOidc: post("/admin/users/{id}/oidc/unlink", "adminUser.update")
+      .input(IdInput)
+      .output(AdminUser),
+    /**
+     * Refresh the user's claims from the single sign-on provider now, using
+     * their stored refresh token.
+     */
+    syncOidc: post("/admin/users/{id}/oidc/sync", "adminUser.update")
+      .input(IdInput)
+      .output(AdminUser),
   },
   /**
    * Access groups: which libraries an account opens and how the server

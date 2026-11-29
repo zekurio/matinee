@@ -358,8 +358,11 @@ final class AuthApi {
   }
 
   /// `POST /auth/sign-out`
-  Future<void> signOut() {
-    return _transport.send('POST', ['auth', 'sign-out']);
+  Future<AuthSignOutOutput> signOut() {
+    return _transport.call('POST', [
+      'auth',
+      'sign-out',
+    ], AuthSignOutOutput.fromJson);
   }
 
   /// `POST /auth/setup/unlock`
@@ -2382,12 +2385,12 @@ final class AdminGroupsApi {
   /// `POST /admin/groups`
   Future<AdminGroupsCreateOutput> create({
     required String name,
-    required String? providerGroup,
+    required List<String> providerGroups,
     required AccessPolicy policy,
   }) {
     final input = AdminGroupsCreateInput(
       name: name,
-      providerGroup: providerGroup,
+      providerGroups: providerGroups,
       policy: policy,
     );
     final body = JsonBody(input.toJson());
@@ -2404,12 +2407,12 @@ final class AdminGroupsApi {
   Future<AdminGroupsUpdateOutput> update(
     String id, {
     required String name,
-    required String? providerGroup,
+    required List<String> providerGroups,
     required AccessPolicy policy,
   }) {
     final input = AdminGroupsUpdateInput(
       name: name,
-      providerGroup: providerGroup,
+      providerGroups: providerGroups,
       policy: policy,
     );
     final body = JsonBody(input.toJson());
@@ -2754,5 +2757,29 @@ final class AdminUsersApi {
       'api-tokens',
       'revoke',
     ], AdminUsersRevokeApiTokensOutput.fromJson);
+  }
+
+  /// The account needs the `adminUser.update` permission, and so does an API token.
+  /// `POST /admin/users/{id}/oidc/unlink`
+  Future<AdminUser> unlinkOidc(String id) {
+    return _transport.call('POST', [
+      'admin',
+      'users',
+      id,
+      'oidc',
+      'unlink',
+    ], AdminUser.fromJson);
+  }
+
+  /// The account needs the `adminUser.update` permission, and so does an API token.
+  /// `POST /admin/users/{id}/oidc/sync`
+  Future<AdminUser> syncOidc(String id) {
+    return _transport.call('POST', [
+      'admin',
+      'users',
+      id,
+      'oidc',
+      'sync',
+    ], AdminUser.fromJson);
   }
 }
