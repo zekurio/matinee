@@ -44,7 +44,11 @@ let
   jdk = pkgs.jdk21;
 in
 {
-  flutter = pkgs.mkShell {
+  # Flutter's wrapper appends its own clang, cmake, and ninja with
+  # `--suffix PATH`. On non-NixOS Linux hosts (like Ubuntu CI runners)
+  # `/usr/bin/clang++` sits ahead of that suffix and fails to link against
+  # the shell's Nix libraries, so put Nix's clang, cmake, and ninja first.
+  flutter = (pkgs.mkShell.override { stdenv = pkgs.clangStdenv; }) {
     name = "matinee-flutter";
     packages = [
       pkgs.flutter
@@ -53,10 +57,12 @@ in
       pkgs.just
       pkgs.nodejs_24
       pkgs.pkg-config
+      pkgs.cmake
+      pkgs.ninja
     ];
     # The Linux build: libmpv plays video into an OpenGL texture, and
     # libsecret keeps the session token in the keyring. Flutter's wrapper
-    # brings GTK, CMake, and Clang.
+    # brings GTK through PKG_CONFIG_PATH.
     buildInputs = [
       pkgs.mpv-unwrapped
       pkgs.libsecret
