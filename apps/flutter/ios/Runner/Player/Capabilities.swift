@@ -35,9 +35,14 @@ enum Capabilities {
       ("eac3", kAudioFormatEnhancedAC3), ("flac", kAudioFormatFLAC), ("alac", kAudioFormatAppleLossless),
       ("opus", kAudioFormatOpus),
     ]
+    #if os(macOS)
+      let dolbyVision = AVPlayer.eligibleForHDRPlayback
+    #else
+      let dolbyVision = AVPlayer.availableHDRModes.contains(.dolbyVision)
+    #endif
     return CodecCapabilitiesMessage(
       video: video, audio: audio.filter { formats.contains($0.1) }.map(\.0),
-      dolbyVision: AVPlayer.availableHDRModes.contains(.dolbyVision))
+      dolbyVision: dolbyVision)
   }()
 
   /// VideoToolbox answers for the hardware, which the simulator has none

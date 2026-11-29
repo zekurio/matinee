@@ -31,6 +31,7 @@ class MpvVideoChannel {
 
  private:
   class Session;
+  static void OnTextureUnregistered(void* user_data);
 
   void HandleCreate(
       const flutter::EncodableValue* arguments,

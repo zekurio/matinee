@@ -897,13 +897,9 @@ class MpvVideoChannel::Session {
   std::shared_ptr<PixelFrame> front_frame_;
 };
 
-namespace {
-
-void OnTextureUnregistered(void* user_data) {
-  delete static_cast<std::shared_ptr<MpvVideoChannel::Session>*>(user_data);
+void MpvVideoChannel::OnTextureUnregistered(void* user_data) {
+  delete static_cast<std::shared_ptr<Session>*>(user_data);
 }
-
-}  // namespace
 
 MpvVideoChannel::MpvVideoChannel(flutter::FlutterEngine* engine)
     : engine_(engine) {
