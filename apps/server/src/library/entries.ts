@@ -13,6 +13,9 @@ const SYSTEM_FOLDERS = new Set([
   "lost+found",
 ])
 
+// Files that tell scans to skip a directory or matching paths below it.
+const IGNORE_FILES = new Set([".ignore", ".nomedia"])
+
 /** Extensions of subtitle files. `sup` (PGS) and `idx` (VobSub) are pictures. */
 const SUBTITLE_FORMATS = new Set(["srt", "vtt", "ass", "ssa", "sup", "idx"])
 // Folders beside a video that hold its subtitles, in lower case.
@@ -21,6 +24,11 @@ const SUBTITLE_FOLDERS = new Set(["subs", "subtitles"])
 /** Entries scans and the watcher skip: hidden ones and system folders. */
 export function isIgnored(name: string): boolean {
   return name.startsWith(".") || SYSTEM_FOLDERS.has(name.toLowerCase())
+}
+
+/** True for `.ignore` and `.nomedia`, which control what a scan skips. */
+export function isIgnoreFile(name: string): boolean {
+  return IGNORE_FILES.has(name.toLowerCase())
 }
 
 export function subtitleFormat(name: string): string | null {

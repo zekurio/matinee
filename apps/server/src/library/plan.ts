@@ -6,7 +6,8 @@ import { and, type Column, count, eq, sql } from "drizzle-orm"
 
 import { db } from "../db"
 import { log } from "../log"
-import { isIgnored, subtitleOwnerFolder } from "./entries"
+import { isIgnoreFile, isIgnored, subtitleOwnerFolder } from "./entries"
+import type { IgnoreLayer } from "./ignore"
 import {
   addTarget,
   errorCode,
@@ -30,6 +31,8 @@ export type WalkState = {
   notEntered: Set<string>
   /** Folders the walk listed in full, for the subtitles of their videos. */
   listed: Map<string, Listing>
+  /** Active `.ignore` layers at each walked directory, for sidecar lookups. */
+  ignoreLayers: Map<string, readonly IgnoreLayer[]>
 }
 
 export function newWalkState(): WalkState {
@@ -38,6 +41,7 @@ export function newWalkState(): WalkState {
     unreadable: new Set(),
     notEntered: new Set(),
     listed: new Map(),
+    ignoreLayers: new Map(),
   }
 }
 
@@ -73,7 +77,7 @@ async function offlineFiles(
   let empty = true
   try {
     for await (const entry of await opendir(folder.path)) {
-      if (isIgnored(entry.name)) continue
+      if (isIgnored(entry.name) && !isIgnoreFile(entry.name)) continue
       empty = false
       break
     }

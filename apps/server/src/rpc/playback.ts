@@ -1,11 +1,5 @@
 import type { FeaturedTitle } from "@matinee/contracts"
-import {
-  mediaItem,
-  type MediaItemRow,
-  title,
-  type TitleRow,
-  watchProgress,
-} from "@matinee/db"
+import { mediaItem, title, type TitleRow, watchProgress } from "@matinee/db"
 import {
   and,
   asc,
@@ -37,7 +31,6 @@ import {
 import { anyOf, arg, db } from "../db"
 import { releaseSession } from "../media/hls"
 import {
-  episodeOf,
   episodeOrder,
   inSeason,
   isMainFile,
@@ -56,6 +49,12 @@ import { holdPresence } from "../stats/presence"
 import { sessionStream } from "../stats/queries"
 import { recordOfflinePlay, recordReport } from "../stats/sessions"
 import { authed, notFound } from "./base"
+import {
+  findNextUp,
+  NEXT_UP_PAGE_SIZE,
+  pathDepth,
+  UNNUMBERED_POSITION,
+} from "./next-up"
 import { seekPlayback, startPlayback } from "./playback-start"
 
 // Titles rated at least this, out of 10, can be featured on Home.
@@ -98,11 +97,11 @@ async function saveProgress(
     })
 }
 
-// Files without numbers sort after the numbered ones.
-const LAST = 2147483647
+// How many folders deep a file sits in its library, matching `episodeOrder`.
+const pathDepthSql = sql`length(${mediaItem.relativePath}) - length(replace(${mediaItem.relativePath}, '/', ''))`
 
-/** A file's place in its title: season, episode, then path. */
-const position = sql`(coalesce(${mediaItem.seasonNumber}, ${LAST}), coalesce(${mediaItem.episodeNumber}, ${LAST}), ${mediaItem.relativePath})`
+/** A file's place in its title: season, episode, depth, path, then id. */
+const position = sql`(coalesce(${mediaItem.seasonNumber}, ${UNNUMBERED_POSITION}), coalesce(${mediaItem.episodeNumber}, ${UNNUMBERED_POSITION}), ${pathDepthSql}, ${mediaItem.relativePath}, ${mediaItem.id})`
 
 export const playback = {
   start: startPlayback,
@@ -294,6 +293,7 @@ const inProgress = db
 // goes on from the episode before them.
 const lastFinished = db
   .selectDistinctOn([mediaItem.titleId], {
+    id: mediaItem.id,
     titleId: mediaItem.titleId,
     seasonNumber: mediaItem.seasonNumber,
     episodeNumber: mediaItem.episodeNumber,
@@ -317,41 +317,52 @@ const lastFinished = db
     mediaItem.titleId,
     desc(watchProgress.updatedAt),
     ...reverseEpisodeOrder,
+    desc(mediaItem.id),
   )
   .prepare("last_finished")
 
-// The episodes after a position in a title, less hidden specials. A few
-// extra skip over any the user already watched or started, and other
-// versions of the one at the position.
-// ACCESS: Files are keyed by a visible title from lastFinished.
+// Main files after a cursor in episode order, with the viewer's watch state.
+// Paged by `findNextUp` with no upper cap so any number of watched or
+// alternate-version files in between are skipped cleanly.
 const filesAfter = db
-  .select()
+  .select({
+    id: mediaItem.id,
+    seasonNumber: mediaItem.seasonNumber,
+    episodeNumber: mediaItem.episodeNumber,
+    relativePath: mediaItem.relativePath,
+    completed: watchProgress.completed,
+  })
   .from(mediaItem)
+  .leftJoin(
+    watchProgress,
+    and(
+      eq(watchProgress.mediaItemId, mediaItem.id),
+      eq(watchProgress.userId, arg("userId")),
+    ),
+  )
   .where(
     and(
+      inLibrariesArg(mediaItem.libraryId),
       eq(mediaItem.titleId, arg("titleId")),
-      sql`${position} > (${arg("season")}::int, ${arg("episode")}::int, ${arg("path")}::text)`,
+      sql`${position} > (${arg("season")}::int, ${arg("episode")}::int, ${arg("depth")}::int, ${arg("path")}::text, ${arg("id")}::uuid)`,
       isMainFile,
       shownFilesArg,
     ),
   )
-  .orderBy(...episodeOrder)
-  .limit(10)
+  .orderBy(...episodeOrder, asc(mediaItem.id))
+  .limit(arg("limit"))
   .prepare("files_after")
 
-const startedOf = db
-  .select({
-    id: watchProgress.mediaItemId,
-    completed: watchProgress.completed,
-  })
-  .from(watchProgress)
+const nextUpItems = db
+  .select()
+  .from(mediaItem)
   .where(
     and(
-      eq(watchProgress.userId, arg("userId")),
-      anyOf(watchProgress.mediaItemId, arg("ids"), "uuid"),
+      inLibrariesArg(mediaItem.libraryId),
+      anyOf(mediaItem.id, arg("ids"), "uuid"),
     ),
   )
-  .prepare("started_of")
+  .prepare("next_up_items")
 
 export const home = {
   continueWatching: authed.home.continueWatching.handler(
@@ -370,15 +381,25 @@ export const home = {
   ),
 
   nextUp: authed.home.nextUp.handler(async ({ context, input }) => {
-    const next = []
+    const nextIds: string[] = []
     const lastWatched = new Map<string, Date>()
     for await (const show of watchedShows(context.user)) {
-      if (next.length >= input.limit) break
-      if (!show.next) continue
-      next.push(show.next)
-      lastWatched.set(show.next.id, show.lastWatchedAt)
+      if (nextIds.length >= input.limit) break
+      if (!show.nextId) continue
+      nextIds.push(show.nextId)
+      lastWatched.set(show.nextId, show.lastWatchedAt)
     }
-    const items = await publicItems(next, context.user.id)
+    if (nextIds.length === 0) return []
+    const rows = await nextUpItems.execute({
+      ...libraryArgs(context.user),
+      ids: nextIds,
+    })
+    const byId = new Map(rows.map((row) => [row.id, row]))
+    const ordered = nextIds.flatMap((id) => {
+      const row = byId.get(id)
+      return row ? [row] : []
+    })
+    const items = await publicItems(ordered, context.user.id)
     return items.map((item) => ({
       item,
       // Every candidate above has its show's timestamp.
@@ -471,7 +492,7 @@ export const home = {
 }
 
 /**
- * The shows the viewer is watching, latest first, each with the file
+ * The shows the viewer is watching, latest first, each with the file id
  * after the last one they finished: the next one they haven't started,
  * or null when that one is in progress (it's under "continue watching")
  * or they've watched every file after it.
@@ -479,52 +500,39 @@ export const home = {
 async function* watchedShows(viewer: Viewer): AsyncGenerator<{
   titleId: string
   lastWatchedAt: Date
-  next: MediaItemRow | null
+  nextId: string | null
 }> {
+  const libs = libraryArgs(viewer)
   const finished = await lastFinished.execute({
     userId: viewer.id,
     specials: viewer.showSpecials,
-    ...libraryArgs(viewer),
+    ...libs,
   })
   finished.sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime())
   for (const row of finished) {
     if (!row.titleId) continue
-    const candidates = await filesAfter.execute({
-      titleId: row.titleId,
-      season: row.seasonNumber ?? LAST,
-      episode: row.episodeNumber ?? LAST,
-      path: row.relativePath,
-      specials: viewer.showSpecials,
-    })
-    const started = candidates.length
-      ? await startedOf.execute({
+    const titleId = row.titleId
+    const next = await findNextUp(
+      row,
+      (cursor, limit) =>
+        filesAfter.execute({
+          ...libs,
           userId: viewer.id,
-          ids: candidates.map((candidate) => candidate.id),
-        })
-      : []
-    const state = new Map(started.map((s) => [s.id, s.completed]))
-    // An episode is watched when any version of it is, and started when
-    // any is started.
-    const episodes = new Map<string, boolean>()
-    for (const candidate of candidates) {
-      const completed = state.get(candidate.id)
-      if (completed === undefined) continue
-      const key = episodeOf(candidate)
-      episodes.set(key, completed || episodes.get(key) === true)
-    }
-    const sameEpisode = (file: MediaItemRow) =>
-      row.seasonNumber !== null &&
-      row.episodeNumber !== null &&
-      file.seasonNumber === row.seasonNumber &&
-      file.episodeNumber === row.episodeNumber
-    const next = candidates.find(
-      (candidate) =>
-        !sameEpisode(candidate) && episodes.get(episodeOf(candidate)) !== true,
+          titleId,
+          season: cursor.seasonNumber ?? UNNUMBERED_POSITION,
+          episode: cursor.episodeNumber ?? UNNUMBERED_POSITION,
+          depth: pathDepth(cursor.relativePath),
+          path: cursor.relativePath,
+          id: cursor.id,
+          specials: viewer.showSpecials,
+          limit,
+        }),
+      { pageSize: NEXT_UP_PAGE_SIZE, showSpecials: viewer.showSpecials },
     )
     yield {
-      titleId: row.titleId,
+      titleId,
       lastWatchedAt: row.updatedAt,
-      next: next && !episodes.has(episodeOf(next)) ? next : null,
+      nextId: next?.id ?? null,
     }
   }
 }

@@ -8,6 +8,7 @@ import { db } from "../db"
 import { log } from "../log"
 import { languageFromName, languageTag } from "../media/language"
 import { isIgnored, isSubtitleFolder, subtitleFormat } from "./entries"
+import { type IgnoreLayer, isEntryIgnored, readDirectoryIgnore } from "./ignore"
 import { below, directlyIn, type Listing, type WalkState } from "./plan"
 import { errorCode, isInside, type Targets } from "./targets"
 
@@ -81,6 +82,7 @@ function parseSidecarName(rest: string): SidecarInfo {
 async function readListing(
   dir: string,
   unreadable: Set<string>,
+  ignoreLayers: Map<string, readonly IgnoreLayer[]>,
 ): Promise<Listing | null> {
   let entries
   try {
@@ -92,20 +94,33 @@ async function readListing(
     unreadable.add(dir)
     return null
   }
+  const here = await readDirectoryIgnore(dir, entries)
+  if (here.kind === "error") {
+    unreadable.add(dir)
+    return null
+  }
+  if (here.kind === "skip-all") return { subtitles: [], folders: [] }
+  const parentLayers = ignoreLayers.get(dirname(dir)) ?? []
+  const activeLayers =
+    here.kind === "rules" ? [...parentLayers, here.layer] : parentLayers
+  ignoreLayers.set(dir, activeLayers)
+
   const listing: Listing = { subtitles: [], folders: [] }
   for (const entry of entries) {
     if (isIgnored(entry.name)) continue
+    const path = join(dir, entry.name)
     let isDir = entry.isDirectory()
     let isFile = entry.isFile()
     if (entry.isSymbolicLink()) {
-      const target = await stat(join(dir, entry.name)).catch(() => null)
+      const target = await stat(path).catch(() => null)
       if (!target) {
-        unreadable.add(join(dir, entry.name))
+        if (!isEntryIgnored(activeLayers, path, false)) unreadable.add(path)
         continue
       }
       isDir = target.isDirectory()
       isFile = target.isFile()
     }
+    if (isEntryIgnored(activeLayers, path, isDir)) continue
     if (isDir) listing.folders.push(entry.name)
     else if (isFile && subtitleFormat(entry.name)) {
       listing.subtitles.push(entry.name)
@@ -321,7 +336,7 @@ export async function syncSidecars(
     if (state.unreadable.has(dir)) return Promise.resolve(null)
     let listing = extra.get(dir)
     if (!listing) {
-      listing = readListing(dir, state.unreadable)
+      listing = readListing(dir, state.unreadable, state.ignoreLayers)
       extra.set(dir, listing)
     }
     return listing

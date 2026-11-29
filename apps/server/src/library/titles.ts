@@ -39,6 +39,66 @@ const EXTRAS = new Map<string, ExtraRole>([
   ["trailers", "trailer"],
 ])
 
+// Unambiguous Plex/Jellyfin filename suffixes recognized with `-`, `_`, or `.`.
+const UNAMBIGUOUS_SUFFIX_ROLES = new Map<string, ExtraRole>([
+  ["trailer", "trailer"],
+  ["behindthescenes", "behind_the_scenes"],
+  ["behind-the-scenes", "behind_the_scenes"],
+  ["behind_the_scenes", "behind_the_scenes"],
+  ["deletedscene", "deleted_scene"],
+  ["deletedscenes", "deleted_scene"],
+  ["deleted-scene", "deleted_scene"],
+  ["deleted-scenes", "deleted_scene"],
+  ["deleted_scene", "deleted_scene"],
+  ["deleted_scenes", "deleted_scene"],
+  ["featurette", "featurette"],
+  ["sample", "sample"],
+])
+
+// Common English words that Plex/Jellyfin use as `-suffix` tags; handled with
+// extra care so titles like `The.Big.Short` or `Show.S01E05.The.Interview`
+// stay `"main"`.
+const WORD_SUFFIX_ROLES = new Map<string, ExtraRole>([
+  ["deleted", "deleted_scene"],
+  ["interview", "interview"],
+  ["scene", "scene"],
+  ["clip", "scene"],
+  ["short", "short"],
+  ["extra", "other"],
+  ["other", "other"],
+])
+
+// Tested first so multi-word tags like `-deleted-scene` never fall through to `-scene`.
+const UNAMBIGUOUS_SUFFIX =
+  /^(.*\S)([-_.])(behind[-_]?the[-_]?scenes|deleted[-_]?scenes?|featurette|trailer|sample)$/i
+const WORD_SUFFIX =
+  /^(.*\S)([-_.])(deleted|interview|scene|clip|short|extra|other)$/i
+
+type SuffixMatch = {
+  role: ExtraRole
+  base: string
+  sep: string
+  unambiguous: boolean
+}
+
+function parseExtraSuffix(fileStem: string): SuffixMatch | null {
+  const clear = UNAMBIGUOUS_SUFFIX.exec(fileStem)
+  if (clear?.[1] && clear[2] && clear[3]) {
+    const role = UNAMBIGUOUS_SUFFIX_ROLES.get(clear[3].toLowerCase())
+    if (role) {
+      return { role, base: clear[1], sep: clear[2], unambiguous: true }
+    }
+  }
+  const word = WORD_SUFFIX.exec(fileStem)
+  if (word?.[1] && word[2] && word[3]) {
+    const role = WORD_SUFFIX_ROLES.get(word[3].toLowerCase())
+    if (role) {
+      return { role, base: word[1], sep: word[2], unambiguous: false }
+    }
+  }
+  return null
+}
+
 // `{edition-Director's Cut}` as Plex and Radarr write it, or
 // `[edition-Extended]`.
 const EDITION = /\{edition-([^}]*)\}|\[edition-([^\]]*)\]/i
@@ -62,7 +122,11 @@ export function localName(path: string, kind: TitleKind): ParsedName {
   return parseName(base || stem(last))
 }
 
-type Place = { folder: string; role: MediaItemRole }
+type Place = {
+  folder: string
+  role: MediaItemRole
+  fromSubfolder: boolean
+}
 
 /**
  * The folder a file's title lives in and what the file is to it. Files in
@@ -80,7 +144,10 @@ function placeOf(relativePath: string): Place {
     role ??= extra
     folder = dirname(folder)
   }
-  return { folder, role: (folder !== "." && role) || "main" }
+  if (folder !== "." && role !== undefined) {
+    return { folder, role, fromSubfolder: true }
+  }
+  return { folder, role: "main", fromSubfolder: false }
 }
 
 // Lowercase letters and digits only, so `Dune: Part Two` and
@@ -92,19 +159,129 @@ function normalized(name: string): string {
     .replace(/[^\p{L}\p{N}]+/gu, "")
 }
 
-/**
- * True when `file` names the movie `folder` does: the same name and, when
- * both give a year, the same year. Then it's one version of that movie.
- */
-function sameMovie(folder: string, file: string): boolean {
-  const movie = parseName(basename(folder))
-  const version = parseName(stem(basename(file)).replace(EDITION, " "))
+type MovieIdentity = { norm: string; year: number | null }
+
+function movieIdentity(raw: string): MovieIdentity {
+  const parsed = parseName(raw.replace(EDITION, " "))
+  return { norm: normalized(parsed.name), year: parsed.year }
+}
+
+function sameMovieIdentity(a: MovieIdentity, b: MovieIdentity): boolean {
   return (
-    normalized(movie.name) === normalized(version.name) &&
-    (movie.year === null ||
-      version.year === null ||
-      movie.year === version.year)
+    a.norm === b.norm &&
+    (a.year === null || b.year === null || a.year === b.year)
   )
+}
+
+type CandidateFile = Place & {
+  path: string
+  fileStem: string
+  suffix: SuffixMatch | null
+}
+
+/**
+ * True when a filename suffix is structurally eligible to mark an extra for
+ * `file`, before checking whether the folder/show has a main file beside it.
+ */
+function suffixEligible(
+  file: CandidateFile,
+  kind: TitleKind,
+  folderId: MovieIdentity | null,
+): boolean {
+  const { suffix } = file
+  if (!suffix) return false
+
+  // If the full stem matches the movie folder's title while the stem without
+  // the suffix does not (e.g. `The Interview (2014)/The-Interview.mkv`), the
+  // trailing word is part of the movie's own title, not an extra tag.
+  if (
+    kind === "movie" &&
+    folderId &&
+    sameMovieIdentity(folderId, movieIdentity(file.fileStem)) &&
+    !sameMovieIdentity(folderId, movieIdentity(suffix.base))
+  ) {
+    return false
+  }
+
+  if (suffix.unambiguous) return true
+  if (suffix.sep === "-") return true
+  // For `_` or `.` on common words, accept only when the separator isn't
+  // already acting as the word separator (e.g. `Dune (2021)_interview`), or
+  // when the base stem matches the movie folder (`Dune.2021.interview`).
+  if (suffix.base.includes(" ") && !suffix.base.includes(suffix.sep)) {
+    return true
+  }
+  return (
+    kind === "movie" &&
+    folderId !== null &&
+    sameMovieIdentity(folderId, movieIdentity(suffix.base))
+  )
+}
+
+type MovieGroup = MovieIdentity & { paths: string[] }
+
+/**
+ * Partition main movie files inside one folder into order-independent version
+ * groups by normalized title and year (ignoring `{edition-...}`). Remakes with
+ * different years stay separate; a yearless version joins a sole year of the
+ * same title (or the folder's year when multiple years exist).
+ */
+function partitionMovies(
+  paths: readonly string[],
+  folderId: MovieIdentity | null,
+): MovieGroup[] {
+  const byNorm = new Map<string, { path: string; year: number | null }[]>()
+  for (const path of paths) {
+    const id = movieIdentity(stem(basename(path)))
+    const bucket = byNorm.get(id.norm)
+    if (bucket) bucket.push({ path, year: id.year })
+    else byNorm.set(id.norm, [{ path, year: id.year }])
+  }
+
+  const groups: MovieGroup[] = []
+  for (const [norm, entries] of byNorm) {
+    const years = new Set(
+      entries.flatMap((entry) => (entry.year !== null ? [entry.year] : [])),
+    )
+    if (years.size <= 1) {
+      const [onlyYear] = years
+      groups.push({
+        norm,
+        year: onlyYear ?? null,
+        paths: entries.map((entry) => entry.path),
+      })
+      continue
+    }
+
+    const byYear = new Map<number | null, string[]>()
+    for (const year of years) byYear.set(year, [])
+    const fallbackYear =
+      folderId &&
+      folderId.norm === norm &&
+      folderId.year !== null &&
+      years.has(folderId.year)
+        ? folderId.year
+        : null
+    for (const entry of entries) {
+      const targetYear = entry.year ?? fallbackYear
+      const list = byYear.get(targetYear)
+      if (list) list.push(entry.path)
+      else byYear.set(targetYear, [entry.path])
+    }
+    for (const [year, groupPaths] of byYear) {
+      if (groupPaths.length > 0) groups.push({ norm, year, paths: groupPaths })
+    }
+  }
+
+  return groups
+}
+
+function firstSorted(paths: readonly string[]): string {
+  let best = paths[0] ?? ""
+  for (const path of paths) {
+    if (path < best) best = path
+  }
+  return best
 }
 
 /** Where a scan puts a file: its title's path, role, cut, and numbers. */
@@ -118,50 +295,175 @@ export type Placement = {
 
 /**
  * Group a library's files, by their paths relative to its folder, into
- * titles. A show is its top-level folder. A movie is its folder when every
- * feature in it is a version of the movie the folder names, else the
- * file, so a folder of unrelated movies doesn't turn into one. Extras go
- * with the title above their folder and have no episode numbers.
+ * titles. A show is its top-level folder. A movie folder groups matching
+ * versions together under the folder's title (with its extras), while
+ * unrelated movies in the same folder become their own titles without
+ * splitting a multi-version movie. Extras come from extras subfolders or
+ * Plex/Jellyfin filename suffixes and have no episode numbers.
  */
 export function placeFiles(
   relativePaths: readonly string[],
   kind: TitleKind,
 ): Placement[] {
-  const files = relativePaths.map((path) => ({ path, ...placeOf(path) }))
-  const features = new Map<string, string[]>()
-  for (const file of files) {
-    if (kind !== "movie" || file.role !== "main") continue
-    const paths = features.get(file.folder) ?? []
-    paths.push(file.path)
-    features.set(file.folder, paths)
+  const candidates: CandidateFile[] = relativePaths.map((path) => {
+    const place = placeOf(path)
+    const fileStem = stem(basename(path))
+    const suffix = place.fromSubfolder ? null : parseExtraSuffix(fileStem)
+    return { path, fileStem, suffix, ...place }
+  })
+
+  const folderIds = new Map<string, MovieIdentity>()
+  const folderIdOf = (folder: string): MovieIdentity | null => {
+    if (folder === ".") return null
+    let id = folderIds.get(folder)
+    if (!id) {
+      id = movieIdentity(basename(folder))
+      folderIds.set(folder, id)
+    }
+    return id
   }
-  const oneMovie = new Map(
-    [...features].map(([folder, paths]) => [
-      folder,
-      paths.length === 1 || paths.every((path) => sameMovie(folder, path)),
-    ]),
+
+  // First pass: find which folders/shows have at least one clear main file, so
+  // ambiguous word suffixes (`-interview`, `-short`, etc.) don't turn a lone
+  // video into an extra unless its base clearly names the title or episode.
+  const eligible = candidates.map((file) =>
+    suffixEligible(file, kind, folderIdOf(file.folder)),
   )
-  return files.map(({ path, folder, role }) => {
-    const edition = parseEdition(stem(basename(path)))
-    if (kind === "show") {
-      const numbers = role === "main" ? episodeNumbers(path) : null
+  const containersWithMain = new Set<string>()
+  candidates.forEach((file, i) => {
+    if (file.fromSubfolder || eligible[i]) return
+    containersWithMain.add(
+      kind === "show" ? topLevelKey(file.path) : file.folder,
+    )
+  })
+
+  const resolved = candidates.map((file, i): CandidateFile => {
+    if (file.fromSubfolder || !eligible[i] || !file.suffix) {
+      return file
+    }
+    if (file.suffix.unambiguous) {
+      return { ...file, role: file.suffix.role }
+    }
+    const container = kind === "show" ? topLevelKey(file.path) : file.folder
+    if (containersWithMain.has(container)) {
+      return { ...file, role: file.suffix.role }
+    }
+    if (kind === "movie") {
+      const folderId = folderIdOf(file.folder)
+      if (
+        folderId &&
+        sameMovieIdentity(folderId, movieIdentity(file.suffix.base))
+      ) {
+        return { ...file, role: file.suffix.role }
+      }
+      return { ...file, role: "main" }
+    }
+    const basePath =
+      file.folder === "."
+        ? file.suffix.base
+        : `${file.folder}/${file.suffix.base}`
+    if (episodeNumbers(`${basePath}.mkv`) !== null) {
+      return { ...file, role: file.suffix.role }
+    }
+    return { ...file, role: "main" }
+  })
+
+  if (kind === "show") {
+    return resolved.map((file) => {
+      const edition = parseEdition(file.fileStem)
+      const numbers = file.role === "main" ? episodeNumbers(file.path) : null
       return {
-        key: topLevelKey(path),
-        role,
+        key: topLevelKey(file.path),
+        role: file.role,
         edition,
         season: numbers?.season ?? null,
         episode: numbers?.episode ?? null,
       }
+    })
+  }
+
+  // Movies: group per folder so matching versions stay together while stray
+  // movies split out cleanly. Loose files at library root never merge across
+  // top-level entries because `assignTitles` scopes regrouping by top level.
+  const byFolder = new Map<string, (typeof resolved)[number][]>()
+  for (const file of resolved) {
+    const list = byFolder.get(file.folder)
+    if (list) list.push(file)
+    else byFolder.set(file.folder, [file])
+  }
+
+  const keys = new Map<string, string>()
+  for (const [folder, folderFiles] of byFolder) {
+    if (folder === ".") {
+      for (const file of folderFiles) keys.set(file.path, file.path)
+      continue
     }
-    const alone = folder === "." || (role === "main" && !oneMovie.get(folder))
-    return {
-      key: alone ? path : folder,
-      role,
-      edition,
-      season: null,
-      episode: null,
+    const folderId = folderIdOf(folder)
+    const mainPaths = folderFiles
+      .filter((file) => file.role === "main")
+      .map((file) => file.path)
+    const extras = folderFiles.filter((file) => file.role !== "main")
+    const groups = partitionMovies(mainPaths, folderId)
+    const folderOwners = folderId
+      ? groups.filter((group) => sameMovieIdentity(folderId, group))
+      : []
+    const folderOwner =
+      folderOwners.length === 1 ? (folderOwners[0] ?? null) : null
+
+    const extraTargets = new Map<string, MovieGroup | null>()
+    let folderHasExtras = false
+    for (const extra of extras) {
+      let target: MovieGroup | null = null
+      if (!extra.fromSubfolder && extra.suffix) {
+        const baseId = movieIdentity(extra.suffix.base)
+        const matches = groups.filter((group) =>
+          sameMovieIdentity(baseId, group),
+        )
+        if (matches.length === 1) target = matches[0] ?? null
+      }
+      extraTargets.set(extra.path, target)
+      if (target === null || target === folderOwner) folderHasExtras = true
     }
-  })
+
+    const groupKeys = new Map<MovieGroup, string>()
+    for (const group of groups) {
+      let key: string
+      if (groups.length === 1) {
+        key =
+          group.paths.length === 1 || group === folderOwner
+            ? folder
+            : firstSorted(group.paths)
+      } else if (
+        group === folderOwner &&
+        (group.paths.length > 1 || folderHasExtras)
+      ) {
+        key = folder
+      } else {
+        key = firstSorted(group.paths)
+      }
+      groupKeys.set(group, key)
+      for (const path of group.paths) keys.set(path, key)
+    }
+
+    for (const extra of extras) {
+      const target = extraTargets.get(extra.path)
+      if (target) {
+        keys.set(extra.path, groupKeys.get(target) ?? extra.path)
+      } else if (folderOwner !== null || groups.length <= 1) {
+        keys.set(extra.path, folder)
+      } else {
+        keys.set(extra.path, extra.path)
+      }
+    }
+  }
+
+  return resolved.map((file) => ({
+    key: keys.get(file.path) ?? file.path,
+    role: file.role,
+    edition: parseEdition(file.fileStem),
+    season: null,
+    episode: null,
+  }))
 }
 
 /** A show is its top-level folder; a loose file stands alone. */
