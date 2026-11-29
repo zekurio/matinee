@@ -168,7 +168,7 @@ function LibrarySections(props: { stats: LibraryStats }) {
                 <Link
                   to="/libraries/$libraryId"
                   params={{ libraryId: library.id }}
-                  class="inline-flex max-w-full items-center gap-1.5 underline-offset-2 hover:underline"
+                  class="flex w-fit max-w-full items-center gap-1.5 underline-offset-2 hover:underline"
                 >
                   <Icon
                     icon={library.kind === "movies" ? Film : TvMinimal}

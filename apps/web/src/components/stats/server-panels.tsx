@@ -134,7 +134,7 @@ export function Viewers(props: { stats: ServerStats }) {
               <Link
                 to="/profiles/$username"
                 params={{ username: entry.user.username }}
-                class="inline-flex max-w-full items-center gap-2 underline-offset-2 hover:underline"
+                class="flex w-fit max-w-full items-center gap-2 underline-offset-2 hover:underline"
               >
                 <UserAvatar
                   user={entry.user}

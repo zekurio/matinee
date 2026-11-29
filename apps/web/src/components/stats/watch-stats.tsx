@@ -176,7 +176,7 @@ export function GenresSection(props: { stats: WatchStats }) {
               <Link
                 to="/genres/$genre"
                 params={{ genre: genre.name }}
-                class="inline-flex max-w-full items-center underline-offset-2 hover:underline"
+                class="flex w-fit max-w-full items-center underline-offset-2 hover:underline"
               >
                 <span class="truncate">{genre.name}</span>
               </Link>
