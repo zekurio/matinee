@@ -406,6 +406,11 @@ class _PlaybackControlsState extends ConsumerState<PlaybackControls> {
   bool _segmentFresh = false;
   Timer? _segmentTimer;
 
+  /// The segment that was just auto-skipped, and how many times so the brief
+  /// note shows again for each.
+  MediaSegment? _autoSkipped;
+  int _skipNotes = 0;
+
   late final PlayerMediaSession _media;
 
   PlayerSitting get _session => widget.session;
@@ -491,15 +496,40 @@ class _PlaybackControlsState extends ConsumerState<PlaybackControls> {
         ? null
         : (segment.kind, segment.start, segment.end);
     if (key == _segmentKey) return;
+    if (segment == null) {
+      _segmentKey = null;
+      _segmentTimer?.cancel();
+      _segmentFresh = false;
+      return;
+    }
+    final prefs = ref.read(playerPrefsProvider).value ?? const PlayerPrefs();
+    if (shouldAutoSkipSegment(prefs, segment)) {
+      if (!_session.playback.status.playing ||
+          _scrubbing != null ||
+          _leaving ||
+          _session.error != null ||
+          _session.busy) {
+        return;
+      }
+      _segmentKey = key;
+      _segmentTimer?.cancel();
+      _segmentFresh = false;
+      _autoSkipped = segment;
+      _skipNotes++;
+      unawaited(_session.skipSegment(segment));
+      return;
+    }
     _segmentKey = key;
     _segmentTimer?.cancel();
-    _segmentFresh = key != null;
-    if (key != null) {
-      _segmentTimer = Timer(
-        skipShown,
-        () => setState(() => _segmentFresh = false),
-      );
+    if (!shouldPromptSkipSegment(prefs, segment)) {
+      _segmentFresh = false;
+      return;
     }
+    _segmentFresh = true;
+    _segmentTimer = Timer(
+      skipShown,
+      () => setState(() => _segmentFresh = false),
+    );
   }
 
   @override
@@ -952,6 +982,13 @@ class _PlaybackControlsState extends ConsumerState<PlaybackControls> {
               child: PlayerNote(title: _delayNote),
             ),
             TimedNote(
+              token: _skipNotes == 0 ? null : _skipNotes,
+              duration: const Duration(milliseconds: 2200),
+              child: _autoSkipped == null
+                  ? const SizedBox.shrink()
+                  : PlayerNote(title: skippedSegmentLabel(l, _autoSkipped!)),
+            ),
+            TimedNote(
               token: _session.notice,
               duration: const Duration(seconds: 5),
               onHidden: _session.dismissNotice,
@@ -1019,7 +1056,9 @@ class _PlaybackControlsState extends ConsumerState<PlaybackControls> {
                 lifted: controls,
                 children: [
                   if (_session.segment case final segment?
-                      when !_locked && (_segmentFresh || controls))
+                      when !_locked &&
+                          shouldPromptSkipSegment(prefs, segment) &&
+                          (_segmentFresh || controls))
                     SkipSegmentButton(
                       label: skipSegmentLabel(l, segment),
                       onPressed: _action(
@@ -1115,6 +1154,12 @@ class _PlaybackControlsState extends ConsumerState<PlaybackControls> {
             label: l.playerPip,
             onPressed: () => unawaited(_pip.enter()),
           ),
+        if (_session.chapters.isNotEmpty)
+          PlayerMenuButton(
+            icon: Lucide.list,
+            label: l.playerMenuChapters,
+            onPressed: enabled ? () => _openMenu(PlayerMenu.chapters) : null,
+          ),
         if (prefs.audioButton)
           PlayerMenuButton(
             icon: Lucide.audioLines,
@@ -1198,6 +1243,10 @@ class _PlaybackControlsState extends ConsumerState<PlaybackControls> {
     final at = (_scrubbing ?? _session.position).clamp(0.0, length);
     final seekable = enabled && length > 0;
     final images = _session.trickplay;
+    final chapter = switch (chapterAt(_session.chapters, at)) {
+      final found? => chapterTitle(l, found.chapter, found.index),
+      null => null,
+    };
     return SeekBar(
       preview: images == null
           ? null
@@ -1207,6 +1256,8 @@ class _PlaybackControlsState extends ConsumerState<PlaybackControls> {
               seconds: seconds,
               width: SeekBar.previewWidth,
             ),
+      markers: chapterMarkers(_session.chapters, length),
+      chapter: chapter,
       position: at,
       duration: length,
       buffered: _session.buffered?.clamp(0.0, length),

@@ -13,6 +13,7 @@ import {
 } from "solid-js"
 
 import { useDocumentTitle } from "@/components/page-header"
+import { episodeGroupKey } from "@/components/title/episode-groups"
 import type { UpNext } from "@/components/up-next"
 import type { PartyLink } from "@/components/use-party-sync"
 import type { ProgressReport } from "@/components/use-progress-report"
@@ -139,6 +140,38 @@ function WatchItem(props: { itemId: string; start: number | undefined }) {
     }
   })
   const playing = () => first()?.plan.item
+  // Sibling main versions of the same movie or episode, for switching versions
+  // in place from the player's settings menu.
+  const siblingItems = useQuery(() => {
+    const file = playing()
+    const titleId = file?.title?.id
+    const isShow = file?.title?.kind === "show"
+    const input = isShow
+      ? { id: titleId ?? "", season: file?.seasonNumber ?? null }
+      : { id: titleId ?? "" }
+    return {
+      ...orpc.titles.items.queryOptions({ input }),
+      enabled: titleId !== undefined && file?.role === "main",
+      staleTime: 5 * 60_000,
+    }
+  })
+  const versions = createMemo(() => {
+    const file = playing()
+    if (!file || file.role !== "main" || !siblingItems.isSuccess) return []
+    const items = siblingItems.data.filter((entry) => entry.role === "main")
+    if (file.title?.kind === "show") {
+      const key = episodeGroupKey(file)
+      return items.filter((entry) => episodeGroupKey(entry) === key)
+    }
+    return items
+  })
+  const switchVersion = (id: string, positionSeconds: number) =>
+    void router.navigate({
+      to: "/watch/$itemId",
+      params: { itemId: id },
+      search: { start: Math.max(0, Math.floor(positionSeconds)) },
+      replace: true,
+    })
   const label = createMemo(() => {
     const current = playing()
     return current ? itemLabel(current) : null
@@ -339,6 +372,8 @@ function WatchItem(props: { itemId: string; start: number | undefined }) {
           // its own queue.
           upNext={link() ? null : upNext()}
           episodes={link() ? null : episodes()}
+          versions={link() ? [] : versions()}
+          onSelectVersion={link() ? undefined : switchVersion}
           party={link()}
           onBack={back}
           onUnplayable={() => setStopped({ unplayable: true })}

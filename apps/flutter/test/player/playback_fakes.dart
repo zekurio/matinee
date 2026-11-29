@@ -102,6 +102,8 @@ PlaybackStart plan({
   SubtitleTrack? subtitle,
   String? subtitleMode,
   String? subtitleUrl,
+  List<MediaSegment> segments = const [],
+  List<MediaChapter> chapters = const [],
 }) => PlaybackStart(
   item: item(id),
   method: method,
@@ -134,7 +136,8 @@ PlaybackStart plan({
   previous: null,
   next: null,
   upNextAt: null,
-  segments: const [],
+  segments: segments,
+  chapters: chapters,
 );
 
 class FakePlaybackApi {

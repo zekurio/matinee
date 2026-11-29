@@ -20,8 +20,8 @@ function listed(output: string, pattern: RegExp): Set<string> {
 }
 
 const SOFTWARE_ENCODERS = ["libx264", "libx265", "libsvtav1"]
-/** Opus, then the AAC encoders in Jellyfin's order of preference. */
-const AUDIO_ENCODERS = ["libopus", "aac_at", "libfdk_aac", "aac"]
+/** Opus, the AAC encoders in Jellyfin's order of preference, and Dolby AC-3 / E-AC-3. */
+const AUDIO_ENCODERS = ["libopus", "aac_at", "libfdk_aac", "aac", "eac3", "ac3"]
 
 /** The filters the pipeline and Jellyfin's support checks ask about. */
 const FILTERS = [

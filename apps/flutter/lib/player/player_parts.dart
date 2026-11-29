@@ -14,7 +14,9 @@ import 'playback_session.dart';
 import 'player.dart';
 import 'player_overlays.dart' show PlayerNote;
 import 'player_panel.dart';
+import 'player_preferences.dart';
 import 'player_system.dart';
+import 'seek_bar.dart' show formatClock;
 
 /// What the phone's and the TV's players share over a [PlayerSitting]:
 /// the words for a failure, a note, and the skip button, the menus'
@@ -165,9 +167,71 @@ String skipSegmentLabel(AppLocalizations l, MediaSegment segment) =>
       _ => l.playerSkipIntro,
     };
 
+/// What the brief note says after auto-skipping [segment].
+String skippedSegmentLabel(AppLocalizations l, MediaSegment segment) =>
+    switch (segment.kind) {
+      MediaSegmentKind.recap => l.playerSkippedRecap,
+      MediaSegmentKind.credits => l.playerSkippedCredits,
+      MediaSegmentKind.preview => l.playerSkippedPreview,
+      _ => l.playerSkippedIntro,
+    };
+
+/// Whether [prefs] automatically skips [segment] without showing a prompt.
+bool shouldAutoSkipSegment(PlayerPrefs prefs, MediaSegment segment) =>
+    switch (prefs.skipModeFor(segment.kind)) {
+      SegmentSkipMode.autoSkip => true,
+      SegmentSkipMode.autoSkipExceptFirst =>
+        !(segment.firstAppearance ?? false),
+      SegmentSkipMode.ask || SegmentSkipMode.off => false,
+    };
+
+/// Whether [prefs] shows the manual skip button for [segment].
+bool shouldPromptSkipSegment(PlayerPrefs prefs, MediaSegment segment) =>
+    switch (prefs.skipModeFor(segment.kind)) {
+      SegmentSkipMode.ask => true,
+      SegmentSkipMode.autoSkipExceptFirst => segment.firstAppearance ?? false,
+      SegmentSkipMode.autoSkip || SegmentSkipMode.off => false,
+    };
+
+/// The chapter covering [seconds], or null when [chapters] has none at that
+/// time.
+({MediaChapter chapter, int index})? chapterAt(
+  List<MediaChapter> chapters,
+  double seconds,
+) {
+  if (chapters.isEmpty) return null;
+  for (var i = chapters.length - 1; i >= 0; i--) {
+    final chapter = chapters[i];
+    if (seconds >= chapter.startSeconds) {
+      return (chapter: chapter, index: i);
+    }
+  }
+  return null;
+}
+
+/// A chapter's own title, or "Chapter 1" when the file gave it none.
+String chapterTitle(AppLocalizations l, MediaChapter chapter, int index) {
+  final title = chapter.title?.trim();
+  if (title != null && title.isNotEmpty) return title;
+  return l.playerChapterUntitled(index + 1);
+}
+
+/// Normalized chapter start positions (0..1, excluding endpoints) along
+/// [duration].
+List<double> chapterMarkers(List<MediaChapter> chapters, double duration) {
+  if (chapters.length < 2 || duration <= 0 || !duration.isFinite) {
+    return const [];
+  }
+  return [
+    for (final chapter in chapters)
+      if (chapter.startSeconds > 0 && chapter.startSeconds < duration)
+        chapter.startSeconds / duration,
+  ];
+}
+
 /// The player's menus. The phone opens each from its own button; the TV
 /// puts quality and speed together under its settings button.
-enum PlayerMenu { audio, subtitles, speed, quality }
+enum PlayerMenu { chapters, audio, subtitles, speed, quality }
 
 /// The speeds the speed menu offers until `playback.options` answers, and
 /// for a download, with no server to ask: the server's own list.
@@ -227,6 +291,19 @@ List<PanelEntry> playerMenuEntries(
   void run(Future<void> Function() pick) => unawaited(pick());
   final decimal = NumberFormat.decimalPattern(l.localeName);
   switch (menu) {
+    case PlayerMenu.chapters:
+      final current = chapterAt(sitting.chapters, sitting.position)?.index;
+      return [
+        PanelHeading(l.playerMenuChapters),
+        if (sitting.chapters.isEmpty) PanelNote(l.playerChaptersEmpty),
+        for (final (index, chapter) in sitting.chapters.indexed)
+          PanelChoice(
+            chapterTitle(l, chapter, index),
+            detail: formatClock(chapter.startSeconds),
+            selected: current == index,
+            pick: () => run(() => sitting.seek(chapter.startSeconds)),
+          ),
+      ];
     case PlayerMenu.audio:
       return [
         PanelHeading(l.playerMenuAudio),

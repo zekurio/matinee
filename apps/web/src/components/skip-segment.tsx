@@ -1,6 +1,12 @@
 import type { MediaSegment } from "@matinee/contracts"
 import { SkipForward } from "lucide"
-import { createMemo, createSignal, onSettled, Show } from "solid-js"
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  onSettled,
+  Show,
+} from "solid-js"
 
 import { tr } from "@/i18n"
 import { Button } from "@/kit/button"
@@ -11,6 +17,7 @@ import {
   usePlayerStore,
   usePlayerStoreApi,
 } from "@/stores/player"
+import { usePlayerPreferencesStore } from "@/stores/player-preferences"
 
 /** How long the button stays up by itself when the controls are hidden. */
 const SHOWN_MS = 8000
@@ -30,27 +37,44 @@ function skipLabel(kind: MediaSegment["kind"]): string {
   }
 }
 
+function skippedFlash(kind: MediaSegment["kind"]): string {
+  switch (kind) {
+    case "intro":
+      return tr("player.flash.skipped.intro")
+    case "recap":
+      return tr("player.flash.skipped.recap")
+    case "credits":
+      return tr("player.flash.skipped.credits")
+    case "preview":
+      return tr("player.flash.skipped.preview")
+  }
+}
+
 function segmentKey(segment: MediaSegment): string {
   return `${segment.kind}:${segment.start}`
 }
 
 /**
  * Skip intro, and the like for the other segments the server found,
- * while the video is in one. As in Jellyfin, it shows for a few seconds
- * when the segment starts, and with the controls after that. Once
- * skipped, a segment's button stays away until the viewer seeks.
+ * while the video is in one. Honors per-segment-type skip preferences
+ * (`ask`, `autoSkip`, `autoSkipExceptFirst`, `off`). Watch parties always
+ * ask rather than skipping everyone unilaterally.
  */
 export function SkipSegment(props: {
   segments: readonly MediaSegment[]
+  inParty?: boolean
   onSkip: (to: number) => void
 }) {
-  const { setSkipped } = usePlayerStoreApi().getState()
+  const { setSkipped, showFlash } = usePlayerStoreApi().getState()
   const now = usePlayerStore(selectNow)
+  const playing = usePlayerStore((state) => state.playing)
+  const scrubbing = usePlayerStore((state) => state.scrub !== null)
   const skipped = usePlayerStore((state) =>
     state.skipped ? segmentKey(state.skipped) : null,
   )
-  // Worked out on each time update; the button changes only with the segment.
-  const segment = createMemo(() => {
+  const segmentSkip = usePlayerPreferencesStore((state) => state.segmentSkip)
+
+  const active = createMemo(() => {
     const at = now()
     const left = skipped()
     return (
@@ -62,9 +86,46 @@ export function SkipSegment(props: {
       ) ?? null
     )
   })
+
+  const mode = createMemo(() => {
+    const current = active()
+    if (!current) return "off"
+    if (props.inParty) return "ask"
+    return segmentSkip()[current.kind]
+  })
+
+  const autoTarget = createMemo(() => {
+    const current = active()
+    if (!current || !playing() || scrubbing()) return null
+    const behavior = mode()
+    if (behavior === "autoSkip") return current
+    if (behavior === "autoSkipExceptFirst" && !current.firstAppearance) {
+      return current
+    }
+    return null
+  })
+
+  createEffect(autoTarget, (target) => {
+    if (!target) return
+    setSkipped(target)
+    props.onSkip(target.end)
+    showFlash(SkipForward, skippedFlash(target.kind))
+  })
+
+  const prompt = createMemo(() => {
+    const current = active()
+    if (!current) return null
+    const behavior = mode()
+    if (behavior === "off" || behavior === "autoSkip") return null
+    if (behavior === "autoSkipExceptFirst" && !current.firstAppearance) {
+      return null
+    }
+    return current
+  })
+
   // Keyed, so a new segment shows for a while by itself again.
   return (
-    <Show when={segment()} keyed>
+    <Show when={prompt()} keyed>
       {(current) => (
         <SkipButton
           segment={current}

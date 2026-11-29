@@ -4,6 +4,8 @@ import {
   type DownmixAlgorithm,
   downloadAudioBitrate,
   type PlaybackAudioCodec,
+  STREAM_ENCODE_AUDIO_CODECS,
+  type StreamEncodeAudioCodec,
   type TranscodeAudioCodec,
   type TranscodingCapabilities,
   type TranscodingSettings,
@@ -97,8 +99,10 @@ const GUESSED_LAYOUTS = new Map([
   [8, "7.1"],
 ])
 
-// What browsers get; they would downmix surround themselves anyway.
+// Default channel ceiling for stereo devices such as browsers.
 const MAX_CHANNELS = 2
+// Maximum channels preserved for surround streaming encodes (5.1).
+const SURROUND_MAX_CHANNELS = 6
 // FLAC in MP4 is experimental before FFmpeg 6.
 const FLAC_IN_MP4_MAJOR = 6
 
@@ -121,13 +125,15 @@ function aacEncoder(capabilities: TranscodingCapabilities): string {
 export type AudioPipeline = {
   /** `-c:a` and the rest, after the track's `-map`. */
   args: string[]
-  /** The ffmpeg encoder, like `libopus`. Null when the track is copied. */
+  /** The ffmpeg encoder, like `libopus` or `eac3`. Null when the track is copied. */
   encoder: string | null
+  /** Output channel count when converted, or source channel count when copied. */
+  channels: number | null
 }
 
 /**
- * The codecs a stream can convert to here: Opus with libopus, and AAC,
- * which ffmpeg always has.
+ * The codecs downloads and browser preferences offer: Opus with libopus,
+ * and AAC, which ffmpeg always has.
  */
 export function encodableAudioCodecs(
   capabilities: TranscodingCapabilities,
@@ -136,11 +142,116 @@ export function encodableAudioCodecs(
 }
 
 /**
+ * The codecs a live stream can convert audio to: Opus and AAC, plus Dolby
+ * Digital Plus (`eac3`) and Dolby Digital (`ac3`) when ffmpeg includes them.
+ */
+export function encodableStreamAudioCodecs(
+  capabilities: TranscodingCapabilities,
+): StreamEncodeAudioCodec[] {
+  const codecs: StreamEncodeAudioCodec[] = []
+  if (capabilities.encoders.includes("libopus")) codecs.push("opus")
+  codecs.push("aac")
+  if (capabilities.encoders.includes("eac3")) codecs.push("eac3")
+  if (capabilities.encoders.includes("ac3")) codecs.push("ac3")
+  return codecs
+}
+
+/** Target channel count for a streaming audio encode, clamped to [1, 6]. */
+export function streamAudioChannels(
+  sourceChannels: number | null,
+  maxChannels = MAX_CHANNELS,
+): number {
+  const limit = Math.max(
+    1,
+    Math.min(Math.floor(maxChannels), SURROUND_MAX_CHANNELS),
+  )
+  const source =
+    sourceChannels !== null && sourceChannels > 0 ? sourceChannels : null
+  return Math.min(source ?? Math.min(limit, MAX_CHANNELS), limit)
+}
+
+/**
+ * Pick the streaming output codec for an audio track that cannot be copied.
+ * For surround tracks on a 5.1-capable device (`maxChannels >= 6`), prefer
+ * `eac3` then `ac3` when both the device and server support them; otherwise
+ * follow the device's `decodes` preference order across encodable codecs.
+ */
+export function pickStreamAudioCodec(
+  sourceChannels: number | null,
+  decodes: readonly PlaybackAudioCodec[],
+  encodable: readonly string[],
+  maxChannels = MAX_CHANNELS,
+): StreamEncodeAudioCodec | null {
+  const supports = (codec: StreamEncodeAudioCodec) =>
+    decodes.includes(codec) && encodable.includes(codec)
+  const channels = streamAudioChannels(sourceChannels, maxChannels)
+  if (channels > MAX_CHANNELS && maxChannels >= SURROUND_MAX_CHANNELS) {
+    if (supports("eac3")) return "eac3"
+    if (supports("ac3")) return "ac3"
+  }
+  for (const codec of decodes) {
+    const matched = STREAM_ENCODE_AUDIO_CODECS.find(
+      (entry) => entry === codec && encodable.includes(entry),
+    )
+    if (matched) return matched
+  }
+  return null
+}
+
+function streamAudioEncoder(
+  codec: StreamEncodeAudioCodec,
+  capabilities: TranscodingCapabilities,
+): string {
+  switch (codec) {
+    case "opus":
+      return "libopus"
+    case "eac3":
+      return "eac3"
+    case "ac3":
+      return "ac3"
+    case "aac":
+      return aacEncoder(capabilities)
+  }
+}
+
+function streamAudioBitrate(
+  codec: StreamEncodeAudioCodec,
+  channels: number,
+): number {
+  switch (codec) {
+    case "eac3":
+      return channels > MAX_CHANNELS
+        ? 640_000
+        : channels === 1
+          ? 128_000
+          : 192_000
+    case "ac3":
+      return channels > MAX_CHANNELS
+        ? 448_000
+        : channels === 1
+          ? 128_000
+          : 192_000
+    case "opus":
+      // Preserve 192k stereo / 128k mono; 5.1 gets 64k/channel (384k).
+      return channels > MAX_CHANNELS
+        ? Math.min(channels * 64_000, 384_000)
+        : Math.min(channels * 128_000, 192_000)
+    case "aac":
+      // Preserve 256k stereo / 128k mono; 5.1 gets up to 512k.
+      return Math.min(
+        channels * 128_000,
+        channels > MAX_CHANNELS ? 512_000 : 384_000,
+      )
+  }
+}
+
+/**
  * The arguments that copy or encode `stream` for a player that decodes
- * `decodes`. The player lists the codecs in the order it wants them, so
- * the first one this server encodes is what the rest become. Additional
- * bitstream filters run on both copied and encoded audio, after any
- * container conversion.
+ * `decodes`. A track in `decodes` is copied; unsupported tracks convert
+ * using `pickStreamAudioCodec` (preserving up to `maxChannels` channels,
+ * max 6 / 5.1, with stereo downmix filters and boost when going down to 2).
+ * Additional bitstream filters run on both copied and encoded audio, after
+ * any container conversion.
  */
 export function buildAudioPipeline(
   stream: AudioStream,
@@ -148,6 +259,7 @@ export function buildAudioPipeline(
   settings: TranscodingSettings,
   capabilities: TranscodingCapabilities,
   bitstreamFilters: readonly string[] = [],
+  maxChannels = MAX_CHANNELS,
 ): AudioPipeline {
   const filtersArgs = (filters: readonly string[]) =>
     filters.length > 0 ? ["-bsf:a", filters.join(",")] : []
@@ -169,35 +281,39 @@ export function buildAudioPipeline(
         ]),
       ],
       encoder: null,
+      channels: stream.channels,
     }
   }
 
-  const encodable = encodableAudioCodecs(capabilities)
-  const opus =
-    decodes.find((codec) => encodable.some((entry) => entry === codec)) ===
-    "opus"
-  const encoder = opus ? "libopus" : aacEncoder(capabilities)
+  const encodable = encodableStreamAudioCodecs(capabilities)
+  const codec =
+    pickStreamAudioCodec(stream.channels, decodes, encodable, maxChannels) ??
+    "aac"
+  const encoder = streamAudioEncoder(codec, capabilities)
   const source =
     stream.channels !== null && stream.channels > 0 ? stream.channels : null
-  const channels = Math.min(source ?? MAX_CHANNELS, MAX_CHANNELS)
-  // StreamBuilder picks 384k for AAC and 192k for the rest; EncodingHelper
-  // caps that at 128k a channel.
-  const bitrate = Math.min(channels * 128_000, opus ? 192_000 : 384_000)
+  const channels = streamAudioChannels(source, maxChannels)
+  const bitrate = streamAudioBitrate(codec, channels)
 
   const filters: string[] = []
   let pan: string | undefined
-  if (source !== null && source > MAX_CHANNELS) {
+  if (source !== null && source > channels) {
     const layout = layoutOf(stream)
-    pan = layout
-      ? DOWNMIX_FILTERS.get(settings.downMixStereoAlgorithm)?.get(layout)
-      : undefined
-    if (pan) filters.push(pan)
-    if (settings.downMixAudioBoost !== 1) {
-      filters.push(`volume=${settings.downMixAudioBoost}`)
+    if (channels === MAX_CHANNELS) {
+      pan = layout
+        ? DOWNMIX_FILTERS.get(settings.downMixStereoAlgorithm)?.get(layout)
+        : undefined
+      if (pan) filters.push(pan)
+      if (settings.downMixAudioBoost !== 1) {
+        filters.push(`volume=${settings.downMixAudioBoost}`)
+      }
+    } else if (channels === SURROUND_MAX_CHANNELS && layout === "7.1") {
+      pan = SEVEN_TO_FIVE
+      filters.push(pan)
     }
   }
 
-  // VBR as Jellyfin sets it; libopus is VBR already.
+  // VBR as Jellyfin sets it; libopus is VBR already, and AC-3/E-AC-3 use CBR.
   const rate =
     settings.enableAudioVbr && encoder === "libfdk_aac"
       ? // Jellyfin's mode for 96k a channel and up, which every rate here is.
@@ -210,13 +326,14 @@ export function buildAudioPipeline(
     args: [
       "-c:a",
       encoder,
-      // The pan filter makes stereo itself.
+      // A pan filter sets the channels itself.
       ...(pan ? [] : ["-ac", String(channels)]),
       ...rate,
       ...(filters.length > 0 ? ["-af", filters.join(",")] : []),
       ...filtersArgs(bitstreamFilters),
     ],
     encoder,
+    channels,
   }
 }
 

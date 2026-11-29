@@ -29,6 +29,7 @@ import {
   visibleTitles,
 } from "../access/visible"
 import { anyOf, arg, db } from "../db"
+import { ShownError } from "../errors"
 import { releaseSession } from "../media/hls"
 import {
   episodeOrder,
@@ -40,6 +41,7 @@ import {
   shownFilesArg,
 } from "../media/items"
 import { playbackOptions } from "../media/playback-options"
+import { getItemSegments, setItemSegments } from "../media/segments"
 import { rememberedTracks, savePick } from "../media/track-picks"
 import { markUnwatched, markWatched } from "../media/watched"
 import { events } from "../realtime/events"
@@ -48,7 +50,7 @@ import { streamsBusy } from "../stats/live"
 import { holdPresence } from "../stats/presence"
 import { sessionStream } from "../stats/queries"
 import { recordOfflinePlay, recordReport } from "../stats/sessions"
-import { authed, notFound } from "./base"
+import { authed, badRequest, notFound } from "./base"
 import {
   findNextUp,
   NEXT_UP_PAGE_SIZE,
@@ -266,6 +268,27 @@ export const playback = {
         await markWatched(context.user.id, files, input.watchedAt)
       } else {
         await markUnwatched(context.user.id, files)
+      }
+    },
+  ),
+
+  getSegments: authed.playback.getSegments.handler(
+    async ({ context, input }) => {
+      const item = await itemFor(context.user, input.mediaItemId)
+      if (!item) throw notFound("This title isn't in any library.")
+      return getItemSegments(item)
+    },
+  ),
+
+  setSegments: authed.playback.setSegments.handler(
+    async ({ context, input }) => {
+      const item = await itemFor(context.user, input.mediaItemId)
+      if (!item) throw notFound("This title isn't in any library.")
+      try {
+        return await setItemSegments(item, input)
+      } catch (cause) {
+        if (cause instanceof ShownError) throw badRequest(cause.message)
+        throw cause
       }
     },
   ),

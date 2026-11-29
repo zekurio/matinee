@@ -1,5 +1,13 @@
-import type { MediaSegmentKind, PlaybackStart } from "@matinee/contracts"
-import { t } from "@matinee/contracts/schema"
+import {
+  type MediaChapter,
+  type MediaSegmentInput,
+  type MediaSegmentKind,
+  type MediaSegmentsResponse,
+  type PlaybackStart,
+  type SetMediaSegmentsInput,
+  StoredMediaSegment,
+} from "@matinee/contracts"
+import { type SchemaBoundaryInput, t } from "@matinee/contracts/schema"
 import {
   mediaItem,
   type MediaItemRow,
@@ -12,26 +20,26 @@ import { and, eq, isNull, sql } from "drizzle-orm"
 
 import { db } from "../db"
 import { env } from "../env"
+import { ShownError } from "../errors"
 import { defineQueue, type Priority } from "../jobs/queue"
 import { log } from "../log"
-import { episodeOrder } from "./items"
+import { episodeOrder, isMainFile } from "./items"
 import { keyframesNear } from "./playback"
 import { processFailureKind, runProcess } from "./process"
 import { sharedAudio } from "./segment-match"
 
 /*
- * The intro, credits, recap, and preview of each episode, for a player's
- * Skip button and for offering the next episode while the credits roll.
- * Chapters named for them come first, as many releases have them. Where
- * they don't, the opening and closing audio of an episode is compared
- * with its season's other episodes, and what they share is the intro or
- * the credits. A season is one job, so its episodes are fingerprinted
- * once each. The end of what they share then moves to the silence or the
- * cut nearest it, where the episode goes on.
+ * The intro, credits, recap, and preview of each episode and movie, for a
+ * player's Skip button and for offering the next episode while the credits
+ * roll. Chapters named for them come first, as many releases have them.
+ * Where episodes don't have them, the opening and closing audio is compared
+ * with the season's other episodes, and what they share is the intro or
+ * credits. Manual admin edits (`source: "manual"`) are preserved across
+ * re-analysis unless explicitly reset.
  */
 
-/** Raise to look at every episode again, after a change to the search. */
-const VERSION = 2
+/** Raise to look at every item again, after a change to the search. */
+const VERSION = 3
 /** Episodes each one is compared with, the nearest in the season first. */
 const MAX_PEERS = 3
 /** The share of an episode at each end whose audio is compared. */
@@ -55,7 +63,23 @@ const SILENCE_TIMEOUT_MS = 30_000
 // A failure is tried again after this, by the next scan or task run.
 const RETRY_AFTER_MS = 12 * 60 * 60_000
 
-type SeasonJob = { titleId: string; seasonNumber: number; label: string }
+type SeasonJob = {
+  kind: "season"
+  titleId: string
+  seasonNumber: number
+  label: string
+}
+
+type MovieJob = {
+  kind: "movie"
+  titleId: string
+  mediaItemId: string
+  label: string
+}
+
+type SegmentJob = SeasonJob | MovieJob
+
+const StoredSegmentsList = t.array(StoredMediaSegment)
 
 type FileVersion = Pick<MediaItemRow, "sizeBytes" | "modifiedAt">
 
@@ -68,6 +92,76 @@ function sameFile(a: FileVersion, b: FileVersion): boolean {
 
 function durationOf(item: MediaItemRow): number {
   return item.probe?.format.durationSeconds ?? item.durationSeconds ?? 0
+}
+
+/** Parse the `jsonb` segments column, supporting `"manual"` and `firstAppearance`. */
+export function readStoredSegments(
+  raw: SchemaBoundaryInput,
+): StoredMediaSegment[] {
+  const parsed = StoredSegmentsList.safeParse(raw)
+  return parsed.success ? parsed.data : []
+}
+
+function segmentsSql(segments: readonly StoredMediaSegment[]) {
+  return sql<StoredSegment[]>`${JSON.stringify(segments)}::jsonb`
+}
+
+/**
+ * Preserve every `"manual"` segment from `existing` when re-analyzing an item,
+ * filling in only unedited segment kinds from `detected`.
+ */
+export function preserveManualSegments(
+  existing: readonly StoredMediaSegment[],
+  detected: readonly StoredMediaSegment[],
+): StoredMediaSegment[] {
+  const manual = existing.filter((segment) => segment.source === "manual")
+  if (manual.length === 0) {
+    return [...detected].sort((a, b) => a.start - b.start)
+  }
+  const manualKinds = new Set(manual.map((segment) => segment.kind))
+  const kept = detected.filter((segment) => !manualKinds.has(segment.kind))
+  return [...manual, ...kept].sort((a, b) => a.start - b.start)
+}
+
+/**
+ * Validate manual segments supplied by an admin, ensuring `start >= 0`,
+ * `end > start`, and `end` bounded by `durationSeconds` when known.
+ */
+export function validateManualSegments(
+  segments: readonly MediaSegmentInput[],
+  durationSeconds: number | null,
+): StoredMediaSegment[] {
+  const maxDuration =
+    durationSeconds !== null && durationSeconds > 0 ? durationSeconds : null
+  const validated: StoredMediaSegment[] = []
+  for (const segment of segments) {
+    if (
+      !Number.isFinite(segment.start) ||
+      !Number.isFinite(segment.end) ||
+      segment.start < 0 ||
+      segment.end <= segment.start
+    ) {
+      throw new ShownError("Segment end time must be after its start time.")
+    }
+    if (maxDuration !== null && segment.end > maxDuration + 0.5) {
+      throw new ShownError(
+        "Segment end time can't exceed the video's duration.",
+      )
+    }
+    const end =
+      maxDuration !== null ? Math.min(segment.end, maxDuration) : segment.end
+    if (end <= segment.start) {
+      throw new ShownError("Segment end time must be after its start time.")
+    }
+    validated.push({
+      kind: segment.kind,
+      start: segment.start,
+      end,
+      source: "manual",
+    })
+  }
+  validated.sort((a, b) => a.start - b.start)
+  return validated
 }
 
 /** The track a player starts with, which every episode shares. */
@@ -121,33 +215,16 @@ function chapterName(name: string): string {
     .replace(/\s+/g, " ")
 }
 
-/** The segments the file's chapters name. */
-async function chapterSegments(
-  item: MediaItemRow,
-  signal: AbortSignal,
-): Promise<StoredSegment[]> {
-  const lines: string[] = []
-  await runProcess({
-    name: "ffprobe",
-    command: env.MATINEE_FFPROBE_PATH,
-    args: ["-v", "error", "-print_format", "json", "-show_chapters", item.path],
-    timeoutMs: CHAPTERS_TIMEOUT_MS,
-    signal,
-    onStdoutLine: (line) => lines.push(line),
-  })
-  let json: unknown
-  try {
-    json = JSON.parse(lines.join("\n"))
-  } catch {
-    return []
-  }
-  const duration = durationOf(item)
-  const found: StoredSegment[] = []
-  for (const chapter of Chapters.parse(json).chapters) {
-    const start = chapter.start_time
-    const end = chapter.end_time
-    const name = chapter.tags?.title
-    if (start === undefined || end === undefined || !name) continue
+/** Detect skip segments from parsed `MediaChapter` markers. */
+export function detectChapterSegments(
+  chapters: readonly MediaChapter[],
+  duration: number,
+): StoredMediaSegment[] {
+  if (duration <= 0) return []
+  const found: StoredMediaSegment[] = []
+  for (const chapter of chapters) {
+    const { startSeconds: start, endSeconds: end, title: name } = chapter
+    if (!name) continue
     const kind = CHAPTER_KINDS.find(([, pattern]) =>
       pattern.test(chapterName(name)),
     )?.[0]
@@ -165,6 +242,45 @@ async function chapterSegments(
     })
   }
   return found
+}
+
+/** The segments the file's chapters name. */
+async function chapterSegments(
+  item: MediaItemRow,
+  signal: AbortSignal,
+): Promise<StoredMediaSegment[]> {
+  const duration = durationOf(item)
+  if (item.probe?.chapters !== undefined) {
+    return detectChapterSegments(item.probe.chapters, duration)
+  }
+  const lines: string[] = []
+  await runProcess({
+    name: "ffprobe",
+    command: env.MATINEE_FFPROBE_PATH,
+    args: ["-v", "error", "-print_format", "json", "-show_chapters", item.path],
+    timeoutMs: CHAPTERS_TIMEOUT_MS,
+    signal,
+    onStdoutLine: (line) => lines.push(line),
+  })
+  let json: SchemaBoundaryInput
+  try {
+    json = JSON.parse(lines.join("\n"))
+  } catch {
+    return []
+  }
+  const chapters: MediaChapter[] = []
+  for (const chapter of Chapters.parse(json).chapters) {
+    const start = chapter.start_time
+    const end = chapter.end_time
+    if (start === undefined || end === undefined || start < 0 || end <= start)
+      continue
+    chapters.push({
+      title: chapter.tags?.title?.trim() || null,
+      startSeconds: start,
+      endSeconds: end,
+    })
+  }
+  return detectChapterSegments(chapters, duration)
 }
 
 /*
@@ -237,7 +353,10 @@ async function fingerprints(
 }
 
 /** The intro both episodes share, in seconds into `a`. */
-function sharedIntro(a: Fingerprints, b: Fingerprints): StoredSegment | null {
+function sharedIntro(
+  a: Fingerprints,
+  b: Fingerprints,
+): StoredMediaSegment | null {
   const shared = sharedAudio(a.head, b.head)?.a
   if (!shared) return null
   const length = shared.end - shared.start
@@ -252,7 +371,7 @@ function sharedCredits(
   a: Fingerprints,
   b: Fingerprints,
   duration: number,
-): StoredSegment | null {
+): StoredMediaSegment | null {
   const shared = sharedAudio(a.tail, b.tail)?.a
   if (!shared) return null
   const length = shared.end - shared.start
@@ -386,9 +505,9 @@ async function edgeAfter(
 /** The segment the fingerprints found, ending where the episode goes on. */
 async function settled(
   item: MediaItemRow,
-  segment: StoredSegment,
+  segment: StoredMediaSegment,
   signal: AbortSignal,
-): Promise<StoredSegment> {
+): Promise<StoredMediaSegment> {
   const audio = audioOf(item)
   // Credits that run to the end of the file stay there.
   if (!audio || durationOf(item) - segment.end < END_SLACK_SECONDS) {
@@ -449,30 +568,72 @@ function current(
   )
 }
 
+type PeerEpisode = {
+  item: MediaItemRow
+  /** True when this peer precedes the target episode in season order. */
+  earlier: boolean
+}
+
 /**
  * The intro and credits the episode shares with its peers: the longest
- * each of them shares, since one may have its credits cut short.
+ * each of them shares, since one may have its credits cut short. Each
+ * returned segment sets `firstAppearance: true` when it matched only
+ * subsequent episodes (for example episode 1 or a mid-season theme change)
+ * and did not match any earlier peer in the season.
  */
 async function sharedWithPeers(
   item: MediaItemRow,
-  peers: MediaItemRow[],
+  peers: readonly PeerEpisode[],
   printsOf: (item: MediaItemRow) => Promise<Fingerprints | null>,
-): Promise<StoredSegment[]> {
+): Promise<StoredMediaSegment[]> {
   const own = await printsOf(item)
   if (!own) return []
-  const length = (segment: StoredSegment | null) =>
+  const length = (segment: StoredMediaSegment | null) =>
     segment ? segment.end - segment.start : 0
-  let intro: StoredSegment | null = null
-  let credits: StoredSegment | null = null
+  let intro: StoredMediaSegment | null = null
+  let credits: StoredMediaSegment | null = null
+  let introMatchedEarlier = false
+  let creditsMatchedEarlier = false
   for (const peer of peers) {
-    const theirs = await printsOf(peer)
+    const theirs = await printsOf(peer.item)
     if (!theirs) continue
     const nextIntro = sharedIntro(own, theirs)
-    if (length(nextIntro) > length(intro)) intro = nextIntro
+    if (nextIntro) {
+      if (peer.earlier) introMatchedEarlier = true
+      if (length(nextIntro) > length(intro)) intro = nextIntro
+    }
     const nextCredits = sharedCredits(own, theirs, durationOf(item))
-    if (length(nextCredits) > length(credits)) credits = nextCredits
+    if (nextCredits) {
+      if (peer.earlier) creditsMatchedEarlier = true
+      if (length(nextCredits) > length(credits)) credits = nextCredits
+    }
   }
-  return [intro, credits].filter((segment) => segment !== null)
+  const results: StoredMediaSegment[] = []
+  if (intro) results.push({ ...intro, firstAppearance: !introMatchedEarlier })
+  if (credits)
+    results.push({ ...credits, firstAppearance: !creditsMatchedEarlier })
+  return results
+}
+
+/**
+ * Mark `firstAppearance` on chapter-derived segments in a season: true when
+ * this is the first episode in the season (`episodeIndex === 0`) or no earlier
+ * episode in the season carried a segment of the same kind.
+ */
+export function markChapterFirstAppearances(
+  segments: readonly StoredMediaSegment[],
+  episodeIndex: number,
+  seenEarlierKinds: ReadonlySet<MediaSegmentKind>,
+): StoredMediaSegment[] {
+  return segments.map((segment) =>
+    segment.source === "chapters"
+      ? {
+          ...segment,
+          firstAppearance:
+            episodeIndex === 0 || !seenEarlierKinds.has(segment.kind),
+        }
+      : segment,
+  )
 }
 
 /** Look at the season's episodes that changed, or that have more to compare with now. */
@@ -500,29 +661,50 @@ async function findSeason(job: SeasonJob, signal: AbortSignal): Promise<void> {
     return pending
   }
 
-  for (const { item } of due) {
+  const dueIds = new Set(due.map((row) => row.item.id))
+  const seenEarlierKinds = new Set<MediaSegmentKind>()
+
+  for (let fileIndex = 0; fileIndex < files.length; fileIndex++) {
+    const entry = files[fileIndex]
+    if (!entry) continue
+    const { item, found } = entry
+    const existing = found ? readStoredSegments(found.segments) : []
+    if (!dueIds.has(item.id)) {
+      for (const segment of existing) seenEarlierKinds.add(segment.kind)
+      continue
+    }
     signal.throwIfAborted()
-    const segments = await chapterSegments(item, signal).catch(
-      unreadable<StoredSegment[]>(item, []),
+    const rawChapters = await chapterSegments(item, signal).catch(
+      unreadable<StoredMediaSegment[]>(item, []),
+    )
+    const detected = markChapterFirstAppearances(
+      rawChapters,
+      fileIndex,
+      seenEarlierKinds,
     )
     const has = (kind: MediaSegmentKind) =>
-      segments.some((segment) => segment.kind === kind)
+      detected.some((segment) => segment.kind === kind)
     const index = audible.findIndex((row) => row.item.id === item.id)
     // The nearest episodes first, those before on a tie.
-    const peers = audible
-      .map((row, at) => ({ row, distance: Math.abs(at - index) }))
+    const peers: PeerEpisode[] = audible
+      .map((row, at) => ({
+        item: row.item,
+        earlier: at < index,
+        distance: Math.abs(at - index),
+      }))
       .filter(({ distance }) => index >= 0 && distance > 0)
       .sort((a, b) => a.distance - b.distance)
       .slice(0, MAX_PEERS)
-      .map(({ row }) => row.item)
+      .map(({ item: peerItem, earlier }) => ({ item: peerItem, earlier }))
     if (peers.length > 0 && (!has("intro") || !has("credits"))) {
       const shared = await sharedWithPeers(item, peers, printsOf)
       for (const segment of shared) {
         if (has(segment.kind)) continue
-        segments.push(await settled(item, segment, signal))
+        detected.push(await settled(item, segment, signal))
       }
     }
-    segments.sort((a, b) => a.start - b.start)
+    const merged = preserveManualSegments(existing, detected)
+    for (const segment of merged) seenEarlierKinds.add(segment.kind)
 
     // A scan that saw the file change meanwhile queued the season again.
     // ACCESS: The file is one of the season's above.
@@ -539,7 +721,7 @@ async function findSeason(job: SeasonJob, signal: AbortSignal): Promise<void> {
       sizeBytes: item.sizeBytes,
       modifiedAt: item.modifiedAt,
       version: VERSION,
-      segments,
+      segments: segmentsSql(merged),
       peers: peers.length,
       analyzedAt: new Date(),
     }
@@ -550,20 +732,67 @@ async function findSeason(job: SeasonJob, signal: AbortSignal): Promise<void> {
   }
 }
 
-function jobKey(job: SeasonJob): string {
-  return `${job.titleId}:${job.seasonNumber}`
+/** Detect chapter-based segments (such as closing credits / post-credits) on a movie. */
+async function findMovie(job: MovieJob, signal: AbortSignal): Promise<void> {
+  // ACCESS: A background job over every library, for any viewer later.
+  const [row] = await db
+    .select({ item: mediaItem, found: mediaSegments })
+    .from(mediaItem)
+    .leftJoin(mediaSegments, eq(mediaSegments.mediaItemId, mediaItem.id))
+    .where(eq(mediaItem.id, job.mediaItemId))
+  if (!row || row.item.probe === null || durationOf(row.item) <= 0) return
+  if (current(row.found, row.item, 0)) return
+
+  signal.throwIfAborted()
+  const existing = row.found ? readStoredSegments(row.found.segments) : []
+  const chapters = await chapterSegments(row.item, signal).catch(
+    unreadable<StoredMediaSegment[]>(row.item, []),
+  )
+  const detected = chapters.map((segment) => ({
+    ...segment,
+    firstAppearance: true,
+  }))
+  const merged = preserveManualSegments(existing, detected)
+
+  // ACCESS: The file is the one loaded above.
+  const [now] = await db
+    .select({
+      sizeBytes: mediaItem.sizeBytes,
+      modifiedAt: mediaItem.modifiedAt,
+    })
+    .from(mediaItem)
+    .where(eq(mediaItem.id, row.item.id))
+  if (!now || !sameFile(now, row.item)) return
+  const values = {
+    mediaItemId: row.item.id,
+    sizeBytes: row.item.sizeBytes,
+    modifiedAt: row.item.modifiedAt,
+    version: VERSION,
+    segments: segmentsSql(merged),
+    peers: 0,
+    analyzedAt: new Date(),
+  }
+  await db
+    .insert(mediaSegments)
+    .values(values)
+    .onConflictDoUpdate({ target: mediaSegments.mediaItemId, set: values })
+}
+
+function jobKey(job: SegmentJob): string {
+  return job.kind === "season"
+    ? `${job.titleId}:${job.seasonNumber}`
+    : `movie:${job.mediaItemId}`
 }
 
 /**
- * A season at a time: chapters for each episode, and chromaprint over
- * a few minutes at each end of the ones without them, which takes a few
- * seconds an episode.
+ * Seasons and movies: chapters for each file, and chromaprint over a few
+ * minutes at each end of show episodes without them.
  */
-export const segmentSearches = defineQueue<SeasonJob, void>({
+export const segmentSearches = defineQueue<SegmentJob, void>({
   id: "media-segments",
   name: "Intros and credits",
   description:
-    "Find the intro and credits of each episode, for Skip intro and for offering the next episode while the credits roll.",
+    "Find the intro and credits of each episode and movie, for Skip intro/credits and for offering the next episode while the credits roll.",
   concurrency: 1,
   key: jobKey,
   label: (job) => job.label,
@@ -580,56 +809,94 @@ export const segmentSearches = defineQueue<SeasonJob, void>({
       : null,
   summary: ({ completed, failed, ms }) =>
     completed + failed > 1
-      ? `Intros and credits: ${completed} season${completed === 1 ? "" : "s"} done in ${Math.round(ms / 1000)} s${failed > 0 ? `, ${failed} failed` : ""}`
+      ? `Intros and credits: ${completed} item${completed === 1 ? "" : "s"} done in ${Math.round(ms / 1000)} s${failed > 0 ? `, ${failed} failed` : ""}`
       : null,
-  run: (job, { signal }) => findSeason(job, signal),
+  run: (job, { signal }) =>
+    job.kind === "season" ? findSeason(job, signal) : findMovie(job, signal),
 })
 
-/** Seasons with an episode that wasn't looked at as it is now. */
-async function dueSeasons(libraryId?: string): Promise<SeasonJob[]> {
+/** Seasons and movies with a file that wasn't looked at as it is now. */
+async function dueJobs(libraryId?: string): Promise<SegmentJob[]> {
   // ACCESS: A background job over every library, for any viewer later.
-  const rows = await db
-    .selectDistinct({
-      titleId: title.id,
-      name: title.name,
-      seasonNumber: mediaItem.seasonNumber,
+  const [seasonRows, movieRows] = await Promise.all([
+    db
+      .selectDistinct({
+        titleId: title.id,
+        name: title.name,
+        seasonNumber: mediaItem.seasonNumber,
+      })
+      .from(mediaItem)
+      .innerJoin(title, eq(title.id, mediaItem.titleId))
+      .leftJoin(
+        mediaSegments,
+        and(
+          eq(mediaSegments.mediaItemId, mediaItem.id),
+          eq(mediaSegments.sizeBytes, mediaItem.sizeBytes),
+          eq(mediaSegments.modifiedAt, mediaItem.modifiedAt),
+          eq(mediaSegments.version, VERSION),
+        ),
+      )
+      .where(
+        and(
+          eq(title.kind, "show"),
+          isNull(mediaSegments.mediaItemId),
+          sql`${mediaItem.seasonNumber} is not null`,
+          sql`${mediaItem.probe} is not null`,
+          sql`coalesce((${mediaItem.probe} -> 'format' ->> 'durationSeconds')::float8, ${mediaItem.durationSeconds}) > 0`,
+          libraryId ? eq(mediaItem.libraryId, libraryId) : undefined,
+        ),
+      ),
+    db
+      .select({
+        titleId: title.id,
+        name: title.name,
+        mediaItemId: mediaItem.id,
+      })
+      .from(mediaItem)
+      .innerJoin(title, eq(title.id, mediaItem.titleId))
+      .leftJoin(
+        mediaSegments,
+        and(
+          eq(mediaSegments.mediaItemId, mediaItem.id),
+          eq(mediaSegments.sizeBytes, mediaItem.sizeBytes),
+          eq(mediaSegments.modifiedAt, mediaItem.modifiedAt),
+          eq(mediaSegments.version, VERSION),
+        ),
+      )
+      .where(
+        and(
+          eq(title.kind, "movie"),
+          isMainFile,
+          isNull(mediaSegments.mediaItemId),
+          sql`${mediaItem.probe} is not null`,
+          sql`coalesce((${mediaItem.probe} -> 'format' ->> 'durationSeconds')::float8, ${mediaItem.durationSeconds}) > 0`,
+          libraryId ? eq(mediaItem.libraryId, libraryId) : undefined,
+        ),
+      ),
+  ])
+  const jobs: SegmentJob[] = []
+  for (const row of seasonRows) {
+    if (row.seasonNumber === null) continue
+    jobs.push({
+      kind: "season",
+      titleId: row.titleId,
+      seasonNumber: row.seasonNumber,
+      label: `${row.name}, season ${row.seasonNumber}`,
     })
-    .from(mediaItem)
-    .innerJoin(title, eq(title.id, mediaItem.titleId))
-    .leftJoin(
-      mediaSegments,
-      and(
-        eq(mediaSegments.mediaItemId, mediaItem.id),
-        eq(mediaSegments.sizeBytes, mediaItem.sizeBytes),
-        eq(mediaSegments.modifiedAt, mediaItem.modifiedAt),
-        eq(mediaSegments.version, VERSION),
-      ),
-    )
-    .where(
-      and(
-        eq(title.kind, "show"),
-        isNull(mediaSegments.mediaItemId),
-        sql`${mediaItem.seasonNumber} is not null`,
-        sql`${mediaItem.probe} is not null`,
-        sql`coalesce((${mediaItem.probe} -> 'format' ->> 'durationSeconds')::float8, ${mediaItem.durationSeconds}) > 0`,
-        libraryId ? eq(mediaItem.libraryId, libraryId) : undefined,
-      ),
-    )
-  return rows.flatMap((row) =>
-    row.seasonNumber === null
-      ? []
-      : [
-          {
-            titleId: row.titleId,
-            seasonNumber: row.seasonNumber,
-            label: `${row.name}, season ${row.seasonNumber}`,
-          },
-        ],
-  )
+  }
+  for (const row of movieRows) {
+    jobs.push({
+      kind: "movie",
+      titleId: row.titleId,
+      mediaItemId: row.mediaItemId,
+      label: row.name,
+    })
+  }
+  return jobs
 }
 
 /**
- * Queue every season with an episode not looked at yet, in a library or
+ * Queue every season and movie with a file not looked at yet, in a library or
  * all of them. Resolves once those jobs end.
  */
 export async function findMissingSegments(
@@ -640,23 +907,23 @@ export async function findMissingSegments(
     progress?: (fraction: number) => void
   } = {},
 ): Promise<void> {
-  const seasons = await dueSeasons(options.libraryId)
+  const pending = await dueJobs(options.libraryId)
   let done = 0
-  const jobs = seasons.map((job) =>
+  const jobs = pending.map((job) =>
     segmentSearches
       .run(job, { priority: options.priority ?? "low" })
       .catch(() => {
         // Logged by the queue.
       })
-      .finally(() => options.progress?.(++done / seasons.length)),
+      .finally(() => options.progress?.(++done / pending.length)),
   )
   options.signal?.addEventListener("abort", () => {
-    for (const job of seasons) segmentSearches.cancel(jobKey(job))
+    for (const job of pending) segmentSearches.cancel(jobKey(job))
   })
   await Promise.all(jobs)
 }
 
-/** Queue the seasons a library's new files are in and leave them to the queue. */
+/** Queue the seasons and movies a library's new files belong to and leave them to the queue. */
 export function queueSegments(libraryId: string): void {
   findMissingSegments({ libraryId, priority: "normal" }).catch(
     (cause: unknown) =>
@@ -667,39 +934,118 @@ export function queueSegments(libraryId: string): void {
   )
 }
 
-/** What a player offers for an episode. */
+/** What a player offers for an episode or movie. */
 export type Offer = Pick<PlaybackStart, "segments" | "upNextAt">
 
+function jobForItem(
+  item: MediaItemRow,
+  parent: { id: string; name: string; kind: string } | null,
+): SegmentJob | null {
+  if (!parent) return null
+  if (parent.kind === "show" && item.seasonNumber !== null) {
+    return {
+      kind: "season",
+      titleId: parent.id,
+      seasonNumber: item.seasonNumber,
+      label: `${parent.name}, season ${item.seasonNumber}`,
+    }
+  }
+  if (parent.kind === "movie" && durationOf(item) > 0) {
+    return {
+      kind: "movie",
+      titleId: parent.id,
+      mediaItemId: item.id,
+      label: parent.name,
+    }
+  }
+  return null
+}
+
 /**
- * What a player offers for an episode: the parts to skip, and where to
- * start offering the next episode. An episode not looked at yet goes to
- * the front of the queue, for the next time it plays or is downloaded.
+ * What a player offers for an episode or movie: the parts to skip, and where
+ * to start offering the next episode. An item not looked at yet goes to the
+ * front of the queue, for the next time it plays or is downloaded.
  */
 export async function playerSegments(
   item: MediaItemRow,
-  show: { id: string; name: string } | null,
+  parent: { id: string; name: string; kind: string } | null,
   hasNext: boolean,
 ): Promise<Offer> {
   const duration = durationOf(item)
-  let found: StoredSegment[] = []
-  if (show && item.seasonNumber !== null) {
-    const [row] = await db
-      .select()
-      .from(mediaSegments)
-      .where(eq(mediaSegments.mediaItemId, item.id))
-    if (row && sameFile(row, item)) found = row.segments
-    if (!row || row.version !== VERSION || !sameFile(row, item)) {
-      const job = {
-        titleId: show.id,
-        seasonNumber: item.seasonNumber,
-        label: `${show.name}, season ${item.seasonNumber}`,
-      }
-      if (!segmentSearches.hasFailed(jobKey(job))) {
-        segmentSearches.push(job, { priority: "high" })
-      }
+  const [row] = await db
+    .select()
+    .from(mediaSegments)
+    .where(eq(mediaSegments.mediaItemId, item.id))
+  const found =
+    row && sameFile(row, item) ? readStoredSegments(row.segments) : []
+  if (!row || row.version !== VERSION || !sameFile(row, item)) {
+    const job = jobForItem(item, parent)
+    if (job && !segmentSearches.hasFailed(jobKey(job))) {
+      segmentSearches.push(job, { priority: "high" })
     }
   }
   return offer(found, duration, hasNext)
+}
+
+/** Read stored segments and duration for an item, for admin editing. */
+export async function getItemSegments(
+  item: MediaItemRow,
+): Promise<MediaSegmentsResponse> {
+  const [row] = await db
+    .select()
+    .from(mediaSegments)
+    .where(eq(mediaSegments.mediaItemId, item.id))
+  const segments =
+    row && sameFile(row, item) ? readStoredSegments(row.segments) : []
+  const duration = durationOf(item)
+  return { segments, durationSeconds: duration > 0 ? duration : null }
+}
+
+/**
+ * Save manual admin segments (`source: "manual"`), or clear manual overrides
+ * and re-queue automatic detection when `input.reset` is true.
+ */
+export async function setItemSegments(
+  item: MediaItemRow,
+  input: SetMediaSegmentsInput,
+): Promise<MediaSegmentsResponse> {
+  const duration = durationOf(item)
+  const durationSeconds = duration > 0 ? duration : null
+  if (input.reset) {
+    await db.delete(mediaSegments).where(eq(mediaSegments.mediaItemId, item.id))
+    // ACCESS: The parent title is keyed by the visible item passed by the caller.
+    const [parent] = item.titleId
+      ? await db
+          .select({ id: title.id, name: title.name, kind: title.kind })
+          .from(title)
+          .where(eq(title.id, item.titleId))
+      : []
+    const job = jobForItem(item, parent ?? null)
+    if (job) {
+      segmentSearches.push(job, { priority: "high" })
+    }
+    return { segments: [], durationSeconds }
+  }
+  const validated = validateManualSegments(
+    input.segments ?? [],
+    durationSeconds,
+  )
+  const values = {
+    mediaItemId: item.id,
+    sizeBytes: item.sizeBytes,
+    modifiedAt: item.modifiedAt,
+    version: VERSION,
+    segments: segmentsSql(validated),
+    // Mark as up-to-date so background peer checks do not needlessly re-run
+    // immediately after a manual edit (including an intentional empty list).
+    peers: MAX_PEERS,
+    analyzedAt: new Date(),
+  }
+  await db
+    .insert(mediaSegments)
+    .values(values)
+    .onConflictDoUpdate({ target: mediaSegments.mediaItemId, set: values })
+  return { segments: validated, durationSeconds }
 }
 
 /**
@@ -716,7 +1062,7 @@ function upNextLead(duration: number): number | null {
 
 /** What a player offers, from what was found in the file. */
 export function offer(
-  found: readonly StoredSegment[],
+  found: readonly StoredMediaSegment[],
   duration: number,
   hasNext: boolean,
 ): Offer {
@@ -744,6 +1090,11 @@ export function offer(
         segment.kind !== "credits" ||
         duration - segment.end >= END_SLACK_SECONDS,
     )
-    .map(({ kind, start, end }) => ({ kind, start, end }))
+    .map(({ kind, start, end, firstAppearance }) => ({
+      kind,
+      start,
+      end,
+      firstAppearance: firstAppearance ?? false,
+    }))
   return { segments, upNextAt }
 }

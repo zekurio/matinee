@@ -1,6 +1,12 @@
 import { t } from "./schema"
 import { PlaybackMethod } from "./stats"
-import { AudioTrack, HdrFormat, SubtitlePick, SubtitleTrack } from "./streams"
+import {
+  AudioTrack,
+  HdrFormat,
+  MediaChapter,
+  SubtitlePick,
+  SubtitleTrack,
+} from "./streams"
 import { MediaItem } from "./titles"
 import {
   PlaybackAudioCodec,
@@ -65,6 +71,11 @@ export const PlaybackDevice = t.object({
    * of them the server encodes.
    */
   streamAudio: t.array(PlaybackAudioCodec),
+  /**
+   * Maximum audio channels the device plays when converting unsupported audio
+   * tracks (1..8). Left out, the server downmixes to stereo (2).
+   */
+  maxAudioChannels: t.number().int().min(1).max(8).optional(),
   /** The codecs it takes an encode in, the one it wants first. */
   encodeVideo: t.array(TranscodeVideoCodec),
   /** It plays HLS, which every encode with a burned-in subtitle is. */
@@ -185,10 +196,15 @@ export const MEDIA_SEGMENT_KINDS = [
 export const MediaSegmentKind = t.enum(MEDIA_SEGMENT_KINDS)
 export type MediaSegmentKind = t.infer<typeof MediaSegmentKind>
 
+export const SEGMENT_SOURCES = ["chapters", "audio", "manual"] as const
+/** Where a stored segment came from: file chapters, audio matching, or an admin edit. */
+export const SegmentSource = t.enum(SEGMENT_SOURCES)
+export type SegmentSource = t.infer<typeof SegmentSource>
+
 /**
  * A part of a file a player offers to skip, in the file's time. The
  * server finds them in the file's chapters, or in the audio its episode
- * shares with the others of its season.
+ * shares with the others of its season, or from manual admin edits.
  */
 export const MediaSegment = t.object({
   kind: MediaSegmentKind,
@@ -196,8 +212,47 @@ export const MediaSegment = t.object({
   start: t.number().min(0),
   /** Seconds into the file; skipping goes here. */
   end: t.number().min(0),
+  /**
+   * True when this segment is the first occurrence in its season (for
+   * example episode 1 or a new opening theme mid-season), or a movie
+   * segment, so `autoSkipExceptFirst` can ask instead of skipping.
+   */
+  firstAppearance: t.boolean().optional(),
 })
 export type MediaSegment = t.infer<typeof MediaSegment>
+
+/** A stored segment of a media item with its source, for admin editing. */
+export const StoredMediaSegment = t.object({
+  kind: MediaSegmentKind,
+  start: t.number().min(0),
+  end: t.number().min(0),
+  source: SegmentSource,
+  firstAppearance: t.boolean().optional(),
+})
+export type StoredMediaSegment = t.infer<typeof StoredMediaSegment>
+
+/** One segment supplied by an admin in `playback.setSegments`. */
+export const MediaSegmentInput = t.object({
+  kind: MediaSegmentKind,
+  start: t.number().min(0),
+  end: t.number().min(0),
+})
+export type MediaSegmentInput = t.infer<typeof MediaSegmentInput>
+
+/** Stored skip segments of a media item and its duration for editing. */
+export const MediaSegmentsResponse = t.object({
+  segments: t.array(StoredMediaSegment),
+  durationSeconds: t.number().nullable(),
+})
+export type MediaSegmentsResponse = t.infer<typeof MediaSegmentsResponse>
+
+/** Input for saving manual skip segments or resetting to automatic detection. */
+export const SetMediaSegmentsInput = t.object({
+  mediaItemId: t.uuid(),
+  segments: t.array(MediaSegmentInput).max(50).optional(),
+  reset: t.boolean().optional(),
+})
+export type SetMediaSegmentsInput = t.infer<typeof SetMediaSegmentsInput>
 
 export const PLAYBACK_NOTICE_KINDS = [
   "burn-in",
@@ -333,6 +388,8 @@ export const PlaybackStart = t.object({
    * aren't here, since `upNextAt` covers them.
    */
   segments: t.array(MediaSegment),
+  /** Chapter markers of the file, in start-time order. */
+  chapters: t.array(MediaChapter),
 })
 export type PlaybackStart = t.infer<typeof PlaybackStart>
 
@@ -404,6 +461,8 @@ export const PlaybackSeekInput = t.object({
   snap: PlaybackSnap.$default("nearest"),
   /** The device's `streamAudio`. */
   audioCodecs: t.array(PlaybackAudioCodec),
+  /** The device's `maxAudioChannels`, when above stereo. */
+  maxAudioChannels: t.number().int().min(1).max(8).optional(),
 })
 export type PlaybackSeekInput = t.infer<typeof PlaybackSeekInput>
 

@@ -10,6 +10,7 @@ import {
   Pencil,
   RefreshCw,
   RotateCcw,
+  Scissors,
   Search,
   Tv,
 } from "lucide"
@@ -39,6 +40,7 @@ import {
   RefreshDialog,
   type RefreshTarget,
 } from "@/components/title/refresh-dialog"
+import { SegmentEditorDialog } from "@/components/title/segment-editor-dialog"
 import { tr } from "@/i18n"
 import { buttonVariants } from "@/kit/button"
 import {
@@ -260,6 +262,11 @@ type MenuPlan = {
   images: ImageOwner | null
   /** Whose metadata the editor edits, for an admin. */
   metadata: MetadataOwner | null
+  /** Whether an admin can edit skip segments for this episode or movie. */
+  segments:
+    | { kind: "file"; item: MediaItem }
+    | { kind: "movie"; title: TitleSummary }
+    | null
   /** "Not interested", for a recommended title. */
   dismiss: (() => void) | null
   look: MenuLook
@@ -312,6 +319,13 @@ export function ActionsMenu(props: {
     const party = role()
     const item = props.target.kind === "item" ? props.target.item : null
     const show = !props.here && item?.title?.kind === "show" ? item.title : null
+    const segments: MenuPlan["segments"] = !admin
+      ? null
+      : file
+        ? { kind: "file", item: file }
+        : props.target.kind === "title" && props.target.title.kind === "movie"
+          ? { kind: "movie", title: props.target.title }
+          : null
     return {
       scope,
       restart: restartable(props.target),
@@ -320,6 +334,7 @@ export function ActionsMenu(props: {
       admin,
       images: admin && scope.title ? scope.images : null,
       metadata: admin && scope.title ? scope.metadata : null,
+      segments,
       dismiss: props.dismiss ?? null,
       look: props.look,
     }
@@ -335,6 +350,7 @@ export function ActionsMenu(props: {
       current.episode ||
       current.images ||
       current.metadata ||
+      current.segments ||
       current.dismiss,
     )
   }
@@ -475,10 +491,31 @@ function MountedActionsMenu(props: {
       loadFailed(title, cause)
     }
   }
+  const startEditSegments = async () => {
+    const target = props.plan.segments
+    if (!target) return
+    if (target.kind === "file") {
+      store.setSegmentsFile(target.item)
+      store.setEditingSegments(true)
+      return
+    }
+    try {
+      const found = (await load(target.title)).next
+      if (!found) {
+        toast.error(tr("media.noFiles", { name: target.title.name }))
+        return
+      }
+      store.setSegmentsFile(found)
+      store.setEditingSegments(true)
+    } catch (cause) {
+      loadFailed(target.title, cause)
+    }
+  }
   const adminItems = () =>
     adminProvider() !== null ||
     props.plan.images !== null ||
-    props.plan.metadata !== null
+    props.plan.metadata !== null ||
+    props.plan.segments !== null
   const playItems = () => Boolean(props.plan.restart || props.plan.party)
   const episodeItems = () => props.plan.episode !== null
   return (
@@ -601,6 +638,12 @@ function MountedActionsMenu(props: {
               </DropdownMenuItem>
             )}
           </Show>
+          <Show when={props.plan.segments}>
+            <DropdownMenuItem onSelect={() => void startEditSegments()}>
+              <Icon icon={Scissors} />
+              {tr("title.menu.editSegments")}
+            </DropdownMenuItem>
+          </Show>
           <Show when={props.plan.dismiss}>
             {(dismiss) => (
               <>
@@ -700,6 +743,16 @@ function MountedActionsMenu(props: {
               />
             )}
           </Show>
+        )}
+      </Show>
+      <Show when={store.segmentsFile()}>
+        {(file) => (
+          <SegmentEditorDialog
+            item={file()}
+            name={props.plan.scope.name}
+            open={store.editingSegments()}
+            onOpenChange={store.setEditingSegments}
+          />
         )}
       </Show>
     </>

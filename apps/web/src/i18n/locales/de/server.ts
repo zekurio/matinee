@@ -446,6 +446,10 @@ export default {
     "Diese Staffel hat keine Dateien mehr. Lade die Seite neu.",
   "server.playback.unplayable":
     "Dieses Gerät kann diese Datei nicht abspielen.",
+  "server.playback.segmentOrder":
+    "Das Ende eines Abschnitts muss nach dem Anfang liegen.",
+  "server.playback.segmentDuration":
+    "Das Ende eines Abschnitts darf die Videolänge nicht überschreiten.",
   "server.downloads.unreadable":
     "Diese Datei lässt sich nicht lesen. Versuche es erneut, sobald der Server sie gescannt hat.",
   "server.downloads.notVideo": "Nur Videos lassen sich so herunterladen.",

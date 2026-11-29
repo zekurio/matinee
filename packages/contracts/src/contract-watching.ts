@@ -2,10 +2,12 @@ import { eventIterator, oc } from "@orpc/contract"
 
 import { get, post, put } from "./contract-routes"
 import {
+  MediaSegmentsResponse,
   PlaybackSeek,
   PlaybackSeekInput,
   PlaybackStart,
   PlaybackStartInput,
+  SetMediaSegmentsInput,
 } from "./playback-start"
 import { PlaybackOptions } from "./preferences"
 import { t } from "./schema"
@@ -213,6 +215,19 @@ export const playbackContract = oc.tag("Playback").router({
       }),
     )
     .output(t.void()),
+  /**
+   * Stored skip segments of a media item with their source, for admin editing.
+   */
+  getSegments: get("/media/{mediaItemId}/segments", "title.update")
+    .input(t.object({ mediaItemId: t.uuid() }))
+    .output(MediaSegmentsResponse),
+  /**
+   * Save manual skip segments for a media item, or pass `reset: true` to clear
+   * manual edits and re-queue automatic detection.
+   */
+  setSegments: put("/media/{mediaItemId}/segments", "title.update")
+    .input(SetMediaSegmentsInput)
+    .output(MediaSegmentsResponse),
 })
 
 export const homeContract = oc.tag("Home").router({

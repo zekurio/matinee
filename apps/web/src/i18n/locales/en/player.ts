@@ -47,10 +47,19 @@ export default defineMessages("player", {
   "player.volume": "Volume",
   "player.fullscreenKey": "Full screen (f)",
   "player.exitFullscreenKey": "Exit full screen (f)",
+  "player.pip": "Picture in picture",
+  "player.exitPip": "Exit picture in picture",
   "player.seek": "Seek",
   // What a screen reader says for the seek bar, like "1:02 of 45:10".
   "player.seekValue": "{time} of {duration}",
   "player.endsAt": "Ends at {time}",
+  "player.sleepTimer": "Sleep timer",
+  "player.sleepTimer.off": "Off",
+  "player.sleepTimer.minutes": "{minutes} min",
+  "player.sleepTimer.endOfVideo": "End of video",
+  "player.sleepTimer.remaining": "{minutes}m",
+  "player.sleepTimer.paused": "Sleep timer paused playback",
+  "player.version": "Version",
 
   // The card that offers the next episode while the credits roll, or
   // once the episode ends.
@@ -70,11 +79,20 @@ export default defineMessages("player", {
   // Notes over the picture after a key press.
   "player.flash.muted": "Muted",
   "player.flash.skip": "{seconds} s",
+  "player.flash.skipped.intro": "Skipped intro",
+  "player.flash.skipped.recap": "Skipped recap",
+  "player.flash.skipped.credits": "Skipped credits",
+  "player.flash.skipped.preview": "Skipped preview",
   // After G or H, like "Subtitles +0.3 s".
   "player.flash.subtitleDelay": "Subtitles {delay}",
   "player.flash.subtitlesBurnedIn": "Burned-in subtitles can't move",
 
-  // The audio, subtitle, and settings menus.
+  // The chapters, audio, subtitle, and settings menus.
+  "player.menu.chapters": "Chapters",
+  "player.chapters.empty": "This file has no chapters",
+  "player.chapters.untitled": "Chapter {number}",
+  "player.chapters.previous": "Previous chapter ([)",
+  "player.chapters.next": "Next chapter (])",
   "player.menu.audio": "Audio",
   "player.menu.subtitles": "Subtitles",
   "player.menu.settings": "Settings",

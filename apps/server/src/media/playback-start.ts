@@ -29,6 +29,7 @@ import {
   originalAllowed,
   type StreamingAccess,
 } from "../access/media"
+import { pickStreamAudioCodec, streamAudioChannels } from "../transcode/audio"
 import { videoBitDepth } from "../transcode/pipeline"
 import { baseLayerRange } from "../transcode/range"
 import { playbackVideoCodec } from "./playback-codec"
@@ -434,7 +435,15 @@ function playbackMethod(
   if (method !== "direct" && !audio) return null
   if (method === "transcode" && (!encodeVideo.length || (burn && !device.hls)))
     return null
-  const hls = method === "transcode" && device.hls
+  // Serve remuxes over fMP4 HLS whenever the device speaks HLS and the file
+  // has video with a known duration. This unblocks Safari (which rejects
+  // progressive empty_moov fMP4 pipes) and shares cached remux segments across
+  // viewers and seeks.
+  const canHlsRemux =
+    facts.probe.video !== null && (facts.probe.format.durationSeconds ?? 0) > 0
+  const hls =
+    device.hls &&
+    (method === "transcode" || (method === "remux" && canHlsRemux))
   return { method, quality, reasons, encodeVideo, hls }
 }
 
@@ -457,13 +466,17 @@ export function playbackNotice(
     | "subtitleMode"
   >,
   video: VideoStream | null,
+  outputAudioChannels?: number,
 ): PlaybackNotice | null {
   const audio =
     plan.audio && plan.convertedAudio !== null
       ? {
           from: plan.audio.format,
           codec: audioFormatName(plan.convertedAudio),
-          stereo: plan.audio.channels !== 1,
+          stereo:
+            outputAudioChannels !== undefined
+              ? outputAudioChannels === 2 && plan.audio.channels !== 1
+              : plan.audio.channels !== 1,
         }
       : null
   const encode =
@@ -540,22 +553,24 @@ function playbackAnswer(
   if (subtitle && subtitleMode === "client" && !external(subtitle)) return null
   if (!subtitle) subtitleMode = null
   const position = input.position ?? facts.resume
-  const convertedAudio =
+  const maxAudioChannels = device.maxAudioChannels ?? 2
+  const needsAudioConvert =
     method !== "direct" &&
-    audio &&
+    audio !== null &&
     !device.streamAudio.some((codec) => codec === audio.codec)
-      ? (device.streamAudio.find(
-          (codec) =>
-            (codec === "opus" || codec === "aac") &&
-            facts.audioCodecs.includes(codec),
-        ) ?? "aac")
-      : null
-  if (
-    convertedAudio !== null &&
-    (!device.streamAudio.some((codec) => codec === convertedAudio) ||
-      !facts.audioCodecs.includes(convertedAudio))
-  )
-    return null
+  const convertedAudio = needsAudioConvert
+    ? pickStreamAudioCodec(
+        audio.channels,
+        device.streamAudio,
+        facts.audioCodecs,
+        maxAudioChannels,
+      )
+    : null
+  if (needsAudioConvert && convertedAudio === null) return null
+  const outputAudioChannels =
+    needsAudioConvert && audio
+      ? streamAudioChannels(audio.channels, maxAudioChannels)
+      : undefined
   const convertedVideo =
     method === "transcode"
       ? playbackVideoCodec(encodeVideo, facts.videoCodecs)
@@ -568,6 +583,7 @@ function playbackAnswer(
     start: position,
     quality,
     audioCodecs: device.streamAudio,
+    audioChannels: maxAudioChannels,
     videoCodecs: encodeVideo,
     session: input.sessionId,
     keepHdr,
@@ -619,11 +635,13 @@ function playbackAnswer(
         subtitleMode,
       },
       facts.probe.video,
+      outputAudioChannels,
     ),
     previous: null,
     next: null,
     upNextAt: null,
     segments: [],
+    chapters: facts.probe.chapters ?? [],
   }
 }
 
@@ -650,6 +668,7 @@ export function snapPlayback(
       start: position,
       quality: plan.quality,
       audioCodecs: input.device.streamAudio,
+      audioChannels: input.device.maxAudioChannels,
       videoCodecs: input.device.encodeVideo,
       session: input.sessionId,
     }),

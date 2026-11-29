@@ -4,7 +4,6 @@ import { Readable } from "node:stream"
 
 import {
   DEFAULT_PLAYBACK_AUDIO_CODECS,
-  PLAYBACK_QUALITY_IDS,
   PlaybackAudioCodec,
   PlaybackQuality,
   TranscodeVideoCodec,
@@ -13,7 +12,7 @@ import { t } from "@matinee/contracts/schema"
 import { type MediaItemRow } from "@matinee/db"
 import { Hono } from "hono"
 
-import { encodeAllowed } from "../access/media"
+import { encodeAllowed, type StreamingAccess } from "../access/media"
 import { can, readViewer } from "../access/viewer"
 import { itemFor } from "../access/visible"
 import type { SessionUser } from "../auth/session"
@@ -182,6 +181,7 @@ const PlayQuery = t.object({
   start: t.coerce.number().min(0).$default(0),
   quality: PlaybackQuality.$default("original"),
   audioCodecs: AudioCodecList,
+  audioChannels: t.coerce.number().int().min(1).max(8).catch(2),
   videoCodecs: VideoCodecList,
   keepHdr: KeepHdrFlag,
   /** The player's session id, for statistics. */
@@ -290,15 +290,21 @@ streamRoutes.get("/:id/play", async (c) => {
   })
 })
 
-const HlsQuery = PlayQuery.omit({ quality: true }).extend({
-  quality: t.enum(
-    PLAYBACK_QUALITY_IDS.filter(
-      (id): id is Exclude<PlaybackQuality, "original"> => id !== "original",
-    ),
-  ),
-  /** A picture subtitle track to burn in, by its id. */
+const HlsQuery = PlayQuery.extend({
+  /** A picture subtitle track to burn in, by its id (transcode only). */
   subtitle: t.string().min(1).max(64).optional(),
 })
+
+/** Check whether `access` allows an HLS remux (`original`) or transcode. */
+async function hlsAllowed(
+  access: StreamingAccess,
+  item: MediaItemRow,
+  quality: PlaybackQuality,
+): Promise<boolean> {
+  return quality === "original"
+    ? mayStreamOriginal(access, item)
+    : encodeAllowed(access, quality)
+}
 
 /** What the segment URLs repeat from the playlist's query. */
 function encodeQuery(query: t.infer<typeof HlsQuery>): string {
@@ -308,6 +314,9 @@ function encodeQuery(query: t.infer<typeof HlsQuery>): string {
     audioCodecs: query.audioCodecs.join(","),
     videoCodecs: query.videoCodecs.join(","),
   })
+  if (query.audioChannels > 2) {
+    params.set("audioChannels", String(query.audioChannels))
+  }
   if (query.keepHdr) params.set("keepHdr", "1")
   if (query.subtitle) params.set("subtitle", query.subtitle)
   if (query.session) params.set("session", query.session)
@@ -362,10 +371,12 @@ streamRoutes.get("/:id/hls/main.m3u8", async (c) => {
   if (!/^[0-9a-f-]{36}$/i.test(id)) return c.body(null, 404)
   const query = HlsQuery.safeParse(c.req.query())
   if (!query.success) return c.body(null, 400)
+  if (query.data.quality === "original" && query.data.subtitle)
+    return c.body(null, 400)
 
   const item = await itemFor(viewer, id)
   if (!item) return c.body(null, 404)
-  if (!encodeAllowed(viewer.access, query.data.quality))
+  if (!(await hlsAllowed(viewer.access, item, query.data.quality)))
     return c.body(null, 403)
   const request = await hlsRequest(item, query.data)
   if (request === "missing") return c.body(null, 404)
@@ -403,10 +414,12 @@ streamRoutes.get("/:id/hls/:key/:name", async (c) => {
   }
   const query = HlsQuery.safeParse(c.req.query())
   if (!query.success) return c.body(null, 400)
+  if (query.data.quality === "original" && query.data.subtitle)
+    return c.body(null, 400)
 
   const item = await itemFor(viewer, id)
   if (!item) return c.body(null, 404)
-  if (!encodeAllowed(viewer.access, query.data.quality))
+  if (!(await hlsAllowed(viewer.access, item, query.data.quality)))
     return c.body(null, 403)
   let job = knownJob(key)
   if (!job) {
@@ -419,8 +432,8 @@ streamRoutes.get("/:id/hls/:key/:name", async (c) => {
     job = await openJob(spec)
   }
   if (job.spec.itemId !== item.id) return c.body(null, 404)
-  // A cached key names the actual encode, not the quality in a hand-written query.
-  if (!encodeAllowed(viewer.access, job.spec.plan.quality))
+  // A cached key names the actual remux/encode, not the quality in a hand-written query.
+  if (!(await hlsAllowed(viewer.access, item, job.spec.plan.quality)))
     return c.body(null, 403)
 
   const watcher = watcherFor(viewer, item, query.data.session)

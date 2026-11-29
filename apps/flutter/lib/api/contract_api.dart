@@ -1879,6 +1879,33 @@ final class PlaybackApi {
     final body = JsonBody(input.toJson());
     return _transport.send('PUT', ['titles', titleId, 'watched'], body: body);
   }
+
+  /// The account needs the `title.update` permission, and so does an API token.
+  /// `GET /media/{mediaItemId}/segments`
+  Future<MediaSegmentsResponse> getSegments(String mediaItemId) {
+    return _transport.call('GET', [
+      'media',
+      mediaItemId,
+      'segments',
+    ], MediaSegmentsResponse.fromJson);
+  }
+
+  /// The account needs the `title.update` permission, and so does an API token.
+  /// `PUT /media/{mediaItemId}/segments`
+  Future<MediaSegmentsResponse> setSegments(
+    String mediaItemId, {
+    List<MediaSegmentInput>? segments,
+    bool? reset,
+  }) {
+    final input = PlaybackSetSegmentsInput(segments: segments, reset: reset);
+    final body = JsonBody(input.toJson());
+    return _transport.call(
+      'PUT',
+      ['media', mediaItemId, 'segments'],
+      MediaSegmentsResponse.fromJson,
+      body: body,
+    );
+  }
 }
 
 final class PartyApi {

@@ -7,6 +7,7 @@ import 'package:matinee/platform/player.g.dart' as wire;
 import 'package:matinee/player/playback_device.dart';
 import 'package:matinee/player/playback_session.dart';
 import 'package:matinee/player/player.dart';
+import 'package:matinee/player/player_parts.dart';
 import 'package:matinee/player/player_preferences.dart';
 import 'package:matinee/player/web_vtt.dart';
 
@@ -622,6 +623,7 @@ void main() {
     expect(media3.video.first.maxBitDepth, 10);
     expect(media3.video.first.dolbyVisionProfiles, isNot(contains(5)));
     expect(media3.audio, ['aac', 'pcm_*']);
+    expect(media3.maxAudioChannels, 2);
     expect(media3.encodeVideo, ['h264', 'hevc']);
     expect(playbackDevice(PlayerEngine.media3, null, 'en').streamAudio, [
       'aac',
@@ -629,6 +631,7 @@ void main() {
     expect(media3.sidecarSubtitles, isEmpty);
     final mpv = playbackDevice(PlayerEngine.mpv, codecs, 'en');
     expect(mpv.audio, ['*']);
+    expect(mpv.maxAudioChannels, 6);
     expect(mpv.video.single.codec, '*');
     expect(mpv.sidecarSubtitles, [PlaybackSubtitleDelivery.pgs]);
   });
@@ -655,10 +658,21 @@ void main() {
     );
     expect(media3.audio, ['aac', 'opus', 'ac3', 'pcm_*']);
     expect(media3.streamAudio, ['opus', 'aac', 'ac3']);
+    expect(media3.maxAudioChannels, 6);
     expect(media3.encodeVideo, ['hevc', 'h264']);
     final mpv = playbackDevice(PlayerEngine.mpv, codecs, 'de', prefs: prefs);
     expect(mpv.audio, isNot(contains('eac3')));
     expect(mpv.audio, containsAll(['truehd', 'dts', 'pcm_*']));
+    expect(mpv.maxAudioChannels, 6);
+    expect(
+      playbackDevice(
+        PlayerEngine.mpv,
+        codecs,
+        'de',
+        prefs: const PlayerPrefs(convertAudio: {'ac3', 'eac3'}),
+      ).maxAudioChannels,
+      2,
+    );
     expect(mpv.encodeVideo, ['hevc', 'h264', 'av1']);
     // A codec the device can't decode or the server doesn't list stays out.
     final unknown = playbackDevice(
@@ -681,13 +695,76 @@ void main() {
       decoders: Decoders.software,
       subtitleColor: SubtitleColor.cyan,
       subtitleScale: 1.5,
+      skipIntro: SegmentSkipMode.autoSkipExceptFirst,
+      skipRecap: SegmentSkipMode.autoSkip,
+      skipCredits: SegmentSkipMode.off,
+      skipPreview: SegmentSkipMode.ask,
     );
     expect(PlayerPrefs.fromJson(prefs.toJson()), prefs);
     expect(
-      PlayerPrefs.fromJson({'decoders': 'gpu', 'skipButtons': 'no', 'x': 1}),
+      PlayerPrefs.fromJson({
+        'decoders': 'gpu',
+        'skipButtons': 'no',
+        'skipIntro': 'bogus',
+        'x': 1,
+      }),
       const PlayerPrefs(),
     );
     expect(PlayerPrefs.fromJson('junk'), const PlayerPrefs());
+  });
+
+  test('segment skip modes honor firstAppearance and off settings', () {
+    const prefs = PlayerPrefs(
+      skipIntro: SegmentSkipMode.autoSkipExceptFirst,
+      skipRecap: SegmentSkipMode.autoSkip,
+      skipCredits: SegmentSkipMode.off,
+      skipPreview: SegmentSkipMode.ask,
+    );
+    const firstIntro = MediaSegment(
+      kind: MediaSegmentKind.intro,
+      start: 10,
+      end: 90,
+      firstAppearance: true,
+    );
+    const repeatIntro = MediaSegment(
+      kind: MediaSegmentKind.intro,
+      start: 10,
+      end: 90,
+      firstAppearance: false,
+    );
+    const recap = MediaSegment(kind: MediaSegmentKind.recap, start: 0, end: 30);
+    const credits = MediaSegment(
+      kind: MediaSegmentKind.credits,
+      start: 1200,
+      end: 1300,
+    );
+
+    expect(shouldAutoSkipSegment(prefs, firstIntro), isFalse);
+    expect(shouldPromptSkipSegment(prefs, firstIntro), isTrue);
+    expect(shouldAutoSkipSegment(prefs, repeatIntro), isTrue);
+    expect(shouldPromptSkipSegment(prefs, repeatIntro), isFalse);
+    expect(shouldAutoSkipSegment(prefs, recap), isTrue);
+    expect(shouldPromptSkipSegment(prefs, recap), isFalse);
+    expect(shouldAutoSkipSegment(prefs, credits), isFalse);
+    expect(shouldPromptSkipSegment(prefs, credits), isFalse);
+  });
+
+  test('chapter lookup and seek bar markers handle boundaries', () {
+    const chapters = [
+      MediaChapter(title: 'Cold Open', startSeconds: 0, endSeconds: 120),
+      MediaChapter(
+        title: 'Opening Credits',
+        startSeconds: 120,
+        endSeconds: 210,
+      ),
+      MediaChapter(title: null, startSeconds: 210, endSeconds: 1000),
+    ];
+    expect(chapterAt(chapters, 0)?.index, 0);
+    expect(chapterAt(chapters, 119.9)?.index, 0);
+    expect(chapterAt(chapters, 120)?.index, 1);
+    expect(chapterAt(chapters, 500)?.index, 2);
+    expect(chapterMarkers(chapters, 1000), [0.12, 0.21]);
+    expect(chapterMarkers(chapters.take(1).toList(), 1000), isEmpty);
   });
 
   test('reads overlapping WebVTT cues, markup, and entities', () {

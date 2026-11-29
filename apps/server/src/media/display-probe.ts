@@ -45,5 +45,6 @@ export function displayProbe(probe: MediaProbe): DisplayMediaProbe {
       format: audioFormatName(stream.codec, stream.profile),
       layout: knownChannelLayout(stream.channelLayout, stream.channels),
     })),
+    chapters: probe.chapters ?? [],
   }
 }

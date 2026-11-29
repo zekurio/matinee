@@ -31,6 +31,31 @@ export const SUBTITLE_EDGES = ["shadow", "outline", "none"] as const
 export const SubtitleEdge = t.enum(SUBTITLE_EDGES)
 export type SubtitleEdge = t.infer<typeof SubtitleEdge>
 
+/** How the player handles a skip segment when playback enters it. */
+export const SEGMENT_SKIP_MODES = [
+  "ask",
+  "autoSkip",
+  "autoSkipExceptFirst",
+  "off",
+] as const
+export const SegmentSkipMode = t.enum(SEGMENT_SKIP_MODES)
+export type SegmentSkipMode = t.infer<typeof SegmentSkipMode>
+
+export const SegmentSkipPreferences = t.object({
+  intro: SegmentSkipMode.$default("ask").catch("ask"),
+  recap: SegmentSkipMode.$default("ask").catch("ask"),
+  credits: SegmentSkipMode.$default("ask").catch("ask"),
+  preview: SegmentSkipMode.$default("ask").catch("ask"),
+})
+export type SegmentSkipPreferences = t.infer<typeof SegmentSkipPreferences>
+
+const DEFAULT_SEGMENT_SKIP: SegmentSkipPreferences = {
+  intro: "ask",
+  recap: "ask",
+  credits: "ask",
+  preview: "ask",
+}
+
 /**
  * What the player keeps between files on this device. A field that is
  * missing or wrong falls back on its own, so the others survive. The
@@ -46,6 +71,11 @@ const PlayerPreferences = t.object({
   convertAudio: t.array(PlaybackAudioCodec).$default([]).catch([]),
   /** At an episode's end, the next one starts after a countdown. */
   autoplayNext: t.boolean().$default(true).catch(true),
+  /** Per-segment-type skip behavior (`ask`, `autoSkip`, `autoSkipExceptFirst`, `off`). */
+  segmentSkip:
+    SegmentSkipPreferences.$default(DEFAULT_SEGMENT_SKIP).catch(
+      DEFAULT_SEGMENT_SKIP,
+    ),
   /** Times the normal size, one of `SUBTITLE_SCALES`. */
   subtitleScale: t.number().min(0.5).max(3).$default(1).catch(1),
   subtitleColor: SubtitleColor.$default("white").catch("white"),
@@ -62,6 +92,7 @@ type DevicePlayback = Pick<
   | "audioCodec"
   | "convertAudio"
   | "autoplayNext"
+  | "segmentSkip"
   | "subtitleScale"
   | "subtitleColor"
   | "subtitleBackground"
@@ -76,6 +107,7 @@ const DEFAULTS: PlayerPreferences = {
   audioCodec: "auto",
   convertAudio: [],
   autoplayNext: true,
+  segmentSkip: DEFAULT_SEGMENT_SKIP,
   subtitleScale: 1,
   subtitleColor: "white",
   subtitleBackground: "shaded",
@@ -109,6 +141,7 @@ function save(state: PlayerPreferences) {
     audioCodec: state.audioCodec,
     convertAudio: state.convertAudio,
     autoplayNext: state.autoplayNext,
+    segmentSkip: state.segmentSkip,
     subtitleScale: state.subtitleScale,
     subtitleColor: state.subtitleColor,
     subtitleBackground: state.subtitleBackground,

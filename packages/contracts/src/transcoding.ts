@@ -31,6 +31,16 @@ export const TRANSCODE_VIDEO_CODECS = ["h264", "hevc", "av1"] as const
 export const TranscodeVideoCodec = t.enum(TRANSCODE_VIDEO_CODECS)
 export type TranscodeVideoCodec = t.infer<typeof TranscodeVideoCodec>
 
+/** Audio codecs a streaming encode can produce, including 5.1 AC-3 and E-AC-3. */
+export const STREAM_ENCODE_AUDIO_CODECS = [
+  "opus",
+  "aac",
+  "eac3",
+  "ac3",
+] as const
+export const StreamEncodeAudioCodec = t.enum(STREAM_ENCODE_AUDIO_CODECS)
+export type StreamEncodeAudioCodec = t.infer<typeof StreamEncodeAudioCodec>
+
 /** Source codecs a GPU can decode, as ffprobe names them. */
 export const HARDWARE_DECODE_CODECS = [
   "h264",

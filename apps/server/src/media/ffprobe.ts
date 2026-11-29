@@ -3,6 +3,7 @@ import type {
   ContentLightLevel,
   DolbyVision,
   HdrFormat,
+  MediaChapter,
   MediaProbe,
   SubtitleKind,
   SubtitleStream,
@@ -82,6 +83,12 @@ const FfprobeStream = t.object({
 })
 type FfprobeStream = t.infer<typeof FfprobeStream>
 
+const FfprobeChapter = t.object({
+  start_time: Numeric,
+  end_time: Numeric,
+  tags: t.record(t.string(), t.string()).optional().catch(undefined),
+})
+
 const FfprobeOutput = t.object({
   format: t
     .object({
@@ -94,6 +101,7 @@ const FfprobeOutput = t.object({
     .catch(undefined),
   // Checked one by one, so one odd stream doesn't hide the rest.
   streams: t.array(t.unknown()).catch([]),
+  chapters: t.array(t.unknown()).catch([]),
 })
 
 const FfprobeFrames = t.object({
@@ -138,11 +146,18 @@ function subtitleKind(codec: string): SubtitleKind | null {
 }
 
 /** A tag by name; Matroska and MP4 disagree on case. */
-function tag(stream: FfprobeStream, name: string): string | null {
-  for (const [key, value] of Object.entries(stream.tags ?? {})) {
+function tagFrom(
+  tags: Record<string, string> | undefined,
+  name: string,
+): string | null {
+  for (const [key, value] of Object.entries(tags ?? {})) {
     if (key.toLowerCase() === name) return value.trim() || null
   }
   return null
+}
+
+function tag(stream: FfprobeStream, name: string): string | null {
+  return tagFrom(stream.tags, name)
 }
 
 function language(stream: FfprobeStream): string | null {
@@ -298,8 +313,35 @@ function readJson(stdout: string) {
   return json
 }
 
-/** The summary of ffprobe's `-show_streams -show_format` JSON. */
-function readProbe(stdout: string): MediaProbe {
+function readChapters(entries: readonly SchemaBoundaryInput[]): MediaChapter[] {
+  const chapters: MediaChapter[] = []
+  for (const entry of entries) {
+    const parsed = FfprobeChapter.safeParse(entry)
+    if (!parsed.success) continue
+    const startSeconds = parsed.data.start_time
+    const endSeconds = parsed.data.end_time
+    if (
+      startSeconds === undefined ||
+      endSeconds === undefined ||
+      !Number.isFinite(startSeconds) ||
+      !Number.isFinite(endSeconds) ||
+      startSeconds < 0 ||
+      endSeconds <= startSeconds
+    ) {
+      continue
+    }
+    chapters.push({
+      title: tagFrom(parsed.data.tags, "title"),
+      startSeconds,
+      endSeconds,
+    })
+  }
+  chapters.sort((a, b) => a.startSeconds - b.startSeconds)
+  return chapters
+}
+
+/** The summary of ffprobe's `-show_streams -show_format -show_chapters` JSON. */
+export function readProbe(stdout: string): MediaProbe {
   const output = FfprobeOutput.parse(readJson(stdout))
   const probe: MediaProbe = {
     format: {
@@ -314,6 +356,7 @@ function readProbe(stdout: string): MediaProbe {
     video: null,
     audio: [],
     subtitles: [],
+    chapters: readChapters(output.chapters),
   }
   for (const value of output.streams) {
     const parsed = FfprobeStream.safeParse(value)
@@ -378,7 +421,10 @@ export async function runFfprobe(
   signal?: AbortSignal,
 ): Promise<MediaProbe> {
   const probe = readProbe(
-    await ffprobe(["-show_streams", "-show_format", path], signal),
+    await ffprobe(
+      ["-show_streams", "-show_format", "-show_chapters", path],
+      signal,
+    ),
   )
   if (!probe.video) return probe
   // A second run decodes one packet of the video stream alone; reading

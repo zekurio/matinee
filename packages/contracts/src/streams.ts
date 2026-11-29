@@ -115,6 +115,14 @@ export const SubtitleStream = t.object({
 })
 export type SubtitleStream = t.infer<typeof SubtitleStream>
 
+/** One chapter marker from the file's container. */
+export const MediaChapter = t.object({
+  title: t.string().nullable(),
+  startSeconds: t.number().min(0),
+  endSeconds: t.number().min(0),
+})
+export type MediaChapter = t.infer<typeof MediaChapter>
+
 /** What ffprobe read from a file. */
 export const MediaProbe = t.object({
   format: t.object({
@@ -132,6 +140,8 @@ export const MediaProbe = t.object({
   audio: t.array(AudioStream),
   /** In file order. */
   subtitles: t.array(SubtitleStream),
+  /** In start-time order. Absent in probes saved before chapters were recorded. */
+  chapters: t.array(MediaChapter).optional(),
 })
 export type MediaProbe = t.infer<typeof MediaProbe>
 

@@ -444,6 +444,10 @@ export default defineMessages("server", {
   "server.favorites.seasonGone":
     "This season has no files anymore. Reload the page.",
   "server.playback.unplayable": "This device can't play this file.",
+  "server.playback.segmentOrder":
+    "Segment end time must be after its start time.",
+  "server.playback.segmentDuration":
+    "Segment end time can't exceed the video's duration.",
   "server.profiles.notFound": "Nobody on this server has that username.",
   "server.people.noCredits":
     "No movie or show in the libraries credits this person.",

@@ -23,7 +23,7 @@ import { playerSegments } from "../media/segments"
 import { listSubtitles } from "../media/subtitles"
 import { rememberedTracks } from "../media/track-picks"
 import { otherLiveSessions, streamsBusy } from "../stats/live"
-import { encodableAudioCodecs } from "../transcode/audio"
+import { encodableStreamAudioCodecs } from "../transcode/audio"
 import { currentTranscoding } from "../transcode/capabilities"
 import { encodableVideoCodecs } from "../transcode/pipeline"
 import { authed, badRequest, notFound } from "./base"
@@ -88,6 +88,7 @@ export const seekPlayback = authed.playback.seek.handler(
         start: offset,
         quality: "original",
         audioCodecs: input.audioCodecs,
+        audioChannels: input.maxAudioChannels,
         session: input.sessionId,
       }),
     }
@@ -143,7 +144,7 @@ export const startPlayback = authed.playback.start.handler(
         DEFAULT_PLAYBACK_PREFERENCES,
       originalLanguage: row?.originalLanguage ?? null,
       resume: progress && !progress.completed ? progress.positionSeconds : 0,
-      audioCodecs: encodableAudioCodecs(transcoding.capabilities),
+      audioCodecs: encodableStreamAudioCodecs(transcoding.capabilities),
       videoCodecs: encodableVideoCodecs(
         transcoding.settings,
         transcoding.capabilities,
@@ -151,7 +152,12 @@ export const startPlayback = authed.playback.start.handler(
     })
     if (!plan) throw unplayable()
     if ("restricted" in plan) throw restricted(plan.restricted)
-    if (plan.method === "remux" && probe.video && plan.position > 0) {
+    if (
+      plan.method === "remux" &&
+      !plan.hls &&
+      probe.video &&
+      plan.position > 0
+    ) {
       const keyframes = await keyframesNear(item, plan.position)
       if (!keyframes)
         throw badRequest("Can't find a point to start this file from.")
@@ -174,7 +180,7 @@ export const startPlayback = authed.playback.start.handler(
     // ACCESS: The segments are keyed by the visible item above.
     const offered = await playerSegments(
       { ...item, probe },
-      row?.kind === "show" ? row : null,
+      row ?? null,
       plan.next !== null,
     )
     plan.segments = offered.segments

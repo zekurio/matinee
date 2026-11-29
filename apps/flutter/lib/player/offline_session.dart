@@ -194,6 +194,9 @@ class OfflinePlaybackSession extends ChangeNotifier
   }
 
   @override
+  List<MediaChapter> get chapters => item.probe?.chapters ?? const [];
+
+  @override
   List<SubtitleTrack> get subtitleTracks => [
     for (final saved in subtitles) saved.track,
   ];

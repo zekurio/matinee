@@ -2666,6 +2666,42 @@
       }
     }
   },
+  "playbackSegmentCredits": "Credits",
+  "@playbackSegmentCredits": {
+    "description": "Segment kind label in skip segment preferences."
+  },
+  "playbackSegmentIntro": "Intro",
+  "@playbackSegmentIntro": {
+    "description": "Segment kind label in skip segment preferences."
+  },
+  "playbackSegmentModeAsk": "Ask",
+  "@playbackSegmentModeAsk": {
+    "description": "Skip segment preference mode: show skip prompt."
+  },
+  "playbackSegmentModeAutoSkip": "Auto-skip",
+  "@playbackSegmentModeAutoSkip": {
+    "description": "Skip segment preference mode: automatically skip segment."
+  },
+  "playbackSegmentModeAutoSkipExceptFirst": "Auto-skip except first",
+  "@playbackSegmentModeAutoSkipExceptFirst": {
+    "description": "Skip segment preference mode: ask on first occurrence, auto-skip on later episodes."
+  },
+  "playbackSegmentModeOff": "Off",
+  "@playbackSegmentModeOff": {
+    "description": "Skip segment preference mode: never skip or prompt."
+  },
+  "playbackSegmentPreview": "Preview",
+  "@playbackSegmentPreview": {
+    "description": "Segment kind label in skip segment preferences."
+  },
+  "playbackSegmentRecap": "Recap",
+  "@playbackSegmentRecap": {
+    "description": "Segment kind label in skip segment preferences."
+  },
+  "playbackSegmentsTitle": "Skip segments",
+  "@playbackSegmentsTitle": {
+    "description": "Settings section heading for per-segment skip preferences."
+  },
   "playbackSkipTitle": "Skipping",
   "@playbackSkipTitle": {
     "description": "strings.xml"
@@ -2836,9 +2872,26 @@
   "@playerLabItemId": {
     "description": "Label for the server media item UUID in the debug player lab."
   },
+  "playerChapterUntitled": "Chapter {number}",
+  "@playerChapterUntitled": {
+    "description": "Fallback title for an unnamed chapter.",
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "playerChaptersEmpty": "This file has no chapters",
+  "@playerChaptersEmpty": {
+    "description": "Empty state in the player's chapters menu."
+  },
   "playerMenuAudio": "Audio",
   "@playerMenuAudio": {
     "description": "strings.xml"
+  },
+  "playerMenuChapters": "Chapters",
+  "@playerMenuChapters": {
+    "description": "Title of the player's chapters menu."
   },
   "playerMenuSettings": "Settings",
   "@playerMenuSettings": {
@@ -3096,6 +3149,22 @@
   "@playerSkipRecap": {
     "description": "strings.xml"
   },
+  "playerSkippedCredits": "Skipped credits",
+  "@playerSkippedCredits": {
+    "description": "Brief toast note shown after auto-skipping credits."
+  },
+  "playerSkippedIntro": "Skipped intro",
+  "@playerSkippedIntro": {
+    "description": "Brief toast note shown after auto-skipping an intro."
+  },
+  "playerSkippedPreview": "Skipped preview",
+  "@playerSkippedPreview": {
+    "description": "Brief toast note shown after auto-skipping a preview."
+  },
+  "playerSkippedRecap": "Skipped recap",
+  "@playerSkippedRecap": {
+    "description": "Brief toast note shown after auto-skipping a recap."
+  },
   "playerSpeed": "Speed",
   "@playerSpeed": {
     "description": "strings.xml"
@@ -3287,6 +3356,15 @@
   "playerStatsStereo": "{codec} stereo",
   "@playerStatsStereo": {
     "description": "Converted audio, like AAC stereo.",
+    "placeholders": {
+      "codec": {
+        "type": "String"
+      }
+    }
+  },
+  "playerStatsSurround": "{codec} 5.1",
+  "@playerStatsSurround": {
+    "description": "Converted surround audio, like E-AC-3 5.1.",
     "placeholders": {
       "codec": {
         "type": "String"
@@ -11774,5 +11852,13 @@
   "webValidationPasswordRequired": "Enter your password.",
   "@webValidationPasswordRequired": {
     "description": "validation.passwordRequired"
+  },
+  "webServerPlaybackSegmentOrder": "Segment end time must be after its start time.",
+  "@webServerPlaybackSegmentOrder": {
+    "description": "server.playback.segmentOrder"
+  },
+  "webServerPlaybackSegmentDuration": "Segment end time can't exceed the video's duration.",
+  "@webServerPlaybackSegmentDuration": {
+    "description": "server.playback.segmentDuration"
   }
 }

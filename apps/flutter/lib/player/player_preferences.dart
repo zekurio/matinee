@@ -79,6 +79,9 @@ const ownSubtitleEdges = [
 /// How much bigger than normal subtitles draw.
 const subtitleScales = [0.75, 1.0, 1.25, 1.5, 2.0];
 
+/// How the player handles a skippable segment (intro, recap, credits, preview).
+enum SegmentSkipMode { ask, autoSkip, autoSkipExceptFirst, off }
+
 /// What the player keeps on this device, as the web's per-browser settings do:
 /// the quality videos start in, the codecs encodes come in, the decoders, the
 /// gestures and buttons, and how subtitles look. Languages and skips follow the
@@ -111,6 +114,10 @@ class PlayerPrefs {
     this.subtitleColor = SubtitleColor.white,
     this.subtitleBackground = SubtitleBackground.shaded,
     this.subtitleEdge = SubtitleEdge.shadow,
+    this.skipIntro = SegmentSkipMode.ask,
+    this.skipRecap = SegmentSkipMode.ask,
+    this.skipCredits = SegmentSkipMode.ask,
+    this.skipPreview = SegmentSkipMode.ask,
   });
 
   /// Reads what [toJson] wrote, keeping the default for anything missing,
@@ -178,6 +185,18 @@ class PlayerPrefs {
         'subtitleEdge',
         base.subtitleEdge,
       ),
+      skipIntro: pick(SegmentSkipMode.values, 'skipIntro', base.skipIntro),
+      skipRecap: pick(SegmentSkipMode.values, 'skipRecap', base.skipRecap),
+      skipCredits: pick(
+        SegmentSkipMode.values,
+        'skipCredits',
+        base.skipCredits,
+      ),
+      skipPreview: pick(
+        SegmentSkipMode.values,
+        'skipPreview',
+        base.skipPreview,
+      ),
     );
   }
 
@@ -244,6 +263,18 @@ class PlayerPrefs {
   final SubtitleColor subtitleColor;
   final SubtitleBackground subtitleBackground;
   final SubtitleEdge subtitleEdge;
+  final SegmentSkipMode skipIntro;
+  final SegmentSkipMode skipRecap;
+  final SegmentSkipMode skipCredits;
+  final SegmentSkipMode skipPreview;
+
+  SegmentSkipMode skipModeFor(String kind) => switch (kind) {
+    MediaSegmentKind.intro => skipIntro,
+    MediaSegmentKind.recap => skipRecap,
+    MediaSegmentKind.credits => skipCredits,
+    MediaSegmentKind.preview => skipPreview,
+    _ => SegmentSkipMode.ask,
+  };
 
   Map<String, Object?> toJson() => {
     'quality': quality,
@@ -270,6 +301,10 @@ class PlayerPrefs {
     'subtitleColor': subtitleColor.name,
     'subtitleBackground': subtitleBackground.name,
     'subtitleEdge': subtitleEdge.name,
+    'skipIntro': skipIntro.name,
+    'skipRecap': skipRecap.name,
+    'skipCredits': skipCredits.name,
+    'skipPreview': skipPreview.name,
   };
 
   PlayerPrefs copyWith({
@@ -297,6 +332,10 @@ class PlayerPrefs {
     SubtitleColor? subtitleColor,
     SubtitleBackground? subtitleBackground,
     SubtitleEdge? subtitleEdge,
+    SegmentSkipMode? skipIntro,
+    SegmentSkipMode? skipRecap,
+    SegmentSkipMode? skipCredits,
+    SegmentSkipMode? skipPreview,
   }) => PlayerPrefs(
     quality: quality ?? this.quality,
     videoCodec: videoCodec ?? this.videoCodec,
@@ -323,6 +362,10 @@ class PlayerPrefs {
     subtitleColor: subtitleColor ?? this.subtitleColor,
     subtitleBackground: subtitleBackground ?? this.subtitleBackground,
     subtitleEdge: subtitleEdge ?? this.subtitleEdge,
+    skipIntro: skipIntro ?? this.skipIntro,
+    skipRecap: skipRecap ?? this.skipRecap,
+    skipCredits: skipCredits ?? this.skipCredits,
+    skipPreview: skipPreview ?? this.skipPreview,
   );
 
   @override

@@ -2703,6 +2703,7 @@ final class PlaybackSeekInput {
     required this.position,
     this.snap,
     required this.audioCodecs,
+    this.maxAudioChannels,
   });
 
   factory PlaybackSeekInput.fromJson(Object? json) {
@@ -2714,6 +2715,7 @@ final class PlaybackSeekInput {
       position: (fields['position'] as num).toDouble(),
       snap: fields['snap'] as String?,
       audioCodecs: readList(fields['audioCodecs'], (value) => value as String),
+      maxAudioChannels: fields['maxAudioChannels'] as int?,
     );
   }
 
@@ -2723,6 +2725,7 @@ final class PlaybackSeekInput {
   final double position;
   final String? snap;
   final List<String> audioCodecs;
+  final int? maxAudioChannels;
 
   JsonMap toJson() => {
     'itemId': itemId,
@@ -2731,6 +2734,7 @@ final class PlaybackSeekInput {
     'position': position,
     'snap': ?snap,
     'audioCodecs': audioCodecs,
+    'maxAudioChannels': ?maxAudioChannels,
   };
 }
 
@@ -2820,6 +2824,7 @@ final class PlaybackDevice {
     required this.video,
     required this.audio,
     required this.streamAudio,
+    this.maxAudioChannels,
     required this.encodeVideo,
     required this.hls,
     required this.selectAudio,
@@ -2836,6 +2841,7 @@ final class PlaybackDevice {
       video: readList(fields['video'], PlaybackDecoder.fromJson),
       audio: readList(fields['audio'], (value) => value as String),
       streamAudio: readList(fields['streamAudio'], (value) => value as String),
+      maxAudioChannels: fields['maxAudioChannels'] as int?,
       encodeVideo: readList(fields['encodeVideo'], (value) => value as String),
       hls: fields['hls'] as bool,
       selectAudio: fields['selectAudio'] as bool,
@@ -2856,6 +2862,7 @@ final class PlaybackDevice {
   final List<PlaybackDecoder> video;
   final List<String> audio;
   final List<String> streamAudio;
+  final int? maxAudioChannels;
   final List<String> encodeVideo;
   final bool hls;
   final bool selectAudio;
@@ -2869,6 +2876,7 @@ final class PlaybackDevice {
     'video': video.map((item) => item.toJson()).toList(),
     'audio': audio,
     'streamAudio': streamAudio,
+    'maxAudioChannels': ?maxAudioChannels,
     'encodeVideo': encodeVideo,
     'hls': hls,
     'selectAudio': selectAudio,
@@ -3328,12 +3336,40 @@ final class SubtitleStream {
   };
 }
 
+final class MediaChapter {
+  const MediaChapter({
+    required this.title,
+    required this.startSeconds,
+    required this.endSeconds,
+  });
+
+  factory MediaChapter.fromJson(Object? json) {
+    final fields = json as JsonMap;
+    return MediaChapter(
+      title: fields['title'] as String?,
+      startSeconds: (fields['startSeconds'] as num).toDouble(),
+      endSeconds: (fields['endSeconds'] as num).toDouble(),
+    );
+  }
+
+  final String? title;
+  final double startSeconds;
+  final double endSeconds;
+
+  JsonMap toJson() => {
+    'title': title,
+    'startSeconds': startSeconds,
+    'endSeconds': endSeconds,
+  };
+}
+
 final class DisplayMediaProbe {
   const DisplayMediaProbe({
     required this.format,
     required this.video,
     required this.audio,
     required this.subtitles,
+    this.chapters,
   });
 
   factory DisplayMediaProbe.fromJson(Object? json) {
@@ -3343,6 +3379,10 @@ final class DisplayMediaProbe {
       video: readNullable(fields['video'], DisplayVideoStream.fromJson),
       audio: readList(fields['audio'], DisplayAudioStream.fromJson),
       subtitles: readList(fields['subtitles'], SubtitleStream.fromJson),
+      chapters: readNullable(
+        fields['chapters'],
+        (value) => readList(value, MediaChapter.fromJson),
+      ),
     );
   }
 
@@ -3350,12 +3390,14 @@ final class DisplayMediaProbe {
   final DisplayVideoStream? video;
   final List<DisplayAudioStream> audio;
   final List<SubtitleStream> subtitles;
+  final List<MediaChapter>? chapters;
 
   JsonMap toJson() => {
     'format': format.toJson(),
     'video': video?.toJson(),
     'audio': audio.map((item) => item.toJson()).toList(),
     'subtitles': subtitles.map((item) => item.toJson()).toList(),
+    'chapters': ?chapters?.map((item) => item.toJson()).toList(),
   };
 }
 
@@ -3852,6 +3894,7 @@ final class MediaSegment {
     required this.kind,
     required this.start,
     required this.end,
+    this.firstAppearance,
   });
 
   factory MediaSegment.fromJson(Object? json) {
@@ -3860,14 +3903,21 @@ final class MediaSegment {
       kind: fields['kind'] as String,
       start: (fields['start'] as num).toDouble(),
       end: (fields['end'] as num).toDouble(),
+      firstAppearance: fields['firstAppearance'] as bool?,
     );
   }
 
   final String kind;
   final double start;
   final double end;
+  final bool? firstAppearance;
 
-  JsonMap toJson() => {'kind': kind, 'start': start, 'end': end};
+  JsonMap toJson() => {
+    'kind': kind,
+    'start': start,
+    'end': end,
+    'firstAppearance': ?firstAppearance,
+  };
 }
 
 final class PlaybackStart {
@@ -3897,6 +3947,7 @@ final class PlaybackStart {
     required this.next,
     required this.upNextAt,
     required this.segments,
+    required this.chapters,
   });
 
   factory PlaybackStart.fromJson(Object? json) {
@@ -3930,6 +3981,7 @@ final class PlaybackStart {
       next: readNullable(fields['next'], MediaItem.fromJson),
       upNextAt: (fields['upNextAt'] as num?)?.toDouble(),
       segments: readList(fields['segments'], MediaSegment.fromJson),
+      chapters: readList(fields['chapters'], MediaChapter.fromJson),
     );
   }
 
@@ -3958,6 +4010,7 @@ final class PlaybackStart {
   final MediaItem? next;
   final double? upNextAt;
   final List<MediaSegment> segments;
+  final List<MediaChapter> chapters;
 
   JsonMap toJson() => {
     'item': item.toJson(),
@@ -3985,6 +4038,7 @@ final class PlaybackStart {
     'next': next?.toJson(),
     'upNextAt': upNextAt,
     'segments': segments.map((item) => item.toJson()).toList(),
+    'chapters': chapters.map((item) => item.toJson()).toList(),
   };
 }
 
@@ -4099,6 +4153,125 @@ final class PlaybackBusyData {
   final int playing;
 
   JsonMap toJson() => {'playing': playing};
+}
+
+abstract final class SegmentSource {
+  static const chapters = 'chapters';
+  static const audio = 'audio';
+  static const manual = 'manual';
+
+  static const all = <String>[chapters, audio, manual];
+}
+
+final class StoredMediaSegment {
+  const StoredMediaSegment({
+    required this.kind,
+    required this.start,
+    required this.end,
+    required this.source,
+    this.firstAppearance,
+  });
+
+  factory StoredMediaSegment.fromJson(Object? json) {
+    final fields = json as JsonMap;
+    return StoredMediaSegment(
+      kind: fields['kind'] as String,
+      start: (fields['start'] as num).toDouble(),
+      end: (fields['end'] as num).toDouble(),
+      source: fields['source'] as String,
+      firstAppearance: fields['firstAppearance'] as bool?,
+    );
+  }
+
+  final String kind;
+  final double start;
+  final double end;
+  final String source;
+  final bool? firstAppearance;
+
+  JsonMap toJson() => {
+    'kind': kind,
+    'start': start,
+    'end': end,
+    'source': source,
+    'firstAppearance': ?firstAppearance,
+  };
+}
+
+final class MediaSegmentInput {
+  const MediaSegmentInput({
+    required this.kind,
+    required this.start,
+    required this.end,
+  });
+
+  factory MediaSegmentInput.fromJson(Object? json) {
+    final fields = json as JsonMap;
+    return MediaSegmentInput(
+      kind: fields['kind'] as String,
+      start: (fields['start'] as num).toDouble(),
+      end: (fields['end'] as num).toDouble(),
+    );
+  }
+
+  final String kind;
+  final double start;
+  final double end;
+
+  JsonMap toJson() => {'kind': kind, 'start': start, 'end': end};
+}
+
+final class MediaSegmentsResponse {
+  const MediaSegmentsResponse({
+    required this.segments,
+    required this.durationSeconds,
+  });
+
+  factory MediaSegmentsResponse.fromJson(Object? json) {
+    final fields = json as JsonMap;
+    return MediaSegmentsResponse(
+      segments: readList(fields['segments'], StoredMediaSegment.fromJson),
+      durationSeconds: (fields['durationSeconds'] as num?)?.toDouble(),
+    );
+  }
+
+  final List<StoredMediaSegment> segments;
+  final double? durationSeconds;
+
+  JsonMap toJson() => {
+    'segments': segments.map((item) => item.toJson()).toList(),
+    'durationSeconds': durationSeconds,
+  };
+}
+
+final class SetMediaSegmentsInput {
+  const SetMediaSegmentsInput({
+    required this.mediaItemId,
+    this.segments,
+    this.reset,
+  });
+
+  factory SetMediaSegmentsInput.fromJson(Object? json) {
+    final fields = json as JsonMap;
+    return SetMediaSegmentsInput(
+      mediaItemId: fields['mediaItemId'] as String,
+      segments: readNullable(
+        fields['segments'],
+        (value) => readList(value, MediaSegmentInput.fromJson),
+      ),
+      reset: fields['reset'] as bool?,
+    );
+  }
+
+  final String mediaItemId;
+  final List<MediaSegmentInput>? segments;
+  final bool? reset;
+
+  JsonMap toJson() => {
+    'mediaItemId': mediaItemId,
+    'segments': ?segments?.map((item) => item.toJson()).toList(),
+    'reset': ?reset,
+  };
 }
 
 final class ActivityCell {
@@ -8402,6 +8575,7 @@ final class MediaProbe {
     required this.video,
     required this.audio,
     required this.subtitles,
+    this.chapters,
   });
 
   factory MediaProbe.fromJson(Object? json) {
@@ -8411,6 +8585,10 @@ final class MediaProbe {
       video: readNullable(fields['video'], VideoStream.fromJson),
       audio: readList(fields['audio'], AudioStream.fromJson),
       subtitles: readList(fields['subtitles'], SubtitleStream.fromJson),
+      chapters: readNullable(
+        fields['chapters'],
+        (value) => readList(value, MediaChapter.fromJson),
+      ),
     );
   }
 
@@ -8418,12 +8596,14 @@ final class MediaProbe {
   final VideoStream? video;
   final List<AudioStream> audio;
   final List<SubtitleStream> subtitles;
+  final List<MediaChapter>? chapters;
 
   JsonMap toJson() => {
     'format': format.toJson(),
     'video': video?.toJson(),
     'audio': audio.map((item) => item.toJson()).toList(),
     'subtitles': subtitles.map((item) => item.toJson()).toList(),
+    'chapters': ?chapters?.map((item) => item.toJson()).toList(),
   };
 }
 
@@ -13129,6 +13309,29 @@ final class PlaybackSetTitleWatchedInput {
     if (season case final field?) 'season': field.value,
     'watched': watched,
     'watchedAt': ?watchedAt,
+  };
+}
+
+final class PlaybackSetSegmentsInput {
+  const PlaybackSetSegmentsInput({this.segments, this.reset});
+
+  factory PlaybackSetSegmentsInput.fromJson(Object? json) {
+    final fields = json as JsonMap;
+    return PlaybackSetSegmentsInput(
+      segments: readNullable(
+        fields['segments'],
+        (value) => readList(value, MediaSegmentInput.fromJson),
+      ),
+      reset: fields['reset'] as bool?,
+    );
+  }
+
+  final List<MediaSegmentInput>? segments;
+  final bool? reset;
+
+  JsonMap toJson() => {
+    'segments': ?segments?.map((item) => item.toJson()).toList(),
+    'reset': ?reset,
   };
 }
 

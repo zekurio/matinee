@@ -6,7 +6,9 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.media.AudioAttributes
+import android.media.AudioDeviceInfo
 import android.media.AudioFocusRequest
+import android.media.AudioFormat
 import android.media.AudioManager
 import android.os.Build
 import android.os.Handler
@@ -167,6 +169,10 @@ internal class MpvEngine(context: Context, private val output: PlaybackOutput) :
         setOption("gpu-context", "android")
         setOption("opengl-es", "yes")
         setOption("ao", "audiotrack,opensles")
+        val spdif = supportedSpdifCodecs()
+        if (spdif.isNotEmpty()) {
+            setOption("audio-spdif", spdif.joinToString(","))
+        }
         // Keep AV1 film grain in the decoder: the GLES renderer's own grain pass draws luma upside down.
         setOption("vd-lavc-film-grain", "cpu")
         // A MediaCodec decoder holds several frames. A queue lets mpv decode ahead of the video output.
@@ -176,6 +182,39 @@ internal class MpvEngine(context: Context, private val output: PlaybackOutput) :
         setOption("vd-queue-max-bytes", "48MiB")
         setOption("demuxer-max-bytes", "64MiB")
         setOption("demuxer-max-back-bytes", "32MiB")
+    }
+
+    /**
+     * Bitstream codecs an attached HDMI / digital audio output accepts for IEC passthrough.
+     * Passing them to mpv's `audio-spdif` lets Android TV / AVR setups bitstream AC-3, E-AC-3,
+     * DTS, and TrueHD directly while falling back to PCM decoding on phones and stereo outputs.
+     */
+    private fun supportedSpdifCodecs(): List<String> {
+        val devices = audio?.getDevices(AudioManager.GET_DEVICES_OUTPUTS) ?: return emptyList()
+        val encodings = mutableSetOf<Int>()
+        for (device in devices) {
+            val isDigitalOut = device.type == AudioDeviceInfo.TYPE_HDMI ||
+                device.type == AudioDeviceInfo.TYPE_HDMI_ARC ||
+                device.type == AudioDeviceInfo.TYPE_LINE_DIGITAL ||
+                (Build.VERSION.SDK_INT >= 31 && device.type == AudioDeviceInfo.TYPE_HDMI_EARC)
+            if (isDigitalOut) {
+                for (encoding in device.encodings) encodings.add(encoding)
+            }
+        }
+        if (encodings.isEmpty()) return emptyList()
+        val codecs = mutableListOf<String>()
+        if (AudioFormat.ENCODING_AC3 in encodings) codecs.add("ac3")
+        if (AudioFormat.ENCODING_E_AC3 in encodings ||
+            (Build.VERSION.SDK_INT >= 28 && AudioFormat.ENCODING_E_AC3_JOC in encodings)
+        ) {
+            codecs.add("eac3")
+        }
+        if (AudioFormat.ENCODING_DTS in encodings) codecs.add("dts")
+        if (AudioFormat.ENCODING_DTS_HD in encodings) codecs.add("dts-hd")
+        if (Build.VERSION.SDK_INT >= 28 && AudioFormat.ENCODING_DOLBY_TRUEHD in encodings) {
+            codecs.add("truehd")
+        }
+        return codecs
     }
 
     override fun play() {

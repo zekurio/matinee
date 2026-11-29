@@ -232,7 +232,8 @@ function loadEvents({ video, store, refs }: PlaybackCore) {
     if (el.readyState < HTMLMediaElement.HAVE_METADATA) return
     const target = seekOnLoad.current
     if (target !== null) {
-      const copied = store.getState().source.method === "remux"
+      const { source } = store.getState()
+      const copied = source.method === "remux" && !source.hls
       const done = el.networkState === HTMLMediaElement.NETWORK_IDLE
       if (copied && !done && !canSeekTo(el, target)) return
       el.currentTime = target

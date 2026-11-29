@@ -23,6 +23,10 @@ export type PlayerKeyActions = {
   previous: () => (() => void) | null
   /** Plays the episode after this one, when there is one. */
   next: () => (() => void) | null
+  /** Jumps to the previous chapter, when the file has chapters. */
+  previousChapter?: () => void
+  /** Jumps to the next chapter, when the file has chapters. */
+  nextChapter?: () => void
 }
 
 /** The player's keyboard shortcuts, on the whole window. */
@@ -63,6 +67,8 @@ export function usePlayerKeys(actions: PlayerKeyActions) {
     // YouTube's keys for the previous and next video.
     if (previous) keys.set("P", previous)
     if (next) keys.set("N", next)
+    if (actions.previousChapter) keys.set("[", actions.previousChapter)
+    if (actions.nextChapter) keys.set("]", actions.nextChapter)
     const digit = /^\d$/.test(event.key) ? Number(event.key) : null
     const action =
       digit !== null ? () => actions.jump(digit) : keys.get(event.key)

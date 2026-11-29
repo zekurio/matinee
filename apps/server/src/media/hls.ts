@@ -325,7 +325,10 @@ function startRun(
   child.once("close", (code) => {
     run.exited = true
     untrack()
-    if (owner) {
+    if (
+      owner &&
+      (job.spec.plan.method === "transcode" || job.spec.plan.audioConverted)
+    ) {
       const seconds = (performance.now() - started) / 1000
       void addEncodeSeconds(owner, seconds).catch((cause: unknown) =>
         log.warn("Couldn't record a stream in its session", cause),
@@ -624,7 +627,7 @@ export function playlist(job: Job, query: string): string {
   const lines = [
     "#EXTM3U",
     "#EXT-X-VERSION:7",
-    `#EXT-X-TARGETDURATION:${Math.ceil(seconds)}`,
+    `#EXT-X-TARGETDURATION:${spec.targetDuration}`,
     "#EXT-X-MEDIA-SEQUENCE:0",
     "#EXT-X-PLAYLIST-TYPE:VOD",
     "#EXT-X-INDEPENDENT-SEGMENTS",

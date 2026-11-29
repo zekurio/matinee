@@ -505,6 +505,7 @@ test("hlsEncodeKey separates HDR-preserved and SDR-tonemapped encodes in cache",
     softwareCapabilities,
   )
   const shared = {
+    mode: "transcode" as const,
     ffmpeg: "/usr/bin/ffmpeg",
     path: "/media/Movie (2024)/Movie.mkv",
     size: 12_345_678,

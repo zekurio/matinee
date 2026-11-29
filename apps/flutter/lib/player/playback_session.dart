@@ -180,6 +180,9 @@ class PlaybackSession extends ChangeNotifier implements PlayerSitting {
   }
 
   @override
+  List<MediaChapter> get chapters => plan?.chapters ?? const [];
+
+  @override
   bool get ended => playback.phase == PlaybackPhase.ended;
 
   @override
@@ -782,6 +785,7 @@ class PlaybackSession extends ChangeNotifier implements PlayerSitting {
           position: target,
           snap: PlaybackSnap.nearest,
           audioCodecs: device.streamAudio,
+          maxAudioChannels: device.maxAudioChannels,
         ),
       );
       if (!_current(request)) return false;

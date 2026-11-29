@@ -1,5 +1,6 @@
 import {
   audioFormatName,
+  MEDIA_SEGMENT_KINDS,
   ORIGINAL_LANGUAGE,
   PLAYBACK_QUALITY_IDS,
   type PlaybackOptions,
@@ -27,6 +28,7 @@ import { cueStyle } from "@/lib/subtitle-look"
 import { browserVideoCodecs } from "@/lib/video-support"
 import {
   type AudioCodecChoice,
+  SEGMENT_SKIP_MODES,
   SUBTITLE_BACKGROUNDS,
   SUBTITLE_COLORS,
   SUBTITLE_EDGES,
@@ -59,6 +61,7 @@ export function PlaybackPanel() {
     <SettingsSections>
       <LanguagesSection options={options.data} />
       <SkipsSection />
+      <SegmentsSection />
       <ShowsSection />
       <DeviceSection options={options.data} />
       <SubtitleLookSection />
@@ -193,6 +196,34 @@ function SkipsSection() {
             updatePlaybackPreferences({ skipForwardSeconds: Number(value) })
           }
         />
+      </SettingRows>
+    </SettingsSubsection>
+  )
+}
+
+/** Per-segment-type skip behavior (`ask`, `autoSkip`, `autoSkipExceptFirst`, `off`). */
+function SegmentsSection() {
+  const segmentSkip = usePlayerPreferencesStore((state) => state.segmentSkip)
+  const setDevicePlayback =
+    usePlayerPreferencesStore.getState().setDevicePlayback
+  return (
+    <SettingsSubsection id="segments" title={tr("playback.segments.title")}>
+      <SettingRows>
+        <For each={MEDIA_SEGMENT_KINDS}>
+          {(kind) => (
+            <SelectRow
+              title={tr(`playback.segments.${kind}`)}
+              value={segmentSkip()[kind]}
+              options={SEGMENT_SKIP_MODES}
+              labelOf={(mode) => tr(`playback.segments.mode.${mode}`)}
+              onChange={(mode) =>
+                setDevicePlayback({
+                  segmentSkip: { ...segmentSkip(), [kind]: mode },
+                })
+              }
+            />
+          )}
+        </For>
       </SettingRows>
     </SettingsSubsection>
   )

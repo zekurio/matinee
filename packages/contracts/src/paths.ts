@@ -73,6 +73,7 @@ export function mediaPlaybackPath(
     start: number
     quality: string
     audioCodecs?: readonly string[]
+    audioChannels?: number
     videoCodecs?: readonly string[]
     session?: string
     keepHdr?: boolean
@@ -86,6 +87,9 @@ export function mediaPlaybackPath(
   if (options.audioCodecs) {
     params.set("audioCodecs", options.audioCodecs.join(","))
   }
+  if (options.audioChannels && options.audioChannels > 2) {
+    params.set("audioChannels", String(options.audioChannels))
+  }
   if (options.videoCodecs) {
     params.set("videoCodecs", options.videoCodecs.join(","))
   }
@@ -95,18 +99,19 @@ export function mediaPlaybackPath(
 }
 
 /**
- * An encode of the file as an HLS playlist of fMP4 segments, on the file's
- * own timeline, so the player seeks within it. Every quality but
- * `original`. Players that ask for the same file, audio track, and quality,
- * and take the same codecs, share one encode, and a segment once
- * encoded is served from disk again. `start` is where the player begins,
- * so the server starts encoding there. `audioCodecs`, `videoCodecs`, and
+ * A remux (`original`) or encode of the file as an HLS playlist of fMP4
+ * segments, on the file's own timeline, so the player seeks within it.
+ * Players that ask for the same file, audio track, and quality, and take
+ * the same codecs, share one cache directory, and a segment once written
+ * is served from disk again. `start` is where the player begins, so the
+ * server starts there. `audioCodecs`, `audioChannels`, `videoCodecs`, and
  * `session` work as in `mediaPlaybackPath`, the 429 too; the playlist
  * checks it, the segments don't.
  *
  * `subtitle` burns a picture-based subtitle track into the video: the id
  * of a track from `media.subtitles` whose `delivery` is `pgs` or
- * `burn-in`. 404 when the file has no such track.
+ * `burn-in`. 404 when the file has no such track; requires a non-`original`
+ * quality.
  */
 export function mediaHlsPath(
   id: string,
@@ -115,6 +120,7 @@ export function mediaHlsPath(
     quality: string
     start?: number
     audioCodecs?: readonly string[]
+    audioChannels?: number
     videoCodecs?: readonly string[]
     session?: string
     subtitle?: string | null
@@ -129,6 +135,9 @@ export function mediaHlsPath(
   if (options.start) params.set("start", options.start.toFixed(3))
   if (options.audioCodecs) {
     params.set("audioCodecs", options.audioCodecs.join(","))
+  }
+  if (options.audioChannels && options.audioChannels > 2) {
+    params.set("audioChannels", String(options.audioChannels))
   }
   if (options.videoCodecs) {
     params.set("videoCodecs", options.videoCodecs.join(","))
