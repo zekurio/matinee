@@ -1,14 +1,28 @@
-import type { Credit, Title } from "@matinee/contracts"
+import {
+  type Credit,
+  EPISODE_LOCKABLE_FIELDS,
+  type EpisodeInfo,
+  type EpisodeLockableField,
+  type MediaItem,
+  SEASON_LOCKABLE_FIELDS,
+  type Season,
+  type SeasonLockableField,
+  TITLE_LOCKABLE_FIELDS,
+  type Title,
+  type TitleLockableField,
+} from "@matinee/contracts"
 import {
   credit,
+  episode,
   library,
   mediaItem,
   person,
+  season,
   title,
   type TitleRow,
 } from "@matinee/db"
 import { ORPCError } from "@orpc/server"
-import { and, asc, count, eq } from "drizzle-orm"
+import { and, asc, count, eq, sql } from "drizzle-orm"
 
 import { libraryFor, type Seer, titleFor } from "../access/visible"
 import type { SessionUser } from "../auth/session"
@@ -29,11 +43,27 @@ import {
   viewerStates,
 } from "../media/items"
 import { seasonsByTitle } from "../media/seasons"
-import { METADATA_LANGUAGES } from "../metadata/languages"
-import { refreshTitleNow, sourceFor } from "../metadata/refresh"
-import { providerList } from "../metadata/sources"
+import { sortName } from "../media/title"
+import { parseDirectLookup } from "../metadata/direct-id"
+import {
+  cleanExternalIds,
+  cleanNullableText,
+  cleanTagList,
+  InvalidTrailerError,
+  parseTrailerInputs,
+  resolveLocks,
+  saveManualCredits,
+} from "../metadata/edit"
+import { refreshTitleNow, sourceFor, unmatchTitle } from "../metadata/refresh"
+import { loadMetadataSettings } from "../metadata/settings"
 import { youTubeUrl } from "../metadata/trailers"
-import { ProviderError } from "../metadata/types"
+import {
+  type Candidate,
+  type Lookup,
+  type MetadataSource,
+  ProviderError,
+} from "../metadata/types"
+import { libraryChanged } from "../requests/arrival"
 import { authed, badRequest, notFound } from "./base"
 import { tagCounts, titleOrder, titleWhere } from "./browse"
 import { filterOptions, ratingLimits } from "./title-filters"
@@ -71,13 +101,76 @@ async function creditsOf(row: TitleRow): Promise<Credit[]> {
   }))
 }
 
+/** Attach `lockedFields` from the `season` table onto a show's seasons. */
+async function withSeasonLocks(
+  titleId: string,
+  seasons: Season[],
+): Promise<Season[]> {
+  if (seasons.length === 0) return seasons
+  const rows = await db
+    .select({ number: season.number, lockedFields: season.lockedFields })
+    .from(season)
+    .where(eq(season.titleId, titleId))
+  const locks = new Map(rows.map((row) => [row.number, row.lockedFields]))
+  return seasons.map((entry) => ({
+    ...entry,
+    lockedFields: entry.number === null ? [] : (locks.get(entry.number) ?? []),
+  }))
+}
+
+/** Attach `lockedFields` from the `episode` table onto items with episode details. */
+export async function withEpisodeLocks(
+  items: MediaItem[],
+): Promise<MediaItem[]> {
+  const targets = items.filter(
+    (item) =>
+      item.episode !== null &&
+      item.title !== null &&
+      item.seasonNumber !== null &&
+      item.episodeNumber !== null,
+  )
+  if (targets.length === 0) return items
+  const rows = await db
+    .select({
+      titleId: episode.titleId,
+      seasonNumber: episode.seasonNumber,
+      episodeNumber: episode.episodeNumber,
+      lockedFields: episode.lockedFields,
+    })
+    .from(episode)
+    .where(
+      sql`(${episode.titleId}, ${episode.seasonNumber}, ${episode.episodeNumber}) in (select * from unnest(${sql.param(targets.map((i) => i.title!.id))}::uuid[], ${sql.param(targets.map((i) => i.seasonNumber!))}::int[], ${sql.param(targets.map((i) => i.episodeNumber!))}::int[]))`,
+    )
+  const locks = new Map(
+    rows.map((row) => [
+      `${row.titleId}/${row.seasonNumber}/${row.episodeNumber}`,
+      row.lockedFields,
+    ]),
+  )
+  return items.map((item) => {
+    if (
+      !item.episode ||
+      !item.title ||
+      item.seasonNumber === null ||
+      item.episodeNumber === null
+    ) {
+      return item
+    }
+    const lockedFields =
+      locks.get(
+        `${item.title.id}/${item.seasonNumber}/${item.episodeNumber}`,
+      ) ?? []
+    return { ...item, episode: { ...item.episode, lockedFields } }
+  })
+}
+
 /**
  * What Play should start: the file the user is in the middle of, else the
  * first unwatched one after the last they finished, else the first.
  */
 async function toTitle(row: TitleRow, viewer: SessionUser): Promise<Title> {
   const userId = viewer.id
-  const [all, next, credits, states, art] = await Promise.all([
+  const [rawSeasons, rawNext, credits, states, art] = await Promise.all([
     row.kind === "show"
       ? seasonsByTitle([row.id], userId).then((by) => by.get(row.id) ?? [])
       : [],
@@ -86,12 +179,17 @@ async function toTitle(row: TitleRow, viewer: SessionUser): Promise<Title> {
     viewerStates([row.id], userId),
     placeholders(titleArtwork(row)),
   ])
+  const [all, nextList] = await Promise.all([
+    row.kind === "show" ? withSeasonLocks(row.id, rawSeasons) : [],
+    rawNext ? withEpisodeLocks([rawNext]) : [],
+  ])
+  const next = nextList[0] ?? null
   // Hidden specials leave the list, unless they're all the show has.
   const hidden =
-    !viewer.showSpecials && all.some((season) => season.number !== 0)
-      ? (all.find((season) => season.number === 0) ?? null)
+    !viewer.showSpecials && all.some((s) => s.number !== 0)
+      ? (all.find((s) => s.number === 0) ?? null)
       : null
-  const seasons = hidden ? all.filter((season) => season !== hidden) : all
+  const seasons = hidden ? all.filter((s) => s !== hidden) : all
   // ACCESS: Count files of the visible title passed to toTitle.
   const [total] = await db
     .select({ n: count() })
@@ -99,9 +197,9 @@ async function toTitle(row: TitleRow, viewer: SessionUser): Promise<Title> {
     .where(and(eq(mediaItem.titleId, row.id), hidden ? notSpecial : undefined))
   const summary = toSummary(row, art, states)
   const numbered = seasons.filter(
-    (season) => season.number !== null && season.number > 0,
+    (s) => s.number !== null && s.number > 0,
   ).length
-  const episodes = seasons.reduce((sum, season) => sum + season.itemCount, 0)
+  const episodes = seasons.reduce((sum, s) => sum + s.itemCount, 0)
   const files = total?.n ?? 0
   const seconds = next?.durationSeconds
   return {
@@ -115,6 +213,7 @@ async function toTitle(row: TitleRow, viewer: SessionUser): Promise<Title> {
           ? { unit: "seasons", count: numbered }
           : { unit: "episodes", count: episodes }
         : null,
+    sortName: row.sortName,
     originalName: row.originalName,
     tagline: row.tagline,
     releaseDate: row.releaseDate,
@@ -123,6 +222,7 @@ async function toTitle(row: TitleRow, viewer: SessionUser): Promise<Title> {
     provider: row.provider,
     providerId: row.providerId,
     externalIds: row.externalIds,
+    lockedFields: row.lockedFields,
     refreshedAt: row.refreshedAt,
     studios: row.studios,
     credits,
@@ -173,6 +273,56 @@ function requireSource(lib: typeof library.$inferSelect) {
     throw badRequest(`${source.name} isn't set up. ${source.setup ?? ""}`)
   }
   return source
+}
+
+/** Fetch a single candidate by direct provider ID, returning null on 404. */
+async function fetchDirectCandidate(
+  source: MetadataSource,
+  id: string,
+  lookup: Lookup,
+): Promise<Candidate | null> {
+  try {
+    const details = await source.details(id, lookup)
+    return {
+      id: details.id,
+      name: details.name,
+      aliases: details.originalName ? [details.originalName] : [],
+      year: details.year,
+      overview: details.overview,
+      poster: details.images.poster,
+    }
+  } catch (cause) {
+    if (cause instanceof ProviderError && cause.status === 404) return null
+    throw cause
+  }
+}
+
+async function resolveDirectCandidates(
+  source: MetadataSource,
+  rawQuery: string,
+  lookup: Lookup,
+  year: number | null,
+): Promise<Candidate[]> {
+  const parsed = parseDirectLookup(rawQuery)
+  if (!parsed) {
+    return source.search({ ...lookup, name: rawQuery, year })
+  }
+  if (parsed.explicit) {
+    const directId =
+      parsed.kind === source.id
+        ? parsed.id
+        : await source.lookup({ [parsed.kind]: parsed.id }, lookup)
+    if (!directId) return []
+    const found = await fetchDirectCandidate(source, directId, lookup)
+    return found ? [found] : []
+  }
+  // Pure numeric query: return exact ID hit first alongside text search (e.g. "1917").
+  const [direct, searched] = await Promise.all([
+    fetchDirectCandidate(source, parsed.id, lookup),
+    source.search({ ...lookup, name: rawQuery, year }),
+  ])
+  if (!direct) return searched
+  return [direct, ...searched.filter((candidate) => candidate.id !== direct.id)]
 }
 
 export const titles = {
@@ -287,20 +437,20 @@ export const titles = {
         and(eq(mediaItem.titleId, row.id), roleFilter, inSeason(input.season)),
       )
       .orderBy(...episodeOrder)
-    return publicItems(rows, context.user.id)
+    return withEpisodeLocks(await publicItems(rows, context.user.id))
   }),
 
   findMatches: authed.titles.findMatches.handler(async ({ context, input }) => {
+    await loadMetadataSettings()
     const { row, lib } = await withLibrary(context.user, input.id)
     const source = requireSource(lib)
-    const candidates = await source
-      .search({
-        kind: row.kind,
-        language: lib.metadataLanguage,
-        name: input.query,
-        year: input.year ?? null,
-      })
-      .catch((cause: unknown) => providerFailure(source.name, cause))
+    const lookup: Lookup = { kind: row.kind, language: lib.metadataLanguage }
+    const candidates = await resolveDirectCandidates(
+      source,
+      input.query,
+      lookup,
+      input.year ?? null,
+    ).catch((cause: unknown) => providerFailure(source.name, cause))
     const shown = candidates.slice(0, 20)
     const posters = await saveArtwork(shown.map((c) => c.poster))
     // Posters already in the cache have a placeholder.
@@ -319,6 +469,7 @@ export const titles = {
   }),
 
   identify: authed.titles.identify.handler(async ({ context, input }) => {
+    await loadMetadataSettings()
     const { row, lib } = await withLibrary(context.user, input.id)
     const source = requireSource(lib)
     await refreshTitleNow(row, lib, { providerId: input.providerId }).catch(
@@ -327,17 +478,360 @@ export const titles = {
     return toTitle(await loadRow(context.user, input.id), context.user)
   }),
 
-  refresh: authed.titles.refresh.handler(async ({ context, input }) => {
-    const { row, lib } = await withLibrary(context.user, input.id)
-    const source = requireSource(lib)
-    await refreshTitleNow(row, lib).catch((cause: unknown) =>
-      providerFailure(source.name, cause),
-    )
+  unmatch: authed.titles.unmatch.handler(async ({ context, input }) => {
+    const row = await loadRow(context.user, input.id)
+    await unmatchTitle(row)
     return toTitle(await loadRow(context.user, input.id), context.user)
   }),
-}
 
-export const metadata = {
-  providers: authed.metadata.providers.handler(() => providerList()),
-  languages: authed.metadata.languages.handler(() => [...METADATA_LANGUAGES]),
+  update: authed.titles.update.handler(async ({ context, input }) => {
+    const visible = await loadRow(context.user, input.id)
+    let trailers: ReturnType<typeof parseTrailerInputs> | undefined
+    if (input.trailers !== undefined) {
+      try {
+        trailers = parseTrailerInputs(input.trailers)
+      } catch (cause) {
+        if (cause instanceof InvalidTrailerError) {
+          throw badRequest(cause.message)
+        }
+        throw cause
+      }
+    }
+
+    await db.transaction(async (tx) => {
+      // ACCESS: The title was checked for viewer access by loadRow above.
+      const [current] = await tx
+        .select()
+        .from(title)
+        .where(eq(title.id, visible.id))
+        .for("update")
+      if (!current) throw notFound("This title isn't in any library.")
+
+      const edited: TitleLockableField[] = []
+      const unlocked: TitleLockableField[] = []
+      const set: Partial<typeof title.$inferInsert> = {}
+
+      const nextName = input.name ?? current.name
+      if (input.name !== undefined) {
+        set.name = input.name
+        edited.push("name")
+      }
+      if (input.originalName !== undefined) {
+        set.originalName = cleanNullableText(input.originalName) ?? null
+        edited.push("originalName")
+      }
+      if (input.originalLanguage !== undefined) {
+        set.originalLanguage = input.originalLanguage
+        edited.push("originalLanguage")
+      }
+      if (input.year !== undefined) {
+        set.year = input.year
+        edited.push("year")
+      }
+      if (input.overview !== undefined) {
+        set.overview = cleanNullableText(input.overview) ?? null
+        edited.push("overview")
+      }
+      if (input.tagline !== undefined) {
+        set.tagline = cleanNullableText(input.tagline) ?? null
+        edited.push("tagline")
+      }
+      if (input.genres !== undefined) {
+        set.genres = cleanTagList(input.genres)
+        edited.push("genres")
+      }
+      if (input.studios !== undefined) {
+        set.studios = cleanTagList(input.studios)
+        edited.push("studios")
+      }
+      if (input.contentRating !== undefined) {
+        set.contentRating = cleanNullableText(input.contentRating) ?? null
+        edited.push("contentRating")
+      }
+      if (input.rating !== undefined) {
+        set.rating = input.rating
+        edited.push("rating")
+      }
+      if (input.releaseDate !== undefined) {
+        set.releaseDate = input.releaseDate
+        edited.push("releaseDate")
+      }
+      if (input.status !== undefined) {
+        set.status = current.kind === "show" ? input.status : null
+        edited.push("status")
+      }
+      if (input.runtimeMinutes !== undefined) {
+        set.runtimeMinutes = input.runtimeMinutes
+        edited.push("runtimeMinutes")
+      }
+      if (trailers !== undefined) {
+        set.trailers = trailers
+        edited.push("trailers")
+      }
+      if (input.externalIds !== undefined) {
+        set.externalIds = cleanExternalIds(input.externalIds)
+        edited.push("externalIds")
+      }
+      if (input.credits !== undefined) {
+        edited.push("credits")
+      }
+      if (input.sortName !== undefined) {
+        if (input.sortName === null) {
+          set.sortName = sortName(nextName)
+          unlocked.push("sortName")
+        } else {
+          set.sortName = input.sortName
+          edited.push("sortName")
+        }
+      }
+
+      const lockedFields = resolveLocks({
+        all: TITLE_LOCKABLE_FIELDS,
+        current: current.lockedFields,
+        edited,
+        explicit: input.lockedFields,
+        lockAll: input.lockAll,
+        unlocked,
+      })
+
+      if (
+        input.sortName === undefined &&
+        input.name !== undefined &&
+        !lockedFields.includes("sortName")
+      ) {
+        set.sortName = sortName(nextName)
+      }
+
+      set.lockedFields = lockedFields
+      await tx.update(title).set(set).where(eq(title.id, visible.id))
+
+      if (input.credits !== undefined) {
+        await saveManualCredits(tx, visible.id, input.credits)
+      }
+    })
+
+    libraryChanged(visible.libraryId)
+    return toTitle(await loadRow(context.user, input.id), context.user)
+  }),
+
+  updateSeason: authed.titles.updateSeason.handler(
+    async ({ context, input }): Promise<Season> => {
+      const visible = await loadRow(context.user, input.id)
+      if (visible.kind !== "show") {
+        throw badRequest("Only shows have seasons and episodes.")
+      }
+
+      const saved = await db.transaction(async (tx) => {
+        // ACCESS: The title was checked for viewer access by loadRow above.
+        const [locked] = await tx
+          .select({ id: title.id })
+          .from(title)
+          .where(eq(title.id, visible.id))
+          .for("update")
+        if (!locked) throw notFound("This title isn't in any library.")
+
+        const [existing] = await tx
+          .select()
+          .from(season)
+          .where(
+            and(
+              eq(season.titleId, visible.id),
+              eq(season.number, input.season),
+            ),
+          )
+
+        const edited: SeasonLockableField[] = []
+        const overview =
+          input.overview === undefined
+            ? (existing?.overview ?? null)
+            : (cleanNullableText(input.overview) ?? null)
+        if (input.overview !== undefined) edited.push("overview")
+
+        const rating =
+          input.rating === undefined ? (existing?.rating ?? null) : input.rating
+        if (input.rating !== undefined) edited.push("rating")
+
+        const lockedFields = resolveLocks({
+          all: SEASON_LOCKABLE_FIELDS,
+          current: existing?.lockedFields ?? [],
+          edited,
+          explicit: input.lockedFields,
+          lockAll: input.lockAll,
+        })
+
+        const [row] = await tx
+          .insert(season)
+          .values({
+            titleId: visible.id,
+            number: input.season,
+            overview,
+            rating,
+            posterId: existing?.posterId ?? null,
+            lockedFields,
+          })
+          .onConflictDoUpdate({
+            target: [season.titleId, season.number],
+            set: { overview, rating, lockedFields },
+          })
+          .returning()
+        return row!
+      })
+
+      libraryChanged(visible.libraryId)
+      const byTitle = await seasonsByTitle([visible.id], context.user.id)
+      const seasons = await withSeasonLocks(
+        visible.id,
+        byTitle.get(visible.id) ?? [],
+      )
+      const found = seasons.find((entry) => entry.number === input.season)
+      if (found) return found
+
+      const art = await placeholders([saved.posterId])
+      return {
+        number: saved.number,
+        name: saved.number === 0 ? "Specials" : `Season ${saved.number}`,
+        overview: saved.overview,
+        poster: toArtwork(saved.posterId, art),
+        rating: saved.rating,
+        itemCount: 0,
+        watchedCount: 0,
+        firstAired: null,
+        lastAired: null,
+        favorite: false,
+        lockedFields: saved.lockedFields,
+      }
+    },
+  ),
+
+  updateEpisode: authed.titles.updateEpisode.handler(
+    async ({ context, input }): Promise<EpisodeInfo> => {
+      const visible = await loadRow(context.user, input.id)
+      if (visible.kind !== "show") {
+        throw badRequest("Only shows have seasons and episodes.")
+      }
+
+      const saved = await db.transaction(async (tx) => {
+        // ACCESS: The title was checked for viewer access by loadRow above.
+        const [locked] = await tx
+          .select({ id: title.id })
+          .from(title)
+          .where(eq(title.id, visible.id))
+          .for("update")
+        if (!locked) throw notFound("This title isn't in any library.")
+
+        const [existing] = await tx
+          .select()
+          .from(episode)
+          .where(
+            and(
+              eq(episode.titleId, visible.id),
+              eq(episode.seasonNumber, input.season),
+              eq(episode.episodeNumber, input.episode),
+            ),
+          )
+
+        const edited: EpisodeLockableField[] = []
+        const name =
+          input.name === undefined
+            ? (existing?.name ?? null)
+            : (cleanNullableText(input.name) ?? null)
+        if (input.name !== undefined) edited.push("name")
+
+        const overview =
+          input.overview === undefined
+            ? (existing?.overview ?? null)
+            : (cleanNullableText(input.overview) ?? null)
+        if (input.overview !== undefined) edited.push("overview")
+
+        const airDate =
+          input.airDate === undefined
+            ? (existing?.airDate ?? null)
+            : input.airDate
+        if (input.airDate !== undefined) edited.push("airDate")
+
+        const runtimeMinutes =
+          input.runtimeMinutes === undefined
+            ? (existing?.runtimeMinutes ?? null)
+            : input.runtimeMinutes
+        if (input.runtimeMinutes !== undefined) edited.push("runtimeMinutes")
+
+        const rating =
+          input.rating === undefined ? (existing?.rating ?? null) : input.rating
+        if (input.rating !== undefined) edited.push("rating")
+
+        const lockedFields = resolveLocks({
+          all: EPISODE_LOCKABLE_FIELDS,
+          current: existing?.lockedFields ?? [],
+          edited,
+          explicit: input.lockedFields,
+          lockAll: input.lockAll,
+        })
+
+        const [row] = await tx
+          .insert(episode)
+          .values({
+            titleId: visible.id,
+            seasonNumber: input.season,
+            episodeNumber: input.episode,
+            name,
+            overview,
+            airDate,
+            runtimeMinutes,
+            rating,
+            stillId: existing?.stillId ?? null,
+            lockedFields,
+          })
+          .onConflictDoUpdate({
+            target: [
+              episode.titleId,
+              episode.seasonNumber,
+              episode.episodeNumber,
+            ],
+            set: {
+              name,
+              overview,
+              airDate,
+              runtimeMinutes,
+              rating,
+              lockedFields,
+            },
+          })
+          .returning()
+        return row!
+      })
+
+      libraryChanged(visible.libraryId)
+      const art = await placeholders([saved.stillId])
+      return {
+        name: saved.name,
+        overview: saved.overview,
+        airDate: saved.airDate,
+        runtimeMinutes: saved.runtimeMinutes,
+        rating: saved.rating,
+        still: toArtwork(saved.stillId, art),
+        lockedFields: saved.lockedFields,
+      }
+    },
+  ),
+
+  refresh: authed.titles.refresh.handler(async ({ context, input }) => {
+    await loadMetadataSettings()
+    const { row, lib } = await withLibrary(context.user, input.id)
+    if (input.season === undefined && input.episode !== undefined) {
+      throw badRequest("Give the episode's season too.")
+    }
+    if (
+      (input.season !== undefined || input.episode !== undefined) &&
+      row.kind !== "show"
+    ) {
+      throw badRequest("Only shows have seasons and episodes.")
+    }
+    const source = requireSource(lib)
+    await refreshTitleNow(row, lib, {
+      mode: input.mode,
+      season: input.season,
+      episode: input.episode,
+    }).catch((cause: unknown) => providerFailure(source.name, cause))
+    return toTitle(await loadRow(context.user, input.id), context.user)
+  }),
 }

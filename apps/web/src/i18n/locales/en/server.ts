@@ -409,6 +409,7 @@ export default defineMessages("server", {
   "server.titles.notFound": "This title isn't in any library.",
   "server.titles.gone": "This title isn't in any library. Reload the page.",
   "server.titles.fileGone": "This file isn't in any library. Reload the page.",
+  "server.titles.invalidTrailer": "Enter a valid YouTube link or video ID.",
   "server.favorites.notShow": "Only a show has seasons.",
   "server.favorites.seasonGone":
     "This season has no files anymore. Reload the page.",
@@ -463,6 +464,9 @@ export default defineMessages("server", {
   "server.metadata.tmdbRejectedKey":
     "TMDB rejected the API key. Set MATINEE_TMDB_API_KEY to an API key or read access token.",
   "server.metadata.tmdbKeyMissing": "MATINEE_TMDB_API_KEY isn't set",
+  "server.metadata.tmdbKeyEmpty": "Enter a TMDB API key first.",
+  "server.metadata.tmdbConnected": "Connected to TMDB.",
+  "server.metadata.tmdbRejectedShort": "TMDB rejected the API key.",
   "server.metadata.tvdbDescription":
     "Shows in the season order Sonarr uses, plus movies, logos, and episode images.",
   "server.metadata.tvdbSetup":
@@ -472,6 +476,9 @@ export default defineMessages("server", {
   "server.metadata.tvdbRejectedKey":
     "TheTVDB rejected the API key. Set MATINEE_TVDB_API_KEY, and MATINEE_TVDB_PIN if your key needs a subscriber PIN.",
   "server.metadata.tvdbKeyMissing": "MATINEE_TVDB_API_KEY isn't set",
+  "server.metadata.tvdbKeyEmpty": "Enter a TheTVDB API key first.",
+  "server.metadata.tvdbConnected": "Connected to TheTVDB.",
+  "server.metadata.tvdbRejectedPin": "TheTVDB rejected the API key or PIN.",
   "server.metadata.rejectedKey":
     "{provider} rejected the API key. Check the server's configuration.",
   "server.metadata.noEntry": "{provider} has no entry with that id.",

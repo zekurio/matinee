@@ -149,6 +149,7 @@ export const AREA_PERMISSIONS = {
       "authSettings.read",
       "branding.read",
       "networkSettings.read",
+      "serverSettings.read",
       "transcodingSettings.read",
       "trickplaySettings.read",
       "job.read",
@@ -156,6 +157,7 @@ export const AREA_PERMISSIONS = {
     manage: [
       "branding.update",
       "networkSettings.update",
+      "serverSettings.update",
       "transcodingSettings.update",
       "trickplaySettings.update",
       "job.update",

@@ -31,24 +31,25 @@ export async function fetchJson<T>(
   provider: string,
   url: string | URL,
   schema: { parse: (value: SchemaBoundaryInput) => T },
-  init: RequestInit = {},
+  init: RequestInit & { attempts?: number } = {},
 ): Promise<T> {
+  const { attempts = MAX_ATTEMPTS, ...fetchInit } = init
   // A network failure on the last attempt is reported as unreachable, not as
   // an earlier attempt's status.
   let lastError: ProviderError | null = null
-  const headers = new Headers(init.headers)
+  const headers = new Headers(fetchInit.headers)
   if (!headers.has("accept")) headers.set("accept", "application/json")
-  for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
+  for (let attempt = 0; attempt < attempts; attempt++) {
     let response: Response | null = null
     try {
       response = await fetch(url, {
-        ...init,
+        ...fetchInit,
         headers,
         signal: AbortSignal.timeout(TIMEOUT_MS),
       })
     } catch {
       lastError = null
-      await sleep(retryDelay(null, attempt))
+      if (attempt + 1 < attempts) await sleep(retryDelay(null, attempt))
       continue
     }
     if (response.ok) {
@@ -88,7 +89,7 @@ export async function fetchJson<T>(
         response.status,
       )
       await response.body?.cancel()
-      await sleep(retryDelay(response, attempt))
+      if (attempt + 1 < attempts) await sleep(retryDelay(response, attempt))
       continue
     }
     await response.body?.cancel()

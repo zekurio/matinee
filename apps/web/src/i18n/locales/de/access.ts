@@ -97,6 +97,8 @@ export default {
   "access.permission.recommendation": "Empfehlungen.",
   "access.permission.request":
     "Die eigenen Anfragen des Kontos. Mit autoApprove werden sie ohne Freigabe hinzugefügt.",
+  "access.permission.serverSettings":
+    "API-Schlüssel der Metadatenanbieter und Servereinstellungen.",
   "access.permission.serverSetup": "Die Einrichtung des Servers abschließen.",
   "access.permission.serverStats":
     "Die Wiedergabezeit aller, und wer gerade schaut.",

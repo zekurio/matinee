@@ -1,12 +1,13 @@
 import type { MediaItem, Season, TitleSummary } from "@matinee/contracts"
 import { cn } from "@matinee/ui/lib/utils"
-import { useMutation, useQuery, useQueryClient } from "@tanstack/solid-query"
+import { useQuery, useQueryClient } from "@tanstack/solid-query"
 import { getRouteApi, useNavigate } from "@tanstack/solid-router"
 import {
   Ellipsis,
   EyeOff,
   Image,
   Info,
+  Pencil,
   RefreshCw,
   RotateCcw,
   Search,
@@ -23,16 +24,21 @@ import {
   useDownloadsAllowed,
 } from "@/components/download-dialog"
 import { titleActionButton } from "@/components/favorite-button"
-import {
-  IdentifyDialog,
-  invalidateTitleData,
-} from "@/components/identify-dialog"
+import { IdentifyDialog } from "@/components/identify-dialog"
 import { PartyMenuItem } from "@/components/party/party-menu-item"
 import {
   ImageEditorDialog,
   type ImageOwner,
 } from "@/components/title/image-editor"
 import { useLibraryProvider } from "@/components/title/library-provider"
+import {
+  MetadataEditorDialog,
+  type MetadataOwner,
+} from "@/components/title/metadata-editor-dialog"
+import {
+  RefreshDialog,
+  type RefreshTarget,
+} from "@/components/title/refresh-dialog"
 import { tr } from "@/i18n"
 import { buttonVariants } from "@/kit/button"
 import {
@@ -47,7 +53,7 @@ import { toast } from "@/kit/toast"
 import { seasonName } from "@/lib/media"
 import { type PartyRole, usePartyRole } from "@/lib/party"
 import { can } from "@/lib/permissions"
-import { client, errorMessage, orpc } from "@/lib/rpc"
+import { errorMessage, orpc } from "@/lib/rpc"
 import { createTitleActionsStore } from "@/stores/title-actions"
 
 /*
@@ -109,6 +115,10 @@ type Scope = {
   download: Download
   /** Whose images the editor edits, if anyone's. */
   images: ImageOwner | null
+  /** Whose metadata the editor edits, if anyone's. */
+  metadata: MetadataOwner | null
+  /** Scope for Refresh metadata. */
+  refreshTarget: RefreshTarget
 }
 
 /** A movie's file has the movie's images, an episode its still. */
@@ -121,6 +131,33 @@ function itemImages(item: MediaItem): ImageOwner | null {
     season: item.seasonNumber,
     episode: item.episodeNumber,
   }
+}
+
+function itemMetadata(item: MediaItem): MetadataOwner | null {
+  if (!item.title) return null
+  if (item.title.kind === "movie") return { kind: "title" }
+  if (item.seasonNumber === null || item.episodeNumber === null) return null
+  return {
+    kind: "episode",
+    season: item.seasonNumber,
+    episode: item.episodeNumber,
+    itemId: item.id,
+  }
+}
+
+function itemRefreshTarget(item: MediaItem): RefreshTarget {
+  if (
+    item.title?.kind === "show" &&
+    item.seasonNumber !== null &&
+    item.episodeNumber !== null
+  ) {
+    return {
+      kind: "episode",
+      season: item.seasonNumber,
+      episode: item.episodeNumber,
+    }
+  }
+  return { kind: "title" }
 }
 
 /**
@@ -166,6 +203,8 @@ function scopeOf(target: ActionsTarget): Scope {
         title: target.title,
         download: titleDownload(target.title, target.file),
         images: { kind: "title" },
+        metadata: { kind: "title" },
+        refreshTarget: { kind: "title" },
       }
     case "season":
       return {
@@ -185,6 +224,14 @@ function scopeOf(target: ActionsTarget): Scope {
           target.season.number === null
             ? null
             : { kind: "season", season: target.season.number },
+        metadata:
+          target.season.number === null
+            ? null
+            : { kind: "season", season: target.season.number },
+        refreshTarget:
+          target.season.number === null
+            ? { kind: "title" }
+            : { kind: "season", season: target.season.number },
       }
     case "item":
       return {
@@ -193,6 +240,8 @@ function scopeOf(target: ActionsTarget): Scope {
         title: target.item.title,
         download: { kind: "file", item: target.item },
         images: itemImages(target.item),
+        metadata: itemMetadata(target.item),
+        refreshTarget: itemRefreshTarget(target.item),
       }
   }
 }
@@ -209,6 +258,8 @@ type MenuPlan = {
   admin: boolean
   /** Whose images the editor edits, for an admin. */
   images: ImageOwner | null
+  /** Whose metadata the editor edits, for an admin. */
+  metadata: MetadataOwner | null
   /** "Not interested", for a recommended title. */
   dismiss: (() => void) | null
   look: MenuLook
@@ -268,12 +319,13 @@ export function ActionsMenu(props: {
       episode: item && show ? { item, show } : null,
       admin,
       images: admin && scope.title ? scope.images : null,
+      metadata: admin && scope.title ? scope.metadata : null,
       dismiss: props.dismiss ?? null,
       look: props.look,
     }
   })
   // Most menus hold something whatever the server says: playing from the
-  // start, the way back to an episode's show, or an admin's image editor.
+  // start, the way back to an episode's show, or an admin's editors.
   // Only the rest ask it before showing a trigger.
   const known = () => {
     const current = plan()
@@ -282,6 +334,7 @@ export function ActionsMenu(props: {
       current.party ||
       current.episode ||
       current.images ||
+      current.metadata ||
       current.dismiss,
     )
   }
@@ -422,25 +475,10 @@ function MountedActionsMenu(props: {
       loadFailed(title, cause)
     }
   }
-  const refresh = useMutation(() => ({
-    mutationFn: (title: TitleSummary) =>
-      client.titles.refresh({ id: title.id }),
-    onSuccess: async (_result, title) => {
-      await invalidateTitleData(queryClient)
-      toast.success(tr("title.refresh.done", { name: title.name }), {
-        description: tr("title.refresh.doneDescription", {
-          provider: adminProvider()?.name ?? "",
-        }),
-      })
-    },
-    onError: (error: Error) =>
-      toast.error(tr("title.refresh.error"), {
-        description: errorMessage(error),
-      }),
-  }))
-
   const adminItems = () =>
-    adminProvider() !== null || props.plan.images !== null
+    adminProvider() !== null ||
+    props.plan.images !== null ||
+    props.plan.metadata !== null
   const playItems = () => Boolean(props.plan.restart || props.plan.party)
   const episodeItems = () => props.plan.episode !== null
   return (
@@ -534,14 +572,23 @@ function MountedActionsMenu(props: {
                   <Icon icon={Search} />
                   {tr("title.menu.fixMatch")}
                 </DropdownMenuItem>
-                <DropdownMenuItem
-                  disabled={refresh.isPending}
-                  onSelect={() => refresh.mutate(title())}
-                >
+                <DropdownMenuItem onSelect={() => store.setRefreshing(true)}>
                   <Icon icon={RefreshCw} />
                   {tr("title.menu.refresh")}
                 </DropdownMenuItem>
               </>
+            )}
+          </Show>
+          <Show when={props.plan.metadata && owner()}>
+            {(title) => (
+              <DropdownMenuItem
+                onSelect={() =>
+                  void withTitle(title(), store.setEditingMetadata)
+                }
+              >
+                <Icon icon={Pencil} />
+                {tr("title.menu.editMetadata")}
+              </DropdownMenuItem>
             )}
           </Show>
           <Show when={props.plan.images && owner()}>
@@ -611,6 +658,33 @@ function MountedActionsMenu(props: {
             open={store.identifying()}
             onOpenChange={store.setIdentifying}
           />
+        )}
+      </Show>
+      <Show when={adminProvider() && owner()}>
+        {(title) => (
+          <RefreshDialog
+            title={title()}
+            target={props.plan.scope.refreshTarget}
+            name={props.plan.scope.name}
+            providerName={adminProvider()?.name ?? ""}
+            open={store.refreshing()}
+            onOpenChange={store.setRefreshing}
+          />
+        )}
+      </Show>
+      <Show when={props.plan.metadata && fullTitle()}>
+        {(title) => (
+          <Show when={props.plan.metadata}>
+            {(metadataOwner) => (
+              <MetadataEditorDialog
+                title={title()}
+                owner={metadataOwner()}
+                name={props.plan.scope.name}
+                open={store.editingMetadata()}
+                onOpenChange={store.setEditingMetadata}
+              />
+            )}
+          </Show>
         )}
       </Show>
       <Show when={props.plan.images && fullTitle()}>

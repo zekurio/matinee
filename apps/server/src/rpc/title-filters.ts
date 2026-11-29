@@ -26,8 +26,8 @@ import {
 import { visibleTitles } from "../access/visible"
 import { certificationProvider } from "../catalog/cache"
 import { db } from "../db"
-import { env } from "../env"
 import { log } from "../log"
+import { hasTmdbApiKey } from "../metadata/settings"
 import { badRequest } from "./base"
 import {
   type RatingLimits,
@@ -57,7 +57,7 @@ type System = ReadonlyMap<string, number>
 async function systems(
   kind: TitleKind,
 ): Promise<ReadonlyMap<string, System> | null> {
-  if (!env.MATINEE_TMDB_API_KEY) return null
+  if (!(await hasTmdbApiKey())) return null
   try {
     const { value } = await certificationProvider(kind)
     return new Map(

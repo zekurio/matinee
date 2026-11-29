@@ -149,6 +149,8 @@ export default defineMessages("access", {
   "access.permission.recommendation": "Recommendations.",
   "access.permission.request":
     "The account's own requests. With autoApprove they're added without an approval.",
+  "access.permission.serverSettings":
+    "Metadata provider keys and server settings.",
   "access.permission.serverSetup": "Finishing the server's setup.",
   "access.permission.serverStats":
     "Everyone's watch time, and who is watching now.",

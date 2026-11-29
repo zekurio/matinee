@@ -31,6 +31,55 @@ export const TITLE_STATUSES = ["continuing", "ended", "unreleased"] as const
 export const TitleStatus = t.enum(TITLE_STATUSES)
 export type TitleStatus = t.infer<typeof TitleStatus>
 
+/** The images of a movie or show itself, as in `Images`. */
+export const TITLE_IMAGE_SLOTS = ["poster", "backdrop", "logo"] as const
+export const TitleImageSlot = t.enum(TITLE_IMAGE_SLOTS)
+export type TitleImageSlot = t.infer<typeof TitleImageSlot>
+
+/**
+ * A title's fields an admin can set by hand, which a metadata refresh
+ * then leaves alone.
+ */
+export const TITLE_LOCKABLE_FIELDS = [
+  ...TITLE_IMAGE_SLOTS,
+  "name",
+  "sortName",
+  "originalName",
+  "originalLanguage",
+  "year",
+  "overview",
+  "tagline",
+  "genres",
+  "rating",
+  "contentRating",
+  "releaseDate",
+  "status",
+  "runtimeMinutes",
+  "studios",
+  "trailers",
+  "credits",
+  "externalIds",
+] as const
+export const TitleLockableField = t.enum(TITLE_LOCKABLE_FIELDS)
+export type TitleLockableField = t.infer<typeof TitleLockableField>
+
+/** A season's fields a refresh leaves alone once an admin set them. */
+export const SEASON_LOCKABLE_FIELDS = ["poster", "overview", "rating"] as const
+export const SeasonLockableField = t.enum(SEASON_LOCKABLE_FIELDS)
+export type SeasonLockableField = t.infer<typeof SeasonLockableField>
+
+/** An episode's fields a refresh leaves alone once an admin set them. */
+export const EPISODE_LOCKABLE_FIELDS = [
+  "still",
+  "name",
+  "overview",
+  "airDate",
+  "runtimeMinutes",
+  "rating",
+] as const
+export const EpisodeLockableField = t.enum(EPISODE_LOCKABLE_FIELDS)
+export type EpisodeLockableField = t.infer<typeof EpisodeLockableField>
+
 /** A movie or show: what a poster stands for. */
 export const TitleSummary = t.object({
   id: t.uuid(),
@@ -96,6 +145,8 @@ export const EpisodeInfo = t.object({
   rating: t.number().nullable(),
   /** A frame the provider picked. */
   still: Artwork.nullable(),
+  /** Fields an admin locked so metadata refreshes leave them alone. */
+  lockedFields: t.array(EpisodeLockableField).optional(),
 })
 export type EpisodeInfo = t.infer<typeof EpisodeInfo>
 
@@ -236,6 +287,8 @@ export const Season = t.object({
    * the files without a season number, which aren't a season to mark.
    */
   favorite: t.boolean(),
+  /** Fields an admin locked so metadata refreshes leave them alone. */
+  lockedFields: t.array(SeasonLockableField).optional(),
 })
 export type Season = t.infer<typeof Season>
 
@@ -608,6 +661,8 @@ export const Title = TitleSummary.extend({
   runtimeMinutes: t.number().int().nullable(),
   /** What its facts count, for a show. Null for a movie. */
   extent: TitleExtent.nullable(),
+  /** Lowercase name used for alphabetical sorting. */
+  sortName: t.string(),
   originalName: t.string().nullable(),
   tagline: t.string().nullable(),
   /** First release or air date, YYYY-MM-DD. */
@@ -624,6 +679,8 @@ export const Title = TitleSummary.extend({
   providerId: t.string().nullable(),
   /** Ids at other sites, such as `imdb`, `tmdb`, or `tvdb`. */
   externalIds: t.record(t.string(), t.string()),
+  /** Fields an admin locked so metadata refreshes leave them alone. */
+  lockedFields: t.array(TitleLockableField),
   refreshedAt: t.date().nullable(),
   /** Production companies, or the studio for anime, in the provider's order. */
   studios: t.array(t.string()),
@@ -663,52 +720,186 @@ export const MetadataMatch = t.object({
 })
 export type MetadataMatch = t.infer<typeof MetadataMatch>
 
-/** The images of a movie or show itself, as in `Images`. */
-export const TITLE_IMAGE_SLOTS = ["poster", "backdrop", "logo"] as const
-export const TitleImageSlot = t.enum(TITLE_IMAGE_SLOTS)
-export type TitleImageSlot = t.infer<typeof TitleImageSlot>
+/** How a metadata refresh merges provider data with existing fields. */
+export const REFRESH_MODES = ["missing", "unlocked", "all", "images"] as const
+export const RefreshMode = t.enum(REFRESH_MODES)
+export type RefreshMode = t.infer<typeof RefreshMode>
 
-/**
- * A title's fields an admin can set by hand, which a metadata refresh
- * then leaves alone.
- */
-export const TITLE_LOCKABLE_FIELDS = [
-  ...TITLE_IMAGE_SLOTS,
-  "name",
-  "sortName",
-  "originalName",
-  "originalLanguage",
-  "year",
-  "overview",
-  "tagline",
-  "genres",
-  "rating",
-  "contentRating",
-  "releaseDate",
-  "status",
-  "runtimeMinutes",
-  "studios",
-  "trailers",
-] as const
-export const TitleLockableField = t.enum(TITLE_LOCKABLE_FIELDS)
-export type TitleLockableField = t.infer<typeof TitleLockableField>
+/** Request to refresh metadata for a title, or for one season or episode. */
+export const TitleRefreshInput = t.object({
+  id: t.uuid(),
+  /**
+   * - `missing`: fill only empty fields and artwork without overwriting existing data.
+   * - `unlocked`: replace unlocked fields and images, keeping locked ones (default).
+   * - `all`: unlock text and provider-image fields and replace all metadata; uploaded images stay.
+   * - `images`: refresh only unlocked artwork slots without changing text metadata.
+   */
+  mode: RefreshMode.optional(),
+  /** Refresh only this season (or episode when paired with `episode`). */
+  season: t.number().int().min(0).optional(),
+  /** Refresh only this episode (requires `season`). */
+  episode: t.number().int().min(0).optional(),
+})
+export type TitleRefreshInput = t.infer<typeof TitleRefreshInput>
 
-/** A season's fields a refresh leaves alone once an admin set them. */
-export const SEASON_LOCKABLE_FIELDS = ["poster", "overview", "rating"] as const
-export const SeasonLockableField = t.enum(SEASON_LOCKABLE_FIELDS)
-export type SeasonLockableField = t.infer<typeof SeasonLockableField>
+const IsoDate = t
+  .string()
+  .trim()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, "Use a date like 2024-01-31.")
+  .refine((value) => {
+    const [year, month, day] = value.split("-").map(Number)
+    if (!year || !month || !day) return false
+    const date = new Date(Date.UTC(year, month - 1, day))
+    return (
+      date.getUTCFullYear() === year &&
+      date.getUTCMonth() === month - 1 &&
+      date.getUTCDate() === day
+    )
+  }, "Enter a valid calendar date.")
 
-/** An episode's fields a refresh leaves alone once an admin set them. */
-export const EPISODE_LOCKABLE_FIELDS = [
-  "still",
-  "name",
-  "overview",
-  "airDate",
-  "runtimeMinutes",
-  "rating",
-] as const
-export const EpisodeLockableField = t.enum(EPISODE_LOCKABLE_FIELDS)
-export type EpisodeLockableField = t.infer<typeof EpisodeLockableField>
+/** One cast or crew credit edited by an admin. */
+export const TitleCreditInput = t.object({
+  kind: CreditKind,
+  name: t
+    .string()
+    .trim()
+    .min(1, "Enter a person's name.")
+    .max(200, "Use at most 200 characters."),
+  role: t
+    .string()
+    .trim()
+    .max(200, "Use at most 200 characters.")
+    .nullable()
+    .optional(),
+  tmdbId: t.string().trim().min(1).max(64).nullable().optional(),
+})
+export type TitleCreditInput = t.infer<typeof TitleCreditInput>
+
+/** One YouTube trailer edited by an admin. */
+export const TitleTrailerInput = t.object({
+  /** YouTube URL or 11-character video id. */
+  url: t
+    .string()
+    .trim()
+    .min(1, "Enter a YouTube link or video ID.")
+    .max(300, "Use at most 300 characters."),
+  name: t
+    .string()
+    .trim()
+    .max(200, "Use at most 200 characters.")
+    .nullable()
+    .optional(),
+  language: LanguageTag.nullable().optional(),
+})
+export type TitleTrailerInput = t.infer<typeof TitleTrailerInput>
+
+/** Edit a title's metadata and field locks. */
+export const TitleMetadataUpdate = t.object({
+  id: t.uuid(),
+  name: t
+    .string()
+    .trim()
+    .min(1, "Give the title a name.")
+    .max(300, "Use at most 300 characters.")
+    .optional(),
+  /** Null clears a custom sort name and derives it from `name`. */
+  sortName: t
+    .string()
+    .trim()
+    .min(1, "Give the title a sort name.")
+    .max(300, "Use at most 300 characters.")
+    .nullable()
+    .optional(),
+  originalName: t
+    .string()
+    .trim()
+    .max(300, "Use at most 300 characters.")
+    .nullable()
+    .optional(),
+  originalLanguage: LanguageTag.nullable().optional(),
+  year: t.number().int().min(1800).max(2200).nullable().optional(),
+  overview: t
+    .string()
+    .trim()
+    .max(10000, "Use at most 10000 characters.")
+    .nullable()
+    .optional(),
+  tagline: t
+    .string()
+    .trim()
+    .max(500, "Use at most 500 characters.")
+    .nullable()
+    .optional(),
+  genres: t
+    .array(t.string().trim().min(1).max(100, "Use at most 100 characters."))
+    .max(50)
+    .optional(),
+  studios: t
+    .array(t.string().trim().min(1).max(200, "Use at most 200 characters."))
+    .max(50)
+    .optional(),
+  contentRating: t
+    .string()
+    .trim()
+    .max(32, "Use at most 32 characters.")
+    .nullable()
+    .optional(),
+  rating: t.number().min(0).max(10).nullable().optional(),
+  releaseDate: IsoDate.nullable().optional(),
+  status: TitleStatus.nullable().optional(),
+  runtimeMinutes: t.number().int().min(0).max(10000).nullable().optional(),
+  trailers: t.array(TitleTrailerInput).max(20).optional(),
+  externalIds: t
+    .record(t.string().trim().min(1).max(32), t.string().trim().min(1).max(128))
+    .optional(),
+  credits: t.array(TitleCreditInput).max(200).optional(),
+  /** Explicit final lock list. When omitted, edited fields are auto-locked. */
+  lockedFields: t.array(TitleLockableField).optional(),
+  /** Convenience switch: lock or unlock every lockable field on the title. */
+  lockAll: t.boolean().optional(),
+})
+export type TitleMetadataUpdate = t.infer<typeof TitleMetadataUpdate>
+
+/** Edit a season's metadata and field locks. */
+export const SeasonMetadataUpdate = t.object({
+  id: t.uuid(),
+  season: t.number().int().min(0),
+  overview: t
+    .string()
+    .trim()
+    .max(10000, "Use at most 10000 characters.")
+    .nullable()
+    .optional(),
+  rating: t.number().min(0).max(10).nullable().optional(),
+  lockedFields: t.array(SeasonLockableField).optional(),
+  lockAll: t.boolean().optional(),
+})
+export type SeasonMetadataUpdate = t.infer<typeof SeasonMetadataUpdate>
+
+/** Edit an episode's metadata and field locks. */
+export const EpisodeMetadataUpdate = t.object({
+  id: t.uuid(),
+  season: t.number().int().min(0),
+  episode: t.number().int().min(0),
+  name: t
+    .string()
+    .trim()
+    .max(300, "Use at most 300 characters.")
+    .nullable()
+    .optional(),
+  overview: t
+    .string()
+    .trim()
+    .max(10000, "Use at most 10000 characters.")
+    .nullable()
+    .optional(),
+  airDate: IsoDate.nullable().optional(),
+  runtimeMinutes: t.number().int().min(0).max(10000).nullable().optional(),
+  rating: t.number().min(0).max(10).nullable().optional(),
+  lockedFields: t.array(EpisodeLockableField).optional(),
+  lockAll: t.boolean().optional(),
+})
+export type EpisodeMetadataUpdate = t.infer<typeof EpisodeMetadataUpdate>
 
 /**
  * Every kind of image there is to edit: a title's, a season's poster, and

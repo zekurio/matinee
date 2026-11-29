@@ -8,7 +8,7 @@ import type { t } from "@matinee/contracts/schema"
 
 import type { Viewer } from "../access/viewer"
 import { libraryFor } from "../access/visible"
-import { env } from "../env"
+import { hasTmdbApiKey } from "../metadata/settings"
 import { destinations, lookupLanguage } from "../requests/destinations"
 import { collectionProvider, detailProvider, relatedProvider } from "./cache"
 import { catalogCards } from "./cards"
@@ -35,7 +35,7 @@ type FeedItem = {
  * the page has already read. Null without a TMDB key or a TMDB id.
  */
 async function seed(viewer: Viewer, input: Input) {
-  if (!env.MATINEE_TMDB_API_KEY) return null
+  if (!(await hasTmdbApiKey())) return null
   const candidates = await destinations(viewer, input.ref.kind)
   // The language the title's page reads its details in.
   const chosen = input.libraryId

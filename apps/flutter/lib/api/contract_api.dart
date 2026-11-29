@@ -988,6 +988,46 @@ final class MetadataApi {
       'languages',
     ], (value) => readList(value, MetadataLanguageChoice.fromJson));
   }
+
+  /// The account needs the `serverSettings.read` permission, and so does an API token.
+  /// `GET /metadata/settings`
+  Future<MetadataSettings> settings() {
+    return _transport.call('GET', [
+      'metadata',
+      'settings',
+    ], MetadataSettings.fromJson);
+  }
+
+  /// The account needs the `serverSettings.update` permission, and so does an API token.
+  /// `PUT /metadata/settings`
+  Future<MetadataSettings> updateSettings(
+    MetadataSettingsUpdate metadataSettingsUpdate,
+  ) {
+    final body = JsonBody(metadataSettingsUpdate.toJson());
+    return _transport.call(
+      'PUT',
+      ['metadata', 'settings'],
+      MetadataSettings.fromJson,
+      body: body,
+    );
+  }
+
+  /// The account needs the `serverSettings.update` permission, and so does an API token.
+  /// `POST /metadata/providers/{provider}/test`
+  Future<MetadataProviderTestResult> testProvider(
+    String provider, {
+    String? apiKey,
+    Explicit<String>? pin,
+  }) {
+    final input = MetadataTestProviderInput(apiKey: apiKey, pin: pin);
+    final body = JsonBody(input.toJson());
+    return _transport.call(
+      'POST',
+      ['metadata', 'providers', provider, 'test'],
+      MetadataProviderTestResult.fromJson,
+      body: body,
+    );
+  }
 }
 
 final class TitlesApi {
@@ -1094,6 +1134,55 @@ final class TitlesApi {
     return _transport.call('GET', ['titles', id], Title.fromJson);
   }
 
+  /// The account needs the `title.update` permission, and so does an API token.
+  /// `PATCH /titles/{id}`
+  Future<Title> update(
+    String id, {
+    String? name,
+    Explicit<String>? sortName,
+    Explicit<String>? originalName,
+    Explicit<String>? originalLanguage,
+    Explicit<int>? year,
+    Explicit<String>? overview,
+    Explicit<String>? tagline,
+    List<String>? genres,
+    List<String>? studios,
+    Explicit<String>? contentRating,
+    Explicit<double>? rating,
+    Explicit<String>? releaseDate,
+    Explicit<String>? status,
+    Explicit<int>? runtimeMinutes,
+    List<TitleTrailerInput>? trailers,
+    Map<String, String>? externalIds,
+    List<TitleCreditInput>? credits,
+    List<String>? lockedFields,
+    bool? lockAll,
+  }) {
+    final input = TitlesUpdateInput(
+      name: name,
+      sortName: sortName,
+      originalName: originalName,
+      originalLanguage: originalLanguage,
+      year: year,
+      overview: overview,
+      tagline: tagline,
+      genres: genres,
+      studios: studios,
+      contentRating: contentRating,
+      rating: rating,
+      releaseDate: releaseDate,
+      status: status,
+      runtimeMinutes: runtimeMinutes,
+      trailers: trailers,
+      externalIds: externalIds,
+      credits: credits,
+      lockedFields: lockedFields,
+      lockAll: lockAll,
+    );
+    final body = JsonBody(input.toJson());
+    return _transport.call('PATCH', ['titles', id], Title.fromJson, body: body);
+  }
+
   /// The account needs the `title.read` permission, and so does an API token.
   /// `POST /titles/{id}/items`
   Future<List<MediaItem>> items(
@@ -1140,9 +1229,83 @@ final class TitlesApi {
   }
 
   /// The account needs the `title.update` permission, and so does an API token.
+  /// `POST /titles/{id}/unmatch`
+  Future<Title> unmatch(String id) {
+    return _transport.call('POST', ['titles', id, 'unmatch'], Title.fromJson);
+  }
+
+  /// The account needs the `title.update` permission, and so does an API token.
+  /// `PATCH /titles/{id}/seasons/{season}`
+  Future<Season> updateSeason(
+    String id,
+    int season, {
+    Explicit<String>? overview,
+    Explicit<double>? rating,
+    List<String>? lockedFields,
+    bool? lockAll,
+  }) {
+    final input = TitlesUpdateSeasonInput(
+      overview: overview,
+      rating: rating,
+      lockedFields: lockedFields,
+      lockAll: lockAll,
+    );
+    final body = JsonBody(input.toJson());
+    return _transport.call(
+      'PATCH',
+      ['titles', id, 'seasons', season.toString()],
+      Season.fromJson,
+      body: body,
+    );
+  }
+
+  /// The account needs the `title.update` permission, and so does an API token.
+  /// `PATCH /titles/{id}/seasons/{season}/episodes/{episode}`
+  Future<EpisodeInfo> updateEpisode(
+    String id,
+    int season,
+    int episode, {
+    Explicit<String>? name,
+    Explicit<String>? overview,
+    Explicit<String>? airDate,
+    Explicit<int>? runtimeMinutes,
+    Explicit<double>? rating,
+    List<String>? lockedFields,
+    bool? lockAll,
+  }) {
+    final input = TitlesUpdateEpisodeInput(
+      name: name,
+      overview: overview,
+      airDate: airDate,
+      runtimeMinutes: runtimeMinutes,
+      rating: rating,
+      lockedFields: lockedFields,
+      lockAll: lockAll,
+    );
+    final body = JsonBody(input.toJson());
+    return _transport.call(
+      'PATCH',
+      ['titles', id, 'seasons', season.toString(), 'episodes', episode.toString()],
+      EpisodeInfo.fromJson,
+      body: body,
+    );
+  }
+
+  /// The account needs the `title.update` permission, and so does an API token.
   /// `POST /titles/{id}/refresh`
-  Future<Title> refresh(String id) {
-    return _transport.call('POST', ['titles', id, 'refresh'], Title.fromJson);
+  Future<Title> refresh(String id, {String? mode, int? season, int? episode}) {
+    final input = TitlesRefreshInput(
+      mode: mode,
+      season: season,
+      episode: episode,
+    );
+    final body = JsonBody(input.toJson());
+    return _transport.call(
+      'POST',
+      ['titles', id, 'refresh'],
+      Title.fromJson,
+      body: body,
+    );
   }
 
   /// The account needs the `title.update` permission, and so does an API token.

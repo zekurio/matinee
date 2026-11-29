@@ -537,8 +537,10 @@ export async function assignTitles(
       addedAt,
     }
   })
-  // Matched titles keep their provider's name and ids.
+  // Matched titles and admin-locked fields keep their stored values.
   const unmatched = sql`${title.providerId} is null`
+  const unlocked = (field: string) =>
+    sql`not (${field} = any(${title.lockedFields}))`
   for (let i = 0; i < rows.length; i += BATCH_SIZE) {
     const saved = await db
       .insert(title)
@@ -548,10 +550,10 @@ export async function assignTitles(
         set: {
           kind: sql`excluded.kind`,
           addedAt: sql`excluded.added_at`,
-          name: sql`case when ${unmatched} then excluded.name else ${title.name} end`,
-          sortName: sql`case when ${unmatched} then excluded.sort_name else ${title.sortName} end`,
-          year: sql`case when ${unmatched} then excluded.year else ${title.year} end`,
-          externalIds: sql`case when ${unmatched} then excluded.external_ids else ${title.externalIds} end`,
+          name: sql`case when ${unmatched} and ${unlocked("name")} then excluded.name else ${title.name} end`,
+          sortName: sql`case when ${unmatched} and ${unlocked("sortName")} and ${unlocked("name")} then excluded.sort_name else ${title.sortName} end`,
+          year: sql`case when ${unmatched} and ${unlocked("year")} then excluded.year else ${title.year} end`,
+          externalIds: sql`case when ${unmatched} and ${unlocked("externalIds")} then excluded.external_ids else ${title.externalIds} end`,
         },
       })
       .returning({ id: title.id, path: title.path })

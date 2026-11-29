@@ -10,8 +10,8 @@ import { library } from "@matinee/db"
 
 import { can, type Viewer } from "../access/viewer"
 import { db } from "../db"
-import { env } from "../env"
 import { queueArtwork, saveArtwork } from "../media/artwork"
+import { hasTmdbApiKey } from "../metadata/settings"
 import {
   discoverBecause,
   discoverRails,
@@ -58,7 +58,7 @@ function catalogRails(kinds: Kind[]): Rail[] {
 
 /** The kinds this viewer can ask for, which Discover is of; none without TMDB. */
 async function askableKinds(viewer: Viewer) {
-  if (!env.MATINEE_TMDB_API_KEY) return []
+  if (!(await hasTmdbApiKey())) return []
   const [movies, shows] = await Promise.all([
     destinations(viewer, "movie"),
     destinations(viewer, "show"),
@@ -183,7 +183,7 @@ function interleave<T>(lists: T[][]): T[] {
 export async function prepareDiscover({
   signal,
 }: { signal?: AbortSignal } = {}): Promise<void> {
-  if (!env.MATINEE_TMDB_API_KEY) return
+  if (!(await hasTmdbApiKey())) return
   // ACCESS: no viewer; only each library's kind and language are read, to
   // fill the shared cache. Pages still filter by what a viewer sees.
   const rows = await db.select().from(library)

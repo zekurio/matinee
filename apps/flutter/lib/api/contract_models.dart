@@ -2981,6 +2981,24 @@ abstract final class MediaItemRole {
   ];
 }
 
+abstract final class EpisodeLockableField {
+  static const still = 'still';
+  static const name = 'name';
+  static const overview = 'overview';
+  static const airDate = 'airDate';
+  static const runtimeMinutes = 'runtimeMinutes';
+  static const rating = 'rating';
+
+  static const all = <String>[
+    still,
+    name,
+    overview,
+    airDate,
+    runtimeMinutes,
+    rating,
+  ];
+}
+
 final class EpisodeInfo {
   const EpisodeInfo({
     required this.name,
@@ -2989,6 +3007,7 @@ final class EpisodeInfo {
     required this.runtimeMinutes,
     required this.rating,
     required this.still,
+    this.lockedFields,
   });
 
   factory EpisodeInfo.fromJson(Object? json) {
@@ -3000,6 +3019,10 @@ final class EpisodeInfo {
       runtimeMinutes: fields['runtimeMinutes'] as int?,
       rating: (fields['rating'] as num?)?.toDouble(),
       still: readNullable(fields['still'], Artwork.fromJson),
+      lockedFields: readNullable(
+        fields['lockedFields'],
+        (value) => readList(value, (value) => value as String),
+      ),
     );
   }
 
@@ -3009,6 +3032,7 @@ final class EpisodeInfo {
   final int? runtimeMinutes;
   final double? rating;
   final Artwork? still;
+  final List<String>? lockedFields;
 
   JsonMap toJson() => {
     'name': name,
@@ -3017,6 +3041,7 @@ final class EpisodeInfo {
     'runtimeMinutes': runtimeMinutes,
     'rating': rating,
     'still': still?.toJson(),
+    'lockedFields': ?lockedFields,
   };
 }
 
@@ -5094,6 +5119,8 @@ abstract final class Permission {
   static const requestRead = 'request.read';
   static const requestDelete = 'request.delete';
   static const requestAutoApprove = 'request.autoApprove';
+  static const serverSettingsRead = 'serverSettings.read';
+  static const serverSettingsUpdate = 'serverSettings.update';
   static const serverSetupUpdate = 'serverSetup.update';
   static const serverStatsRead = 'serverStats.read';
   static const sessionCreate = 'session.create';
@@ -5173,6 +5200,8 @@ abstract final class Permission {
     requestRead,
     requestDelete,
     requestAutoApprove,
+    serverSettingsRead,
+    serverSettingsUpdate,
     serverSetupUpdate,
     serverStatsRead,
     sessionCreate,
@@ -6753,6 +6782,72 @@ final class DownloadResolutionUnavailable extends DownloadResolution {
   JsonMap toJson() => {'status': 'unavailable', 'id': id, 'message': message};
 }
 
+final class EpisodeMetadataUpdate {
+  const EpisodeMetadataUpdate({
+    required this.id,
+    required this.season,
+    required this.episode,
+    this.name,
+    this.overview,
+    this.airDate,
+    this.runtimeMinutes,
+    this.rating,
+    this.lockedFields,
+    this.lockAll,
+  });
+
+  factory EpisodeMetadataUpdate.fromJson(Object? json) {
+    final fields = json as JsonMap;
+    return EpisodeMetadataUpdate(
+      id: fields['id'] as String,
+      season: fields['season'] as int,
+      episode: fields['episode'] as int,
+      name: readExplicit(fields, 'name', (value) => value as String),
+      overview: readExplicit(fields, 'overview', (value) => value as String),
+      airDate: readExplicit(fields, 'airDate', (value) => value as String),
+      runtimeMinutes: readExplicit(
+        fields,
+        'runtimeMinutes',
+        (value) => value as int,
+      ),
+      rating: readExplicit(
+        fields,
+        'rating',
+        (value) => (value as num).toDouble(),
+      ),
+      lockedFields: readNullable(
+        fields['lockedFields'],
+        (value) => readList(value, (value) => value as String),
+      ),
+      lockAll: fields['lockAll'] as bool?,
+    );
+  }
+
+  final String id;
+  final int season;
+  final int episode;
+  final Explicit<String>? name;
+  final Explicit<String>? overview;
+  final Explicit<String>? airDate;
+  final Explicit<int>? runtimeMinutes;
+  final Explicit<double>? rating;
+  final List<String>? lockedFields;
+  final bool? lockAll;
+
+  JsonMap toJson() => {
+    'id': id,
+    'season': season,
+    'episode': episode,
+    if (name case final field?) 'name': field.value,
+    if (overview case final field?) 'overview': field.value,
+    if (airDate case final field?) 'airDate': field.value,
+    if (runtimeMinutes case final field?) 'runtimeMinutes': field.value,
+    if (rating case final field?) 'rating': field.value,
+    'lockedFields': ?lockedFields,
+    'lockAll': ?lockAll,
+  };
+}
+
 final class Facet {
   const Facet({required this.name, required this.titleCount});
 
@@ -8205,6 +8300,14 @@ final class MediaProbeFormat {
   };
 }
 
+abstract final class SeasonLockableField {
+  static const poster = 'poster';
+  static const overview = 'overview';
+  static const rating = 'rating';
+
+  static const all = <String>[poster, overview, rating];
+}
+
 final class Season {
   const Season({
     required this.number,
@@ -8217,6 +8320,7 @@ final class Season {
     required this.firstAired,
     required this.lastAired,
     required this.favorite,
+    this.lockedFields,
   });
 
   factory Season.fromJson(Object? json) {
@@ -8232,6 +8336,10 @@ final class Season {
       firstAired: fields['firstAired'] as String?,
       lastAired: fields['lastAired'] as String?,
       favorite: fields['favorite'] as bool,
+      lockedFields: readNullable(
+        fields['lockedFields'],
+        (value) => readList(value, (value) => value as String),
+      ),
     );
   }
 
@@ -8245,6 +8353,7 @@ final class Season {
   final String? firstAired;
   final String? lastAired;
   final bool favorite;
+  final List<String>? lockedFields;
 
   JsonMap toJson() => {
     'number': number,
@@ -8257,6 +8366,7 @@ final class Season {
     'firstAired': firstAired,
     'lastAired': lastAired,
     'favorite': favorite,
+    'lockedFields': ?lockedFields,
   };
 }
 
@@ -8389,6 +8499,14 @@ final class Favorites {
   };
 }
 
+abstract final class MetadataKeySource {
+  static const saved = 'saved';
+  static const env = 'env';
+  static const none = 'none';
+
+  static const all = <String>[saved, env, none];
+}
+
 final class MetadataLanguageChoice {
   const MetadataLanguageChoice({required this.code, required this.nameTag});
 
@@ -8481,6 +8599,136 @@ final class MetadataProvider {
     'episodes': episodes,
     'configured': configured,
     'setup': setup,
+  };
+}
+
+final class MetadataProviderTestInput {
+  const MetadataProviderTestInput({
+    required this.provider,
+    this.apiKey,
+    this.pin,
+  });
+
+  factory MetadataProviderTestInput.fromJson(Object? json) {
+    final fields = json as JsonMap;
+    return MetadataProviderTestInput(
+      provider: fields['provider'] as String,
+      apiKey: fields['apiKey'] as String?,
+      pin: readExplicit(fields, 'pin', (value) => value as String),
+    );
+  }
+
+  final String provider;
+  final String? apiKey;
+  final Explicit<String>? pin;
+
+  JsonMap toJson() => {
+    'provider': provider,
+    'apiKey': ?apiKey,
+    if (pin case final field?) 'pin': field.value,
+  };
+}
+
+final class MetadataProviderTestResult {
+  const MetadataProviderTestResult({required this.ok, required this.message});
+
+  factory MetadataProviderTestResult.fromJson(Object? json) {
+    final fields = json as JsonMap;
+    return MetadataProviderTestResult(
+      ok: fields['ok'] as bool,
+      message: fields['message'] as String,
+    );
+  }
+
+  final bool ok;
+  final String message;
+
+  JsonMap toJson() => {'ok': ok, 'message': message};
+}
+
+final class MetadataSettings {
+  const MetadataSettings({
+    required this.tmdbConfigured,
+    required this.tmdbSource,
+    required this.tmdbHasEnv,
+    required this.tvdbConfigured,
+    required this.tvdbSource,
+    required this.tvdbHasEnv,
+    required this.tvdbPinConfigured,
+    required this.tvdbPinSource,
+    required this.tvdbPinHasEnv,
+  });
+
+  factory MetadataSettings.fromJson(Object? json) {
+    final fields = json as JsonMap;
+    return MetadataSettings(
+      tmdbConfigured: fields['tmdbConfigured'] as bool,
+      tmdbSource: fields['tmdbSource'] as String,
+      tmdbHasEnv: fields['tmdbHasEnv'] as bool,
+      tvdbConfigured: fields['tvdbConfigured'] as bool,
+      tvdbSource: fields['tvdbSource'] as String,
+      tvdbHasEnv: fields['tvdbHasEnv'] as bool,
+      tvdbPinConfigured: fields['tvdbPinConfigured'] as bool,
+      tvdbPinSource: fields['tvdbPinSource'] as String,
+      tvdbPinHasEnv: fields['tvdbPinHasEnv'] as bool,
+    );
+  }
+
+  final bool tmdbConfigured;
+  final String tmdbSource;
+  final bool tmdbHasEnv;
+  final bool tvdbConfigured;
+  final String tvdbSource;
+  final bool tvdbHasEnv;
+  final bool tvdbPinConfigured;
+  final String tvdbPinSource;
+  final bool tvdbPinHasEnv;
+
+  JsonMap toJson() => {
+    'tmdbConfigured': tmdbConfigured,
+    'tmdbSource': tmdbSource,
+    'tmdbHasEnv': tmdbHasEnv,
+    'tvdbConfigured': tvdbConfigured,
+    'tvdbSource': tvdbSource,
+    'tvdbHasEnv': tvdbHasEnv,
+    'tvdbPinConfigured': tvdbPinConfigured,
+    'tvdbPinSource': tvdbPinSource,
+    'tvdbPinHasEnv': tvdbPinHasEnv,
+  };
+}
+
+final class MetadataSettingsUpdate {
+  const MetadataSettingsUpdate({
+    this.tmdbApiKey,
+    this.tvdbApiKey,
+    this.tvdbPin,
+  });
+
+  factory MetadataSettingsUpdate.fromJson(Object? json) {
+    final fields = json as JsonMap;
+    return MetadataSettingsUpdate(
+      tmdbApiKey: readExplicit(
+        fields,
+        'tmdbApiKey',
+        (value) => value as String,
+      ),
+      tvdbApiKey: readExplicit(
+        fields,
+        'tvdbApiKey',
+        (value) => value as String,
+      ),
+      tvdbPin: readExplicit(fields, 'tvdbPin', (value) => value as String),
+    );
+  }
+
+  final Explicit<String>? tmdbApiKey;
+  final Explicit<String>? tvdbApiKey;
+  final Explicit<String>? tvdbPin;
+
+  JsonMap toJson() => {
+    if (tmdbApiKey case final field?) 'tmdbApiKey': field.value,
+    if (tvdbApiKey case final field?) 'tvdbApiKey': field.value,
+    if (tvdbPin case final field?) 'tvdbPin': field.value,
   };
 }
 
@@ -9316,6 +9564,15 @@ final class Profile {
   };
 }
 
+abstract final class RefreshMode {
+  static const missing = 'missing';
+  static const unlocked = 'unlocked';
+  static const allValue = 'all';
+  static const images = 'images';
+
+  static const all = <String>[missing, unlocked, allValue, images];
+}
+
 final class RemoteImage {
   const RemoteImage({
     required this.id,
@@ -9391,6 +9648,52 @@ final class SearchResults {
     'genres': genres.map((item) => item.toJson()).toList(),
     'studios': studios.map((item) => item.toJson()).toList(),
     'cappedAt': cappedAt,
+  };
+}
+
+final class SeasonMetadataUpdate {
+  const SeasonMetadataUpdate({
+    required this.id,
+    required this.season,
+    this.overview,
+    this.rating,
+    this.lockedFields,
+    this.lockAll,
+  });
+
+  factory SeasonMetadataUpdate.fromJson(Object? json) {
+    final fields = json as JsonMap;
+    return SeasonMetadataUpdate(
+      id: fields['id'] as String,
+      season: fields['season'] as int,
+      overview: readExplicit(fields, 'overview', (value) => value as String),
+      rating: readExplicit(
+        fields,
+        'rating',
+        (value) => (value as num).toDouble(),
+      ),
+      lockedFields: readNullable(
+        fields['lockedFields'],
+        (value) => readList(value, (value) => value as String),
+      ),
+      lockAll: fields['lockAll'] as bool?,
+    );
+  }
+
+  final String id;
+  final int season;
+  final Explicit<String>? overview;
+  final Explicit<double>? rating;
+  final List<String>? lockedFields;
+  final bool? lockAll;
+
+  JsonMap toJson() => {
+    'id': id,
+    'season': season,
+    if (overview case final field?) 'overview': field.value,
+    if (rating case final field?) 'rating': field.value,
+    'lockedFields': ?lockedFields,
+    'lockAll': ?lockAll,
   };
 }
 
@@ -9875,6 +10178,52 @@ abstract final class TitleStatus {
   static const all = <String>[continuing, ended, unreleased];
 }
 
+abstract final class TitleLockableField {
+  static const poster = 'poster';
+  static const backdrop = 'backdrop';
+  static const logo = 'logo';
+  static const name = 'name';
+  static const sortName = 'sortName';
+  static const originalName = 'originalName';
+  static const originalLanguage = 'originalLanguage';
+  static const year = 'year';
+  static const overview = 'overview';
+  static const tagline = 'tagline';
+  static const genres = 'genres';
+  static const rating = 'rating';
+  static const contentRating = 'contentRating';
+  static const releaseDate = 'releaseDate';
+  static const status = 'status';
+  static const runtimeMinutes = 'runtimeMinutes';
+  static const studios = 'studios';
+  static const trailers = 'trailers';
+  static const credits = 'credits';
+  static const externalIds = 'externalIds';
+
+  static const all = <String>[
+    poster,
+    backdrop,
+    logo,
+    name,
+    sortName,
+    originalName,
+    originalLanguage,
+    year,
+    overview,
+    tagline,
+    genres,
+    rating,
+    contentRating,
+    releaseDate,
+    status,
+    runtimeMinutes,
+    studios,
+    trailers,
+    credits,
+    externalIds,
+  ];
+}
+
 final class Title {
   const Title({
     required this.id,
@@ -9892,6 +10241,7 @@ final class Title {
     required this.favorite,
     required this.watched,
     required this.extent,
+    required this.sortName,
     required this.originalName,
     required this.tagline,
     required this.releaseDate,
@@ -9900,6 +10250,7 @@ final class Title {
     required this.provider,
     required this.providerId,
     required this.externalIds,
+    required this.lockedFields,
     required this.refreshedAt,
     required this.studios,
     required this.credits,
@@ -9928,6 +10279,7 @@ final class Title {
       favorite: fields['favorite'] as bool,
       watched: fields['watched'] as bool,
       extent: readNullable(fields['extent'], TitleExtent.fromJson),
+      sortName: fields['sortName'] as String,
       originalName: fields['originalName'] as String?,
       tagline: fields['tagline'] as String?,
       releaseDate: fields['releaseDate'] as String?,
@@ -9936,6 +10288,10 @@ final class Title {
       provider: fields['provider'] as String?,
       providerId: fields['providerId'] as String?,
       externalIds: readMap(fields['externalIds'], (value) => value as String),
+      lockedFields: readList(
+        fields['lockedFields'],
+        (value) => value as String,
+      ),
       refreshedAt: fields['refreshedAt'] as String?,
       studios: readList(fields['studios'], (value) => value as String),
       credits: readList(fields['credits'], Credit.fromJson),
@@ -9962,6 +10318,7 @@ final class Title {
   final bool favorite;
   final bool watched;
   final TitleExtent? extent;
+  final String sortName;
   final String? originalName;
   final String? tagline;
   final String? releaseDate;
@@ -9970,6 +10327,7 @@ final class Title {
   final String? provider;
   final String? providerId;
   final Map<String, String> externalIds;
+  final List<String> lockedFields;
   final String? refreshedAt;
   final List<String> studios;
   final List<Credit> credits;
@@ -9995,6 +10353,7 @@ final class Title {
     'favorite': favorite,
     'watched': watched,
     'extent': extent?.toJson(),
+    'sortName': sortName,
     'originalName': originalName,
     'tagline': tagline,
     'releaseDate': releaseDate,
@@ -10003,6 +10362,7 @@ final class Title {
     'provider': provider,
     'providerId': providerId,
     'externalIds': externalIds,
+    'lockedFields': lockedFields,
     'refreshedAt': refreshedAt,
     'studios': studios,
     'credits': credits.map((item) => item.toJson()).toList(),
@@ -10011,6 +10371,228 @@ final class Title {
     'seasons': seasons.map((item) => item.toJson()).toList(),
     'specials': specials?.toJson(),
     'next': next?.toJson(),
+  };
+}
+
+final class TitleCreditInput {
+  const TitleCreditInput({
+    required this.kind,
+    required this.name,
+    this.role,
+    this.tmdbId,
+  });
+
+  factory TitleCreditInput.fromJson(Object? json) {
+    final fields = json as JsonMap;
+    return TitleCreditInput(
+      kind: fields['kind'] as String,
+      name: fields['name'] as String,
+      role: readExplicit(fields, 'role', (value) => value as String),
+      tmdbId: readExplicit(fields, 'tmdbId', (value) => value as String),
+    );
+  }
+
+  final String kind;
+  final String name;
+  final Explicit<String>? role;
+  final Explicit<String>? tmdbId;
+
+  JsonMap toJson() => {
+    'kind': kind,
+    'name': name,
+    if (role case final field?) 'role': field.value,
+    if (tmdbId case final field?) 'tmdbId': field.value,
+  };
+}
+
+final class TitleTrailerInput {
+  const TitleTrailerInput({required this.url, this.name, this.language});
+
+  factory TitleTrailerInput.fromJson(Object? json) {
+    final fields = json as JsonMap;
+    return TitleTrailerInput(
+      url: fields['url'] as String,
+      name: readExplicit(fields, 'name', (value) => value as String),
+      language: readExplicit(fields, 'language', (value) => value as String),
+    );
+  }
+
+  final String url;
+  final Explicit<String>? name;
+  final Explicit<String>? language;
+
+  JsonMap toJson() => {
+    'url': url,
+    if (name case final field?) 'name': field.value,
+    if (language case final field?) 'language': field.value,
+  };
+}
+
+final class TitleMetadataUpdate {
+  const TitleMetadataUpdate({
+    required this.id,
+    this.name,
+    this.sortName,
+    this.originalName,
+    this.originalLanguage,
+    this.year,
+    this.overview,
+    this.tagline,
+    this.genres,
+    this.studios,
+    this.contentRating,
+    this.rating,
+    this.releaseDate,
+    this.status,
+    this.runtimeMinutes,
+    this.trailers,
+    this.externalIds,
+    this.credits,
+    this.lockedFields,
+    this.lockAll,
+  });
+
+  factory TitleMetadataUpdate.fromJson(Object? json) {
+    final fields = json as JsonMap;
+    return TitleMetadataUpdate(
+      id: fields['id'] as String,
+      name: fields['name'] as String?,
+      sortName: readExplicit(fields, 'sortName', (value) => value as String),
+      originalName: readExplicit(
+        fields,
+        'originalName',
+        (value) => value as String,
+      ),
+      originalLanguage: readExplicit(
+        fields,
+        'originalLanguage',
+        (value) => value as String,
+      ),
+      year: readExplicit(fields, 'year', (value) => value as int),
+      overview: readExplicit(fields, 'overview', (value) => value as String),
+      tagline: readExplicit(fields, 'tagline', (value) => value as String),
+      genres: readNullable(
+        fields['genres'],
+        (value) => readList(value, (value) => value as String),
+      ),
+      studios: readNullable(
+        fields['studios'],
+        (value) => readList(value, (value) => value as String),
+      ),
+      contentRating: readExplicit(
+        fields,
+        'contentRating',
+        (value) => value as String,
+      ),
+      rating: readExplicit(
+        fields,
+        'rating',
+        (value) => (value as num).toDouble(),
+      ),
+      releaseDate: readExplicit(
+        fields,
+        'releaseDate',
+        (value) => value as String,
+      ),
+      status: readExplicit(fields, 'status', (value) => value as String),
+      runtimeMinutes: readExplicit(
+        fields,
+        'runtimeMinutes',
+        (value) => value as int,
+      ),
+      trailers: readNullable(
+        fields['trailers'],
+        (value) => readList(value, TitleTrailerInput.fromJson),
+      ),
+      externalIds: readNullable(
+        fields['externalIds'],
+        (value) => readMap(value, (value) => value as String),
+      ),
+      credits: readNullable(
+        fields['credits'],
+        (value) => readList(value, TitleCreditInput.fromJson),
+      ),
+      lockedFields: readNullable(
+        fields['lockedFields'],
+        (value) => readList(value, (value) => value as String),
+      ),
+      lockAll: fields['lockAll'] as bool?,
+    );
+  }
+
+  final String id;
+  final String? name;
+  final Explicit<String>? sortName;
+  final Explicit<String>? originalName;
+  final Explicit<String>? originalLanguage;
+  final Explicit<int>? year;
+  final Explicit<String>? overview;
+  final Explicit<String>? tagline;
+  final List<String>? genres;
+  final List<String>? studios;
+  final Explicit<String>? contentRating;
+  final Explicit<double>? rating;
+  final Explicit<String>? releaseDate;
+  final Explicit<String>? status;
+  final Explicit<int>? runtimeMinutes;
+  final List<TitleTrailerInput>? trailers;
+  final Map<String, String>? externalIds;
+  final List<TitleCreditInput>? credits;
+  final List<String>? lockedFields;
+  final bool? lockAll;
+
+  JsonMap toJson() => {
+    'id': id,
+    'name': ?name,
+    if (sortName case final field?) 'sortName': field.value,
+    if (originalName case final field?) 'originalName': field.value,
+    if (originalLanguage case final field?) 'originalLanguage': field.value,
+    if (year case final field?) 'year': field.value,
+    if (overview case final field?) 'overview': field.value,
+    if (tagline case final field?) 'tagline': field.value,
+    'genres': ?genres,
+    'studios': ?studios,
+    if (contentRating case final field?) 'contentRating': field.value,
+    if (rating case final field?) 'rating': field.value,
+    if (releaseDate case final field?) 'releaseDate': field.value,
+    if (status case final field?) 'status': field.value,
+    if (runtimeMinutes case final field?) 'runtimeMinutes': field.value,
+    'trailers': ?trailers?.map((item) => item.toJson()).toList(),
+    'externalIds': ?externalIds,
+    'credits': ?credits?.map((item) => item.toJson()).toList(),
+    'lockedFields': ?lockedFields,
+    'lockAll': ?lockAll,
+  };
+}
+
+final class TitleRefreshInput {
+  const TitleRefreshInput({
+    required this.id,
+    this.mode,
+    this.season,
+    this.episode,
+  });
+
+  factory TitleRefreshInput.fromJson(Object? json) {
+    final fields = json as JsonMap;
+    return TitleRefreshInput(
+      id: fields['id'] as String,
+      mode: fields['mode'] as String?,
+      season: fields['season'] as int?,
+      episode: fields['episode'] as int?,
+    );
+  }
+
+  final String id;
+  final String? mode;
+  final int? season;
+  final int? episode;
+
+  JsonMap toJson() => {
+    'id': id,
+    'mode': ?mode,
+    'season': ?season,
+    'episode': ?episode,
   };
 }
 
@@ -11473,6 +12055,26 @@ final class LibrariesUpdateInput {
   };
 }
 
+final class MetadataTestProviderInput {
+  const MetadataTestProviderInput({this.apiKey, this.pin});
+
+  factory MetadataTestProviderInput.fromJson(Object? json) {
+    final fields = json as JsonMap;
+    return MetadataTestProviderInput(
+      apiKey: fields['apiKey'] as String?,
+      pin: readExplicit(fields, 'pin', (value) => value as String),
+    );
+  }
+
+  final String? apiKey;
+  final Explicit<String>? pin;
+
+  JsonMap toJson() => {
+    'apiKey': ?apiKey,
+    if (pin case final field?) 'pin': field.value,
+  };
+}
+
 final class TitlesListInput {
   const TitlesListInput({
     this.query,
@@ -11563,6 +12165,139 @@ final class TitlesBrowseInput {
   };
 }
 
+final class TitlesUpdateInput {
+  const TitlesUpdateInput({
+    this.name,
+    this.sortName,
+    this.originalName,
+    this.originalLanguage,
+    this.year,
+    this.overview,
+    this.tagline,
+    this.genres,
+    this.studios,
+    this.contentRating,
+    this.rating,
+    this.releaseDate,
+    this.status,
+    this.runtimeMinutes,
+    this.trailers,
+    this.externalIds,
+    this.credits,
+    this.lockedFields,
+    this.lockAll,
+  });
+
+  factory TitlesUpdateInput.fromJson(Object? json) {
+    final fields = json as JsonMap;
+    return TitlesUpdateInput(
+      name: fields['name'] as String?,
+      sortName: readExplicit(fields, 'sortName', (value) => value as String),
+      originalName: readExplicit(
+        fields,
+        'originalName',
+        (value) => value as String,
+      ),
+      originalLanguage: readExplicit(
+        fields,
+        'originalLanguage',
+        (value) => value as String,
+      ),
+      year: readExplicit(fields, 'year', (value) => value as int),
+      overview: readExplicit(fields, 'overview', (value) => value as String),
+      tagline: readExplicit(fields, 'tagline', (value) => value as String),
+      genres: readNullable(
+        fields['genres'],
+        (value) => readList(value, (value) => value as String),
+      ),
+      studios: readNullable(
+        fields['studios'],
+        (value) => readList(value, (value) => value as String),
+      ),
+      contentRating: readExplicit(
+        fields,
+        'contentRating',
+        (value) => value as String,
+      ),
+      rating: readExplicit(
+        fields,
+        'rating',
+        (value) => (value as num).toDouble(),
+      ),
+      releaseDate: readExplicit(
+        fields,
+        'releaseDate',
+        (value) => value as String,
+      ),
+      status: readExplicit(fields, 'status', (value) => value as String),
+      runtimeMinutes: readExplicit(
+        fields,
+        'runtimeMinutes',
+        (value) => value as int,
+      ),
+      trailers: readNullable(
+        fields['trailers'],
+        (value) => readList(value, TitleTrailerInput.fromJson),
+      ),
+      externalIds: readNullable(
+        fields['externalIds'],
+        (value) => readMap(value, (value) => value as String),
+      ),
+      credits: readNullable(
+        fields['credits'],
+        (value) => readList(value, TitleCreditInput.fromJson),
+      ),
+      lockedFields: readNullable(
+        fields['lockedFields'],
+        (value) => readList(value, (value) => value as String),
+      ),
+      lockAll: fields['lockAll'] as bool?,
+    );
+  }
+
+  final String? name;
+  final Explicit<String>? sortName;
+  final Explicit<String>? originalName;
+  final Explicit<String>? originalLanguage;
+  final Explicit<int>? year;
+  final Explicit<String>? overview;
+  final Explicit<String>? tagline;
+  final List<String>? genres;
+  final List<String>? studios;
+  final Explicit<String>? contentRating;
+  final Explicit<double>? rating;
+  final Explicit<String>? releaseDate;
+  final Explicit<String>? status;
+  final Explicit<int>? runtimeMinutes;
+  final List<TitleTrailerInput>? trailers;
+  final Map<String, String>? externalIds;
+  final List<TitleCreditInput>? credits;
+  final List<String>? lockedFields;
+  final bool? lockAll;
+
+  JsonMap toJson() => {
+    'name': ?name,
+    if (sortName case final field?) 'sortName': field.value,
+    if (originalName case final field?) 'originalName': field.value,
+    if (originalLanguage case final field?) 'originalLanguage': field.value,
+    if (year case final field?) 'year': field.value,
+    if (overview case final field?) 'overview': field.value,
+    if (tagline case final field?) 'tagline': field.value,
+    'genres': ?genres,
+    'studios': ?studios,
+    if (contentRating case final field?) 'contentRating': field.value,
+    if (rating case final field?) 'rating': field.value,
+    if (releaseDate case final field?) 'releaseDate': field.value,
+    if (status case final field?) 'status': field.value,
+    if (runtimeMinutes case final field?) 'runtimeMinutes': field.value,
+    'trailers': ?trailers?.map((item) => item.toJson()).toList(),
+    'externalIds': ?externalIds,
+    'credits': ?credits?.map((item) => item.toJson()).toList(),
+    'lockedFields': ?lockedFields,
+    'lockAll': ?lockAll,
+  };
+}
+
 final class TitlesItemsInput {
   const TitlesItemsInput({this.season, this.extras});
 
@@ -11594,6 +12329,117 @@ final class TitlesIdentifyInput {
   final String providerId;
 
   JsonMap toJson() => {'providerId': providerId};
+}
+
+final class TitlesUpdateSeasonInput {
+  const TitlesUpdateSeasonInput({
+    this.overview,
+    this.rating,
+    this.lockedFields,
+    this.lockAll,
+  });
+
+  factory TitlesUpdateSeasonInput.fromJson(Object? json) {
+    final fields = json as JsonMap;
+    return TitlesUpdateSeasonInput(
+      overview: readExplicit(fields, 'overview', (value) => value as String),
+      rating: readExplicit(
+        fields,
+        'rating',
+        (value) => (value as num).toDouble(),
+      ),
+      lockedFields: readNullable(
+        fields['lockedFields'],
+        (value) => readList(value, (value) => value as String),
+      ),
+      lockAll: fields['lockAll'] as bool?,
+    );
+  }
+
+  final Explicit<String>? overview;
+  final Explicit<double>? rating;
+  final List<String>? lockedFields;
+  final bool? lockAll;
+
+  JsonMap toJson() => {
+    if (overview case final field?) 'overview': field.value,
+    if (rating case final field?) 'rating': field.value,
+    'lockedFields': ?lockedFields,
+    'lockAll': ?lockAll,
+  };
+}
+
+final class TitlesUpdateEpisodeInput {
+  const TitlesUpdateEpisodeInput({
+    this.name,
+    this.overview,
+    this.airDate,
+    this.runtimeMinutes,
+    this.rating,
+    this.lockedFields,
+    this.lockAll,
+  });
+
+  factory TitlesUpdateEpisodeInput.fromJson(Object? json) {
+    final fields = json as JsonMap;
+    return TitlesUpdateEpisodeInput(
+      name: readExplicit(fields, 'name', (value) => value as String),
+      overview: readExplicit(fields, 'overview', (value) => value as String),
+      airDate: readExplicit(fields, 'airDate', (value) => value as String),
+      runtimeMinutes: readExplicit(
+        fields,
+        'runtimeMinutes',
+        (value) => value as int,
+      ),
+      rating: readExplicit(
+        fields,
+        'rating',
+        (value) => (value as num).toDouble(),
+      ),
+      lockedFields: readNullable(
+        fields['lockedFields'],
+        (value) => readList(value, (value) => value as String),
+      ),
+      lockAll: fields['lockAll'] as bool?,
+    );
+  }
+
+  final Explicit<String>? name;
+  final Explicit<String>? overview;
+  final Explicit<String>? airDate;
+  final Explicit<int>? runtimeMinutes;
+  final Explicit<double>? rating;
+  final List<String>? lockedFields;
+  final bool? lockAll;
+
+  JsonMap toJson() => {
+    if (name case final field?) 'name': field.value,
+    if (overview case final field?) 'overview': field.value,
+    if (airDate case final field?) 'airDate': field.value,
+    if (runtimeMinutes case final field?) 'runtimeMinutes': field.value,
+    if (rating case final field?) 'rating': field.value,
+    'lockedFields': ?lockedFields,
+    'lockAll': ?lockAll,
+  };
+}
+
+final class TitlesRefreshInput {
+  const TitlesRefreshInput({this.mode, this.season, this.episode});
+
+  factory TitlesRefreshInput.fromJson(Object? json) {
+    final fields = json as JsonMap;
+    return TitlesRefreshInput(
+      mode: fields['mode'] as String?,
+      season: fields['season'] as int?,
+      episode: fields['episode'] as int?,
+    );
+  }
+
+  final String? mode;
+  final int? season;
+  final int? episode;
+
+  JsonMap toJson() => {'mode': ?mode, 'season': ?season, 'episode': ?episode};
 }
 
 final class TitlesSetImageInput {

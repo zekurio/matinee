@@ -407,6 +407,8 @@ export default {
     "Dieser Titel ist in keiner Mediathek. Lade die Seite neu.",
   "server.titles.fileGone":
     "Diese Datei ist in keiner Mediathek. Lade die Seite neu.",
+  "server.titles.invalidTrailer":
+    "Gib einen gültigen YouTube-Link oder eine Video-ID ein.",
   "server.favorites.notShow": "Nur Serien haben Staffeln.",
   "server.favorites.seasonGone":
     "Diese Staffel hat keine Dateien mehr. Lade die Seite neu.",
@@ -460,6 +462,9 @@ export default {
   "server.metadata.tmdbRejectedKey":
     "TMDB hat den API-Schlüssel abgelehnt. Setze MATINEE_TMDB_API_KEY auf einen API-Schlüssel oder ein Lesezugriffstoken.",
   "server.metadata.tmdbKeyMissing": "MATINEE_TMDB_API_KEY ist nicht gesetzt",
+  "server.metadata.tmdbKeyEmpty": "Gib zuerst einen TMDB-API-Schlüssel ein.",
+  "server.metadata.tmdbConnected": "Mit TMDB verbunden.",
+  "server.metadata.tmdbRejectedShort": "TMDB hat den API-Schlüssel abgelehnt.",
   "server.metadata.tvdbDescription":
     "Serien in der Staffelreihenfolge, die Sonarr nutzt, dazu Filme, Logos und Bilder zu Folgen.",
   "server.metadata.tvdbSetup":
@@ -469,6 +474,10 @@ export default {
   "server.metadata.tvdbRejectedKey":
     "TheTVDB hat den API-Schlüssel abgelehnt. Setze MATINEE_TVDB_API_KEY und MATINEE_TVDB_PIN, falls dein Schlüssel eine Abonnenten-PIN braucht.",
   "server.metadata.tvdbKeyMissing": "MATINEE_TVDB_API_KEY ist nicht gesetzt",
+  "server.metadata.tvdbKeyEmpty": "Gib zuerst einen TheTVDB-API-Schlüssel ein.",
+  "server.metadata.tvdbConnected": "Mit TheTVDB verbunden.",
+  "server.metadata.tvdbRejectedPin":
+    "TheTVDB hat den API-Schlüssel oder die PIN abgelehnt.",
   "server.metadata.rejectedKey":
     "{provider} hat den API-Schlüssel abgelehnt. Überprüfe die Konfiguration des Servers.",
   "server.metadata.noEntry": "{provider} hat keinen Eintrag mit dieser ID.",

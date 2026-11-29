@@ -30,6 +30,7 @@ import {
 } from "../media/artwork"
 import { TITLE_IMAGE_COLUMNS } from "../metadata/choices"
 import { refreshTitleNow, sourceFor } from "../metadata/refresh"
+import { loadMetadataSettings } from "../metadata/settings"
 import type { ImageCandidate, ImageScope } from "../metadata/types"
 import { authed, badRequest, notFound } from "./base"
 import { loadRow, providerFailure, withLibrary } from "./titles"
@@ -300,6 +301,7 @@ export const titleImages = {
 
   remoteImages: authed.titles.remoteImages.handler(
     async ({ context, input }) => {
+      await loadMetadataSettings()
       const { row, lib } = await withLibrary(context.user, input.id)
       const scope = slotScope(row, input)
       const match = matchedSource(row, lib)
@@ -372,6 +374,7 @@ export const titleImages = {
   }),
 
   resetImage: authed.titles.resetImage.handler(async ({ context, input }) => {
+    await loadMetadataSettings()
     const { row, lib } = await withLibrary(context.user, input.id)
     const scope = slotScope(row, input)
     const match = matchedSource(row, lib)

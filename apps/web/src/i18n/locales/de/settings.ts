@@ -27,6 +27,10 @@ export default {
     "Ordner, die Matinee nach Videos durchsucht",
   "settings.section.libraries.keywords":
     "Mediathek hinzufügen, Ordner, Jetzt scannen, Medien, Mediathek entfernen",
+  "settings.section.metadata.label": "Metadaten",
+  "settings.section.metadata.description": "API-Schlüssel für TMDB und TheTVDB",
+  "settings.section.metadata.keywords":
+    "Metadaten, Anbieter, TMDB, TheTVDB, API-Schlüssel, Lesezugriffstoken, Abonnenten-PIN, PIN, Entdecken, Empfehlungen",
   "settings.section.users.label": "Benutzer",
   "settings.section.users.description": "Konten und Rollen",
   "settings.section.users.keywords":

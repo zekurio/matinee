@@ -21,9 +21,9 @@ import { and, desc, eq, isNull, lt, notExists } from "drizzle-orm"
 import type { Viewer } from "../access/viewer"
 import { visibleTitles } from "../access/visible"
 import { db } from "../db"
-import { env } from "../env"
 import { log } from "../log"
 import { toSummaries } from "../media/items"
+import { hasTmdbApiKey } from "../metadata/settings"
 
 /*
  * The rows Home and Discover show from a viewer's stored
@@ -189,7 +189,7 @@ export async function forgetOldImpressions() {
 export async function home(
   viewer: Viewer,
 ): Promise<t.infer<typeof HomeRecommendations>> {
-  if (!env.MATINEE_TMDB_API_KEY) return { rails: [], computedAt: null }
+  if (!(await hasTmdbApiKey())) return { rails: [], computedAt: null }
   const rows = await db
     .select({ recommendation, title })
     .from(recommendation)
@@ -247,7 +247,7 @@ export async function home(
 }
 /** The viewer's recommendations to ask for, of `kinds`, best first. */
 async function discoverRows(viewer: Viewer, kinds: TitleKind[]) {
-  if (!env.MATINEE_TMDB_API_KEY || !kinds.length) return []
+  if (!(await hasTmdbApiKey()) || !kinds.length) return []
   // ACCESS: titles to ask for only, which no library holds.
   const rows = await db
     .select()

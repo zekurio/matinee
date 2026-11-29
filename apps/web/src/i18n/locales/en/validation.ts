@@ -86,8 +86,14 @@ export default defineMessages("validation", {
   "validation.avatarSize": "Pick an image under 10 MB.",
   "validation.avatarType": "Pick a JPEG, PNG, or WebP image.",
 
-  // titles.ts: filtering a library's titles.
+  // titles.ts: filtering and editing titles, seasons, and episodes.
   "validation.ageLimitCountry": "Use a two-letter country code like US.",
+  "validation.isoDate": "Use a date like 2024-01-31.",
+  "validation.calendarDate": "Enter a valid calendar date.",
+  "validation.personName": "Enter a person's name.",
+  "validation.trailerUrl": "Enter a YouTube link or video ID.",
+  "validation.titleName": "Give the title a name.",
+  "validation.titleSortName": "Give the title a sort name.",
 
   // discover.ts: browsing the catalog with filters.
   "validation.browseLanguage": "Use a two-letter language code like en.",

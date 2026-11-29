@@ -15,6 +15,7 @@ import 'branding_page.dart';
 import 'connections_page.dart';
 import 'jobs_page.dart';
 import 'libraries_page.dart';
+import 'metadata_page.dart';
 import 'network_page.dart';
 import 'transcoding_page.dart';
 import 'trickplay_page.dart';
@@ -33,6 +34,11 @@ enum AdminCategory {
       Permission.libraryDelete,
       Permission.libraryScan,
     ],
+  ),
+  metadata(
+    'metadata',
+    Lucide.database,
+    needsAll: [Permission.serverSettingsRead, Permission.serverSettingsUpdate],
   ),
   // Reading the connections opens the page. Each action checks the
   // permission the contract names.
@@ -111,6 +117,7 @@ enum AdminCategory {
 
   String title(AppLocalizations l) => switch (this) {
     libraries => l.settingsAdminLibraries,
+    metadata => l.settingsAdminMetadata,
     connections => l.webConnectionsTitle,
     users => l.settingsAdminUsers,
     access => l.settingsAdminAccess,
@@ -126,6 +133,7 @@ enum AdminCategory {
   /// web's settings section: its key stays `requests`.
   String description(AppLocalizations l) => switch (this) {
     libraries => l.webSettingsSectionLibrariesDescription,
+    metadata => l.webSettingsSectionMetadataDescription,
     connections => l.webSettingsSectionRequestsDescription,
     users => l.webSettingsSectionUsersDescription,
     access => l.webSettingsSectionAccessDescription,
@@ -142,6 +150,7 @@ enum AdminCategory {
     allows: openFor,
     child: switch (this) {
       libraries => const LibrariesPage(),
+      metadata => const MetadataPage(),
       connections => const ConnectionsPage(),
       users => const UsersPage(),
       access => const AccessGroupsPage(),

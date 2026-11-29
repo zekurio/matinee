@@ -16,6 +16,7 @@ import { TASKS } from "./jobs/tasks"
 import { startWatching, stopWatching } from "./library/watcher"
 import { log } from "./log"
 import { stopEncodes } from "./media/hls"
+import { loadMetadataSettings } from "./metadata/settings"
 import { networkRules } from "./network/settings"
 import { stopStreams } from "./realtime/events"
 import { currentTranscoding } from "./transcode/capabilities"
@@ -29,6 +30,7 @@ await Promise.all([
   passkeySettings(),
   transcodingSettings(),
   networkRules(),
+  loadMetadataSettings(),
 ])
 await initSetupToken()
 // Before setup, initSetupToken says what can create the admin.

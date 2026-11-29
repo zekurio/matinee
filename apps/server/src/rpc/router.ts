@@ -18,6 +18,7 @@ import { discover } from "./discover"
 import { downloads } from "./downloads"
 import { titleImages } from "./images"
 import { adminRoutes, libraries, media } from "./libraries"
+import { metadata } from "./metadata"
 import { party } from "./party"
 import { people } from "./people"
 import { home, playback } from "./playback"
@@ -26,7 +27,7 @@ import { recommendations } from "./recommendations"
 import { requests } from "./requests"
 import { search } from "./search"
 import { stats } from "./stats"
-import { metadata, titles } from "./titles"
+import { titles } from "./titles"
 
 /**
  * The implemented procedures. `router` is what the handlers serve; it tells

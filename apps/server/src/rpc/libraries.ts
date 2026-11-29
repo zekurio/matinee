@@ -42,9 +42,11 @@ import { shelf } from "../media/shelf"
 import { listSubtitles } from "../media/subtitles"
 import { trickplayStatus } from "../media/trickplay"
 import { isRefreshing, queueRefresh } from "../metadata/refresh"
+import { loadMetadataSettings } from "../metadata/settings"
 import { sources } from "../metadata/sources"
 import { follow } from "../realtime/follow"
 import { authed, badRequest, notFound } from "./base"
+import { withEpisodeLocks } from "./titles"
 
 /**
  * A backdrop for each of the libraries, from one of their titles. Ordering
@@ -199,6 +201,7 @@ export const libraries = {
   ),
 
   create: authed.libraries.create.handler(async ({ input }) => {
+    await loadMetadataSettings()
     await checkFolders(input.paths)
     const [row] = await db
       .insert(library)
@@ -220,6 +223,7 @@ export const libraries = {
   }),
 
   update: authed.libraries.update.handler(async ({ context, input }) => {
+    await loadMetadataSettings()
     const metadataProvider = checkProvider(input)
     const before = await libraryFor(context.user, input.id)
     if (!before) throw notFound("Library not found.")
@@ -233,15 +237,18 @@ export const libraries = {
         updatedAt: new Date(),
       })
       .where(eq(library.id, input.id))
-    // A new language needs everything fetched again. A new provider is
-    // noticed on its own. A new kind regroups files, so old matches (a
-    // show's, for what is now a movie) don't carry over.
+    // A new language or provider needs everything fetched again. A new kind
+    // regroups files, so old matches (a show's, for what is now a movie)
+    // don't carry over.
     if (before.kind !== input.kind) {
       await db
         .update(title)
         .set({ providerId: null, refreshedAt: null })
         .where(eq(title.libraryId, input.id))
-    } else if (before.metadataLanguage !== input.metadataLanguage) {
+    } else if (
+      before.metadataLanguage !== input.metadataLanguage ||
+      before.metadataProvider !== metadataProvider
+    ) {
       await db
         .update(title)
         .set({ refreshedAt: null })
@@ -367,7 +374,9 @@ export const media = {
   get: authed.media.get.handler(async ({ context, input }) => {
     const row = await itemFor(context.user, input.id)
     if (!row) throw notFound("This title isn't in any library.")
-    const [item] = await publicItems([row], context.user.id)
+    const [item] = await withEpisodeLocks(
+      await publicItems([row], context.user.id),
+    )
     return item!
   }),
 

@@ -1,7 +1,9 @@
-import type {
-  MetadataProviderId,
-  TitleKind,
-  TitleLockableField,
+import {
+  EPISODE_LOCKABLE_FIELDS,
+  type MetadataProviderId,
+  type RefreshMode,
+  SEASON_LOCKABLE_FIELDS,
+  type TitleKind,
 } from "@matinee/contracts"
 import {
   credit,
@@ -17,7 +19,7 @@ import {
   title,
   type TitleRow,
 } from "@matinee/db"
-import { and, eq, isNotNull, isNull, sql } from "drizzle-orm"
+import { and, count, eq, isNotNull, isNull, sql } from "drizzle-orm"
 
 import type { Tx } from "../auth/users"
 import { lookupProvider, scoresProvider } from "../catalog/cache"
@@ -27,19 +29,24 @@ import { defineQueue } from "../jobs/queue"
 import { reattachWatchState } from "../library/detached"
 import { localName } from "../library/titles"
 import { log } from "../log"
-import { queueArtwork, saveArtwork } from "../media/artwork"
+import { queueArtwork, saveArtwork, uploadedArtwork } from "../media/artwork"
 import { sortName } from "../media/title"
 import { libraryChanged } from "../requests/arrival"
 import {
   type Choices,
+  EPISODE_IMAGE_COLUMNS,
   EPISODE_LOCK_COLUMNS,
   episodeKey,
   keepLocked,
+  mergeRow,
+  mergeTitle,
   readChoices,
+  SEASON_IMAGE_COLUMNS,
   SEASON_LOCK_COLUMNS,
-  TITLE_LOCK_COLUMNS,
+  shouldReplaceCredits,
 } from "./choices"
 import { bestMatch } from "./match"
+import { loadMetadataSettings, onMetadataSettingsChange } from "./settings"
 import { sources } from "./sources"
 import type { Scores } from "./tmdb/details"
 import {
@@ -169,28 +176,15 @@ function needsRefresh(
   if (!source) return row.provider !== null
   // Without its API key, leave whatever the titles have alone.
   if (!source.configured()) return false
+  // Explicitly unmatched by an admin: stay local-only until manually matched or refreshed.
+  if (row.provider === null && row.providerId === null && row.refreshedAt) {
+    return false
+  }
   if (row.provider !== source.id || !row.refreshedAt) return true
   const age = now - row.refreshedAt.getTime()
   if (!row.providerId) return age > RETRY_UNMATCHED_MS
   // New files, such as new episodes, may need names the last fetch lacked.
   return row.addedAt > row.refreshedAt || age > STALE_AFTER_MS
-}
-
-/** The title's columns a lock can keep, with the locks. */
-type TitleValues = Pick<
-  TitleRow,
-  (typeof TITLE_LOCK_COLUMNS)[TitleLockableField] | "lockedFields"
->
-
-/**
- * `values` with what the admin set on the title. A name they set sorts by
- * itself, unless they set the sort name too.
- */
-function lockTitle(values: TitleValues, current: TitleRow): TitleValues {
-  const kept = keepLocked(values, current, TITLE_LOCK_COLUMNS)
-  return kept.lockedFields.includes("sortName")
-    ? kept
-    : { ...kept, sortName: sortName(kept.name) }
 }
 
 function blankSeason(titleId: string, number: number): SeasonRow {
@@ -382,8 +376,9 @@ async function reset(
     const kept = await readChoices(tx, row.id, { onlyUploads: true })
     // A scan regrouped its files meanwhile.
     if (!kept) return false
-    const values = lockTitle(
-      {
+    const values = mergeTitle({
+      mode: "unlocked",
+      fresh: {
         name: local.name,
         sortName: sortName(local.name),
         originalName: null,
@@ -399,26 +394,28 @@ async function reset(
         runtimeMinutes: null,
         studios: [],
         trailers: [],
+        externalIds: local.ids,
         posterId: null,
         backdropId: null,
         logoId: null,
         lockedFields: [],
       },
-      kept.title,
-    )
+      current: kept.title,
+    })
     await tx
       .update(title)
       .set({
         ...values,
         provider,
         providerId: null,
-        externalIds: local.ids,
         refreshedAt: new Date(),
       })
       .where(eq(title.id, row.id))
     await tx.delete(season).where(eq(season.titleId, row.id))
     await tx.delete(episode).where(eq(episode.titleId, row.id))
-    await tx.delete(credit).where(eq(credit.titleId, row.id))
+    if (!kept.title.lockedFields.includes("credits")) {
+      await tx.delete(credit).where(eq(credit.titleId, row.id))
+    }
     const { seasons, episodes } = lockedOnly(row.id, kept)
     if (seasons.length > 0) await tx.insert(season).values(seasons)
     if (episodes.length > 0) await tx.insert(episode).values(episodes)
@@ -427,22 +424,45 @@ async function reset(
   if (done) libraryChanged(row.libraryId)
 }
 
+/**
+ * Unmatch a title back to local-only, clearing provider metadata and
+ * provider-picked images while keeping uploaded images and locked fields.
+ */
+export async function unmatchTitle(row: TitleRow): Promise<void> {
+  await reset(row, null)
+}
+
 /** Whether the title was still there to save to. */
 async function save(
   row: TitleRow,
   provider: MetadataProviderId,
   details: TitleDetails,
   folderIds: ExternalIds,
+  mode: RefreshMode = "unlocked",
 ): Promise<boolean> {
   const local = localName(row.path, row.kind)
   const name = details.name.trim() || local.name
   // Images picked from the provider show the old match after a new one.
   const rematched = row.provider !== provider || row.providerId !== details.id
+  const allRows = mode === "missing" || mode === "images"
   const downloads = await db.transaction(async (tx) => {
-    const kept = await readChoices(tx, row.id, { onlyUploads: rematched })
+    const kept = await readChoices(tx, row.id, {
+      onlyUploads: rematched,
+      allRows,
+    })
     // A scan regrouped its files meanwhile, and its seasons, episodes,
     // and credits would have no title to belong to.
     if (!kept) return null
+    const uploads =
+      mode === "all"
+        ? await uploadedArtwork([
+            kept.title.posterId,
+            kept.title.backdropId,
+            kept.title.logoId,
+            ...[...kept.seasons.values()].map((s) => s.posterId),
+            ...[...kept.episodes.values()].map((e) => e.stillId),
+          ])
+        : undefined
     const art = await saveArtwork(
       [
         details.images.poster,
@@ -450,14 +470,14 @@ async function save(
         details.images.logo,
         ...details.seasons.map((s) => s.poster),
         ...details.episodes.map((e) => e.still),
-        ...details.credits.map((c) => c.photo),
+        ...(mode === "images" ? [] : details.credits.map((c) => c.photo)),
       ],
       tx,
     )
     const id = (url: string | null) => (url ? (art.get(url) ?? null) : null)
-    // The admin's value where they set one, else the provider's.
-    const values = lockTitle(
-      {
+    const values = mergeTitle({
+      mode,
+      fresh: {
         name,
         sortName: sortName(name),
         originalName:
@@ -476,45 +496,104 @@ async function save(
         runtimeMinutes: details.runtimeMinutes,
         studios: details.studios,
         trailers: details.trailers,
+        externalIds: { ...folderIds, ...details.externalIds },
         posterId: id(details.images.poster),
         backdropId: id(details.images.backdrop),
         logoId: id(details.images.logo),
         lockedFields: [],
       },
-      kept.title,
-    )
+      current: kept.title,
+      uploads,
+    })
     await tx
       .update(title)
       .set({
         ...values,
         provider,
         providerId: details.id,
-        externalIds: { ...folderIds, ...details.externalIds },
         refreshedAt: new Date(),
       })
       .where(eq(title.id, row.id))
 
+    const listedSeasons = new Set(details.seasons.map((s) => s.number))
+    const listedEpisodes = new Set(
+      details.episodes.map((e) => episodeKey(e.season, e.episode)),
+    )
+    const extraSeasons: SeasonRow[] = allRows
+      ? [...kept.seasons]
+          .filter(([number]) => !listedSeasons.has(number))
+          .map(([, current]) => current)
+      : mode === "all"
+        ? [...kept.seasons]
+            .filter(([number]) => !listedSeasons.has(number))
+            .map(([number, current]) =>
+              mergeRow({
+                mode: "all",
+                fresh: blankSeason(row.id, number),
+                current,
+                columns: SEASON_LOCK_COLUMNS,
+                fields: SEASON_LOCKABLE_FIELDS,
+                images: SEASON_IMAGE_COLUMNS,
+                uploads,
+              }),
+            )
+            .filter((s) => s.lockedFields.length > 0)
+        : lockedOnly(row.id, kept, {
+            seasons: listedSeasons,
+            episodes: listedEpisodes,
+          }).seasons
+
+    const extraEpisodes: EpisodeRow[] = allRows
+      ? [...kept.episodes]
+          .filter(([key]) => !listedEpisodes.has(key))
+          .map(([, current]) => current)
+      : mode === "all"
+        ? [...kept.episodes]
+            .filter(([key]) => !listedEpisodes.has(key))
+            .map(([, current]) =>
+              mergeRow({
+                mode: "all",
+                fresh: blankEpisode(
+                  row.id,
+                  current.seasonNumber,
+                  current.episodeNumber,
+                ),
+                current,
+                columns: EPISODE_LOCK_COLUMNS,
+                fields: EPISODE_LOCKABLE_FIELDS,
+                images: EPISODE_IMAGE_COLUMNS,
+                uploads,
+              }),
+            )
+            .filter((e) => e.lockedFields.length > 0)
+        : lockedOnly(row.id, kept, {
+            seasons: listedSeasons,
+            episodes: listedEpisodes,
+          }).episodes
+
     await tx.delete(season).where(eq(season.titleId, row.id))
-    const extra = lockedOnly(row.id, kept, {
-      seasons: new Set(details.seasons.map((s) => s.number)),
-      episodes: new Set(
-        details.episodes.map((e) => episodeKey(e.season, e.episode)),
-      ),
-    })
     const seasons = [
-      ...details.seasons.map((s) =>
-        keepLocked(
-          {
+      ...details.seasons.map((s) => {
+        const current = kept.seasons.get(s.number)
+        if (mode === "images" && !current) {
+          return { ...blankSeason(row.id, s.number), posterId: id(s.poster) }
+        }
+        return mergeRow({
+          mode,
+          fresh: {
             ...blankSeason(row.id, s.number),
             overview: s.overview,
             rating: s.rating,
             posterId: id(s.poster),
           },
-          kept.seasons.get(s.number),
-          SEASON_LOCK_COLUMNS,
-        ),
-      ),
-      ...extra.seasons,
+          current,
+          columns: SEASON_LOCK_COLUMNS,
+          fields: SEASON_LOCKABLE_FIELDS,
+          images: SEASON_IMAGE_COLUMNS,
+          uploads,
+        })
+      }),
+      ...extraSeasons,
     ]
     for (let i = 0; i < seasons.length; i += BATCH_SIZE) {
       await tx
@@ -525,9 +604,17 @@ async function save(
 
     await tx.delete(episode).where(eq(episode.titleId, row.id))
     const episodes = [
-      ...details.episodes.map((e) =>
-        keepLocked(
-          {
+      ...details.episodes.map((e) => {
+        const current = kept.episodes.get(episodeKey(e.season, e.episode))
+        if (mode === "images" && !current) {
+          return {
+            ...blankEpisode(row.id, e.season, e.episode),
+            stillId: id(e.still),
+          }
+        }
+        return mergeRow({
+          mode,
+          fresh: {
             ...blankEpisode(row.id, e.season, e.episode),
             name: e.name,
             overview: e.overview,
@@ -536,11 +623,14 @@ async function save(
             rating: e.rating,
             stillId: id(e.still),
           },
-          kept.episodes.get(episodeKey(e.season, e.episode)),
-          EPISODE_LOCK_COLUMNS,
-        ),
-      ),
-      ...extra.episodes,
+          current,
+          columns: EPISODE_LOCK_COLUMNS,
+          fields: EPISODE_LOCKABLE_FIELDS,
+          images: EPISODE_IMAGE_COLUMNS,
+          uploads,
+        })
+      }),
+      ...extraEpisodes,
     ]
     for (let i = 0; i < episodes.length; i += BATCH_SIZE) {
       await tx
@@ -550,7 +640,21 @@ async function save(
         .onConflictDoNothing()
     }
 
-    const photos = await saveCredits(tx, row.id, provider, details.credits, id)
+    let existingCredits = 0
+    if (mode === "missing") {
+      const [rowCount] = await tx
+        .select({ n: count() })
+        .from(credit)
+        .where(eq(credit.titleId, row.id))
+      existingCredits = rowCount?.n ?? 0
+    }
+    const photos = shouldReplaceCredits(
+      mode,
+      kept.title.lockedFields,
+      existingCredits,
+    )
+      ? await saveCredits(tx, row.id, provider, details.credits, id)
+      : []
     return {
       covers: [values.posterId, values.backdropId],
       rest: [
@@ -567,6 +671,267 @@ async function save(
   // library and Home show them.
   queueArtwork(downloads.covers, "normal")
   queueArtwork(downloads.rest, "low")
+  return true
+}
+
+/** Refresh only one season and its episodes without rewriting the rest of the show. */
+async function saveScopedSeason(
+  row: TitleRow,
+  details: TitleDetails,
+  targetSeason: number,
+  mode: RefreshMode,
+): Promise<boolean> {
+  const providerSeason = details.seasons.find((s) => s.number === targetSeason)
+  const providerEpisodes = details.episodes.filter(
+    (e) => e.season === targetSeason,
+  )
+  const allRows = mode === "missing" || mode === "images"
+  const imagesToQueue = await db.transaction(async (tx) => {
+    // ACCESS: Metadata refreshes read the title they were queued for.
+    const [locked] = await tx
+      .select({ id: title.id })
+      .from(title)
+      .where(eq(title.id, row.id))
+      .for("update")
+    if (!locked) return null
+
+    const [[existingSeason], existingEpisodes] = await Promise.all([
+      tx
+        .select()
+        .from(season)
+        .where(
+          and(eq(season.titleId, row.id), eq(season.number, targetSeason)),
+        ),
+      tx
+        .select()
+        .from(episode)
+        .where(
+          and(
+            eq(episode.titleId, row.id),
+            eq(episode.seasonNumber, targetSeason),
+          ),
+        ),
+    ])
+
+    const uploads =
+      mode === "all"
+        ? await uploadedArtwork([
+            existingSeason?.posterId ?? null,
+            ...existingEpisodes.map((e) => e.stillId),
+          ])
+        : undefined
+    const art = await saveArtwork(
+      [providerSeason?.poster ?? null, ...providerEpisodes.map((e) => e.still)],
+      tx,
+    )
+    const id = (url: string | null) => (url ? (art.get(url) ?? null) : null)
+
+    const queued: (string | null)[] = []
+    if (providerSeason) {
+      const mergedSeason =
+        mode === "images" && !existingSeason
+          ? {
+              ...blankSeason(row.id, targetSeason),
+              posterId: id(providerSeason.poster),
+            }
+          : mergeRow({
+              mode,
+              fresh: {
+                ...blankSeason(row.id, targetSeason),
+                overview: providerSeason.overview,
+                rating: providerSeason.rating,
+                posterId: id(providerSeason.poster),
+              },
+              current: existingSeason,
+              columns: SEASON_LOCK_COLUMNS,
+              fields: SEASON_LOCKABLE_FIELDS,
+              images: SEASON_IMAGE_COLUMNS,
+              uploads,
+            })
+      await tx
+        .insert(season)
+        .values(mergedSeason)
+        .onConflictDoUpdate({
+          target: [season.titleId, season.number],
+          set: {
+            overview: mergedSeason.overview,
+            rating: mergedSeason.rating,
+            posterId: mergedSeason.posterId,
+            lockedFields: mergedSeason.lockedFields,
+          },
+        })
+      queued.push(mergedSeason.posterId)
+    }
+
+    const existingByNumber = new Map(
+      existingEpisodes.map((e) => [e.episodeNumber, e]),
+    )
+    const listedNumbers = new Set(providerEpisodes.map((e) => e.episode))
+    const mergedEpisodes = providerEpisodes.map((e) => {
+      const current = existingByNumber.get(e.episode)
+      if (mode === "images" && !current) {
+        return {
+          ...blankEpisode(row.id, e.season, e.episode),
+          stillId: id(e.still),
+        }
+      }
+      return mergeRow({
+        mode,
+        fresh: {
+          ...blankEpisode(row.id, e.season, e.episode),
+          name: e.name,
+          overview: e.overview,
+          airDate: e.airDate,
+          runtimeMinutes: e.runtimeMinutes,
+          rating: e.rating,
+          stillId: id(e.still),
+        },
+        current,
+        columns: EPISODE_LOCK_COLUMNS,
+        fields: EPISODE_LOCKABLE_FIELDS,
+        images: EPISODE_IMAGE_COLUMNS,
+        uploads,
+      })
+    })
+    const extraEpisodes: EpisodeRow[] = existingEpisodes
+      .filter((e) => !listedNumbers.has(e.episodeNumber))
+      .flatMap((current) => {
+        if (allRows) return [current]
+        if (mode === "all") {
+          const kept = mergeRow({
+            mode: "all",
+            fresh: blankEpisode(
+              row.id,
+              current.seasonNumber,
+              current.episodeNumber,
+            ),
+            current,
+            columns: EPISODE_LOCK_COLUMNS,
+            fields: EPISODE_LOCKABLE_FIELDS,
+            images: EPISODE_IMAGE_COLUMNS,
+            uploads,
+          })
+          return kept.lockedFields.length > 0 ? [kept] : []
+        }
+        return current.lockedFields.length > 0
+          ? [
+              keepLocked(
+                blankEpisode(
+                  row.id,
+                  current.seasonNumber,
+                  current.episodeNumber,
+                ),
+                current,
+                EPISODE_LOCK_COLUMNS,
+              ),
+            ]
+          : []
+      })
+
+    const nextEpisodes = [...mergedEpisodes, ...extraEpisodes]
+    await tx
+      .delete(episode)
+      .where(
+        and(
+          eq(episode.titleId, row.id),
+          eq(episode.seasonNumber, targetSeason),
+        ),
+      )
+    for (let i = 0; i < nextEpisodes.length; i += BATCH_SIZE) {
+      await tx
+        .insert(episode)
+        .values(nextEpisodes.slice(i, i + BATCH_SIZE))
+        .onConflictDoNothing()
+    }
+    queued.push(...nextEpisodes.map((e) => e.stillId))
+    return queued
+  })
+  if (!imagesToQueue) return false
+  queueArtwork(imagesToQueue, "low")
+  return true
+}
+
+/** Refresh only one episode without rewriting the rest of the show. */
+async function saveScopedEpisode(
+  row: TitleRow,
+  details: TitleDetails,
+  targetSeason: number,
+  targetEpisode: number,
+  mode: RefreshMode,
+): Promise<boolean> {
+  const providerEpisode = details.episodes.find(
+    (e) => e.season === targetSeason && e.episode === targetEpisode,
+  )
+  const stillId = await db.transaction(async (tx) => {
+    // ACCESS: Metadata refreshes read the title they were queued for.
+    const [locked] = await tx
+      .select({ id: title.id })
+      .from(title)
+      .where(eq(title.id, row.id))
+      .for("update")
+    if (!locked) return null
+    if (!providerEpisode) return undefined
+
+    const [existing] = await tx
+      .select()
+      .from(episode)
+      .where(
+        and(
+          eq(episode.titleId, row.id),
+          eq(episode.seasonNumber, targetSeason),
+          eq(episode.episodeNumber, targetEpisode),
+        ),
+      )
+    const uploads =
+      mode === "all"
+        ? await uploadedArtwork([existing?.stillId ?? null])
+        : undefined
+    const art = await saveArtwork([providerEpisode.still], tx)
+    const still = providerEpisode.still
+      ? (art.get(providerEpisode.still) ?? null)
+      : null
+    const merged =
+      mode === "images" && !existing
+        ? {
+            ...blankEpisode(row.id, targetSeason, targetEpisode),
+            stillId: still,
+          }
+        : mergeRow({
+            mode,
+            fresh: {
+              ...blankEpisode(row.id, targetSeason, targetEpisode),
+              name: providerEpisode.name,
+              overview: providerEpisode.overview,
+              airDate: providerEpisode.airDate,
+              runtimeMinutes: providerEpisode.runtimeMinutes,
+              rating: providerEpisode.rating,
+              stillId: still,
+            },
+            current: existing,
+            columns: EPISODE_LOCK_COLUMNS,
+            fields: EPISODE_LOCKABLE_FIELDS,
+            images: EPISODE_IMAGE_COLUMNS,
+            uploads,
+          })
+    await tx
+      .insert(episode)
+      .values(merged)
+      .onConflictDoUpdate({
+        target: [episode.titleId, episode.seasonNumber, episode.episodeNumber],
+        set: {
+          name: merged.name,
+          overview: merged.overview,
+          airDate: merged.airDate,
+          runtimeMinutes: merged.runtimeMinutes,
+          rating: merged.rating,
+          stillId: merged.stillId,
+          lockedFields: merged.lockedFields,
+        },
+      })
+    return merged.stillId
+  })
+  if (stillId === null) return false
+  if (stillId) queueArtwork([stillId], "low")
   return true
 }
 
@@ -615,11 +980,19 @@ const MIN_PREFIX_WORDS = 3
 async function refreshTitle(
   row: TitleRow,
   lib: LibraryRow,
-  options: { providerId?: string } = {},
+  options: {
+    providerId?: string
+    mode?: RefreshMode
+    season?: number
+    episode?: number
+  } = {},
 ): Promise<void> {
   const source = sourceFor(lib)
+  const mode = options.mode ?? "unlocked"
   if (!source) {
-    if (row.provider !== null) await reset(row, null)
+    if (options.season === undefined && row.provider !== null) {
+      await reset(row, null)
+    }
     return
   }
   const lookup = lookupFor(row, lib)
@@ -634,7 +1007,7 @@ async function refreshTitle(
   id ??= await searchFor(source, lookup, local)
   if (!id) {
     log.info(`No ${source.name} match for ${row.path}`)
-    await reset(row, source.id)
+    if (options.season === undefined) await reset(row, source.id)
     return
   }
   const details = await source.details(id, lookup)
@@ -649,7 +1022,21 @@ async function refreshTitle(
       log.debug(`Couldn't read TMDB scores for ${row.path}`, cause)
     }
   }
-  if (!(await save(row, source.id, filled, local.ids))) return
+  if (options.season !== undefined) {
+    const saved =
+      options.episode !== undefined
+        ? await saveScopedEpisode(
+            row,
+            filled,
+            options.season,
+            options.episode,
+            mode,
+          )
+        : await saveScopedSeason(row, filled, options.season, mode)
+    if (saved) libraryChanged(row.libraryId)
+    return
+  }
+  if (!(await save(row, source.id, filled, local.ids, mode))) return
   // Files that replaced others take back what users had on those.
   await reattachWatchState(eq(mediaItem.titleId, row.id))
   libraryChanged(row.libraryId)
@@ -666,6 +1053,9 @@ type RefreshJob = {
   force: boolean
   /** Match to this id, as a manual match does. */
   providerId?: string
+  mode?: RefreshMode
+  season?: number
+  episode?: number
 }
 
 /** A provider failure that makes the waiting fetches from it pointless. */
@@ -681,8 +1071,10 @@ class ProviderStopped extends ShownError {
 }
 
 const failuresInARow = new Map<MetadataProviderId | null, number>()
+onMetadataSettingsChange(() => failuresInARow.clear())
 
 async function runRefresh(job: RefreshJob): Promise<void> {
+  await loadMetadataSettings()
   const [row] = await db.select().from(title).where(eq(title.id, job.titleId))
   if (!row) return
   const [lib] = await db
@@ -692,7 +1084,12 @@ async function runRefresh(job: RefreshJob): Promise<void> {
   if (!lib) return
   if (!job.force && !job.providerId && !needsRefresh(row, lib)) return
   try {
-    await refreshTitle(row, lib, { providerId: job.providerId })
+    await refreshTitle(row, lib, {
+      providerId: job.providerId,
+      mode: job.mode,
+      season: job.season,
+      episode: job.episode,
+    })
     failuresInARow.set(job.provider, 0)
   } catch (cause) {
     const source = sourceFor(lib)
@@ -739,9 +1136,22 @@ const metadataJobs = defineQueue<RefreshJob, void>({
     ...waiting,
     force: waiting.force || incoming.force,
     providerId: incoming.providerId ?? waiting.providerId,
+    mode: incoming.mode ?? waiting.mode,
+    season:
+      waiting.season === undefined || incoming.season === undefined
+        ? undefined
+        : incoming.season,
+    episode:
+      waiting.season === undefined || incoming.season === undefined
+        ? undefined
+        : incoming.episode,
   }),
   joinsRunning: (running, incoming) =>
-    incoming.providerId === undefined && (!incoming.force || running.force),
+    incoming.providerId === undefined &&
+    incoming.mode === running.mode &&
+    incoming.season === running.season &&
+    incoming.episode === running.episode &&
+    (!incoming.force || running.force),
   failure: (job) => `Couldn't fetch metadata for ${job.path}`,
   fatal: (cause) =>
     cause instanceof ProviderStopped
@@ -768,7 +1178,12 @@ export function isRefreshing(libraryId: string): boolean {
 export async function refreshTitleNow(
   row: TitleRow,
   lib: LibraryRow,
-  options: { providerId?: string } = {},
+  options: {
+    providerId?: string
+    mode?: RefreshMode
+    season?: number
+    episode?: number
+  } = {},
 ): Promise<void> {
   try {
     await metadataJobs.run(
@@ -779,6 +1194,9 @@ export async function refreshTitleNow(
         provider: lib.metadataProvider,
         force: true,
         providerId: options.providerId,
+        mode: options.mode,
+        season: options.season,
+        episode: options.episode,
       },
       { priority: "high" },
     )
@@ -795,6 +1213,7 @@ export async function refreshTitleNow(
 export async function refreshMetadata(
   options: { libraryId?: string; force?: boolean; signal?: AbortSignal } = {},
 ): Promise<void> {
+  await loadMetadataSettings()
   const libs = await db
     .select()
     .from(library)

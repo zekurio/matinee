@@ -27,4 +27,5 @@ export default defineMessages("common", {
   "common.notFound.description":
     "The address may be mistyped, or the page may have moved.",
   "common.backHome": "Back home",
+  "common.cancel": "Cancel",
 })

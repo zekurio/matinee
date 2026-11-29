@@ -56,13 +56,33 @@ export default defineMessages("title", {
   // title-menu.tsx
   "title.menu.fixMatch": "Fix match",
   "title.menu.refresh": "Refresh metadata",
+  "title.menu.editMetadata": "Edit metadata",
   // Also in the season's and the episode's menus.
   "title.menu.editImages": "Edit images",
   "title.refresh.done": "Updated {name}",
   "title.refresh.doneDescription": "Fetched again from {provider}.",
   "title.refresh.error": "Couldn't fetch metadata",
+  "title.refresh.dialogTitle": "Refresh metadata",
+  "title.refresh.dialogDescription":
+    "Choose what to update for {name} from {provider}.",
+  "title.refresh.modeLabel": "Refresh mode",
+  "title.refresh.submit": "Refresh",
+  "title.refresh.mode.unlocked.label": "Replace unlocked fields",
+  "title.refresh.mode.unlocked.description":
+    "Updates unlocked fields and images from {provider}, keeping locked fields and chosen images.",
+  "title.refresh.mode.missing.label": "Search for missing metadata",
+  "title.refresh.mode.missing.description":
+    "Fills only empty fields and missing images without overwriting anything already saved.",
+  "title.refresh.mode.images.label": "Replace images only",
+  "title.refresh.mode.images.description":
+    "Refreshes unlocked artwork without changing any text metadata.",
+  "title.refresh.mode.all.label": "Replace all metadata",
+  "title.refresh.mode.all.description":
+    "Unlocks text fields and provider images, replacing everything from {provider}. Uploaded images stay.",
   "title.match.none":
     "{provider} had no match for “{path}”, so the name comes from the folder.",
+  "title.match.unmatched":
+    "This title is unmatched. Use Fix match to link it to a provider again.",
   "title.match.waiting":
     "Waiting for {provider}. The name comes from the folder for now.",
 
@@ -71,6 +91,10 @@ export default defineMessages("title", {
   "title.identify.description":
     "Search {provider} and pick the entry for {path}.",
   "title.identify.name": "Name",
+  "title.identify.nameOrId": "Name or provider ID",
+  "title.identify.idPlaceholder": "Title, tmdb:603, tvdb:81189, or tt0133093",
+  "title.identify.idHint":
+    "Search by name, or enter an ID or link from TMDB, TheTVDB, or IMDb.",
   "title.identify.year": "Year",
   "title.identify.anyYear": "Any",
   "title.identify.search": "Search",
@@ -78,6 +102,76 @@ export default defineMessages("title", {
     "{provider} found nothing for “{query}”. Try the original title, or leave the year empty.",
   "title.identify.current": "Current match",
   "title.identify.matched": "Matched to {name}",
+  "title.identify.matchedId": "Matched to {provider} #{id}",
+  "title.identify.unmatch": "Unmatch",
+  "title.identify.unmatchTitle": "Unmatch {name}?",
+  "title.identify.unmatchDescription":
+    "Clears the provider match and unlocked metadata, keeping any locked fields and uploaded images. Matinee won't auto-match this title until you run Fix match.",
+  "title.identify.unmatched": "Unmatched {name}",
+
+  // metadata-editor-dialog.tsx
+  "title.editor.title": "Edit metadata",
+  "title.editor.save": "Save",
+  "title.editor.saved": "Saved metadata for {name}",
+  "title.editor.tabs": "Metadata sections",
+  "title.editor.tab.general": "General",
+  "title.editor.tab.tags": "Tags & Links",
+  "title.editor.tab.credits": "Cast & Crew",
+  "title.editor.lockAll": "Lock all",
+  "title.editor.lockedCount": plural({
+    one: "{count} locked",
+    other: "{count} locked",
+  }),
+  "title.editor.lockField": "Lock {field}",
+  "title.editor.unlockField": "Unlock {field}",
+  "title.editor.fieldLockedHint":
+    "Locked — metadata refreshes leave this field alone.",
+  "title.editor.fieldUnlockedHint":
+    "Unlocked — metadata refreshes may update this field.",
+  "title.editor.invalidNumber": "Enter a valid number for {field}.",
+  "title.editor.checkFields": "Check the fields and try again.",
+  "title.editor.name": "Title",
+  "title.editor.sortName": "Sort title",
+  "title.editor.sortNamePlaceholder": "Leave empty to derive from title",
+  "title.editor.originalName": "Original title",
+  "title.editor.tagline": "Tagline",
+  "title.editor.overview": "Overview",
+  "title.editor.year": "Year",
+  "title.editor.releaseDate": "Release date",
+  "title.editor.airDate": "Air date",
+  "title.editor.runtime": "Runtime (min)",
+  "title.editor.contentRating": "Content rating",
+  "title.editor.rating": "Rating",
+  "title.editor.originalLanguage": "Original language",
+  "title.editor.status": "Status",
+  "title.editor.statusNone": "None",
+  "title.editor.genres": "Genres",
+  "title.editor.genresPlaceholder": "Add a genre, comma-separated",
+  "title.editor.studios": "Studios",
+  "title.editor.studiosPlaceholder": "Add a studio, comma-separated",
+  "title.editor.externalIds": "External IDs",
+  "title.editor.externalIdSite": "Provider",
+  "title.editor.externalIdValue": "External ID",
+  "title.editor.addExternalId": "Add external ID",
+  "title.editor.trailers": "Trailers",
+  "title.editor.trailerUrl": "YouTube URL or video ID",
+  "title.editor.trailerName": "Label (optional)",
+  "title.editor.addTrailer": "Add trailer",
+  "title.editor.credits": "Cast & Crew",
+  "title.editor.creditsHint":
+    "Order sets how cast and crew appear on the title page.",
+  "title.editor.creditKind.actor": "Actor",
+  "title.editor.creditKind.creator": "Creator",
+  "title.editor.creditKind.director": "Director",
+  "title.editor.creditKind.writer": "Writer",
+  "title.editor.personName": "Person name",
+  "title.editor.personRole": "Role or character",
+  "title.editor.addCredit": "Add credit",
+  "title.editor.add": "Add",
+  "title.editor.remove": "Remove",
+  "title.editor.removeItem": "Remove {name}",
+  "title.editor.moveUp": "Move up",
+  "title.editor.moveDown": "Move down",
 
   // image-editor.tsx
   "title.images.title": "Edit images",

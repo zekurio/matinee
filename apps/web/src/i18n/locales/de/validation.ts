@@ -66,6 +66,12 @@ export default {
 
   "validation.ageLimitCountry":
     "Verwende einen zweibuchstabigen Ländercode wie DE.",
+  "validation.isoDate": "Verwende ein Datum wie 2024-01-31.",
+  "validation.calendarDate": "Gib ein gültiges Kalenderdatum ein.",
+  "validation.personName": "Gib den Namen einer Person ein.",
+  "validation.trailerUrl": "Gib einen YouTube-Link oder eine Video-ID ein.",
+  "validation.titleName": "Gib dem Titel einen Namen.",
+  "validation.titleSortName": "Gib dem Titel einen Sortiertitel.",
   "validation.browseLanguage":
     "Verwende einen zweibuchstabigen Sprachcode wie de.",
   "validation.browseYears":

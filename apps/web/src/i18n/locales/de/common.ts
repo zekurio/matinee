@@ -27,4 +27,5 @@ export default {
   "common.notFound.description":
     "Die Adresse ist vielleicht falsch geschrieben, oder die Seite wurde verschoben.",
   "common.backHome": "Zur Startseite",
+  "common.cancel": "Abbrechen",
 } satisfies TranslationOf<typeof source>

@@ -3881,6 +3881,10 @@
   "@settingsAdminLibraries": {
     "description": "strings.xml"
   },
+  "settingsAdminMetadata": "Metadata",
+  "@settingsAdminMetadata": {
+    "description": "Settings -> Administration -> Metadata category title"
+  },
   "settingsAdminNetwork": "Network",
   "@settingsAdminNetwork": {
     "description": "Administration row for network settings."
@@ -11358,5 +11362,147 @@
   "webValidationProviderGroupName": "Enter a provider group name.",
   "@webValidationProviderGroupName": {
     "description": "validation.providerGroupName"
+  },
+  "webServerTitlesInvalidTrailer": "Enter a valid YouTube link or video ID.",
+  "@webServerTitlesInvalidTrailer": {
+    "description": "server.titles.invalidTrailer"
+  },
+  "webServerMetadataTmdbKeyEmpty": "Enter a TMDB API key first.",
+  "@webServerMetadataTmdbKeyEmpty": {
+    "description": "server.metadata.tmdbKeyEmpty"
+  },
+  "webServerMetadataTmdbConnected": "Connected to TMDB.",
+  "@webServerMetadataTmdbConnected": {
+    "description": "server.metadata.tmdbConnected"
+  },
+  "webServerMetadataTmdbRejectedShort": "TMDB rejected the API key.",
+  "@webServerMetadataTmdbRejectedShort": {
+    "description": "server.metadata.tmdbRejectedShort"
+  },
+  "webServerMetadataTvdbKeyEmpty": "Enter a TheTVDB API key first.",
+  "@webServerMetadataTvdbKeyEmpty": {
+    "description": "server.metadata.tvdbKeyEmpty"
+  },
+  "webServerMetadataTvdbConnected": "Connected to TheTVDB.",
+  "@webServerMetadataTvdbConnected": {
+    "description": "server.metadata.tvdbConnected"
+  },
+  "webServerMetadataTvdbRejectedPin": "TheTVDB rejected the API key or PIN.",
+  "@webServerMetadataTvdbRejectedPin": {
+    "description": "server.metadata.tvdbRejectedPin"
+  },
+  "webValidationIsoDate": "Use a date like 2024-01-31.",
+  "@webValidationIsoDate": {
+    "description": "validation.isoDate"
+  },
+  "webValidationCalendarDate": "Enter a valid calendar date.",
+  "@webValidationCalendarDate": {
+    "description": "validation.calendarDate"
+  },
+  "webValidationPersonName": "Enter a person's name.",
+  "@webValidationPersonName": {
+    "description": "validation.personName"
+  },
+  "webValidationTrailerUrl": "Enter a YouTube link or video ID.",
+  "@webValidationTrailerUrl": {
+    "description": "validation.trailerUrl"
+  },
+  "webValidationTitleName": "Give the title a name.",
+  "@webValidationTitleName": {
+    "description": "validation.titleName"
+  },
+  "webValidationTitleSortName": "Give the title a sort name.",
+  "@webValidationTitleSortName": {
+    "description": "validation.titleSortName"
+  },
+  "webMetadataSettingsSourceSaved": "Saved",
+  "@webMetadataSettingsSourceSaved": {
+    "description": "metadata.settings.source.saved"
+  },
+  "webMetadataSettingsSourceEnv": "From environment",
+  "@webMetadataSettingsSourceEnv": {
+    "description": "metadata.settings.source.env"
+  },
+  "webMetadataSettingsSourceNone": "Not configured",
+  "@webMetadataSettingsSourceNone": {
+    "description": "metadata.settings.source.none"
+  },
+  "webMetadataSettingsTest": "Test",
+  "@webMetadataSettingsTest": {
+    "description": "metadata.settings.test"
+  },
+  "webMetadataSettingsKeySaved": "Saved — type to replace",
+  "@webMetadataSettingsKeySaved": {
+    "description": "metadata.settings.key.saved"
+  },
+  "webMetadataSettingsKeyFromEnv": "Set by {p1} — type to override",
+  "@webMetadataSettingsKeyFromEnv": {
+    "description": "metadata.settings.key.fromEnv",
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "webMetadataSettingsKeyKeep": "Keep saved value",
+  "@webMetadataSettingsKeyKeep": {
+    "description": "metadata.settings.key.keep"
+  },
+  "webMetadataSettingsKeyUseEnv": "Use environment value",
+  "@webMetadataSettingsKeyUseEnv": {
+    "description": "metadata.settings.key.useEnv"
+  },
+  "webMetadataSettingsKeyRemove": "Remove saved value",
+  "@webMetadataSettingsKeyRemove": {
+    "description": "metadata.settings.key.remove"
+  },
+  "webMetadataSettingsKeyEnvApplies": "Saving clears the saved value and falls back to {p1}.",
+  "@webMetadataSettingsKeyEnvApplies": {
+    "description": "metadata.settings.key.envApplies",
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "webMetadataSettingsKeyRemoved": "Saving removes the saved value.",
+  "@webMetadataSettingsKeyRemoved": {
+    "description": "metadata.settings.key.removed"
+  },
+  "webMetadataSettingsTmdbNote": "Powers movie and show metadata, Discover, recommendations, and age ratings. Takes a v3 API key or v4 read access token.",
+  "@webMetadataSettingsTmdbNote": {
+    "description": "metadata.settings.tmdb.note"
+  },
+  "webMetadataSettingsTmdbApiKey": "API key or read access token",
+  "@webMetadataSettingsTmdbApiKey": {
+    "description": "metadata.settings.tmdb.apiKey"
+  },
+  "webMetadataSettingsTmdbPlaceholder": "Paste a TMDB API key or token",
+  "@webMetadataSettingsTmdbPlaceholder": {
+    "description": "metadata.settings.tmdb.placeholder"
+  },
+  "webMetadataSettingsTvdbNote": "Provides show metadata in the season order Sonarr uses, plus movies, logos, and episode stills.",
+  "@webMetadataSettingsTvdbNote": {
+    "description": "metadata.settings.tvdb.note"
+  },
+  "webMetadataSettingsTvdbApiKey": "API key",
+  "@webMetadataSettingsTvdbApiKey": {
+    "description": "metadata.settings.tvdb.apiKey"
+  },
+  "webMetadataSettingsTvdbPlaceholder": "Paste a TheTVDB v4 API key",
+  "@webMetadataSettingsTvdbPlaceholder": {
+    "description": "metadata.settings.tvdb.placeholder"
+  },
+  "webMetadataSettingsTvdbPin": "Subscriber PIN (optional)",
+  "@webMetadataSettingsTvdbPin": {
+    "description": "metadata.settings.tvdb.pin"
+  },
+  "webMetadataSettingsTvdbPinPlaceholder": "Only needed if your key requires a subscriber PIN",
+  "@webMetadataSettingsTvdbPinPlaceholder": {
+    "description": "metadata.settings.tvdb.pinPlaceholder"
+  },
+  "webSettingsSectionMetadataDescription": "TMDB and TheTVDB API keys",
+  "@webSettingsSectionMetadataDescription": {
+    "description": "settings.section.metadata.description"
   }
 }

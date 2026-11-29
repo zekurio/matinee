@@ -1,6 +1,7 @@
 import type { Permission, User } from "@matinee/contracts"
 import type { QueryClient } from "@tanstack/solid-query"
 import {
+  Database,
   Film,
   GalleryHorizontalEnd,
   Inbox,
@@ -30,6 +31,7 @@ import { AuthPanel } from "./auth-panel"
 import { BrandingPanel } from "./branding-panel"
 import { JobsPanel } from "./jobs-panel"
 import { LibrariesPanel } from "./libraries-panel"
+import { MetadataPanel } from "./metadata-panel"
 import { NetworkPanel } from "./network-panel"
 import { PlaybackPanel } from "./playback-panel"
 import { RequestsPanel } from "./requests-panel"
@@ -117,6 +119,16 @@ const SECTIONS: SectionEntry[] = [
     prefetch: (queryClient) => {
       void queryClient.prefetchQuery(orpc.libraries.list.queryOptions())
       void queryClient.prefetchQuery(orpc.metadata.providers.queryOptions())
+    },
+  },
+  {
+    id: "metadata",
+    group: "admin",
+    needsAll: ["serverSettings.read", "serverSettings.update"],
+    icon: Database,
+    Panel: MetadataPanel,
+    prefetch: (queryClient) => {
+      void queryClient.prefetchQuery(orpc.metadata.settings.queryOptions())
     },
   },
   {

@@ -28,6 +28,10 @@ export default defineMessages("settings", {
   "settings.section.libraries.description": "Folders Matinee scans for video",
   "settings.section.libraries.keywords":
     "Add library, Folders, Scan now, Media, Remove library",
+  "settings.section.metadata.label": "Metadata",
+  "settings.section.metadata.description": "TMDB and TheTVDB API keys",
+  "settings.section.metadata.keywords":
+    "Metadata, Providers, TMDB, TheTVDB, API key, Read access token, Subscriber PIN, PIN, Discover, Recommendations",
   "settings.section.users.label": "Users",
   "settings.section.users.description": "Accounts and roles",
   "settings.section.users.keywords":

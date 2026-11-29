@@ -1,8 +1,8 @@
 import { t } from "@matinee/contracts/schema"
 
-import { env } from "../../env"
 import { limiter } from "../../media/process"
 import { fetchJson } from "../http"
+import { onMetadataSettingsChange, tvdbCredentials } from "../settings"
 import { ProviderError } from "../types"
 import { apiUrl } from "../url"
 
@@ -27,29 +27,69 @@ const loginReply = t.looseObject({
   data: t.looseObject({ token: t.string() }),
 })
 
-let token: { value: string; expires: number } | null = null
-let loggingIn: Promise<string> | null = null
+let token: { value: string; expires: number; fingerprint: string } | null = null
+let loggingIn: { promise: Promise<string>; fingerprint: string } | null = null
 
-async function login(): Promise<string> {
-  if (!env.MATINEE_TVDB_API_KEY)
-    throw new Error("MATINEE_TVDB_API_KEY isn't set")
+export function invalidateTvdbToken(): void {
+  token = null
+  loggingIn = null
+}
+
+onMetadataSettingsChange(invalidateTvdbToken)
+
+function credentialFingerprint(apiKey: string, pin: string | null): string {
+  return `${apiKey}\0${pin ?? ""}`
+}
+
+async function loginWith(
+  apiKey: string,
+  pin: string | null,
+  attempts?: number,
+): Promise<string> {
   const body = {
-    apikey: env.MATINEE_TVDB_API_KEY,
-    pin: env.MATINEE_TVDB_PIN || undefined,
+    apikey: apiKey,
+    pin: pin || undefined,
   }
   const data = await fetchJson("TheTVDB", `${API}/login`, loginReply, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(body),
+    attempts,
   })
-  token = { value: data.data.token, expires: Date.now() + TOKEN_TTL_MS }
-  return token.value
+  return data.data.token
 }
 
-function currentToken(): Promise<string> {
-  if (token && token.expires > Date.now()) return Promise.resolve(token.value)
-  loggingIn ??= login().finally(() => (loggingIn = null))
-  return loggingIn
+/** Verify a TheTVDB API key (and optional subscriber PIN) against `/login`. */
+export async function testTvdbKey(
+  apiKey: string,
+  pin: string | null,
+): Promise<void> {
+  await loginWith(apiKey, pin, 1)
+}
+
+async function currentToken(): Promise<string> {
+  const { apiKey, pin } = await tvdbCredentials()
+  if (!apiKey) throw new Error("MATINEE_TVDB_API_KEY isn't set")
+  const fingerprint = credentialFingerprint(apiKey, pin)
+  if (
+    token &&
+    token.fingerprint === fingerprint &&
+    token.expires > Date.now()
+  ) {
+    return token.value
+  }
+  if (!loggingIn || loggingIn.fingerprint !== fingerprint) {
+    const promise = loginWith(apiKey, pin)
+      .then((value) => {
+        token = { value, expires: Date.now() + TOKEN_TTL_MS, fingerprint }
+        return value
+      })
+      .finally(() => {
+        if (loggingIn?.promise === promise) loggingIn = null
+      })
+    loggingIn = { promise, fingerprint }
+  }
+  return loggingIn.promise
 }
 
 export async function request<T>(

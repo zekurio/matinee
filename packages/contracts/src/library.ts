@@ -44,6 +44,63 @@ export const MetadataProvider = t.object({
 })
 export type MetadataProvider = t.infer<typeof MetadataProvider>
 
+/** Where a metadata provider credential comes from. */
+export const METADATA_KEY_SOURCES = ["saved", "env", "none"] as const
+export const MetadataKeySource = t.enum(METADATA_KEY_SOURCES)
+export type MetadataKeySource = t.infer<typeof MetadataKeySource>
+
+/**
+ * Effective status of metadata provider API keys. Secret values themselves
+ * are never returned over the API.
+ */
+export const MetadataSettings = t.object({
+  tmdbConfigured: t.boolean(),
+  tmdbSource: MetadataKeySource,
+  /** Whether an environment variable or `*_FILE` supplies a fallback TMDB key. */
+  tmdbHasEnv: t.boolean(),
+  tvdbConfigured: t.boolean(),
+  tvdbSource: MetadataKeySource,
+  /** Whether an environment variable or `*_FILE` supplies a fallback TheTVDB key. */
+  tvdbHasEnv: t.boolean(),
+  tvdbPinConfigured: t.boolean(),
+  tvdbPinSource: MetadataKeySource,
+  /** Whether an environment variable or `*_FILE` supplies a fallback TheTVDB PIN. */
+  tvdbPinHasEnv: t.boolean(),
+})
+export type MetadataSettings = t.infer<typeof MetadataSettings>
+
+/**
+ * Update saved metadata provider keys. Omit a field to keep its current
+ * saved override; pass null to clear the saved override and fall back to the
+ * environment (or none).
+ */
+export const MetadataSettingsUpdate = t.object({
+  tmdbApiKey: t.string().trim().min(1).max(1024).nullable().optional(),
+  tvdbApiKey: t.string().trim().min(1).max(1024).nullable().optional(),
+  tvdbPin: t.string().trim().min(1).max(256).nullable().optional(),
+})
+export type MetadataSettingsUpdate = t.infer<typeof MetadataSettingsUpdate>
+
+/** Test a candidate or currently configured API key against a provider. */
+export const MetadataProviderTestInput = t.object({
+  provider: MetadataProviderId,
+  /** Candidate API key to test instead of the configured one. */
+  apiKey: t.string().trim().min(1).max(1024).optional(),
+  /** Candidate TheTVDB subscriber PIN; null tests without a PIN, omitted uses configured. */
+  pin: t.string().trim().min(1).max(256).nullable().optional(),
+})
+export type MetadataProviderTestInput = t.infer<
+  typeof MetadataProviderTestInput
+>
+
+export const MetadataProviderTestResult = t.object({
+  ok: t.boolean(),
+  message: t.string(),
+})
+export type MetadataProviderTestResult = t.infer<
+  typeof MetadataProviderTestResult
+>
+
 export const Library = t.object({
   id: t.uuid(),
   name: t.string(),

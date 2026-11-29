@@ -12,6 +12,7 @@ final metadataProvidersProvider = serverQuery(
 final metadataLanguagesProvider = serverQuery(
   (api) => api.metadata.languages(),
 );
+final metadataSettingsProvider = serverQuery((api) => api.metadata.settings());
 
 /// One folder of the server's, or where it starts with null.
 final folderProvider = serverQueryFamily(

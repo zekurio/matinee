@@ -1,6 +1,6 @@
 import { eventIterator, oc } from "@orpc/contract"
 
-import { del, get, post, put } from "./contract-routes"
+import { del, get, patch, post, put } from "./contract-routes"
 import { DownloadResolveInput, DownloadResolution } from "./download-resolve"
 import { Download, DownloadPlan, DownloadSpecInput } from "./downloads"
 import { Person, PersonInput } from "./people"
@@ -8,6 +8,8 @@ import { t } from "./schema"
 import {
   AudioTrack,
   BrowsedTitles,
+  EpisodeInfo,
+  EpisodeMetadataUpdate,
   IdInput,
   ImageSlot,
   ImageTarget,
@@ -20,9 +22,15 @@ import {
   MetadataLanguageChoice,
   MetadataMatch,
   MetadataProvider,
+  MetadataProviderTestInput,
+  MetadataProviderTestResult,
+  MetadataSettings,
+  MetadataSettingsUpdate,
   RemoteImage,
   SearchInput,
   SearchResults,
+  Season,
+  SeasonMetadataUpdate,
   ShelfEntry,
   Subtitles,
   Title,
@@ -30,7 +38,9 @@ import {
   TitleFilterOptions,
   TitleKind,
   TitleList,
+  TitleMetadataUpdate,
   TitleQuery,
+  TitleRefreshInput,
   TitleScope,
 } from "./schemas"
 import { TrickplayStatus } from "./trickplay"
@@ -70,6 +80,21 @@ export const metadataContract = oc.tag("Metadata").router({
   languages: get("/metadata/languages", "library.read").output(
     t.array(MetadataLanguageChoice),
   ),
+  /** Configured status and source of metadata provider API keys (secrets are never returned). */
+  settings: get("/metadata/settings", "serverSettings.read").output(
+    MetadataSettings,
+  ),
+  /** Save or clear metadata provider API keys; takes effect immediately without restart. */
+  updateSettings: put("/metadata/settings", "serverSettings.update")
+    .input(MetadataSettingsUpdate)
+    .output(MetadataSettings),
+  /** Test a candidate or configured API key against TMDB or TheTVDB. */
+  testProvider: post(
+    "/metadata/providers/{provider}/test",
+    "serverSettings.update",
+  )
+    .input(MetadataProviderTestInput)
+    .output(MetadataProviderTestResult),
 })
 
 /** One box that looks through everything a user can open. */
@@ -150,9 +175,28 @@ export const titlesContract = oc.tag("Titles").router({
   identify: post("/titles/{id}/identify", "title.update")
     .input(t.object({ id: t.uuid(), providerId: t.string().min(1).max(64) }))
     .output(Title),
-  /** Fetch the title's metadata again now. */
-  refresh: post("/titles/{id}/refresh", "title.update")
+  /** Clear the provider match and unlocked provider metadata, keeping uploaded images and locked fields. */
+  unmatch: post("/titles/{id}/unmatch", "title.update")
     .input(IdInput)
+    .output(Title),
+  /** Edit a title's metadata and field locks. */
+  update: patch("/titles/{id}", "title.update")
+    .input(TitleMetadataUpdate)
+    .output(Title),
+  /** Edit a season's metadata and field locks. */
+  updateSeason: patch("/titles/{id}/seasons/{season}", "title.update")
+    .input(SeasonMetadataUpdate)
+    .output(Season),
+  /** Edit an episode's metadata and field locks. */
+  updateEpisode: patch(
+    "/titles/{id}/seasons/{season}/episodes/{episode}",
+    "title.update",
+  )
+    .input(EpisodeMetadataUpdate)
+    .output(EpisodeInfo),
+  /** Fetch the title's metadata again now, optionally scoped or with a specific refresh mode. */
+  refresh: post("/titles/{id}/refresh", "title.update")
+    .input(TitleRefreshInput)
     .output(Title),
   /**
    * The images of the title, of one of its seasons, or of one of its

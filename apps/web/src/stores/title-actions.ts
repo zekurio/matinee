@@ -7,6 +7,8 @@ export function createTitleActionsStore() {
   const [downloading, setDownloading] = createSignal<boolean | null>(null)
   const [titleId, setTitleId] = createSignal<string | null>(null)
   const [identifying, setIdentifying] = createSignal(false)
+  const [refreshing, setRefreshing] = createSignal(false)
+  const [editingMetadata, setEditingMetadata] = createSignal(false)
   const [editingImages, setEditingImages] = createSignal(false)
 
   return {
@@ -14,11 +16,15 @@ export function createTitleActionsStore() {
     downloading,
     titleId,
     identifying,
+    refreshing,
+    editingMetadata,
     editingImages,
     setFile,
     setDownloading,
     setTitleId,
     setIdentifying,
+    setRefreshing,
+    setEditingMetadata,
     setEditingImages,
   }
 }

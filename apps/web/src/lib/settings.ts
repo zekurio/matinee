@@ -24,6 +24,7 @@ const SECTIONS = [
   { id: "appearance", path: "appearance" },
   { id: "playback", path: "playback" },
   { id: "libraries", path: "admin/libraries" },
+  { id: "metadata", path: "admin/metadata" },
   { id: "users", path: "admin/users" },
   { id: "access", path: "admin/access" },
   { id: "requests", path: "admin/requests" },

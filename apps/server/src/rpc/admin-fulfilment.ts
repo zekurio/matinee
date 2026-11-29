@@ -19,6 +19,7 @@ import { type Seer, seesLibrary } from "../access/visible"
 import { languagesIn, withCodes } from "../catalog/browse"
 import { genreProvider, keywordProvider } from "../catalog/cache"
 import { db } from "../db"
+import { loadMetadataSettings } from "../metadata/settings"
 import { sources as metadata } from "../metadata/sources"
 import { events } from "../realtime/events"
 import {
@@ -562,6 +563,7 @@ export const adminFulfilment = {
   ruleChoices: authed.admin.fulfilment.ruleChoices.handler(
     async ({ input }) => {
       const language = await languageFor(input.kind)
+      await loadMetadataSettings()
       const tmdb = metadata.tmdb.configured()
       const [genres, languages, users] = await Promise.all([
         tmdb
@@ -599,6 +601,7 @@ export const adminFulfilment = {
     },
   ),
   keywords: authed.admin.fulfilment.keywords.handler(async ({ input }) => {
+    await loadMetadataSettings()
     if (!metadata.tmdb.configured())
       throw new ORPCError("BAD_REQUEST", {
         message: "Keywords come from TMDB. Set MATINEE_TMDB_API_KEY first.",

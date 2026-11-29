@@ -1,6 +1,6 @@
 import type { ExternalIds } from "@matinee/db"
 
-import { env } from "../../env"
+import { isTmdbConfigured } from "../settings"
 import {
   type Candidate,
   type Lookup,
@@ -84,7 +84,7 @@ export const tmdb: MetadataSource = {
     "The Movie Database. Movies and shows, with episode stills and logos. Radarr uses it.",
   episodes: true,
   setup: "Set MATINEE_TMDB_API_KEY to an API key or read access token.",
-  configured: () => Boolean(env.MATINEE_TMDB_API_KEY),
+  configured: () => isTmdbConfigured(),
   search,
   lookup,
   details: (id, { kind, language }) =>
