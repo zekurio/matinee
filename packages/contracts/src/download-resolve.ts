@@ -78,10 +78,11 @@ export const DownloadOffline = t.object({
    */
   segments: t.array(MediaSegment),
   /**
-   * The ids of the show's files that play, in the order they play, with
-   * this one among them. Previous and Next go to the nearest of them on
-   * the device, so a file that wasn't downloaded is skipped over. Empty
-   * for a movie.
+   * The ids of the show's files that play, in the order they play, one
+   * version of each episode, with this one among them unless it's an
+   * extra, which plays alone. Previous and Next go to the nearest of them
+   * on the device, so a file that wasn't downloaded is skipped over.
+   * Empty for a movie.
    */
   episodes: t.array(t.uuid()),
   /**
@@ -90,6 +91,19 @@ export const DownloadOffline = t.object({
    * a short file, which offers it once it ends.
    */
   upNextAt: t.number().min(0).nullable(),
+  /**
+   * Seconds into the file past which a play stopped offline leaves a
+   * resume point, by the server's resume settings (`ResumeSettings`). Up
+   * to it, the play leaves nothing to resume. Null when the server doesn't
+   * know the file's runtime, or for a download kept before the server sent
+   * it: the server says once the play reaches it.
+   */
+  resumeFrom: t.number().min(0).nullable(),
+  /**
+   * Seconds into the file past which a play stopped offline counts as
+   * watched, by the same settings. Null as `resumeFrom` is.
+   */
+  watchedFrom: t.number().min(0).nullable(),
 })
 export type DownloadOffline = t.infer<typeof DownloadOffline>
 

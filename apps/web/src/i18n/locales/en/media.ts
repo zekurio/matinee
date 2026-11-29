@@ -72,7 +72,7 @@ export default defineMessages("media", {
   "media.favoriteFailed": "Couldn't change your favorites",
   "media.markWatchedFailed": "Couldn't mark as watched",
   "media.markUnwatchedFailed": "Couldn't mark as unwatched",
-  "media.watchedAt.now": "Just now",
+  "media.markWatchedOn": "Mark watched on…",
   "media.watchedAt.released": "Release date",
   "media.watchedAt.other": "Other date",
   "media.watchedAt.unknown": "Don't remember",

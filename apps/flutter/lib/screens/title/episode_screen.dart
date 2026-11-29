@@ -70,7 +70,11 @@ class _EpisodeScreenState extends ConsumerState<EpisodeScreen>
     final still = landscapeSources(item);
     final watched = marked('watched', item, isWatched(item));
     final favorite = marked('favorite', item, isFavoriteItem(item));
-    final more = ItemActions(item, here: true);
+    final more = ItemActions(
+      item,
+      here: true,
+      watchedPending: pendingFor('watched', item),
+    );
     // The show's, for its genres, creators, and studios.
     final owner = title?.kind == TitleKind.show ? title!.id : null;
     final showTitle = owner == null
@@ -145,20 +149,25 @@ class _EpisodeScreenState extends ConsumerState<EpisodeScreen>
         ActionRow(
           play: item,
           watched: watched,
-          onWatched: () => toggleWatched(
-            context,
-            watched: watched,
-            name: names.title,
-            send: (api, to, at) =>
-                MediaMarks.item(api, item, watched: to, at: at),
-            pending: pendingFor('watched', item),
+          onWatched: () => once(
+            'watched',
+            () => toggleWatched(
+              context,
+              watched: watched,
+              send: (api, to) => MediaMarks.item(api, item, watched: to),
+              pending: pendingFor('watched', item),
+            ),
           ),
           favorite: favorite,
-          onFavorite: () => toggleFavorite(
-            context,
-            favorite: favorite,
-            send: (api, to) => MediaMarks.favoriteItem(api, item, favorite: to),
-            pending: pendingFor('favorite', item),
+          onFavorite: () => once(
+            'favorite',
+            () => toggleFavorite(
+              context,
+              favorite: favorite,
+              send: (api, to) =>
+                  MediaMarks.favoriteItem(api, item, favorite: to),
+              pending: pendingFor('favorite', item),
+            ),
           ),
           onMore: hasActionsFor(ref, more)
               ? () => showActions(context, more)

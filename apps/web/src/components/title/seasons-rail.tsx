@@ -11,6 +11,7 @@ import {
   cardClass,
   PosterArt,
   UnwatchBadge,
+  UnwatchedBadge,
 } from "@/components/media-item"
 import { Rail, RailItem } from "@/components/rail"
 import { seasonKey, seasonParams } from "@/components/title/seasons"
@@ -89,7 +90,6 @@ function SeasonCard(props: {
   const watched = useSeasonWatched(
     () => props.title,
     () => props.season,
-    () => undefined,
   )
   const favorite = useSeasonFavorite(
     () => props.title,
@@ -100,12 +100,6 @@ function SeasonCard(props: {
       show: props.title.name,
       season: seasonName(props.season.number),
     })
-  // Marked unwatched, the counts catch up once the server answers; until
-  // then every episode is left.
-  const left = () => {
-    const counted = props.season.itemCount - props.season.watchedCount
-    return counted > 0 ? counted : props.season.itemCount
-  }
   return (
     <div class="group/card relative">
       <Link
@@ -140,13 +134,10 @@ function SeasonCard(props: {
         <Show
           when={watched.on()}
           fallback={
-            <span
-              role="img"
-              aria-label={tr("title.seasons.left", { count: left() })}
-              class="bg-primary text-primary-foreground text-11px absolute top-1.5 right-1.5 grid h-5 min-w-5 place-items-center rounded-full px-1.5 leading-none font-semibold shadow-sm"
-            >
-              {left()}
-            </span>
+            <UnwatchedBadge
+              count={watched.left()}
+              class="absolute top-1.5 right-1.5"
+            />
           }
         >
           <UnwatchBadge
@@ -168,6 +159,7 @@ function SeasonCard(props: {
                 season: props.season,
               }}
               look="card"
+              watched={watched}
             />
           }
           touch

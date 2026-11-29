@@ -364,7 +364,7 @@ void main() {
       final first = ProviderContainer();
       await first
           .read(pendingProgressProvider.notifier)
-          .put(_server, 'a', const PendingReport(12, 100));
+          .put(_server, 'a', const PendingReport(12, 100, playedSeconds: 30));
       await first
           .read(pendingProgressProvider.notifier)
           .putPlay(_server, play('s1'));
@@ -375,6 +375,7 @@ void main() {
       final pending = second.read(pendingProgressProvider.notifier);
       await pending.ready;
       expect(pending.report(_server, 'a')?.positionSeconds, 12);
+      expect(pending.report(_server, 'a')?.playedSeconds, 30);
       expect(pending.of(_server).plays.keys, ['s1']);
       expect(pending.of('other/').isEmpty, isTrue);
     });
@@ -417,6 +418,34 @@ void main() {
       ]);
       // b's file is gone from the server, so it doesn't wait either.
       expect(pending.of(_server).isEmpty, isTrue);
+    });
+
+    test('flush sends how long the sitting played', () async {
+      final bodies = <Object?>[];
+      final api = MatineeApi(
+        base: Uri.parse('https://media.example.com'),
+        client: MockClient((request) async {
+          bodies.add(jsonDecode(request.body));
+          return http.Response('', 204);
+        }),
+      );
+      final c = ProviderContainer();
+      addTearDown(c.dispose);
+      final pending = c.read(pendingProgressProvider.notifier);
+      await pending.put(
+        _server,
+        'a',
+        const PendingReport(0, 100, playedSeconds: 42),
+      );
+      await pending.flush(_server, api);
+      expect(bodies, [
+        {
+          'positionSeconds': 0,
+          'durationSeconds': 100,
+          'playedSeconds': 42,
+          'closed': true,
+        },
+      ]);
     });
   });
 }

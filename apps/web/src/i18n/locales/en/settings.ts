@@ -54,6 +54,11 @@ export default defineMessages("settings", {
   "settings.section.trickplay.description": "Thumbnails on the seek bar",
   "settings.section.trickplay.keywords":
     "Seek bar, Scrubbing, Preview thumbnails, Thumbnails, Keyframes, Interval",
+  "settings.section.resume.label": "Resume",
+  "settings.section.resume.description":
+    "When videos resume and count as watched",
+  "settings.section.resume.keywords":
+    "Continue watching, Resume point, Watched, Played, Percentage, Minimum, Maximum, Short videos",
   "settings.section.network.label": "Network",
   "settings.section.network.description":
     "Local networks, proxies, and upload speed",

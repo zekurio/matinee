@@ -33,6 +33,17 @@ export default defineMessages("playback", {
   "playback.shows.title": "Shows",
   "playback.specials.title": "Show specials",
   "playback.specials.failed": "Couldn't change whether specials show",
+  // How long a show stays in Next Up after it was last played, as in
+  // jellyfin-web.
+  "playback.nextUpDays.title": "Days in Next Up",
+  "playback.nextUpDays.hint":
+    "Shows you haven't played for longer leave Next Up.",
+  "playback.nextUpDays.option": plural({
+    one: "{count} day",
+    other: "{count} days",
+  }),
+  "playback.nextUpDays.unlimited": "No limit",
+  "playback.nextUpDays.failed": "Couldn't change the days in Next Up",
 
   // Quality and codecs, which stay with this browser.
   "playback.device.title": "This device",

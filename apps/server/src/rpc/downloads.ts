@@ -20,6 +20,8 @@ import { removeDownload, startDownload } from "../media/downloads"
 import { playedFiles, showFiles } from "../media/items"
 import { listAudio } from "../media/playback"
 import { currentProbe } from "../media/probe"
+import { resumeMarks } from "../media/resume-rules"
+import { resumeSettings } from "../media/resume-settings"
 import { playerSegments } from "../media/segments"
 import { listSubtitles } from "../media/subtitles"
 import { rememberedTracks } from "../media/track-picks"
@@ -51,7 +53,10 @@ function requireDownloadVideo(access: Access, spec: DownloadSpec): void {
 
 export const downloads = {
   resolve: authed.downloads.resolve.handler(async ({ context, input }) => {
-    const transcoding = await currentTranscoding()
+    const [transcoding, resume] = await Promise.all([
+      currentTranscoding(),
+      resumeSettings(),
+    ])
     const results: DownloadResolution[] = []
     // A season's files share their show, which is read once.
     const shows = new Map<string, Promise<MediaItemRow[]>>()
@@ -108,6 +113,7 @@ export const downloads = {
         const order = show
           ? playedFiles(await filesOf(show.id), row, context.user)
           : []
+        const marks = resumeMarks(row.durationSeconds, resume)
         const at = order.findIndex((file) => file.id === row.id)
         // ACCESS: The segments are keyed by the visible file above.
         const offered = await playerSegments(
@@ -123,6 +129,8 @@ export const downloads = {
           offline: {
             ...offered,
             episodes: order.map((file) => file.id),
+            resumeFrom: marks?.resumeFrom ?? null,
+            watchedFrom: marks?.watchedFrom ?? null,
           },
         })
       } catch (cause) {

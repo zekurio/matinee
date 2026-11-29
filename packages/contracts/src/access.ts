@@ -151,6 +151,7 @@ export const AREA_PERMISSIONS = {
       "networkSettings.read",
       "transcodingSettings.read",
       "trickplaySettings.read",
+      "resumeSettings.read",
       "job.read",
     ],
     manage: [
@@ -158,6 +159,7 @@ export const AREA_PERMISSIONS = {
       "networkSettings.update",
       "transcodingSettings.update",
       "trickplaySettings.update",
+      "resumeSettings.update",
       "job.update",
       "serverSetup.update",
     ],

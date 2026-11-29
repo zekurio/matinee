@@ -117,7 +117,7 @@ Map<String, Object?> userJson(String name) => {
   'avatarUrl': null,
   'avatarSource': 'none',
   'playback': null,
-  'library': {'showSpecials': true},
+  'library': {'showSpecials': true, 'nextUpDays': 365},
   'sharing': {'favorites': false, 'stats': false},
 };
 

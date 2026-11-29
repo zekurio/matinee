@@ -150,6 +150,52 @@ class WatchedBadge extends StatelessWidget {
   }
 }
 
+/// How many episodes of a show or a season are left to watch, in the
+/// corner of its poster where the [WatchedBadge] goes once none are, as
+/// Jellyfin's posters count them: up to 99, then "99+". It only says; it's
+/// no button. [label] is what a screen reader says, "3 unwatched episodes".
+/// [size] is its height at 100% text, which grows with the text; [style]
+/// stands in for the phone's, as a TV's larger type does.
+class UnwatchedBadge extends StatelessWidget {
+  const UnwatchedBadge({
+    super.key,
+    required this.count,
+    required this.label,
+    this.size = 20,
+    this.style,
+  });
+
+  final int count;
+  final String label;
+  final double size;
+  final TextStyle? style;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = MatineeTheme.of(context);
+    return Semantics(
+      label: label,
+      excludeSemantics: true,
+      child: Container(
+        constraints: BoxConstraints(minWidth: size, minHeight: size),
+        padding: EdgeInsets.symmetric(horizontal: size * .3),
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: colors.accent,
+          borderRadius: KitRadius.pill,
+        ),
+        child: Text(
+          count > 99 ? '99+' : '$count',
+          maxLines: 1,
+          style: (style ?? KitText.xs.style(weight: FontWeight.w600)).copyWith(
+            color: colors.accentForeground,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// How far into a file the person is, over its picture, as the web's cards
 /// draw it: clear of the edges by [inset], the accent on a dark track.
 class WatchProgressBar extends StatelessWidget {

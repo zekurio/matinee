@@ -17,7 +17,7 @@ import '../person/person_data.dart';
 import '../search/search_data.dart';
 import '../title/pending_marks.dart';
 import '../title/title_data.dart';
-import '../title/title_parts.dart' show mediaInfoLines;
+import '../title/title_parts.dart' show fileDetails, fileName, mediaInfoLines;
 import 'tv_actions.dart';
 import 'tv_home.dart' show TvPageMessage;
 import 'tv_media.dart';
@@ -27,14 +27,17 @@ import 'tv_shell.dart';
 abstract final class _Rows {
   static const actions = 'actions';
   static const play = 'play';
+  static const version = 'version';
   static const restart = 'restart';
   static const watched = 'watched';
+  static const watchedOn = 'watchedOn';
   static const favorite = 'favorite';
   static const season = 'season';
   static const show = 'show';
   static const nextUp = 'nextUp';
   static const episodes = 'episodes';
   static const seasons = 'seasons';
+  static const extras = 'extras';
   static const people = 'people';
   static const links = 'links';
   static const more = 'more';
@@ -252,6 +255,31 @@ Widget _watchedButton(
   );
 }
 
+/// Mark watched on…, beside the tick while it's unwatched: a TV page has no
+/// menu of its own, where the phone keeps it. When is asked in a panel, and
+/// the page shows the mark through [pending] once it's answered.
+Widget _watchedOnButton(
+  BuildContext context,
+  TvFocusMemory memory, {
+  required String name,
+  required Future<void> Function(MatineeApi api, String at) send,
+  required void Function(bool? pending)? pending,
+}) {
+  final l = AppLocalizations.of(context);
+  return TvIconButton(
+    icon: Lucide.calendarClock,
+    label: l.mediaMarkWatchedOn,
+    focusNode: memory.node(_Rows.actions, _Rows.watchedOn),
+    onPressed: () => markWatchedOn(
+      context,
+      name: name,
+      send: send,
+      ask: askTvWatchedAt,
+      pending: pending,
+    ),
+  );
+}
+
 Widget _favoriteButton(
   BuildContext context,
   TvFocusMemory memory, {
@@ -359,6 +387,31 @@ class _EpisodesRow extends ConsumerWidget {
   }
 }
 
+/// A title's extras as a row of stills, after its seasons or a movie's
+/// header, as Jellyfin's Special Features. Select plays one, on its own.
+/// Nothing until they load.
+class _ExtrasRow extends ConsumerWidget {
+  const _ExtrasRow({required this.titleId, required this.memory});
+
+  final String titleId;
+  final TvFocusMemory memory;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final list = ref.watch(titleExtrasProvider(titleId)).value ?? const [];
+    if (list.isEmpty) return const SizedBox.shrink();
+    return TvRow(
+      title: AppLocalizations.of(context).webTitleExtras,
+      row: _Rows.extras,
+      memory: memory,
+      height: tvLandscapeHeight,
+      itemCount: list.length,
+      itemBuilder: (context, index) =>
+          _episodeCard(context, list[index], _Rows.extras, memory),
+    );
+  }
+}
+
 /// The cast, then the creators, directors, and writers, each opening their
 /// page.
 Widget? _peopleRow(BuildContext context, Title title, TvFocusMemory memory) {
@@ -418,9 +471,10 @@ Widget? _linksRow(BuildContext context, Title title, TvFocusMemory memory) {
 
 /// A movie's or show's page on a TV: its name or logo, facts, genres, and
 /// overview over its backdrop, with Play and its marks under them, focus on
-/// Play. Below, for a show, the episode up next, the episodes of a show with
-/// one season, and its seasons; then the cast and crew, and its genres and
-/// studios.
+/// Play. A movie with several versions has Select version after Play, as
+/// Jellyfin's TV app does, and the one picked is what Play starts. Below, for a show, the episode up next, the episodes of a show with
+/// one season, and its seasons; then its extras, the cast and crew, and its
+/// genres and studios.
 class TvTitleScreen extends ConsumerStatefulWidget {
   const TvTitleScreen({super.key, required this.id});
 
@@ -434,6 +488,10 @@ class _TvTitleScreenState extends ConsumerState<TvTitleScreen>
     with PendingMarks {
   final _memory = TvFocusMemory();
 
+  /// The version picked for a movie with several; the server's pick until
+  /// then.
+  String? _fileId;
+
   @override
   void dispose() {
     _memory.dispose();
@@ -443,7 +501,9 @@ class _TvTitleScreenState extends ConsumerState<TvTitleScreen>
   void _refresh() {
     ref
       ..invalidate(titleProvider(widget.id))
-      ..invalidate(seasonItemsProvider);
+      ..invalidate(movieFilesProvider(widget.id))
+      ..invalidate(seasonItemsProvider)
+      ..invalidate(titleExtrasProvider(widget.id));
   }
 
   @override
@@ -464,12 +524,33 @@ class _TvTitleScreenState extends ConsumerState<TvTitleScreen>
     );
   }
 
+  /// A movie's versions, best first as the server orders them; none for a
+  /// show, or a movie of nothing but extras.
+  List<MediaItem> _versions(Title title) => title.isShow || title.itemCount == 0
+      ? const []
+      : ref.watch(movieFilesProvider(title.id)).value ?? const [];
+
+  /// What Play starts: for a movie, the version picked, else the one the
+  /// server names.
+  MediaItem? _file(Title title, List<MediaItem> versions) {
+    final next = title.next;
+    if (title.isShow || next == null) return next;
+    return versions.where((file) => file.id == _fileId).firstOrNull ?? next;
+  }
+
   Widget _page(Title title) {
     final l = AppLocalizations.of(context);
-    final next = title.next;
+    final next = _file(title, _versions(title));
     _memory.restore(
       context,
-      () => (_Rows.actions, next != null ? _Rows.play : _Rows.watched),
+      () => (
+        _Rows.actions,
+        next != null
+            ? _Rows.play
+            : title.itemCount > 0
+            ? _Rows.watched
+            : _Rows.favorite,
+      ),
     );
     final backdrop = title.images.backdrop;
     // One season, so no specials either: its episodes go right on the
@@ -496,6 +577,8 @@ class _TvTitleScreenState extends ConsumerState<TvTitleScreen>
               ),
             ?_seasonsRow(title),
           ],
+          if (title.extraCount > 0)
+            _ExtrasRow(titleId: title.id, memory: _memory),
           ?_peopleRow(context, title, _memory),
           ?_linksRow(context, title, _memory),
         ],
@@ -506,7 +589,8 @@ class _TvTitleScreenState extends ConsumerState<TvTitleScreen>
   Widget _header(Title title) {
     final l = AppLocalizations.of(context);
     final colors = MatineeTheme.of(context);
-    final next = title.next;
+    final versions = _versions(title);
+    final next = _file(title, versions);
     final movie = !title.isShow;
     final original = title.originalName;
     return _HeaderColumn(
@@ -561,8 +645,12 @@ class _TvTitleScreenState extends ConsumerState<TvTitleScreen>
           // differ by episode.
           movie ? next : null,
         ),
+        // Nothing to play in a title of nothing but extras: its Extras
+        // row plays them.
         _buttons(_memory, [
-          _play(context, _memory, next),
+          if (next != null) _play(context, _memory, next),
+          if (movie && next != null && versions.length > 1)
+            _versionButton(versions, next),
           if (movie && next != null && isResuming(next))
             _restart(context, _memory, next),
           ..._marks(title),
@@ -571,38 +659,82 @@ class _TvTitleScreenState extends ConsumerState<TvTitleScreen>
     );
   }
 
-  /// The tick, which asks when before marking watched, and the heart.
+  /// Select version, saying which plays: a panel of the movie's versions,
+  /// each by its name with its picture, audio, and size, the one playing
+  /// checked and focused. Focus stays on the button after a pick, so
+  /// Left goes back to Play.
+  Widget _versionButton(List<MediaItem> versions, MediaItem selected) {
+    final l = AppLocalizations.of(context);
+    return TvButton(
+      label: fileName(selected, l),
+      icon: Lucide.film,
+      trailingIcon: Lucide.chevronDown,
+      focusNode: _memory.node(_Rows.actions, _Rows.version),
+      onPressed: () async {
+        final picked = await showTvPicker<String>(
+          context,
+          title: l.titleFilePick,
+          current: selected.id,
+          options: [
+            for (final file in versions)
+              TvOption(
+                file.id,
+                fileName(file, l),
+                detail: [fileDetails(file, l), ?timeLeft(file, l)].join(' · '),
+              ),
+          ],
+        );
+        if (picked != null && mounted) setState(() => _fileId = picked);
+      },
+    );
+  }
+
+  /// The tick, which marks watched now or unwatched, and the heart. A
+  /// title of nothing but extras has nothing to mark watched.
   List<Widget> _marks(Title title) {
     final watched = marked('watched', title, title.watched);
     final favorite = marked('favorite', title, title.favorite);
     return [
-      _watchedButton(
-        context,
-        _memory,
-        watched: watched,
-        onPressed: () => toggleWatched(
+      if (title.itemCount > 0)
+        _watchedButton(
           context,
+          _memory,
           watched: watched,
+          onPressed: () => once(
+            'watched',
+            () => toggleWatched(
+              context,
+              watched: watched,
+              askUnwatched: title.kind == TitleKind.show
+                  ? askTvShowUnwatched(title.name, count: title.itemCount)
+                  : null,
+              send: (api, to) => MediaMarks.title(api, title.id, watched: to),
+              pending: pendingFor('watched', title),
+            ),
+          ),
+        ),
+      if (!watched && title.itemCount > 0)
+        _watchedOnButton(
+          context,
+          _memory,
           name: title.name,
-          ask: askTvWatchedAt,
-          askUnwatched: title.kind == TitleKind.show
-              ? askTvShowUnwatched(title.name, count: title.itemCount)
-              : null,
-          send: (api, to, at) =>
-              MediaMarks.title(api, title.id, watched: to, at: at),
+          send: (api, at) =>
+              MediaMarks.title(api, title.id, watched: true, at: at),
           pending: pendingFor('watched', title),
         ),
-      ),
       _favoriteButton(
         context,
         _memory,
         favorite: favorite,
-        onPressed: () => toggleFavorite(
-          context,
-          favorite: favorite,
-          send: (api, to) =>
-              MediaMarks.favoriteTitle(api, title.id, favorite: to),
-          pending: pendingFor('favorite', title),
+        onPressed: () => once(
+          'favorite',
+          () => toggleFavorite(
+            context,
+            favorite: favorite,
+            send: (api, to) =>
+                MediaMarks.favoriteTitle(api, title.id, favorite: to),
+            pending: pendingFor('favorite', title),
+          ),
         ),
       ),
     ];
@@ -657,7 +789,7 @@ class _TvTitleScreenState extends ConsumerState<TvTitleScreen>
           poster: season.poster ?? title.images.poster,
           detail: l.mediaEpisodeCount(season.itemCount),
           watched: left <= 0,
-          badge: '$left',
+          unwatched: left,
           focusNode: _memory.node(
             _Rows.seasons,
             '${season.number ?? _noSeason}',
@@ -819,14 +951,14 @@ class _TvSeasonScreenState extends ConsumerState<TvSeasonScreen>
                     child: TvFacts(
                       facts: [
                         l.mediaEpisodeCount(season.itemCount),
-                        l.titleSeasonWatchedCount(season.watchedCount),
+                        l.titleSeasonWatchedCount(_seasonWatchedCount(season)),
                       ],
                       rating: season.rating,
                     ),
                   ),
                   _buttons(
                     _memory,
-                    _seasonButtons(title, season, items, next),
+                    _seasonButtons(title, season, next),
                     top: 18,
                   ),
                 ],
@@ -912,18 +1044,25 @@ class _TvSeasonScreenState extends ConsumerState<TvSeasonScreen>
     ),
   );
 
+  /// Whether [season] is watched, by its counts, or as a mark on it that's
+  /// on its way says, until the title comes back with new counts.
+  bool _seasonWatched(Season season) =>
+      marked('watched', season, seasonCountedWatched(season));
+
+  /// How many of [season]'s items are watched, as [_seasonWatched] has it.
+  int _seasonWatchedCount(Season season) {
+    final watched = _seasonWatched(season);
+    if (watched == seasonCountedWatched(season)) return season.watchedCount;
+    return watched ? season.itemCount : 0;
+  }
+
   /// Play the season's next episode, or resume it, then the season's tick,
   /// its heart, and the show. The files without a season number aren't a
   /// season to mark, so they get no heart.
-  List<Widget> _seasonButtons(
-    Title title,
-    Season season,
-    List<MediaItem>? items,
-    MediaItem? next,
-  ) {
+  List<Widget> _seasonButtons(Title title, Season season, MediaItem? next) {
     final l = AppLocalizations.of(context);
     final number = season.number;
-    final watched = marked('watched', items, seasonWatched(items));
+    final watched = _seasonWatched(season);
     final favorite = marked('favorite', title, season.favorite);
     return [
       _play(context, _memory, next),
@@ -931,32 +1070,49 @@ class _TvSeasonScreenState extends ConsumerState<TvSeasonScreen>
         context,
         _memory,
         watched: watched,
-        onPressed: () => toggleWatched(
-          context,
-          watched: watched,
-          name: l.titleSeasonOf(title.name, seasonName(number, l)),
-          ask: askTvWatchedAt,
-          askUnwatched: askTvSeasonUnwatched(
-            title.name,
-            seasonName(number, l),
-            count: season.itemCount,
+        onPressed: () => once(
+          'watched',
+          () => toggleWatched(
+            context,
+            watched: watched,
+            askUnwatched: askTvSeasonUnwatched(
+              title.name,
+              seasonName(number, l),
+              count: season.itemCount,
+            ),
+            send: (api, to) =>
+                MediaMarks.season(api, title.id, number, watched: to),
+            pending: pendingFor('watched', season),
           ),
-          send: (api, to, at) =>
-              MediaMarks.season(api, title.id, number, watched: to, at: at),
-          pending: items == null ? null : pendingFor('watched', items),
         ),
       ),
+      if (!watched)
+        _watchedOnButton(
+          context,
+          _memory,
+          name: l.titleSeasonOf(title.name, seasonName(number, l)),
+          send: (api, at) =>
+              MediaMarks.season(api, title.id, number, watched: true, at: at),
+          pending: pendingFor('watched', season),
+        ),
       if (number != null)
         _favoriteButton(
           context,
           _memory,
           favorite: favorite,
-          onPressed: () => toggleFavorite(
-            context,
-            favorite: favorite,
-            send: (api, to) =>
-                MediaMarks.favoriteSeason(api, title.id, number, favorite: to),
-            pending: pendingFor('favorite', title),
+          onPressed: () => once(
+            'favorite',
+            () => toggleFavorite(
+              context,
+              favorite: favorite,
+              send: (api, to) => MediaMarks.favoriteSeason(
+                api,
+                title.id,
+                number,
+                favorite: to,
+              ),
+              pending: pendingFor('favorite', title),
+            ),
           ),
         ),
       TvIconButton(
@@ -1201,7 +1357,6 @@ class _TvEpisodeScreenState extends ConsumerState<TvEpisodeScreen>
   /// progress, the marks, then its season and its show.
   List<Widget> _episodeButtons(MediaItem item) {
     final l = AppLocalizations.of(context);
-    final names = itemNames(item, l);
     final title = item.title;
     final season = item.seasonNumber;
     final watched = marked('watched', item, isWatched(item));
@@ -1213,25 +1368,36 @@ class _TvEpisodeScreenState extends ConsumerState<TvEpisodeScreen>
         context,
         _memory,
         watched: watched,
-        onPressed: () => toggleWatched(
-          context,
-          watched: watched,
-          name: names.title,
-          ask: askTvWatchedAt,
-          send: (api, to, at) =>
-              MediaMarks.item(api, item, watched: to, at: at),
-          pending: pendingFor('watched', item),
+        onPressed: () => once(
+          'watched',
+          () => toggleWatched(
+            context,
+            watched: watched,
+            send: (api, to) => MediaMarks.item(api, item, watched: to),
+            pending: pendingFor('watched', item),
+          ),
         ),
       ),
+      if (!watched)
+        _watchedOnButton(
+          context,
+          _memory,
+          name: _codedName(item, l),
+          send: (api, at) => MediaMarks.item(api, item, watched: true, at: at),
+          pending: pendingFor('watched', item),
+        ),
       _favoriteButton(
         context,
         _memory,
         favorite: favorite,
-        onPressed: () => toggleFavorite(
-          context,
-          favorite: favorite,
-          send: (api, to) => MediaMarks.favoriteItem(api, item, favorite: to),
-          pending: pendingFor('favorite', item),
+        onPressed: () => once(
+          'favorite',
+          () => toggleFavorite(
+            context,
+            favorite: favorite,
+            send: (api, to) => MediaMarks.favoriteItem(api, item, favorite: to),
+            pending: pendingFor('favorite', item),
+          ),
         ),
       ),
       if (title != null && season != null)
@@ -1333,6 +1499,7 @@ class _TvPersonScreenState extends ConsumerState<TvPersonScreen> {
                 title.year?.toString() ??
                 creditKind(credit.kind, l),
             watched: title.watched,
+            unwatched: title.unwatchedCount,
             width: null,
             focusNode: _memory.node(TvGrid.row, _creditKey(credit)),
             onPressed: () => context.push(Routes.title(title.id)),

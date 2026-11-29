@@ -326,12 +326,13 @@ ArtworkSize artworkSizeFor(
 }
 
 /// Wide pictures for a file, best first: the episode's still, then a frame from
-/// the file, then the show's backdrop; for a movie, its backdrop first.
+/// the file, then the show's backdrop; for a movie, its backdrop first, but not
+/// for an extra, which is its own picture.
 List<PictureSource> landscapeSources(MediaItem item) {
   final still = item.episode?.still;
   final backdrop = item.title?.images.backdrop;
   final frame = FrameSource(item.id);
-  if (item.title?.kind == TitleKind.movie) {
+  if (item.title?.kind == TitleKind.movie && !item.extra) {
     return [if (backdrop != null) ArtSource(backdrop), frame];
   }
   return [

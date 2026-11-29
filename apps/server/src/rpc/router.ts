@@ -7,6 +7,7 @@ import { adminInvites } from "./admin-invites"
 import { adminJobs } from "./admin-jobs"
 import { adminNetwork } from "./admin-network"
 import { adminRequests } from "./admin-requests"
+import { adminResume } from "./admin-resume"
 import { adminSetup } from "./admin-setup"
 import { adminTranscoding } from "./admin-transcoding"
 import { adminTrickplay } from "./admin-trickplay"
@@ -64,6 +65,7 @@ export const procedures = {
     invites: adminInvites,
     jobs: adminJobs,
     network: adminNetwork,
+    resume: adminResume,
     setup: adminSetup,
     transcoding: adminTranscoding,
     trickplay: adminTrickplay,

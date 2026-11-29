@@ -995,6 +995,8 @@ final class TitleSummary {
     required this.originalLanguage,
     required this.favorite,
     required this.watched,
+    required this.unwatchedCount,
+    required this.itemCount,
   });
 
   factory TitleSummary.fromJson(Object? json) {
@@ -1014,6 +1016,8 @@ final class TitleSummary {
       originalLanguage: fields['originalLanguage'] as String?,
       favorite: fields['favorite'] as bool,
       watched: fields['watched'] as bool,
+      unwatchedCount: fields['unwatchedCount'] as int?,
+      itemCount: fields['itemCount'] as int?,
     );
   }
 
@@ -1031,6 +1035,8 @@ final class TitleSummary {
   final String? originalLanguage;
   final bool favorite;
   final bool watched;
+  final int? unwatchedCount;
+  final int? itemCount;
 
   JsonMap toJson() => {
     'id': id,
@@ -1047,6 +1053,8 @@ final class TitleSummary {
     'originalLanguage': originalLanguage,
     'favorite': favorite,
     'watched': watched,
+    'unwatchedCount': unwatchedCount,
+    'itemCount': itemCount,
   };
 }
 
@@ -2909,6 +2917,7 @@ final class ItemLabel {
     required this.shortCode,
     required this.group,
     required this.groupLabel,
+    required this.version,
   });
 
   factory ItemLabel.fromJson(Object? json) {
@@ -2925,6 +2934,7 @@ final class ItemLabel {
       shortCode: fields['shortCode'] as String?,
       group: fields['group'] as String,
       groupLabel: readList(fields['groupLabel'], ItemLabelFolder.fromJson),
+      version: fields['version'] as String?,
     );
   }
 
@@ -2939,6 +2949,7 @@ final class ItemLabel {
   final String? shortCode;
   final String group;
   final List<ItemLabelFolder> groupLabel;
+  final String? version;
 
   JsonMap toJson() => {
     'show': show,
@@ -2952,6 +2963,7 @@ final class ItemLabel {
     'shortCode': shortCode,
     'group': group,
     'groupLabel': groupLabel.map((item) => item.toJson()).toList(),
+    'version': version,
   };
 }
 
@@ -3381,6 +3393,7 @@ final class MediaItem {
     required this.episodeNumber,
     required this.episode,
     required this.relativePath,
+    required this.extra,
     required this.container,
     required this.mimeType,
     required this.sizeBytes,
@@ -3403,6 +3416,7 @@ final class MediaItem {
       episodeNumber: fields['episodeNumber'] as int?,
       episode: readNullable(fields['episode'], EpisodeInfo.fromJson),
       relativePath: fields['relativePath'] as String,
+      extra: fields['extra'] as bool,
       container: fields['container'] as String,
       mimeType: fields['mimeType'] as String,
       sizeBytes: fields['sizeBytes'] as int,
@@ -3423,6 +3437,7 @@ final class MediaItem {
   final int? episodeNumber;
   final EpisodeInfo? episode;
   final String relativePath;
+  final bool extra;
   final String container;
   final String mimeType;
   final int sizeBytes;
@@ -3442,6 +3457,7 @@ final class MediaItem {
     'episodeNumber': episodeNumber,
     'episode': episode?.toJson(),
     'relativePath': relativePath,
+    'extra': extra,
     'container': container,
     'mimeType': mimeType,
     'sizeBytes': sizeBytes,
@@ -5033,6 +5049,8 @@ abstract final class Permission {
   static const requestRead = 'request.read';
   static const requestDelete = 'request.delete';
   static const requestAutoApprove = 'request.autoApprove';
+  static const resumeSettingsRead = 'resumeSettings.read';
+  static const resumeSettingsUpdate = 'resumeSettings.update';
   static const serverSetupUpdate = 'serverSetup.update';
   static const serverStatsRead = 'serverStats.read';
   static const sessionCreate = 'session.create';
@@ -5112,6 +5130,8 @@ abstract final class Permission {
     requestRead,
     requestDelete,
     requestAutoApprove,
+    resumeSettingsRead,
+    resumeSettingsUpdate,
     serverSetupUpdate,
     serverStatsRead,
     sessionCreate,
@@ -5192,16 +5212,23 @@ final class PlaybackPreferences {
 }
 
 final class LibraryPreferences {
-  const LibraryPreferences({required this.showSpecials});
+  const LibraryPreferences({
+    required this.showSpecials,
+    required this.nextUpDays,
+  });
 
   factory LibraryPreferences.fromJson(Object? json) {
     final fields = json as JsonMap;
-    return LibraryPreferences(showSpecials: fields['showSpecials'] as bool);
+    return LibraryPreferences(
+      showSpecials: fields['showSpecials'] as bool,
+      nextUpDays: fields['nextUpDays'] as int,
+    );
   }
 
   final bool showSpecials;
+  final int nextUpDays;
 
-  JsonMap toJson() => {'showSpecials': showSpecials};
+  JsonMap toJson() => {'showSpecials': showSpecials, 'nextUpDays': nextUpDays};
 }
 
 final class ProfileSharing {
@@ -6339,6 +6366,8 @@ final class DownloadOffline {
     required this.segments,
     required this.episodes,
     required this.upNextAt,
+    required this.resumeFrom,
+    required this.watchedFrom,
   });
 
   factory DownloadOffline.fromJson(Object? json) {
@@ -6347,17 +6376,23 @@ final class DownloadOffline {
       segments: readList(fields['segments'], MediaSegment.fromJson),
       episodes: readList(fields['episodes'], (value) => value as String),
       upNextAt: (fields['upNextAt'] as num?)?.toDouble(),
+      resumeFrom: (fields['resumeFrom'] as num?)?.toDouble(),
+      watchedFrom: (fields['watchedFrom'] as num?)?.toDouble(),
     );
   }
 
   final List<MediaSegment> segments;
   final List<String> episodes;
   final double? upNextAt;
+  final double? resumeFrom;
+  final double? watchedFrom;
 
   JsonMap toJson() => {
     'segments': segments.map((item) => item.toJson()).toList(),
     'episodes': episodes,
     'upNextAt': upNextAt,
+    'resumeFrom': resumeFrom,
+    'watchedFrom': watchedFrom,
   };
 }
 
@@ -9123,6 +9158,7 @@ final class PlaybackOptions {
     required this.downloads,
     required this.downloadVideoPresets,
     required this.skipSteps,
+    required this.nextUpDays,
     required this.speeds,
     required this.videoCodecs,
     required this.audioCodecs,
@@ -9141,6 +9177,7 @@ final class PlaybackOptions {
         DownloadVideoPreset.fromJson,
       ),
       skipSteps: readList(fields['skipSteps'], (value) => value as int),
+      nextUpDays: readList(fields['nextUpDays'], (value) => value as int),
       speeds: readList(fields['speeds'], (value) => (value as num).toDouble()),
       videoCodecs: readList(fields['videoCodecs'], (value) => value as String),
       audioCodecs: readList(fields['audioCodecs'], (value) => value as String),
@@ -9160,6 +9197,7 @@ final class PlaybackOptions {
   final bool downloads;
   final List<DownloadVideoPreset> downloadVideoPresets;
   final List<int> skipSteps;
+  final List<int> nextUpDays;
   final List<double> speeds;
   final List<String> videoCodecs;
   final List<String> audioCodecs;
@@ -9172,6 +9210,7 @@ final class PlaybackOptions {
     'downloads': downloads,
     'downloadVideoPresets': downloadVideoPresets.map((item) => item.toJson()).toList(),
     'skipSteps': skipSteps,
+    'nextUpDays': nextUpDays,
     'speeds': speeds,
     'videoCodecs': videoCodecs,
     'audioCodecs': audioCodecs,
@@ -9280,6 +9319,33 @@ final class RemoteImage {
     'width': width,
     'height': height,
     'language': language,
+  };
+}
+
+final class ResumeSettings {
+  const ResumeSettings({
+    required this.minPercent,
+    required this.maxPercent,
+    required this.minDurationSeconds,
+  });
+
+  factory ResumeSettings.fromJson(Object? json) {
+    final fields = json as JsonMap;
+    return ResumeSettings(
+      minPercent: (fields['minPercent'] as num).toDouble(),
+      maxPercent: (fields['maxPercent'] as num).toDouble(),
+      minDurationSeconds: fields['minDurationSeconds'] as int,
+    );
+  }
+
+  final double minPercent;
+  final double maxPercent;
+  final int minDurationSeconds;
+
+  JsonMap toJson() => {
+    'minPercent': minPercent,
+    'maxPercent': maxPercent,
+    'minDurationSeconds': minDurationSeconds,
   };
 }
 
@@ -9823,6 +9889,8 @@ final class Title {
     required this.originalLanguage,
     required this.favorite,
     required this.watched,
+    required this.unwatchedCount,
+    required this.itemCount,
     required this.extent,
     required this.originalName,
     required this.tagline,
@@ -9836,7 +9904,7 @@ final class Title {
     required this.studios,
     required this.credits,
     required this.trailers,
-    required this.itemCount,
+    required this.extraCount,
     required this.seasons,
     required this.specials,
     required this.next,
@@ -9859,6 +9927,8 @@ final class Title {
       originalLanguage: fields['originalLanguage'] as String?,
       favorite: fields['favorite'] as bool,
       watched: fields['watched'] as bool,
+      unwatchedCount: fields['unwatchedCount'] as int?,
+      itemCount: fields['itemCount'] as int,
       extent: readNullable(fields['extent'], TitleExtent.fromJson),
       originalName: fields['originalName'] as String?,
       tagline: fields['tagline'] as String?,
@@ -9872,7 +9942,7 @@ final class Title {
       studios: readList(fields['studios'], (value) => value as String),
       credits: readList(fields['credits'], Credit.fromJson),
       trailers: readList(fields['trailers'], Trailer.fromJson),
-      itemCount: fields['itemCount'] as int,
+      extraCount: fields['extraCount'] as int,
       seasons: readList(fields['seasons'], Season.fromJson),
       specials: readNullable(fields['specials'], Season.fromJson),
       next: readNullable(fields['next'], MediaItem.fromJson),
@@ -9893,6 +9963,8 @@ final class Title {
   final String? originalLanguage;
   final bool favorite;
   final bool watched;
+  final int? unwatchedCount;
+  final int itemCount;
   final TitleExtent? extent;
   final String? originalName;
   final String? tagline;
@@ -9906,7 +9978,7 @@ final class Title {
   final List<String> studios;
   final List<Credit> credits;
   final List<Trailer> trailers;
-  final int itemCount;
+  final int extraCount;
   final List<Season> seasons;
   final Season? specials;
   final MediaItem? next;
@@ -9926,6 +9998,8 @@ final class Title {
     'originalLanguage': originalLanguage,
     'favorite': favorite,
     'watched': watched,
+    'unwatchedCount': unwatchedCount,
+    'itemCount': itemCount,
     'extent': extent?.toJson(),
     'originalName': originalName,
     'tagline': tagline,
@@ -9939,7 +10013,7 @@ final class Title {
     'studios': studios,
     'credits': credits.map((item) => item.toJson()).toList(),
     'trailers': trailers.map((item) => item.toJson()).toList(),
-    'itemCount': itemCount,
+    'extraCount': extraCount,
     'seasons': seasons.map((item) => item.toJson()).toList(),
     'specials': specials?.toJson(),
     'next': next?.toJson(),
@@ -11247,18 +11321,23 @@ final class AccountProfileUpdateInputSharing {
 }
 
 final class AccountLibrarySetPreferencesInput {
-  const AccountLibrarySetPreferencesInput({this.showSpecials});
+  const AccountLibrarySetPreferencesInput({this.showSpecials, this.nextUpDays});
 
   factory AccountLibrarySetPreferencesInput.fromJson(Object? json) {
     final fields = json as JsonMap;
     return AccountLibrarySetPreferencesInput(
       showSpecials: fields['showSpecials'] as bool?,
+      nextUpDays: fields['nextUpDays'] as int?,
     );
   }
 
   final bool? showSpecials;
+  final int? nextUpDays;
 
-  JsonMap toJson() => {'showSpecials': ?showSpecials};
+  JsonMap toJson() => {
+    'showSpecials': ?showSpecials,
+    'nextUpDays': ?nextUpDays,
+  };
 }
 
 final class AccountPasskeysRegisterInput {
@@ -11460,18 +11539,23 @@ final class TitlesBrowseInput {
 }
 
 final class TitlesItemsInput {
-  const TitlesItemsInput({this.season});
+  const TitlesItemsInput({this.season, this.extras});
 
   factory TitlesItemsInput.fromJson(Object? json) {
     final fields = json as JsonMap;
     return TitlesItemsInput(
       season: readExplicit(fields, 'season', (value) => value as int),
+      extras: fields['extras'] as bool?,
     );
   }
 
   final Explicit<int>? season;
+  final bool? extras;
 
-  JsonMap toJson() => {if (season case final field?) 'season': field.value};
+  JsonMap toJson() => {
+    if (season case final field?) 'season': field.value,
+    'extras': ?extras,
+  };
 }
 
 final class TitlesIdentifyInput {

@@ -23,6 +23,7 @@ const areas = [
   "oidc",
   "people",
   "requests",
+  "resume",
   "server",
   "settings",
   "stats",

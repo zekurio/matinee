@@ -71,7 +71,19 @@ export const playbackContract = oc.tag("Playback").router({
    * out of `stats.live`, and stops taking one of the account's streams,
    * 45 seconds after its last report, or two minutes when paused, or
    * sooner when its `presence` connection drops and doesn't come back.
-   * Positions near the end mark the file watched.
+   *
+   * Where the report leaves the file follows the server's
+   * `ResumeSettings`, by Jellyfin's rules. A position past the end share
+   * marks the file watched. One between the start and end shares is its
+   * resume point, even one before the point kept: the last report wins.
+   * The closing report (`closed`) of a sitting that played, by its
+   * `playedSeconds`, also decides the rest: a stop up to the start share
+   * leaves nothing to resume, which takes an unfinished file out of
+   * Continue Watching and starts a finished one from the beginning, and a
+   * short file stopped past the start share is watched. Other reports
+   * leave those as they were, so a player's first report, sent before it
+   * reached the resume point it opened at, doesn't clear it, and neither
+   * does closing a sitting that failed to play.
    *
    * Statistics count a report only with `sessionId` and `playedSeconds`.
    * The player makes the id, a UUID per sitting with the file, and sends
@@ -86,6 +98,12 @@ export const playbackContract = oc.tag("Playback").router({
    * out; where the person got to is kept all the same. Stop playing and
    * show the refusal; `playback.start` again is the retry. A session that
    * plays now is never refused, and neither is a closing report.
+   *
+   * The file's own duration decides the shares; `durationSeconds` is
+   * kept only for a file the server couldn't measure. A file with no
+   * known duration keeps its position and is never watched by playing.
+   * A file played to the end marks its other versions watched too, which
+   * leaves them out of Continue Watching.
    */
   report: post("/media/{itemId}/progress", "watchState.update")
     .input(
@@ -112,7 +130,8 @@ export const playbackContract = oc.tag("Playback").router({
    * changes nothing, and one that goes on a session the server already
    * has, which lost its connection, extends it. Plays of files that are
    * gone, and ones that end in the future, are left out. Where the person
-   * got to still goes through `report`.
+   * got to still goes through `report`, though a play that reached the
+   * end marks the file and its other versions watched, as `report` does.
    */
   offline: post("/playback/offline", "watchState.update")
     .input(t.object({ plays: t.array(OfflinePlay).min(1).max(200) }))
@@ -183,11 +202,12 @@ export const playbackContract = oc.tag("Playback").router({
     )
     .output(t.void()),
   /**
-   * Mark a file watched or unwatched by hand. Marking it watched counts in
-   * statistics as a play at `watchedAt`, now if left out, of the runtime
-   * from the resume point on. A file already watched stays as it is.
-   * Unwatched takes back the plays marking added; what the player
-   * recorded stays.
+   * Mark a file watched or unwatched by hand, with its other versions:
+   * the other copies of its episode, or of its movie. An extra is marked
+   * alone. Marking it watched counts in statistics as one play at
+   * `watchedAt`, now if left out, of the runtime from the resume point
+   * on, unless a version is watched already. Unwatched takes back the
+   * plays marking added to any version; what the player recorded stays.
    */
   setWatched: put("/media/{itemId}/watched", "watchState.update")
     .input(
@@ -199,9 +219,10 @@ export const playbackContract = oc.tag("Playback").router({
     )
     .output(t.void()),
   /**
-   * Mark every file of a title watched or unwatched, as `setWatched` does
-   * one. `season` narrows to one season as in `titles.items`; null picks
-   * the files without one.
+   * Mark every file of a title watched or unwatched but its extras, as
+   * `setWatched` does one. Each item counts as one play, on the version
+   * the user played last, else the first. `season` narrows to one season
+   * as in `titles.items`; null picks the files without one.
    */
   setTitleWatched: put("/titles/{titleId}/watched", "watchState.update")
     .input(
@@ -224,9 +245,13 @@ export const homeContract = oc.tag("Home").router({
     .input(t.object({ limit: t.number().int().min(1).max(50).$default(20) }))
     .output(t.array(MediaItem)),
   /**
-   * For each show the user is watching, the episode after the last one
-   * finished, ordered by lastWatchedAt, most recent first. The default is
-   * Home's row.
+   * For each show the user is watching, as Jellyfin's Next Up: the first
+   * episode they haven't watched after the furthest one they have, by
+   * season and then episode. Specials don't count as the furthest, unless
+   * they're all the user watched of the show. Shows come by when the user
+   * last played any of their files, most recent first, and only those
+   * played within the account's `nextUpDays`. A show whose next episode is
+   * started is left to Continue Watching. The default is Home's row.
    */
   nextUp: get("/home/next-up", "watchState.read")
     .input(t.object({ limit: t.number().int().min(1).max(50).$default(20) }))

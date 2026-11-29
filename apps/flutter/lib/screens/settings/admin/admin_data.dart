@@ -56,6 +56,7 @@ final jobsProvider = serverStream((api) => api.admin.jobs.live());
 
 final transcodingProvider = serverQuery((api) => api.admin.transcoding.get());
 final trickplayProvider = serverQuery((api) => api.admin.trickplay.get());
+final resumeProvider = serverQuery((api) => api.admin.resume.get());
 final authSettingsProvider = serverQuery((api) => api.admin.auth.get());
 final brandingProvider = serverQuery((api) => api.admin.branding.get());
 final networkProvider = serverQuery((api) => api.admin.network.get());

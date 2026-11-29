@@ -1,27 +1,11 @@
 import type { WatchedAt } from "@matinee/contracts"
 import { cn } from "@matinee/ui/lib/utils"
 import type { JSX } from "@solidjs/web"
-import {
-  Calendar,
-  CalendarClock,
-  CalendarOff,
-  Check,
-  Clock,
-  Heart,
-} from "lucide"
-import { createSignal, Show } from "solid-js"
+import { Check, Heart } from "lucide"
+import { Show } from "solid-js"
 
-import { useDeferredMenu } from "@/components/deferred-menu"
-import { WatchedDateDialog } from "@/components/watched-date-dialog"
 import { tr } from "@/i18n"
-import { Button, buttonVariants } from "@/kit/button"
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/kit/dropdown-menu"
+import { Button } from "@/kit/button"
 import { Icon } from "@/kit/icon"
 
 /** Something the user can turn on and off, as it should look right now. */
@@ -74,13 +58,14 @@ export function CardScrim() {
  * and without it never do, since a tap on an invisible button would land
  * on it rather than on the card.
  *
- * The check asks when, as the menus do. Once watched, it marks unwatched
- * at once. The menus and the date dialog mount when first needed.
+ * The check marks it watched now, or unwatched, at once; another time is
+ * in the "⋯" menu. The menu mounts when first needed.
  */
 export function CardActions(props: {
   /** Names the movie, show, or episode for screen readers. */
   name: string
-  watched: WatchedState
+  /** None for what has nothing to mark, like a title of only extras. */
+  watched: WatchedState | null
   /** None for what can't be a favorite. */
   favorite: Toggle | null
   /** The card's "⋯" menu, in the card look. */
@@ -89,8 +74,6 @@ export function CardActions(props: {
   touch?: boolean
   class?: string
 }) {
-  // Null until "Other date" is first picked, so the dialog mounts then.
-  const [picking, setPicking] = createSignal<boolean | null>(null)
   return (
     <div
       class={cn(
@@ -101,26 +84,37 @@ export function CardActions(props: {
         props.class,
       )}
     >
-      <Show
-        when={props.watched.on()}
-        fallback={
-          <WatchedMenu
-            name={props.name}
-            watched={props.watched}
-            onPickDate={() => setPicking(true)}
-          />
-        }
-      >
-        <Button
-          variant="ghost"
-          size="icon"
-          aria-label={tr("media.markNamedUnwatched", { name: props.name })}
-          title={tr("media.markUnwatched")}
-          onClick={() => props.watched.mark(false)}
-          class={cn(cardIconButton, "text-primary hover:text-primary")}
-        >
-          <Icon icon={Check} class="size-6" stroke-width={3} />
-        </Button>
+      <Show when={props.watched}>
+        {(watched) => (
+          <Show
+            when={watched().on()}
+            fallback={
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label={tr("media.markNamedWatched", { name: props.name })}
+                title={tr("media.markWatched")}
+                onClick={() => watched().mark(true)}
+                class={cardIconButton}
+              >
+                <Icon icon={Check} class="size-6" />
+              </Button>
+            }
+          >
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label={tr("media.markNamedUnwatched", {
+                name: props.name,
+              })}
+              title={tr("media.markUnwatched")}
+              onClick={() => watched().mark(false)}
+              class={cn(cardIconButton, "text-primary hover:text-primary")}
+            >
+              <Icon icon={Check} class="size-6" stroke-width={3} />
+            </Button>
+          </Show>
+        )}
       </Show>
       <Show when={props.favorite}>
         {(favorite) => (
@@ -153,82 +147,6 @@ export function CardActions(props: {
         )}
       </Show>
       {props.menu}
-      <Show when={picking() !== null}>
-        <WatchedDateDialog
-          open={picking() ?? false}
-          onOpenChange={setPicking}
-          onPick={(watchedAt) => props.watched.mark(true, watchedAt)}
-        />
-      </Show>
     </div>
-  )
-}
-
-/**
- * The unwatched check, which asks when. It mounts its menu when reached,
- * and from scratch each time the card is unwatched again.
- */
-function WatchedMenu(props: {
-  name: string
-  watched: WatchedState
-  onPickDate: () => void
-}) {
-  const deferred = useDeferredMenu()
-  const label = () => tr("media.markNamedWatched", { name: props.name })
-  const mark = (watchedAt?: WatchedAt) => props.watched.mark(true, watchedAt)
-  return (
-    <Show
-      when={deferred.mounted()}
-      fallback={
-        <Button
-          variant="ghost"
-          size="icon"
-          aria-label={label()}
-          title={tr("media.markWatched")}
-          class={cardIconButton}
-          aria-haspopup={deferred.bare["aria-haspopup"]}
-          aria-expanded="false"
-          onPointerEnter={deferred.bare.onPointerEnter}
-          onFocus={deferred.bare.onFocus}
-          onClick={deferred.bare.onClick}
-        >
-          <Icon icon={Check} class="size-6" />
-        </Button>
-      }
-    >
-      <DropdownMenu defaultOpen={deferred.defaultOpen()}>
-        <DropdownMenuTrigger
-          ref={deferred.focusRef}
-          aria-label={label()}
-          title={tr("media.markWatched")}
-          class={cn(
-            buttonVariants({ variant: "ghost", size: "icon" }),
-            cardIconButton,
-          )}
-        >
-          <Icon icon={Check} class="size-6" />
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" sideOffset={4} class="min-w-44">
-          <DropdownMenuGroup aria-label={tr("media.markWatched")}>
-            <DropdownMenuItem onSelect={() => mark()}>
-              <Icon icon={Clock} />
-              {tr("media.watchedAt.now")}
-            </DropdownMenuItem>
-            <DropdownMenuItem onSelect={() => mark("released")}>
-              <Icon icon={Calendar} />
-              {tr("media.watchedAt.released")}
-            </DropdownMenuItem>
-            <DropdownMenuItem onSelect={() => props.onPickDate()}>
-              <Icon icon={CalendarClock} />
-              {tr("media.watchedAt.other")}
-            </DropdownMenuItem>
-            <DropdownMenuItem onSelect={() => mark("unknown")}>
-              <Icon icon={CalendarOff} />
-              {tr("media.watchedAt.unknown")}
-            </DropdownMenuItem>
-          </DropdownMenuGroup>
-        </DropdownMenuContent>
-      </DropdownMenu>
-    </Show>
   )
 }

@@ -166,20 +166,25 @@ export function SelectField<Values extends object, T extends string>(
 type InputRowProps = Omit<ComponentProps<typeof Input>, "id" | "title"> & {
   title: string
   layout?: "split" | "stack"
+  /** Under the name, on what the setting does. */
+  hint?: JSX.Element
   /** Under the row, such as a note on what changing it does. */
   footer?: JSX.Element
 }
 
 /** A row whose control is an input; the rest of the props go to it. */
 export function InputRow(props: InputRowProps) {
-  const input = omit(props, "title", "layout", "footer")
+  const input = omit(props, "title", "layout", "hint", "footer")
   return (
     <SettingRow
       title={props.title}
       layout={props.layout ?? "split"}
+      hint={props.hint}
       footer={props.footer}
     >
-      {(ids) => <Input id={ids.controlId} {...input} />}
+      {(ids) => (
+        <Input id={ids.controlId} aria-describedby={ids.hintId} {...input} />
+      )}
     </SettingRow>
   )
 }

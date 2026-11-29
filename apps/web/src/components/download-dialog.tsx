@@ -107,13 +107,14 @@ export function DownloadDialog(props: {
 }
 
 /**
- * Save every file of a show, or of one of its seasons, as it is. A
+ * Save every file of a show, or of one of its seasons, as it is, without
+ * the show's extras, which `titles.items` leaves out. A
  * version made for this device stays one file at a time, since the server
  * makes each while the browser saves it.
  */
 export function DownloadFilesDialog(props: {
   title: TitleSummary
-  /** As in `titles.items`: one season, null for the files without one. Unset is every file. */
+  /** As in `titles.items`: one season, null for the files without one. Unset is every season. */
   season?: number | null | undefined
   /** The show or season, for the title. */
   name: string

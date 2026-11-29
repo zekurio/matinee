@@ -69,6 +69,19 @@ void main() {
       expect(user?.permissions, isEmpty);
     });
 
+    test('from before days in Next Up reads with the default', () {
+      final json = userJson('ada');
+      final old = {
+        ...json,
+        'library': {'showSpecials': false},
+      };
+      final user = decodeUser(jsonEncode(old));
+
+      expect(user?.username, 'ada');
+      expect(user?.library.showSpecials, isFalse);
+      expect(user?.library.nextUpDays, 365);
+    });
+
     test('that lacks anything else still reads as none', () {
       final broken = {...userJson('ada')}
         ..remove('permissions')

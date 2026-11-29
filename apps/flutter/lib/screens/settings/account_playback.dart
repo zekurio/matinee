@@ -92,6 +92,43 @@ Future<void> saveShowSpecials(
   }
 }
 
+/// Saves how many days a show not played stays in Next Up, 0 for no limit,
+/// which the server applies to Next Up.
+Future<void> saveNextUpDays(WidgetRef ref, AppLocalizations l, int days) async {
+  final api = ref.read(apiProvider);
+  final toasts = ref.read(toastProvider);
+  final session = ref.read(sessionProvider.notifier);
+  try {
+    if (api == null) throw StateError('signed out');
+    session.updateUser(
+      await api.account.library.setPreferences(nextUpDays: days),
+    );
+  } on Object catch (error) {
+    unawaited(
+      toasts.show(
+        l.playbackNextUpDaysFailed,
+        description: describeFailure(l, error),
+        kind: ToastKind.error,
+      ),
+    );
+  }
+}
+
+/// The days in Next Up to offer, each with its label: the server's choices,
+/// with [current] too when it isn't one, fewest first and no limit, 0, last.
+List<(int, String)> nextUpDayChoices(
+  AppLocalizations l,
+  PlaybackOptions? options,
+  int current,
+) {
+  final days = {...?options?.nextUpDays, current};
+  final limited = days.where((day) => day > 0).toList()..sort();
+  return [
+    for (final day in limited) (day, l.playbackNextUpDaysOption(day)),
+    if (days.contains(0)) (0, l.playbackNextUpDaysUnlimited),
+  ];
+}
+
 /// The skip lengths to offer, [current] among them when it isn't a step.
 List<int> skipChoices(PlaybackOptions? options, int current) =>
     {...?options?.skipSteps, current}.toList()..sort();

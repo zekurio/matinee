@@ -53,6 +53,11 @@ export default {
   "settings.section.trickplay.description": "Vorschaubilder auf der Zeitleiste",
   "settings.section.trickplay.keywords":
     "Zeitleiste, Spulen, Vorschaubilder, Thumbnails, Keyframes, Intervall",
+  "settings.section.resume.label": "Fortsetzen",
+  "settings.section.resume.description":
+    "Wann Videos fortgesetzt werden und als gesehen gelten",
+  "settings.section.resume.keywords":
+    "Weiterschauen, Fortsetzungspunkt, Gesehen, Abgespielt, Anteil, Minimum, Maximum, Kurze Videos",
   "settings.section.network.label": "Netzwerk",
   "settings.section.network.description":
     "Lokale Netzwerke, Proxys und Upload-Geschwindigkeit",

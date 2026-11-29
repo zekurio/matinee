@@ -58,8 +58,7 @@ class SeasonPosterCard extends StatelessWidget {
     final l = AppLocalizations.of(context);
     final art = season.poster ?? title.images.poster;
     final number = season.number;
-    final watched =
-        season.itemCount > 0 && season.watchedCount >= season.itemCount;
+    final watched = seasonCountedWatched(season);
     return PosterCard(
       name: title.name,
       detail: seasonName(number, l),
@@ -67,6 +66,9 @@ class SeasonPosterCard extends StatelessWidget {
       art: art == null ? null : Picture([ArtSource(art)]),
       artCovers: art?.placeholder != null,
       watchedLabel: watched ? l.mediaWatched : null,
+      badge: watched
+          ? null
+          : unwatchedBadge(context, season.itemCount - season.watchedCount),
       onPressed: () => context.push(seasonRoute(title.id, number)),
       onLongPress: () => showActions(context, SeasonActions(title, season)),
       longPressLabel: l.titleMoreActions,

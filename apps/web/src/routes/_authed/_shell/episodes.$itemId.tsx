@@ -322,6 +322,7 @@ function EpisodeHeader(props: { item: MediaItem }) {
             name: label().title,
           }}
           look="page"
+          watched={marked}
           here
         />
       </div>

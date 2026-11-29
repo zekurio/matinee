@@ -20,7 +20,7 @@ import { lookupProvider, scoresProvider } from "../catalog/cache"
 import { db } from "../db"
 import { ShownError } from "../errors"
 import { defineQueue } from "../jobs/queue"
-import { reattachWatchState } from "../library/detached"
+import { reattachFavorites, reattachWatchState } from "../library/detached"
 import { localName } from "../library/titles"
 import { log } from "../log"
 import { queueArtwork, saveArtwork } from "../media/artwork"
@@ -476,6 +476,8 @@ async function refreshTitle(
   await save(row, source.id, filled, local.ids)
   // Files that replaced others take back what users had on those.
   await reattachWatchState(eq(mediaItem.titleId, row.id))
+  // And the title takes back the favorites of one that went.
+  await reattachFavorites(eq(title.id, row.id))
   libraryChanged(row.libraryId)
 }
 

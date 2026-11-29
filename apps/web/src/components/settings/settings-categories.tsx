@@ -3,6 +3,7 @@ import type { QueryClient } from "@tanstack/solid-query"
 import {
   Film,
   GalleryHorizontalEnd,
+  History,
   Inbox,
   KeyRound,
   LibraryBig,
@@ -33,6 +34,7 @@ import { LibrariesPanel } from "./libraries-panel"
 import { NetworkPanel } from "./network-panel"
 import { PlaybackPanel } from "./playback-panel"
 import { RequestsPanel } from "./requests-panel"
+import { ResumePanel } from "./resume-panel"
 import { TranscodingPanel } from "./transcoding-panel"
 import { TrickplayPanel } from "./trickplay-panel"
 import { UsersPanel } from "./users-panel"
@@ -182,6 +184,15 @@ const SECTIONS: SectionEntry[] = [
     Panel: TrickplayPanel,
     prefetch: (queryClient) =>
       void queryClient.prefetchQuery(orpc.admin.trickplay.get.queryOptions()),
+  },
+  {
+    id: "resume",
+    group: "admin",
+    needsAll: ["resumeSettings.read", "resumeSettings.update"],
+    icon: History,
+    Panel: ResumePanel,
+    prefetch: (queryClient) =>
+      void queryClient.prefetchQuery(orpc.admin.resume.get.queryOptions()),
   },
   {
     id: "jobs",

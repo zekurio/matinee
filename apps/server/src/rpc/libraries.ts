@@ -32,7 +32,7 @@ import {
   visibleLibraries,
 } from "../access/visible"
 import { db } from "../db"
-import { detachWatchState } from "../library/detached"
+import { detachFavorites, detachWatchState } from "../library/detached"
 import { isScanning, scanLibrary } from "../library/scanner"
 import { watchLibraries } from "../library/watcher"
 import { placeholders, toArtwork } from "../media/artwork"
@@ -263,6 +263,7 @@ export const libraries = {
       // ACCESS: the files of the library checked above. What users had
       // on them waits for the files to come back in another library.
       await detachWatchState(tx, eq(mediaItem.libraryId, input.id))
+      await detachFavorites(tx, eq(title.libraryId, input.id))
       return tx
         .delete(library)
         .where(eq(library.id, input.id))

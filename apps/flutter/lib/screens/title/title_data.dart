@@ -21,9 +21,16 @@ final seasonItemsProvider = serverQueryFamily(
 );
 
 /// A movie's files, best first as the server orders them, for the picker
-/// a movie with more than one has.
+/// a movie with more than one has. Its versions: the server leaves its
+/// extras out.
 final movieFilesProvider = serverQueryFamily(
   (api, String titleId) => api.titleItems(titleId),
+);
+
+/// A title's extras, its trailers, featurettes, and the like, for the
+/// Extras section after the rest of its page. No season's files hold them.
+final titleExtrasProvider = serverQueryFamily(
+  (api, String titleId) => api.titles.items(titleId, extras: true),
 );
 
 /// The tracks a file holds as the server lists them for the player, with
@@ -82,10 +89,6 @@ MediaItem? seasonNext(List<MediaItem>? items, MediaItem? showNext) {
   }
   return items.first;
 }
-
-/// Every episode of the season is watched.
-bool seasonWatched(List<MediaItem>? items) =>
-    items != null && items.isNotEmpty && items.every(isWatched);
 
 /// A show's page leads with the episode up next: one not finished, of a
 /// show with more than one season.

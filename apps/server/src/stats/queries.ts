@@ -29,7 +29,7 @@ import { activityOf, bucketsOf, dated, knownZone, scopeOf } from "./range"
 import { watchScaleTop } from "./scale"
 import { methodsOf, namedCounts, transcodingOf, usersOf } from "./server"
 import { runningStreams } from "./sessions"
-import { isPlay, playCount, watchedSum } from "./sql"
+import { finishedEpisodes, isPlay, playCount, watchedSum } from "./sql"
 
 const TOP_TITLES = 10
 const TOP_GENRES = 8
@@ -75,10 +75,7 @@ async function totalsOf(where: SQL | undefined) {
         sql<number>`count(distinct ${playbackSession.titleId}) filter (where ${playbackSession.completed} and ${kind} = 'movie')`.mapWith(
           Number,
         ),
-      episodes:
-        sql<number>`count(distinct ${playbackSession.mediaItemId}) filter (where ${playbackSession.completed} and ${kind} = 'show')`.mapWith(
-          Number,
-        ),
+      episodes: finishedEpisodes(),
       shows:
         sql<number>`count(distinct ${playbackSession.titleId}) filter (where ${isPlay} and ${kind} = 'show')`.mapWith(
           Number,

@@ -141,6 +141,10 @@ export const PERMISSIONS = [
   "request.delete",
   "request.autoApprove",
 
+  /** When a stop leaves a resume point and when it counts as watched. */
+  "resumeSettings.read",
+  "resumeSettings.update",
+
   "serverSetup.update",
 
   /** Everyone's watch time, and who is watching now. */

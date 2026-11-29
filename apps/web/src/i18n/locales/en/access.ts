@@ -91,7 +91,7 @@ export default defineMessages("access", {
     "Accounts, access groups, invites, and who's watching.",
   "access.area.server": "Server settings",
   "access.area.server.hint":
-    "Transcoding, trickplay, network, branding, and the jobs.",
+    "Transcoding, trickplay, resume, network, branding, and the jobs.",
   "access.level.none": "None",
   "access.level.view": "View",
   "access.level.manage": "Manage",
@@ -149,6 +149,7 @@ export default defineMessages("access", {
   "access.permission.recommendation": "Recommendations.",
   "access.permission.request":
     "The account's own requests. With autoApprove they're added without an approval.",
+  "access.permission.resumeSettings": "Resume settings.",
   "access.permission.serverSetup": "Finishing the server's setup.",
   "access.permission.serverStats":
     "Everyone's watch time, and who is watching now.",

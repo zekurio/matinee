@@ -99,9 +99,20 @@ class _SeasonScreenState extends ConsumerState<SeasonScreen> with PendingMarks {
     final number = season.number;
     final summary = title.summary;
     final next = seasonNext(items, title.next);
-    final watched = marked('watched', items, seasonWatched(items));
+    // By the season's counts: a mark holds until the title comes back
+    // with new ones.
+    final counted = seasonCountedWatched(season);
+    final watched = marked('watched', season, counted);
+    final watchedCount = watched == counted
+        ? season.watchedCount
+        : (watched ? season.itemCount : 0);
     final favorite = marked('favorite', title, season.favorite);
-    final more = SeasonActions(summary, season, here: true);
+    final more = SeasonActions(
+      summary,
+      season,
+      here: true,
+      watchedPending: pendingFor('watched', season),
+    );
     final backdrop = title.images.backdrop;
     final up = Routes.title(title.id);
     final gaps = watchShowGaps(ref, title);
@@ -157,10 +168,10 @@ class _SeasonScreenState extends ConsumerState<SeasonScreen> with PendingMarks {
                           facts: [
                             ?season.firstAired?.substring(0, 4),
                             l.mediaEpisodeCount(season.itemCount),
-                            if (season.watchedCount >= season.itemCount)
+                            if (watchedCount >= season.itemCount)
                               l.webTitleSeasonWatched
-                            else if (season.watchedCount > 0)
-                              l.titleSeasonWatchedCount(season.watchedCount),
+                            else if (watchedCount > 0)
+                              l.titleSeasonWatchedCount(watchedCount),
                           ],
                           contentRating: title.contentRating,
                           rating: season.rating,
@@ -189,33 +200,38 @@ class _SeasonScreenState extends ConsumerState<SeasonScreen> with PendingMarks {
         ActionRow(
           play: next,
           watched: watched,
-          onWatched: () => toggleWatched(
-            context,
-            watched: watched,
-            name: l.titleSeasonOf(title.name, name),
-            send: (api, to, at) =>
-                MediaMarks.season(api, title.id, number, watched: to, at: at),
-            pending: items == null ? null : pendingFor('watched', items),
-            askUnwatched: askSeasonUnwatched(
-              title.name,
-              name,
-              count: season.itemCount,
+          onWatched: () => once(
+            'watched',
+            () => toggleWatched(
+              context,
+              watched: watched,
+              send: (api, to) =>
+                  MediaMarks.season(api, title.id, number, watched: to),
+              pending: pendingFor('watched', season),
+              askUnwatched: askSeasonUnwatched(
+                title.name,
+                name,
+                count: season.itemCount,
+              ),
             ),
           ),
           favorite: favorite,
           // The files without a season number aren't a season to mark.
           onFavorite: number == null
               ? null
-              : () => toggleFavorite(
-                  context,
-                  favorite: favorite,
-                  send: (api, to) => MediaMarks.favoriteSeason(
-                    api,
-                    title.id,
-                    number,
-                    favorite: to,
+              : () => once(
+                  'favorite',
+                  () => toggleFavorite(
+                    context,
+                    favorite: favorite,
+                    send: (api, to) => MediaMarks.favoriteSeason(
+                      api,
+                      title.id,
+                      number,
+                      favorite: to,
+                    ),
+                    pending: pendingFor('favorite', title),
                   ),
-                  pending: pendingFor('favorite', title),
                 ),
           onMore: hasActionsFor(ref, more)
               ? () => showActions(context, more)

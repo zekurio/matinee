@@ -1,7 +1,7 @@
 import type { Credit, Title } from "@matinee/contracts"
 import { credit, library, mediaItem, title, type TitleRow } from "@matinee/db"
 import { ORPCError } from "@orpc/server"
-import { and, asc, count, eq } from "drizzle-orm"
+import { and, asc, count, eq, sql } from "drizzle-orm"
 
 import { libraryFor, type Seer, titleFor } from "../access/visible"
 import type { SessionUser } from "../auth/session"
@@ -12,7 +12,6 @@ import {
   episodeOrder,
   inSeason,
   nextItem,
-  notSpecial,
   publicItems,
   titleArtwork,
   toSummaries,
@@ -20,6 +19,7 @@ import {
   viewerStates,
 } from "../media/items"
 import { seasonsByTitle } from "../media/seasons"
+import { inVersionOrder } from "../media/versions"
 import { METADATA_LANGUAGES } from "../metadata/languages"
 import { refreshTitleNow, sourceFor } from "../metadata/refresh"
 import { providerList } from "../metadata/sources"
@@ -60,37 +60,57 @@ async function creditsOf(row: TitleRow): Promise<Credit[]> {
   }))
 }
 
+/** How many extras the title has, and whether it has a file that isn't one. */
+async function fileKinds(
+  titleId: string,
+): Promise<{ extras: number; feature: boolean }> {
+  // ACCESS: Reads files of the visible title passed to toTitle.
+  const [found] = await db
+    .select({
+      extras: sql<number>`count(*) filter (where ${mediaItem.extra})`.mapWith(
+        Number,
+      ),
+      feature: sql<boolean>`coalesce(bool_or(not ${mediaItem.extra}), false)`,
+    })
+    .from(mediaItem)
+    .where(eq(mediaItem.titleId, titleId))
+  return { extras: found?.extras ?? 0, feature: found?.feature ?? false }
+}
+
 /**
  * What Play should start: the file the user is in the middle of, else the
  * first unwatched one after the last they finished, else the first.
  */
 async function toTitle(row: TitleRow, viewer: SessionUser): Promise<Title> {
   const userId = viewer.id
-  const [all, next, credits, states, art] = await Promise.all([
+  const [all, files, next, credits, states, art] = await Promise.all([
     row.kind === "show"
       ? seasonsByTitle([row.id], userId).then((by) => by.get(row.id) ?? [])
       : [],
+    fileKinds(row.id),
     nextItem(row, viewer),
     creditsOf(row),
     viewerStates([row.id], userId),
     placeholders(titleArtwork(row)),
   ])
   // Hidden specials leave the list, unless they're all the show has.
+  // Extras are in no season, so a show of specials and extras keeps them.
   const hidden =
     !viewer.showSpecials && all.some((season) => season.number !== 0)
       ? (all.find((season) => season.number === 0) ?? null)
       : null
   const seasons = hidden ? all.filter((season) => season !== hidden) : all
-  // ACCESS: Count files of the visible title passed to toTitle.
-  const [total] = await db
-    .select({ n: count() })
-    .from(mediaItem)
-    .where(and(eq(mediaItem.titleId, row.id), hidden ? notSpecial : undefined))
   const summary = toSummary(row, art, states)
   const numbered = seasons.filter(
     (season) => season.number !== null && season.number > 0,
   ).length
-  const files = total?.n ?? 0
+  // A show's items are its seasons'; a movie's files are versions of one.
+  const items =
+    row.kind === "show"
+      ? seasons.reduce((sum, season) => sum + season.itemCount, 0)
+      : files.feature
+        ? 1
+        : 0
   const seconds = next?.durationSeconds
   return {
     ...summary,
@@ -101,7 +121,7 @@ async function toTitle(row: TitleRow, viewer: SessionUser): Promise<Title> {
       row.kind === "show"
         ? numbered > 1
           ? { unit: "seasons", count: numbered }
-          : { unit: "episodes", count: files }
+          : { unit: "episodes", count: items }
         : null,
     originalName: row.originalName,
     tagline: row.tagline,
@@ -119,7 +139,8 @@ async function toTitle(row: TitleRow, viewer: SessionUser): Promise<Title> {
       name: trailer.name,
       language: trailer.language,
     })),
-    itemCount: files,
+    itemCount: items,
+    extraCount: files.extras,
     seasons,
     specials: hidden,
     next,
@@ -265,9 +286,16 @@ export const titles = {
     const rows = await db
       .select()
       .from(mediaItem)
-      .where(and(eq(mediaItem.titleId, row.id), inSeason(input.season)))
+      .where(
+        and(
+          eq(mediaItem.titleId, row.id),
+          eq(mediaItem.extra, input.extras),
+          input.extras ? undefined : inSeason(input.season),
+        ),
+      )
       .orderBy(...episodeOrder)
-    return publicItems(rows, context.user.id)
+    // A movie's versions come best first, as Play picks them.
+    return publicItems(inVersionOrder(rows, row.kind), context.user.id)
   }),
 
   findMatches: authed.titles.findMatches.handler(async ({ context, input }) => {

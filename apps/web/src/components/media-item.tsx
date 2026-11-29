@@ -84,6 +84,26 @@ export function WatchedBadge(props: { class?: string }) {
 }
 
 /**
+ * How many episodes of a show or season are left to watch, in the corner
+ * of its poster where the check goes once none are, as Jellyfin's posters
+ * count them: up to 99, then "99+". It only says; it's no button.
+ */
+export function UnwatchedBadge(props: { count: number; class?: string }) {
+  return (
+    <span
+      role="img"
+      aria-label={tr("title.unwatchedCount", { count: props.count })}
+      class={cn(
+        "bg-primary text-primary-foreground text-11px grid h-5 min-w-5 place-items-center rounded-full px-1.5 leading-none font-semibold shadow-sm",
+        props.class,
+      )}
+    >
+      {props.count > 99 ? "99+" : props.count}
+    </span>
+  )
+}
+
+/**
  * The 16:9 slot for a file or title: the best image that loads over its
  * tone, or a film icon when none does, with how far the person is along
  * the bottom. `children` go over the picture.
@@ -174,7 +194,8 @@ export function CardText(props: {
 
 /**
  * A link to a file's own page: the title's page for a movie, the episode
- * page for anything else.
+ * page for anything else. An extra has no page of its own to speak of, so
+ * it plays, as Jellyfin's special features do.
  */
 export function ItemLink(
   props: ParentProps<{
@@ -182,6 +203,35 @@ export function ItemLink(
     class?: string
     label?: string
     /** For a second link to the same page, such as a picture beside its name. */
+    hidden?: boolean
+  }>,
+) {
+  return (
+    <Show
+      when={!props.item.extra}
+      fallback={
+        <Link
+          to="/watch/$itemId"
+          params={{ itemId: props.item.id }}
+          title={props.label}
+          class={props.class}
+          tabindex={props.hidden ? -1 : undefined}
+          aria-hidden={props.hidden ? "true" : undefined}
+        >
+          {props.children}
+        </Link>
+      }
+    >
+      <PageLink {...props} />
+    </Show>
+  )
+}
+
+function PageLink(
+  props: ParentProps<{
+    item: MediaItem
+    class?: string
+    label?: string
     hidden?: boolean
   }>,
 ) {
@@ -386,6 +436,7 @@ export function EpisodeCard(props: {
             <ActionsMenu
               target={{ kind: "item", item: props.item, name: name() }}
               look="card"
+              watched={watched}
             />
           }
           touch
@@ -598,7 +649,8 @@ function CardLink(
 
 /**
  * A movie or show by its poster: the 2:3 poster, name, and year, or
- * `detail` in its place. A check marks it watched. On the poster, Play
+ * `detail` in its place. A check marks it watched, and a show not yet
+ * watched counts the episodes left instead. On the poster, Play
  * starts `play`, or what the title's page would, and its corner holds the
  * watched, favorite, and "⋯" controls. `poster` and `to` swap in another
  * picture and page, like a season's.
@@ -620,6 +672,9 @@ export function PosterCard(props: {
   const name = () => props.label ?? props.title.name
   const watched = useTitleWatched(() => props.title)
   const favorite = useTitleFavorite(() => props.title)
+  // A title of nothing but extras has nothing to mark or play. A copy
+  // without the count has items.
+  const empty = () => props.title.itemCount === 0
   return (
     <div class="group/card relative">
       <CardLink
@@ -649,7 +704,12 @@ export function PosterCard(props: {
         <Show
           when={props.play}
           fallback={
-            <TitlePlayButton title={props.title} class="pointer-events-auto" />
+            <Show when={!empty()}>
+              <TitlePlayButton
+                title={props.title}
+                class="pointer-events-auto"
+              />
+            </Show>
           }
         >
           {(item) => (
@@ -660,17 +720,30 @@ export function PosterCard(props: {
             />
           )}
         </Show>
-        <Show when={watched.on()}>
+        <Show
+          when={watched.on()}
+          fallback={
+            <Show when={watched.left()}>
+              {(left) => (
+                <UnwatchedBadge
+                  count={left()}
+                  class="absolute top-1.5 right-1.5"
+                />
+              )}
+            </Show>
+          }
+        >
           <WatchedBadge class="absolute top-1.5 right-1.5" />
         </Show>
         <CardActions
           name={name()}
-          watched={watched}
+          watched={empty() ? null : watched}
           favorite={favorite}
           menu={
             <ActionsMenu
               target={{ kind: "title", title: props.title, file: props.play }}
               look="card"
+              watched={empty() ? undefined : watched}
               dismiss={props.dismiss}
             />
           }
@@ -834,6 +907,7 @@ export function EpisodeRow(props: { item: MediaItem; featured?: boolean }) {
             <ActionsMenu
               target={{ kind: "item", item: props.item, name: name() }}
               look="card"
+              watched={watched}
             />
           }
           touch={props.featured}
@@ -994,6 +1068,7 @@ export function EpisodeDetail(props: {
 /**
  * A season of a show in a row of posters: the season's poster, or the
  * show's, the show's name over the season's, opening the season's page.
+ * Its corner counts the episodes left, or holds the check once none are.
  * Its icons mark the season watched or a favorite.
  */
 export function SeasonPosterCard(props: {
@@ -1003,7 +1078,6 @@ export function SeasonPosterCard(props: {
   const watched = useSeasonWatched(
     () => props.title,
     () => props.season,
-    () => undefined,
   )
   const favorite = useSeasonFavorite(
     () => props.title,
@@ -1035,11 +1109,21 @@ export function SeasonPosterCard(props: {
         />
       </Link>
       <div class="pointer-events-none absolute inset-x-0 top-0 aspect-[2/3]">
-        <UnwatchBadge
-          name={name()}
-          watched={watched}
-          class="pointer-events-auto absolute top-1.5 right-1.5"
-        />
+        <Show
+          when={watched.on()}
+          fallback={
+            <UnwatchedBadge
+              count={watched.left()}
+              class="absolute top-1.5 right-1.5"
+            />
+          }
+        >
+          <UnwatchBadge
+            name={name()}
+            watched={watched}
+            class="pointer-events-auto absolute top-1.5 right-1.5"
+          />
+        </Show>
         <CardActions
           name={name()}
           watched={watched}
@@ -1052,6 +1136,7 @@ export function SeasonPosterCard(props: {
                 season: props.season,
               }}
               look="card"
+              watched={watched}
             />
           }
           class="pointer-events-auto absolute right-1 bottom-1"

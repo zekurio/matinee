@@ -1,9 +1,14 @@
-import type { FeaturedTitle } from "@matinee/contracts"
-import { mediaItem, title, type TitleRow, watchProgress } from "@matinee/db"
+import type { FeaturedTitle, TitleKind } from "@matinee/contracts"
+import {
+  mediaItem,
+  type MediaItemRow,
+  title,
+  type TitleRow,
+  watchProgress,
+} from "@matinee/db"
 import {
   and,
   asc,
-  count,
   desc,
   eq,
   gt,
@@ -14,10 +19,12 @@ import {
   lt,
   max,
   ne,
+  not,
   or,
   type SQL,
   sql,
 } from "drizzle-orm"
+import { alias } from "drizzle-orm/pg-core"
 
 import type { Viewer } from "../access/viewer"
 import {
@@ -28,19 +35,34 @@ import {
   visibleItems,
   visibleTitles,
 } from "../access/visible"
+import type { Tx } from "../auth/users"
 import { anyOf, arg, db } from "../db"
 import { releaseSession } from "../media/hls"
 import {
   episodeOrder,
   inSeason,
   nextItem,
+  preferredVersion,
   publicItems,
-  reverseEpisodeOrder,
   shownFilesArg,
 } from "../media/items"
+import { nextUpSince } from "../media/next-up"
 import { playbackOptions } from "../media/playback-options"
+import { resumeDecision } from "../media/resume-rules"
+import { resumeSettings } from "../media/resume-settings"
 import { rememberedTracks, savePick } from "../media/track-picks"
-import { markUnwatched, markWatched } from "../media/watched"
+import {
+  inVersionOrder,
+  itemKeySql,
+  sameItem,
+  versionsOf,
+} from "../media/versions"
+import {
+  completeFiles,
+  markUnwatched,
+  markWatched,
+  withWatchLock,
+} from "../media/watched"
 import { events } from "../realtime/events"
 import { follow } from "../realtime/follow"
 import { streamsBusy } from "../stats/live"
@@ -53,30 +75,71 @@ import { seekPlayback, startPlayback } from "./playback-start"
 // Titles rated at least this, out of 10, can be featured on Home.
 const FEATURED_MIN_RATING = 7.5
 
-// Past this share of the runtime, a file counts as watched.
-const WATCHED_RATIO = 0.92
 // How far ahead of the server a phone's clock may be, and how old a play
 // may be, for `playback.offline`.
 const CLOCK_SKEW_MS = 5 * 60_000
 const OFFLINE_MAX_AGE_MS = 365 * 24 * 3_600_000
-// Below this, a start doesn't count, so stray clicks stay out of
-// "continue watching". Short clips use a share of their length instead.
-const RESUME_MIN_SECONDS = 30
 
-function resumeThreshold(duration: number | null): number {
-  return duration
-    ? Math.min(RESUME_MIN_SECONDS, duration * 0.1)
-    : RESUME_MIN_SECONDS
+/** The kind of the file's title, which tells what its versions are. */
+async function kindOf(item: MediaItemRow): Promise<TitleKind | null> {
+  if (!item.titleId) return null
+  // ACCESS: The parent title of a visible file.
+  const [row] = await db
+    .select({ kind: title.kind })
+    .from(title)
+    .where(eq(title.id, item.titleId))
+  return row?.kind ?? null
+}
+
+/**
+ * The file was played to the end at `at`: its other versions count as
+ * watched too, and leave Continue Watching, as Jellyfin's played state
+ * carries over. With `self`, the file itself as well. In `tx`, which holds
+ * the user's watch lock.
+ */
+async function completeVersions(
+  tx: Tx,
+  userId: string,
+  item: MediaItemRow,
+  at: Date,
+  self: boolean,
+): Promise<void> {
+  const versions = versionsOf(item, await kindOf(item))
+  await completeFiles(
+    tx,
+    userId,
+    self ? versions : and(versions, ne(mediaItem.id, item.id)),
+    at,
+  )
+}
+
+/**
+ * The runtime that decides when a file counts as watched: the server's,
+ * so one player can't decide it for everyone, else the one `reported`.
+ * The reported one is kept for a file the server couldn't measure.
+ */
+async function watchedDuration(
+  item: MediaItemRow,
+  reported: number | undefined,
+): Promise<number | null> {
+  if (item.durationSeconds !== null) return item.durationSeconds
+  if (!reported) return null
+  await db
+    .update(mediaItem)
+    .set({ durationSeconds: reported })
+    .where(and(eq(mediaItem.id, item.id), isNull(mediaItem.durationSeconds)))
+  return reported
 }
 
 /** Where the user got to in the file, for "continue watching". */
 async function saveProgress(
+  tx: Tx | typeof db,
   userId: string,
   mediaItemId: string,
   positionSeconds: number,
   completed: boolean,
 ): Promise<void> {
-  await db
+  await tx
     .insert(watchProgress)
     .values({ userId, mediaItemId, positionSeconds, completed })
     .onConflictDoUpdate({
@@ -88,6 +151,24 @@ async function saveProgress(
         updatedAt: new Date(),
       },
     })
+}
+
+/**
+ * Nothing to resume in the file: an unfinished one leaves "continue
+ * watching", and a finished one stays finished, from the start.
+ */
+async function clearProgress(userId: string, mediaItemId: string) {
+  const mine = and(
+    eq(watchProgress.userId, userId),
+    eq(watchProgress.mediaItemId, mediaItemId),
+  )
+  await db
+    .delete(watchProgress)
+    .where(and(mine, eq(watchProgress.completed, false)))
+  await db
+    .update(watchProgress)
+    .set({ positionSeconds: 0, updatedAt: new Date() })
+    .where(and(mine, eq(watchProgress.completed, true)))
 }
 
 // Files without numbers sort after the numbered ones.
@@ -103,21 +184,9 @@ export const playback = {
     const item = await itemFor(context.user, input.itemId)
     if (!item) throw notFound("This title isn't in any library.")
 
-    // The player knows the real runtime; keep it for progress bars.
-    const reported = input.durationSeconds
-    if (
-      reported &&
-      (item.durationSeconds === null ||
-        Math.abs(item.durationSeconds - reported) > 1)
-    ) {
-      await db
-        .update(mediaItem)
-        .set({ durationSeconds: reported })
-        .where(eq(mediaItem.id, item.id))
-    }
-    const duration = reported ?? item.durationSeconds
-    const completed =
-      duration !== null && input.positionSeconds / duration >= WATCHED_RATIO
+    const duration = await watchedDuration(item, input.durationSeconds)
+    const decision = resumeDecision(input, duration, await resumeSettings())
+    const completed = decision === "complete"
 
     if (input.sessionId && input.closed) releaseSession(input.sessionId)
     // A session refused its place still keeps where the person got to.
@@ -141,13 +210,28 @@ export const playback = {
             context.user.access.maxStreams,
           )
         : null
-    if (completed || input.positionSeconds >= resumeThreshold(duration))
+    if (completed)
+      // Finishing it takes the lock a mark holds, so a mark at the same
+      // moment sees it finished rather than adding a play of its own.
+      await withWatchLock(context.user.id, async (tx) => {
+        await saveProgress(
+          tx,
+          context.user.id,
+          item.id,
+          input.positionSeconds,
+          true,
+        )
+        await completeVersions(tx, context.user.id, item, new Date(), false)
+      })
+    else if (decision === "save")
       await saveProgress(
+        db,
         context.user.id,
         item.id,
         input.positionSeconds,
-        completed,
+        false,
       )
+    else if (decision === "clear") await clearProgress(context.user.id, item.id)
     if (refused) throw streamsBusy(refused)
   }),
 
@@ -190,6 +274,7 @@ export const playback = {
         now - play.startedAt.getTime() <= OFFLINE_MAX_AGE_MS,
     )
     if (plays.length === 0) return
+    const settings = await resumeSettings()
     const items = await db
       .select()
       .from(mediaItem)
@@ -205,7 +290,13 @@ export const playback = {
     for (const play of plays) {
       const item = items.find((entry) => entry.id === play.itemId)
       if (!item) continue
-      const duration = play.durationSeconds ?? item.durationSeconds
+      const duration = await watchedDuration(item, play.durationSeconds)
+      // Later plays of the file see the duration this one kept.
+      item.durationSeconds = duration
+      // The play is over, so it's decided as a closing report would be.
+      const completed =
+        resumeDecision({ ...play, closed: true }, duration, settings) ===
+        "complete"
       await recordOfflinePlay(
         {
           id: play.sessionId,
@@ -219,12 +310,13 @@ export const playback = {
           endedAt: play.endedAt,
           positionSeconds: play.positionSeconds,
           playedSeconds: play.playedSeconds,
-          completed:
-            duration !== null &&
-            duration > 0 &&
-            play.positionSeconds / duration >= WATCHED_RATIO,
+          completed,
         },
       )
+      if (completed)
+        await withWatchLock(context.user.id, (tx) =>
+          completeVersions(tx, context.user.id, item, play.endedAt, true),
+        )
     }
     events.publish("playback", undefined)
   }),
@@ -235,9 +327,10 @@ export const playback = {
   setWatched: authed.playback.setWatched.handler(async ({ context, input }) => {
     const item = await itemFor(context.user, input.itemId)
     if (!item) throw notFound("This title isn't in any library.")
-    const files = eq(mediaItem.id, item.id)
+    // ACCESS: The versions share the visible file's title.
+    const files = versionsOf(item, await kindOf(item))
     if (input.watched) {
-      await markWatched(context.user.id, files, input.watchedAt)
+      await markWatched(context.user.id, files, input.watchedAt, item.id)
     } else {
       await markUnwatched(context.user.id, files)
     }
@@ -249,7 +342,12 @@ export const playback = {
       if (!row) {
         throw notFound("This title isn't in any library. Reload the page.")
       }
-      const files = and(eq(mediaItem.titleId, row.id), inSeason(input.season))
+      // Extras are marked one at a time.
+      const files = and(
+        eq(mediaItem.titleId, row.id),
+        eq(mediaItem.extra, false),
+        inSeason(input.season),
+      )
       if (input.watched) {
         await markWatched(context.user.id, files, input.watchedAt)
       } else {
@@ -259,7 +357,24 @@ export const playback = {
   ),
 }
 
-// Prepared once; Home asks them on every visit.
+// Another file of the same item, and the user's progress in it.
+const version = alias(mediaItem, "version")
+const versionProgress = alias(watchProgress, "version_progress")
+
+// The item is watched in another version, or another version of it is
+// in progress since. Either leaves this file out of Continue Watching.
+const otherVersionAhead = sql`exists (
+  select 1 from ${mediaItem} as ${version}
+  inner join ${watchProgress} as ${versionProgress}
+    on ${versionProgress.mediaItemId} = ${version.id}
+    and ${versionProgress.userId} = ${watchProgress.userId}
+  where ${sameItem(version)} and ${version.id} <> ${mediaItem.id}
+    and (${versionProgress.completed}
+      or (${versionProgress.updatedAt}, ${version.id}) > (${watchProgress.updatedAt}, ${mediaItem.id}))
+)`
+
+// Prepared once; Home asks them on every visit. Extras aren't something
+// to continue.
 const inProgress = db
   .select({ item: mediaItem })
   .from(watchProgress)
@@ -269,59 +384,100 @@ const inProgress = db
       inLibrariesArg(mediaItem.libraryId),
       eq(watchProgress.userId, arg("userId")),
       eq(watchProgress.completed, false),
+      eq(mediaItem.extra, false),
       shownFilesArg,
+      not(otherVersionAhead),
     ),
   )
   .orderBy(desc(watchProgress.updatedAt))
   .limit(arg("limit"))
   .prepare("continue_watching")
 
-// The most recently finished file of each show or folder. Movies have
-// nothing after them. Hidden specials don't count, so the show goes on
-// from the episode before them.
-const lastFinished = db
+// When the user last played each title, any file of it but its extras:
+// started, finished, or marked.
+// ACCESS: Joined to the visible files of furthestFinished by their title.
+const played = db
+  .select({
+    titleId: mediaItem.titleId,
+    // Never null: every group has a row.
+    at: sql<Date>`max(${watchProgress.updatedAt})`
+      .mapWith(watchProgress.updatedAt)
+      .as("played_at"),
+  })
+  .from(watchProgress)
+  .innerJoin(mediaItem, eq(mediaItem.id, watchProgress.mediaItemId))
+  .where(
+    and(eq(watchProgress.userId, arg("userId")), eq(mediaItem.extra, false)),
+  )
+  .groupBy(mediaItem.titleId)
+  .as("played")
+
+const special = sql`${mediaItem.seasonNumber} is not distinct from 0`
+
+// For each show or folder the user played since `since`, the finished
+// file furthest in, by season and then episode, as Jellyfin's Next Up
+// goes on from: numbered files before ones without numbers, and specials
+// only when nothing else is finished, ranked the same way then. Movies
+// have nothing after them. Hidden specials and extras don't count.
+const furthestFinished = db
   .selectDistinctOn([mediaItem.titleId], {
     titleId: mediaItem.titleId,
+    kind: title.kind,
     seasonNumber: mediaItem.seasonNumber,
     episodeNumber: mediaItem.episodeNumber,
     relativePath: mediaItem.relativePath,
-    updatedAt: watchProgress.updatedAt,
+    playedAt: played.at,
   })
   .from(watchProgress)
   .innerJoin(mediaItem, eq(mediaItem.id, watchProgress.mediaItemId))
   .innerJoin(title, eq(title.id, mediaItem.titleId))
+  .innerJoin(played, eq(played.titleId, mediaItem.titleId))
   .where(
     and(
       inLibrariesArg(mediaItem.libraryId),
       eq(watchProgress.userId, arg("userId")),
       eq(watchProgress.completed, true),
+      eq(mediaItem.extra, false),
       ne(title.kind, "movie"),
       shownFilesArg,
+      sql`${played.at} >= ${arg("since")}::timestamptz`,
     ),
   )
   .orderBy(
     mediaItem.titleId,
-    desc(watchProgress.updatedAt),
-    ...reverseEpisodeOrder,
+    sql`${special} asc`,
+    sql`${mediaItem.seasonNumber} desc nulls last`,
+    sql`${mediaItem.episodeNumber} desc nulls last`,
+    desc(mediaItem.relativePath),
   )
-  .prepare("last_finished")
+  .prepare("furthest_finished")
 
-// The files after a position in a title, less hidden specials. A few
-// extra skip over any the user already watched or started.
-// ACCESS: Files are keyed by a visible title from lastFinished.
-const filesAfter = db
+// The first file after a position in a title of an item the user hasn't
+// watched in any version, however many watched ones come between. Hidden
+// specials and extras don't come next.
+// ACCESS: Files are keyed by a visible title from furthestFinished.
+const firstUnwatchedAfter = db
   .select()
   .from(mediaItem)
   .where(
     and(
       eq(mediaItem.titleId, arg("titleId")),
+      eq(mediaItem.extra, false),
       sql`${position} > (${arg("season")}::int, ${arg("episode")}::int, ${arg("path")}::text)`,
       shownFilesArg,
+      sql`not exists (
+        select 1 from ${mediaItem} as ${version}
+        inner join ${watchProgress} as ${versionProgress}
+          on ${versionProgress.mediaItemId} = ${version.id}
+          and ${versionProgress.userId} = ${arg("userId")}
+          and ${versionProgress.completed}
+        where ${sameItem(version)}
+      )`,
     ),
   )
   .orderBy(...episodeOrder)
-  .limit(10)
-  .prepare("files_after")
+  .limit(1)
+  .prepare("first_unwatched_after")
 
 const startedOf = db
   .select({
@@ -372,8 +528,12 @@ export const home = {
 
   featured: authed.home.featured.handler(async ({ context, input }) => {
     const userId = context.user.id
-    const files = count(mediaItem.id)
-    // When the user last watched each title they started.
+    // Episodes count once however many versions they have; extras not.
+    const files =
+      sql<number>`count(distinct ${itemKeySql()}) filter (where not ${mediaItem.extra})`.mapWith(
+        Number,
+      )
+    // When the user last watched each title they started, extras aside.
     const watched = db
       .select({
         titleId: mediaItem.titleId,
@@ -381,7 +541,13 @@ export const home = {
       })
       .from(watchProgress)
       .innerJoin(mediaItem, eq(mediaItem.id, watchProgress.mediaItemId))
-      .where(and(visibleItems(context.user), eq(watchProgress.userId, userId)))
+      .where(
+        and(
+          visibleItems(context.user),
+          eq(watchProgress.userId, userId),
+          eq(mediaItem.extra, false),
+        ),
+      )
       .groupBy(mediaItem.titleId)
       .as("watched")
     // Titles the user hasn't started, and shows that got a file since they
@@ -455,47 +621,67 @@ export const home = {
 }
 
 /**
- * The shows the viewer is watching, latest first, each with the file
- * after the last one they finished: the next one they haven't started,
- * or null when that one is in progress (it's under "continue watching")
- * or they've watched every file after it.
+ * The shows the viewer is watching, last played first, each with the item
+ * after the furthest one they finished: the first after it they haven't
+ * watched, in the version they played last, or null when they started
+ * that one (it's under "continue watching") or have watched every item
+ * after it. An item counts as watched when any version of it is. Shows
+ * not played in the account's `nextUpDays` are left out.
  */
 async function* watchedShows(viewer: Viewer): AsyncGenerator<{
   titleId: string
   lastWatchedAt: Date
   next: typeof mediaItem.$inferSelect | null
 }> {
-  const finished = await lastFinished.execute({
+  const finished = await furthestFinished.execute({
     userId: viewer.id,
     specials: viewer.showSpecials,
+    since: nextUpSince(viewer.nextUpDays, new Date()),
     ...libraryArgs(viewer),
   })
-  finished.sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime())
+  finished.sort((a, b) => b.playedAt.getTime() - a.playedAt.getTime())
   for (const row of finished) {
     if (!row.titleId) continue
-    const candidates = await filesAfter.execute({
+    const [first] = await firstUnwatchedAfter.execute({
       titleId: row.titleId,
+      userId: viewer.id,
       season: row.seasonNumber ?? LAST,
       episode: row.episodeNumber ?? LAST,
       path: row.relativePath,
       specials: viewer.showSpecials,
     })
-    const started = candidates.length
-      ? await startedOf.execute({
-          userId: viewer.id,
-          ids: candidates.map((candidate) => candidate.id),
-        })
-      : []
-    const state = new Map(started.map((s) => [s.id, s.completed]))
-    const next = candidates.find(
-      (candidate) => state.get(candidate.id) !== true,
-    )
     yield {
       titleId: row.titleId,
-      lastWatchedAt: row.updatedAt,
-      next: next && state.get(next.id) === undefined ? next : null,
+      lastWatchedAt: row.playedAt,
+      next: first ? await unstartedVersion(viewer.id, first, row.kind) : null,
     }
   }
+}
+
+/**
+ * The version of `file`'s item to offer next, or null when the user
+ * started any of them.
+ */
+async function unstartedVersion(
+  userId: string,
+  file: MediaItemRow,
+  kind: TitleKind,
+): Promise<MediaItemRow | null> {
+  // ACCESS: The versions share the title of the visible file passed in.
+  const versions = inVersionOrder(
+    await db
+      .select()
+      .from(mediaItem)
+      .where(versionsOf(file, kind))
+      .orderBy(...episodeOrder),
+    kind,
+  )
+  const started = await startedOf.execute({
+    userId,
+    ids: versions.map((entry) => entry.id),
+  })
+  if (started.length > 0) return null
+  return (await preferredVersion(versions, userId)) ?? null
 }
 
 /** The file arrived after `since`. */

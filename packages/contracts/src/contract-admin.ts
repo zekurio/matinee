@@ -18,6 +18,7 @@ import {
   TaskInput,
 } from "./jobs"
 import { AdminNetworkSettings, NetworkSettings } from "./network"
+import { ResumeSettings } from "./resume"
 import { t } from "./schema"
 import {
   CreatedInvite,
@@ -143,6 +144,17 @@ export const adminContract = oc.tag("Admin").router({
     update: put("/admin/trickplay", "trickplaySettings.update")
       .input(TrickplaySettings)
       .output(AdminTrickplaySettings),
+  },
+  /**
+   * When a player's stop leaves a resume point and when it counts as
+   * watched, for everyone. See `ResumeSettings`. Saving applies to the
+   * next report.
+   */
+  resume: {
+    get: get("/admin/resume", "resumeSettings.read").output(ResumeSettings),
+    update: put("/admin/resume", "resumeSettings.update")
+      .input(ResumeSettings)
+      .output(ResumeSettings),
   },
   /**
    * Which addresses are local, which proxies to believe, and what the

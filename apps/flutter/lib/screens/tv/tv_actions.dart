@@ -54,21 +54,17 @@ Future<void> showTvActions(BuildContext context, ActionTarget target) async {
   if (act != null && context.mounted) await act(context);
 }
 
-/// Asks in the panel when it was watched, and before marking more than
-/// one episode unwatched with [askUnwatched]; one file goes at once.
-Future<void> _toggleWatched(
-  BuildContext context, {
-  required bool watched,
-  required String name,
-  required Future<void> Function(MatineeApi api, bool watched, String? at) send,
-  Future<bool> Function(BuildContext context)? askUnwatched,
-}) => toggleWatched(
-  context,
-  watched: watched,
-  name: name,
-  send: send,
-  ask: askTvWatchedAt,
-  askUnwatched: askUnwatched,
+/// Mark watched on…, for what isn't watched yet: when, asked in the
+/// panel once this one has closed. The tick's entry marks it watched now.
+_Entry _watchedOn(
+  AppLocalizations l,
+  String name,
+  Future<void> Function(MatineeApi api, String at) send,
+) => (
+  icon: Lucide.calendarClock,
+  label: l.mediaMarkWatchedOn,
+  run: (context) =>
+      markWatchedOn(context, name: name, send: send, ask: askTvWatchedAt),
 );
 
 /// Asks before [show]'s [count] episodes, or all of them when the page
@@ -164,14 +160,18 @@ Future<bool> _askUnwatched(
         (
           icon: Lucide.check,
           label: watched ? l.mediaMarkUnwatched : l.mediaMarkWatched,
-          run: (context) => _toggleWatched(
+          run: (context) => toggleWatched(
             context,
             watched: watched,
-            name: name,
-            send: (api, to, at) =>
-                MediaMarks.item(api, item, watched: to, at: at),
+            send: (api, to) => MediaMarks.item(api, item, watched: to),
           ),
         ),
+        if (!watched)
+          _watchedOn(
+            l,
+            name,
+            (api, at) => MediaMarks.item(api, item, watched: true, at: at),
+          ),
         _favorite(
           l,
           favorite,
@@ -199,11 +199,14 @@ Future<bool> _askUnwatched(
   bool here,
 ) {
   final show = title.kind == TitleKind.show;
+  // Nothing to play or mark in a title of nothing but extras; its page
+  // lists them.
+  final items = hasItems(title);
   return (
     title.name,
     title.year?.toString(),
     [
-      if (!here)
+      if (!here && items)
         (
           icon: Lucide.playOutline,
           label: l.titlePlay,
@@ -211,24 +214,29 @@ Future<bool> _askUnwatched(
         ),
       if (file != null && isResuming(file)) _fromStart(l, file),
       if (!here) ...[
-        (
-          icon: Lucide.check,
-          label: switch ((show, title.watched)) {
-            (true, true) => l.mediaMarkAllUnwatched,
-            (true, false) => l.mediaMarkAllWatched,
-            (false, true) => l.mediaMarkUnwatched,
-            (false, false) => l.mediaMarkWatched,
-          },
-          run: (context) => _toggleWatched(
-            context,
-            watched: title.watched,
-            name: title.name,
-            send: (api, to, at) =>
-                MediaMarks.title(api, title.id, watched: to, at: at),
-            // A summary doesn't say how many episodes a show has.
-            askUnwatched: show ? askTvShowUnwatched(title.name) : null,
+        if (items)
+          (
+            icon: Lucide.check,
+            label: switch ((show, title.watched)) {
+              (true, true) => l.mediaMarkAllUnwatched,
+              (true, false) => l.mediaMarkAllWatched,
+              (false, true) => l.mediaMarkUnwatched,
+              (false, false) => l.mediaMarkWatched,
+            },
+            run: (context) => toggleWatched(
+              context,
+              watched: title.watched,
+              send: (api, to) => MediaMarks.title(api, title.id, watched: to),
+              // A summary doesn't say how many episodes a show has.
+              askUnwatched: show ? askTvShowUnwatched(title.name) : null,
+            ),
           ),
-        ),
+        if (!title.watched && items)
+          _watchedOn(
+            l,
+            title.name,
+            (api, at) => MediaMarks.title(api, title.id, watched: true, at: at),
+          ),
         _favorite(
           l,
           title.favorite,
@@ -258,8 +266,7 @@ Future<bool> _askUnwatched(
 ) {
   final name = seasonName(season.number, l);
   final number = season.number;
-  final watched =
-      season.itemCount > 0 && season.watchedCount >= season.itemCount;
+  final watched = seasonCountedWatched(season);
   if (here) return (name, title.name, const []);
   return (
     name,
@@ -268,12 +275,11 @@ Future<bool> _askUnwatched(
       (
         icon: Lucide.check,
         label: watched ? l.mediaMarkUnwatched : l.mediaMarkWatched,
-        run: (context) => _toggleWatched(
+        run: (context) => toggleWatched(
           context,
           watched: watched,
-          name: l.titleSeasonOf(title.name, name),
-          send: (api, to, at) =>
-              MediaMarks.season(api, title.id, number, watched: to, at: at),
+          send: (api, to) =>
+              MediaMarks.season(api, title.id, number, watched: to),
           askUnwatched: askTvSeasonUnwatched(
             title.name,
             name,
@@ -281,6 +287,13 @@ Future<bool> _askUnwatched(
           ),
         ),
       ),
+      if (!watched)
+        _watchedOn(
+          l,
+          l.titleSeasonOf(title.name, name),
+          (api, at) =>
+              MediaMarks.season(api, title.id, number, watched: true, at: at),
+        ),
       // The files without a season number aren't a season to mark.
       if (number != null)
         _favorite(
@@ -317,27 +330,23 @@ _Entry _link(String label, String icon, String route) => (
   run: (context) async => unawaited(context.push(route)),
 );
 
-enum _When { now, released, other, unknown }
+enum _When { released, other, unknown }
 
-/// When [name] was watched, asked in the TV's panel as the phone's sheet
-/// asks: now, on release, a day the person picks, or they don't remember.
-Future<WatchedWhen?> askTvWatchedAt(BuildContext context, String name) async {
+/// When [name] was watched, for Mark watched on…, asked in the TV's panel
+/// as the phone's sheet asks: on release, a day the person picks, or they
+/// don't remember. As [askWatchedAt], the contract's `watchedAt`, or null
+/// when the person went back without answering.
+Future<String?> askTvWatchedAt(BuildContext context, String name) async {
   final l = AppLocalizations.of(context);
   while (true) {
     if (!context.mounted) return null;
     final when = await showTvPanel<_When>(
       context,
-      title: l.mediaMarkWatched,
+      title: l.mediaMarkWatchedOn,
       description: name,
       builder: (panel) {
         void pick(_When when) => Navigator.of(panel).pop(when);
         return [
-          TvListItem(
-            title: l.mediaWatchedAtNow,
-            icon: Lucide.clock,
-            quiet: true,
-            onPressed: () => pick(_When.now),
-          ),
           TvListItem(
             title: l.mediaWatchedAtReleased,
             icon: Lucide.calendar,
@@ -362,12 +371,10 @@ Future<WatchedWhen?> askTvWatchedAt(BuildContext context, String name) async {
     switch (when) {
       case null:
         return null;
-      case _When.now:
-        return (at: null);
       case _When.released:
-        return (at: WatchedAt.released);
+        return WatchedAt.released;
       case _When.unknown:
-        return (at: WatchedAt.unknown);
+        return WatchedAt.unknown;
       case _When.other:
         if (!context.mounted) return null;
         final day = await showTvPanel<DateTime>(
@@ -377,7 +384,7 @@ Future<WatchedWhen?> askTvWatchedAt(BuildContext context, String name) async {
           builder: (panel) => [const _DayPicker()],
         );
         // From the day, Back goes to the question it came from.
-        if (day != null) return (at: watchedAtOn(day));
+        if (day != null) return watchedAtOn(day);
     }
   }
 }

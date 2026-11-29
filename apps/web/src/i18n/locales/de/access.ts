@@ -97,6 +97,7 @@ export default {
   "access.permission.recommendation": "Empfehlungen.",
   "access.permission.request":
     "Die eigenen Anfragen des Kontos. Mit autoApprove werden sie ohne Freigabe hinzugefügt.",
+  "access.permission.resumeSettings": "Einstellungen zum Fortsetzen.",
   "access.permission.serverSetup": "Die Einrichtung des Servers abschließen.",
   "access.permission.serverStats":
     "Die Wiedergabezeit aller, und wer gerade schaut.",
@@ -137,7 +138,7 @@ export default {
     "Konten, Zugriffsgruppen, Einladungen und wer gerade schaut.",
   "access.area.server": "Servereinstellungen",
   "access.area.server.hint":
-    "Transkodierung, Trickplay, Netzwerk, Branding und die Jobs.",
+    "Transkodierung, Trickplay, Fortsetzen, Netzwerk, Branding und die Jobs.",
   "access.level.none": "Kein Zugriff",
   "access.level.view": "Ansehen",
   "access.level.manage": "Verwalten",

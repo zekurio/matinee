@@ -167,6 +167,13 @@ The server warns, and raising `fs.inotify.max_user_watches` fixes it.
 A renamed or moved file keeps its progress and subtitles when one scan
 sees both paths with the same size and the same name or modification time.
 
+A scan groups files into titles again only in the top-level folders it
+touched. When an upgrade changes how files group, like when a movie
+folder's versions became one title, the next timed scan, a minute after
+startup, regroups every library once, and the setting `title-grouping`
+records that it did. A title made of files whose old titles all matched
+the same movie keeps that match, and with it their favorites.
+
 Watch progress, favorites, and plays also survive a file that goes for
 good, like a WEB-DL that Radarr or Sonarr upgrades to a Blu-ray. As in
 Jellyfin, they're kept by what the file was, its title's match and ids
@@ -190,8 +197,19 @@ needs `MATINEE_TMDB_API_KEY`. TheTVDB, which has shows in Sonarr's season
 order, needs `MATINEE_TVDB_API_KEY`, plus `MATINEE_TVDB_PIN` for a
 user-supported key. Both do movies and shows.
 
-A show is a top-level folder. A movie is a folder with one video, or a
-lone file. `Season 2` folders and `S02E05` in names give episode numbers.
+A show is a top-level folder. A movie is a folder with one video, a
+folder of versions of one movie, or a lone file. As in Jellyfin, a
+folder's videos are versions when every file name starts with the
+folder's name and what follows is nothing or starts with `-`, `_`, `.`,
+or a `[tag]`, after release words like `1080p` are cleaned off, and the
+files all have the same year or none: `Heat (1995) - 1080p.mkv` and
+`Heat (1995) - Director's Cut.mkv` in `Heat (1995)`. Otherwise each file
+is a movie of its own, as in a folder of a collection. Versions come in
+Jellyfin's order, the file named like the folder first, then by
+resolution, highest first, then by name, and each is called by what
+follows the folder's name, like `1080p`. Watching one watches the movie,
+and Play starts the version the user played last, else the first.
+`Season 2` folders and `S02E05` in names give episode numbers.
 Matching tries ids in the folder name first, like `{tvdb-81189}`,
 `[tmdbid-603]`, or `{imdb-tt0133093}`, then the previous match, then ids
 from another provider, then a search by name and year. Admins correct a
@@ -442,6 +460,39 @@ the width, and GPU decoding.
 Clients load tiles with `trickplayTilePath()`. Players that read HLS image
 playlists can use `trickplayPlaylistPath()`, sending `Authorization` with
 the tile requests.
+
+### Resume and Next Up
+
+Where stopping a file leaves it follows Jellyfin's rules, set in
+Settings → Resume for everyone on the server:
+
+- Stopped up to 5% of its runtime, a file has nothing to resume. One
+  not finished leaves Continue Watching; a finished one stays finished.
+- Past 90%, or in its last second, it's watched.
+- A file shorter than 300 seconds has no resume point: past 5%, it's
+  watched.
+- Anywhere else, it resumes where it stopped, even before the point it
+  had: the last report wins, as in Jellyfin.
+
+Players report every ten seconds, and the first report can come before
+the player reached the resume point it opened at. So only the report
+that ends a sitting clears a resume point or finishes a short file, and
+only when the sitting played for a couple of seconds by its
+`playedSeconds`; a stream that failed to load, or a player closed before
+it reached the resume point, leaves the point alone. Earlier reports save
+the position, or finish a file past 90%. The server's
+duration decides, and a file it couldn't measure keeps its position and
+is never watched by playing. A download played offline is decided the
+same way once the server hears of it, and keeps the server's marks so
+the app's offline Home agrees until then.
+
+Next Up goes on, as Jellyfin's does, from the episode furthest in that
+the user watched, by season and then episode, not the one they watched
+last. Specials don't count as furthest unless they're all the user
+watched. Shows come by when the user last played any of their files, and
+a show not played for the account's days in Next Up, in Settings →
+Playback, leaves the row: 365 by default, and 0 for no limit. Play on a
+show's page starts the same episode, or the one in progress.
 
 ### Intros and credits
 

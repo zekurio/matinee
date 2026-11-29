@@ -1,7 +1,7 @@
-import { basename, dirname } from "node:path"
+import { basename } from "node:path"
 
 import type { LibraryKind, TitleKind } from "@matinee/contracts"
-import { mediaItem, title } from "@matinee/db"
+import { type ExternalIds, mediaItem, title } from "@matinee/db"
 import { and, type Column, eq, inArray, sql } from "drizzle-orm"
 
 import { db } from "../db"
@@ -13,6 +13,9 @@ import {
   sortName,
   stem,
 } from "../media/title"
+import { detachFavorites } from "./detached"
+import { movieKey, showExtra } from "./extras"
+import { movieFolders } from "./movie-versions"
 
 const BATCH_SIZE = 500
 
@@ -20,21 +23,6 @@ const KINDS = {
   movies: "movie",
   shows: "show",
 } satisfies Record<LibraryKind, TitleKind>
-
-// Folders inside a movie's folder that hold its bonus material.
-const EXTRAS = new Set([
-  "behind the scenes",
-  "deleted scenes",
-  "extras",
-  "featurettes",
-  "interviews",
-  "other",
-  "sample",
-  "samples",
-  "scenes",
-  "shorts",
-  "trailers",
-])
 
 /** Name, year, and folder ids of a title, from its path alone. */
 export function localName(path: string, kind: TitleKind): ParsedName {
@@ -46,23 +34,6 @@ export function localName(path: string, kind: TitleKind): ParsedName {
       ? stem(last).replace(/[\s._-]*\bS\d{1,3}E\d{1,4}\b.*$/i, "")
       : stem(last)
   return parseName(base || stem(last))
-}
-
-/**
- * The title a movie file belongs to: its folder when that folder holds just
- * this one video, else the file itself. Files in an extras folder belong to
- * the movie in the folder above.
- */
-function movieKey(relativePath: string, perFolder: Map<string, number>) {
-  let folder = dirname(relativePath)
-  let inExtras = false
-  while (folder !== "." && EXTRAS.has(basename(folder).toLowerCase())) {
-    folder = dirname(folder)
-    inExtras = true
-  }
-  if (folder === ".") return relativePath
-  if (inExtras) return folder
-  return perFolder.get(folder) === 1 ? folder : relativePath
 }
 
 /** A show is its top-level folder; a loose file stands alone. */
@@ -81,6 +52,70 @@ type Assignment = {
   key: string
   season: number | null
   episode: number | null
+  extra: boolean
+}
+
+/**
+ * Give a new title the match of the titles its files came from, when they
+ * all had the same one: a movie's versions that were titles of their own
+ * before they were grouped, or a file that left a folder of versions.
+ * The title then takes back their parked favorites in the same scan, and
+ * the refresh starts from the match instead of a search.
+ */
+async function carryMatches(
+  moved: readonly { id: string; titleId: string }[],
+  before: ReadonlyMap<string, { titleId: string | null }>,
+): Promise<void> {
+  const sources = new Map<string, Set<string>>()
+  for (const file of moved) {
+    const old = before.get(file.id)?.titleId
+    if (!old || old === file.titleId) continue
+    const set = sources.get(file.titleId)
+    if (set) set.add(old)
+    else sources.set(file.titleId, new Set([old]))
+  }
+  if (sources.size === 0) return
+  const involved = [
+    ...new Set([
+      ...sources.keys(),
+      ...[...sources.values()].flatMap((s) => [...s]),
+    ]),
+  ]
+  // The ids are of this library's titles, from the files above.
+  const rows = await db
+    .select({
+      id: title.id,
+      provider: title.provider,
+      providerId: title.providerId,
+      externalIds: title.externalIds,
+    })
+    .from(title)
+    .where(inArray(title.id, involved))
+  const byId = new Map(rows.map((row) => [row.id, row]))
+  for (const [id, olds] of sources) {
+    const target = byId.get(id)
+    if (!target || target.providerId !== null) continue
+    const matches = [...olds].map((old) => byId.get(old))
+    const [first] = matches
+    if (!first?.provider || !first.providerId) continue
+    const same = matches.every(
+      (row) =>
+        row?.provider === first.provider && row.providerId === first.providerId,
+    )
+    if (!same) continue
+    const externalIds: ExternalIds = {
+      ...first.externalIds,
+      ...target.externalIds,
+    }
+    await db
+      .update(title)
+      .set({
+        provider: first.provider,
+        providerId: first.providerId,
+        externalIds,
+      })
+      .where(eq(title.id, id))
+  }
 }
 
 /**
@@ -106,6 +141,7 @@ export async function assignTitles(
       titleId: mediaItem.titleId,
       seasonNumber: mediaItem.seasonNumber,
       episodeNumber: mediaItem.episodeNumber,
+      extra: mediaItem.extra,
     })
     .from(mediaItem)
     .where(
@@ -115,21 +151,21 @@ export async function assignTitles(
       ),
     )
 
-  const perFolder = new Map<string, number>()
-  if (kind === "movie") {
-    for (const item of items) {
-      const folder = dirname(item.relativePath)
-      perFolder.set(folder, (perFolder.get(folder) ?? 0) + 1)
-    }
-  }
+  const movies =
+    kind === "movie"
+      ? movieFolders(items.map((item) => item.relativePath))
+      : new Set<string>()
 
   const groups = new Map<string, Date>()
   const assignments: Assignment[] = []
   for (const item of items) {
-    const key =
+    const { key, extra } =
       kind === "movie"
-        ? movieKey(item.relativePath, perFolder)
-        : topLevelKey(item.relativePath)
+        ? movieKey(item.relativePath, movies)
+        : {
+            key: topLevelKey(item.relativePath),
+            extra: showExtra(item.relativePath),
+          }
     const latest = groups.get(key)
     if (!latest || item.createdAt > latest) groups.set(key, item.createdAt)
     const numbers = kind === "show" ? episodeNumbers(item.relativePath) : null
@@ -138,6 +174,7 @@ export async function assignTitles(
       key,
       season: numbers?.season ?? null,
       episode: numbers?.episode ?? null,
+      extra,
     })
   }
 
@@ -184,7 +221,8 @@ export async function assignTitles(
     const same =
       item.titleId === titleId &&
       item.seasonNumber === assignment.season &&
-      item.episodeNumber === assignment.episode
+      item.episodeNumber === assignment.episode &&
+      item.extra === assignment.extra
     return same ? [] : [{ ...assignment, titleId }]
   })
   for (let i = 0; i < changed.length; i += BATCH_SIZE) {
@@ -192,17 +230,20 @@ export async function assignTitles(
       .slice(i, i + BATCH_SIZE)
       .map(
         (row) =>
-          sql`(${row.id}::uuid, ${row.titleId}::uuid, ${row.season}::int, ${row.episode}::int)`,
+          sql`(${row.id}::uuid, ${row.titleId}::uuid, ${row.season}::int, ${row.episode}::int, ${row.extra}::boolean)`,
       )
     await db.execute(sql`
       update ${mediaItem} set
         title_id = v.title_id,
         season_number = v.season,
-        episode_number = v.episode
-      from (values ${sql.join(values, sql`, `)}) as v(id, title_id, season, episode)
+        episode_number = v.episode,
+        extra = v.extra
+      from (values ${sql.join(values, sql`, `)}) as v(id, title_id, season, episode, extra)
       where ${mediaItem.id} = v.id
     `)
   }
+
+  await carryMatches(changed, current)
 
   const existing = await db
     .select({ id: title.id, path: title.path })
@@ -215,14 +256,15 @@ export async function assignTitles(
     )
   const stale = existing.filter((row) => !groups.has(row.path))
   for (let i = 0; i < stale.length; i += BATCH_SIZE) {
-    await db.delete(title).where(
-      and(
-        eq(title.libraryId, libraryId),
-        inArray(
-          title.id,
-          stale.slice(i, i + BATCH_SIZE).map((row) => row.id),
-        ),
-      ),
+    // The ids came from this library's titles.
+    const batch = inArray(
+      title.id,
+      stale.slice(i, i + BATCH_SIZE).map((row) => row.id),
     )
+    // A renamed folder is a new title; its favorites wait for it to match.
+    await db.transaction(async (tx) => {
+      await detachFavorites(tx, batch)
+      await tx.delete(title).where(batch)
+    })
   }
 }

@@ -35,6 +35,13 @@ export const mediaItem = pgTable(
     titleId: uuid().references(() => title.id, { onDelete: "set null" }),
     seasonNumber: integer(),
     episodeNumber: integer(),
+    /**
+     * Bonus material, like a trailer or a featurette: a file below an
+     * extras folder inside a movie's folder, or anywhere below a show's.
+     * It belongs to the title but never counts for its watch state. Set
+     * by the scan when it groups the file.
+     */
+    extra: boolean().notNull().default(false),
     container: text().notNull(),
     sizeBytes: bigint({ mode: "number" }).notNull(),
     modifiedAt: timestamp({ withTimezone: true }).notNull(),

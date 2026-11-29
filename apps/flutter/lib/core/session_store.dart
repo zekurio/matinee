@@ -316,18 +316,28 @@ User? decodeUser(String? text) {
   return _tryRead(() => _savedUser(jsonDecode(text)));
 }
 
-/// A user saved before accounts had permissions lacks the list. Offline
-/// start, the server list, and the downloads need the user, so it reads
-/// with none, which offers nothing past what every account may, and the
-/// session saves the real ones once the server answers. Dropping it would
-/// leave the server looking signed out while its token stands, as iOS's
-/// `StoredServer.savedUser` has it.
+/// A user saved by an older app lacks what accounts gained since: the
+/// permissions, and the library's days in Next Up. Offline start, the server
+/// list, and the downloads need the user, so it reads with no permissions,
+/// which offers nothing past what every account may, and the server's
+/// default days, and the session saves the real ones once the server
+/// answers. Dropping it would leave the server looking signed out while its
+/// token stands, as iOS's `StoredServer.savedUser` has it.
 User _savedUser(Object? json) {
   try {
     return User.fromJson(json);
   } on Object {
-    if (json is! JsonMap || json.containsKey('permissions')) rethrow;
-    return User.fromJson({...json, 'permissions': const <String>[]});
+    if (json is! JsonMap) rethrow;
+    final library = json['library'];
+    final old =
+        !json.containsKey('permissions') ||
+        (library is JsonMap && !library.containsKey('nextUpDays'));
+    if (!old) rethrow;
+    return User.fromJson({
+      'permissions': const <String>[],
+      ...json,
+      if (library is JsonMap) 'library': {'nextUpDays': 365, ...library},
+    });
   }
 }
 

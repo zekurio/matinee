@@ -8,6 +8,7 @@ import type {
 import { sql } from "drizzle-orm"
 import {
   boolean,
+  integer,
   jsonb,
   pgTable,
   text,
@@ -46,6 +47,11 @@ export const user = pgTable(
     avatarUrl: text(),
     /** Season 0 lists among a show's seasons and comes up next. */
     showSpecials: boolean().notNull().default(true),
+    /**
+     * Next Up leaves out a show not played for this many days; 0 never
+     * does. `DEFAULT_NEXT_UP_DAYS` in the contract.
+     */
+    nextUpDays: integer().notNull().default(365),
     /** Others see the user's favorites on their profile. */
     shareFavorites: boolean().notNull().default(false),
     /** Others see the user's watch statistics on their profile. */

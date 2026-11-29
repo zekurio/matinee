@@ -1,5 +1,6 @@
 import type {
   MediaItem,
+  NextUpEntry,
   Season,
   TitleSummary,
   WatchedAt,
@@ -10,21 +11,13 @@ import {
   useMutation,
   useQueryClient,
 } from "@tanstack/solid-query"
-import { Calendar, CalendarClock, CalendarOff, Check, Clock } from "lucide"
-import { createSignal, Show } from "solid-js"
+import { Calendar, CalendarClock, CalendarOff, Check } from "lucide"
 
 import type { WatchedState } from "@/components/card-actions"
 import { titleActionButton } from "@/components/favorite-button"
-import { WatchedDateDialog } from "@/components/watched-date-dialog"
 import { tr } from "@/i18n"
-import { Button, buttonVariants } from "@/kit/button"
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/kit/dropdown-menu"
+import { Button } from "@/kit/button"
+import { DropdownMenuItem } from "@/kit/dropdown-menu"
 import { Icon } from "@/kit/icon"
 import { toast } from "@/kit/toast"
 import { client, errorMessage, orpc } from "@/lib/rpc"
@@ -71,9 +64,9 @@ async function patchLists(
     (old) => old?.filter((item) => !match(item)),
   )
   if (watched) {
-    queryClient.setQueriesData<MediaItem[]>(
+    queryClient.setQueriesData<NextUpEntry[]>(
       { queryKey: orpc.home.nextUp.key() },
-      (old) => old?.filter((item) => !match(item)),
+      (old) => old?.filter((entry) => !match(entry.item)),
     )
   }
 }
@@ -86,8 +79,13 @@ function markFailed(error: Error, input: { watched: boolean }) {
   )
 }
 
+/**
+ * Whether the user watched the title, as it should look right now, a way
+ * to mark it, and for a show, how many items are left. A mark shows at
+ * once and stays until the server's counts have come back.
+ */
 export function useTitleWatched(
-  title: () => Pick<TitleSummary, "id" | "watched">,
+  title: () => Pick<TitleSummary, "id" | "watched" | "unwatchedCount">,
 ) {
   const queryClient = useQueryClient()
   const set = useMutation(() => ({
@@ -96,13 +94,16 @@ export function useTitleWatched(
       watched: boolean
       watchedAt?: WatchedAt
     }) => client.playback.setTitleWatched(input),
+    // Extras keep their marks.
     onMutate: (input) =>
       patchLists(
         queryClient,
-        (item) => item.title?.id === input.titleId,
+        (item) => item.title?.id === input.titleId && !item.extra,
         input.watched,
       ),
     onError: markFailed,
+    // Returned, so the mutation stays pending, and its mark shows, until
+    // the refetched counts are in.
     onSettled: () => invalidateViewerState(queryClient),
   }))
   const pending = () =>
@@ -110,6 +111,14 @@ export function useTitleWatched(
   return {
     pending,
     on: () => pending() ?? title().watched,
+    /**
+     * A show's items left to watch; null for a movie. Marked watched, none
+     * are; marked unwatched, the count catches up when the server answers.
+     */
+    left: () => {
+      const count = title().unwatchedCount ?? null
+      return count !== null && pending() === true ? 0 : count
+    },
     mark: (watched: boolean, watchedAt?: WatchedAt) => {
       if (!set.isPending)
         set.mutate({ titleId: title().id, watched, watchedAt })
@@ -143,27 +152,35 @@ export function useItemWatched(item: () => MediaItem): WatchedState {
         input.watched,
       ),
     onError: markFailed,
+    // Returned, as in useTitleWatched, so the mark holds until the
+    // refetched progress is in. A failed one stops showing at once.
     onSettled: () => invalidateViewerState(queryClient),
   }))
   return {
     on: () =>
-      (set.isPending ? set.variables?.watched : undefined) ??
+      (set.isPending && !set.failureCount
+        ? set.variables?.watched
+        : undefined) ??
       item().progress?.completed ??
       false,
-    mark: (watched, watchedAt) =>
-      set.mutate({ item: item(), watched, watchedAt }),
+    // A second press while the first is on its way, as in a double click,
+    // would undo it.
+    mark: (watched, watchedAt) => {
+      if (!set.isPending) set.mutate({ item: item(), watched, watchedAt })
+    },
   }
 }
 
 /**
- * As {@link useTitleWatched}, for one season of a show. Its files, once
- * loaded, change before the counts do.
+ * As {@link useTitleWatched}, for one season of a show, from the season's
+ * counts, which count each episode once whatever its versions and leave
+ * extras out. A mark shows at once and stays until the counts have come
+ * back.
  */
 export function useSeasonWatched(
   title: () => Pick<TitleSummary, "id">,
   season: () => Season,
-  items: () => MediaItem[] | undefined,
-): WatchedState {
+): WatchedState & { left: () => number } {
   const queryClient = useQueryClient()
   const set = useMutation(() => ({
     mutationFn: (input: {
@@ -178,47 +195,52 @@ export function useSeasonWatched(
         queryClient,
         (item) =>
           item.title?.id === input.titleId &&
-          item.seasonNumber === input.season,
+          item.seasonNumber === input.season &&
+          !item.extra,
         input.watched,
       ),
     onError: markFailed,
+    // Returned, as in useTitleWatched, so the mark holds until the
+    // refetched counts are in.
     onSettled: () => invalidateViewerState(queryClient),
   }))
-  const counted = () => {
-    const files = items()
-    return files
-      ? files.every((item) => item.progress?.completed === true)
-      : season().watchedCount >= season().itemCount
+  const pending = () =>
+    set.isPending && !set.failureCount ? set.variables?.watched : undefined
+  const left = () => {
+    const { itemCount, watchedCount } = season()
+    const mark = pending()
+    if (mark === undefined) return Math.max(0, itemCount - watchedCount)
+    return mark ? 0 : itemCount
   }
   return {
-    on: () => (set.isPending ? set.variables?.watched : undefined) ?? counted(),
-    mark: (watched, watchedAt) =>
+    on: () => left() === 0,
+    left,
+    mark: (watched, watchedAt) => {
+      if (set.isPending) return
       set.mutate({
         titleId: title().id,
         season: season().number,
         watched,
         watchedAt,
-      }),
+      })
+    },
   }
 }
 
 /**
- * When the user watched it, as Trakt asks: just now, on the release date,
- * on a date they pick in a `WatchedDateDialog`, which the menu's owner
- * renders, or some time they don't remember, which counts in no chart.
+ * When the user watched it, as Trakt asks, for "Mark watched on…" in the
+ * "⋯" menu: on the release date, on a date they pick in a
+ * `WatchedDateDialog`, which the menu's owner renders, or some time they
+ * don't remember, which counts in no chart. Just now is the tick's.
  */
 export function WatchedAtItems(props: {
-  /** `watchedAt` as in `playback.setWatched`; unset is now. */
-  onSelect: (watchedAt?: WatchedAt) => void
+  /** `watchedAt` as in `playback.setWatched`. */
+  onSelect: (watchedAt: WatchedAt) => void
   /** "Other date" was picked. */
   onPickDate: () => void
 }) {
   return (
     <>
-      <DropdownMenuItem onSelect={() => props.onSelect()}>
-        <Icon icon={Clock} />
-        {tr("media.watchedAt.now")}
-      </DropdownMenuItem>
       <DropdownMenuItem onSelect={() => props.onSelect("released")}>
         <Icon icon={Calendar} />
         {tr("media.watchedAt.released")}
@@ -236,61 +258,24 @@ export function WatchedAtItems(props: {
 }
 
 /**
- * The tick beside Play on a movie's, show's, season's, or episode's page:
- * unwatched, it asks when the user watched; watched, it marks unwatched at
- * once.
+ * The tick beside Play on a movie's, show's, season's, or episode's page,
+ * which marks it watched now, or unwatched, at once. Another time is in
+ * the "⋯" menu beside it.
  */
 export function WatchedButton(props: { watched: WatchedState }) {
-  // Null until "Other date" is first picked: the date dialog costs a
-  // popup's setup on every page open, so it mounts when first needed.
-  const [picking, setPicking] = createSignal<boolean | null>(null)
+  const label = () =>
+    tr(props.watched.on() ? "media.markUnwatched" : "media.markWatched")
   return (
-    <>
-      <Show
-        when={props.watched.on()}
-        fallback={
-          <DropdownMenu>
-            <DropdownMenuTrigger
-              aria-pressed="false"
-              aria-label={tr("media.markWatched")}
-              title={tr("media.markWatched")}
-              class={cn(
-                buttonVariants({ variant: "secondary", size: "icon-lg" }),
-                titleActionButton,
-              )}
-            >
-              <Icon icon={Check} class="size-5" />
-            </DropdownMenuTrigger>
-            <DropdownMenuContent sideOffset={6} class="min-w-44">
-              <DropdownMenuGroup aria-label={tr("media.markWatched")}>
-                <WatchedAtItems
-                  onSelect={(watchedAt) => props.watched.mark(true, watchedAt)}
-                  onPickDate={() => setPicking(true)}
-                />
-              </DropdownMenuGroup>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        }
-      >
-        <Button
-          variant="secondary"
-          size="icon-lg"
-          aria-pressed="true"
-          aria-label={tr("media.markUnwatched")}
-          title={tr("media.markUnwatched")}
-          onClick={() => props.watched.mark(false)}
-          class={cn(titleActionButton, "text-primary")}
-        >
-          <Icon icon={Check} class="size-5" />
-        </Button>
-      </Show>
-      <Show when={picking() !== null}>
-        <WatchedDateDialog
-          open={picking() ?? false}
-          onOpenChange={setPicking}
-          onPick={(watchedAt) => props.watched.mark(true, watchedAt)}
-        />
-      </Show>
-    </>
+    <Button
+      variant="secondary"
+      size="icon-lg"
+      aria-pressed={props.watched.on() ? "true" : "false"}
+      aria-label={label()}
+      title={label()}
+      onClick={() => props.watched.mark(!props.watched.on())}
+      class={cn(titleActionButton, props.watched.on() && "text-primary")}
+    >
+      <Icon icon={Check} class="size-5" />
+    </Button>
   )
 }

@@ -7,26 +7,53 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../api/matinee_api.dart';
 
-/// Where the person got to in a file while its server was out of reach.
+/// Where the person got to in a file while its server was out of reach, and
+/// how long that sitting played, which the server needs to let the stop
+/// clear a resume point.
 final class PendingReport {
-  const PendingReport(this.positionSeconds, this.durationSeconds);
+  const PendingReport(
+    this.positionSeconds,
+    this.durationSeconds, {
+    this.playedSeconds,
+  });
 
   final double positionSeconds;
   final double? durationSeconds;
 
+  /// Null for a report kept by an older app, which then clears nothing.
+  final double? playedSeconds;
+
+  /// Where the file resumes once the server hears this, by the server's
+  /// [marks]: up to its resume point, from the start. The player opens a
+  /// download there, and Home offline shows it.
+  double resumeAt(DownloadOffline? marks) {
+    final from = marks?.resumeFrom;
+    return from != null && positionSeconds <= from ? 0 : positionSeconds;
+  }
+
+  /// Whether the server will call the file watched once it hears this, by
+  /// its [marks]. False without them, until the server says.
+  bool watchedBy(DownloadOffline? marks) {
+    final from = marks?.watchedFrom;
+    return from != null && positionSeconds > from;
+  }
+
   Map<String, Object?> toJson() => {
     'positionSeconds': positionSeconds,
     'durationSeconds': durationSeconds,
+    'playedSeconds': playedSeconds,
   };
 
   static PendingReport? fromJson(Object? json) {
     if (json is! Map<String, Object?>) return null;
     final position = json['positionSeconds'];
     final duration = json['durationSeconds'];
+    final played = json['playedSeconds'];
     if (position is! num) return null;
     return PendingReport(
       position.toDouble(),
       duration is num ? duration.toDouble() : null,
+      playedSeconds: played is num ? played.toDouble() : null,
     );
   }
 }
@@ -266,6 +293,7 @@ class PendingProgress extends Notifier<Map<String, ServerPending>> {
             final duration? when duration > 0 => duration,
             _ => null,
           },
+          playedSeconds: report.playedSeconds,
           closed: true,
         );
       } on ApiException catch (error) {

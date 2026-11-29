@@ -116,8 +116,10 @@ export const titlesContract = oc.tag("Titles").router({
     .output(TitleFacets),
   get: get("/titles/{id}", "title.read").input(IdInput).output(Title),
   /**
-   * A title's files in episode order. `season` narrows to one season;
-   * null picks the files without a season number. A POST in REST, since a
+   * A title's files in episode order, without its extras. `season`
+   * narrows to one season; null picks the files without a season number.
+   * With `extras`, every one of the title's extras instead, whatever
+   * `season` says, since extras are in no season. A POST in REST, since a
    * query string can't carry that null.
    */
   items: post("/titles/{id}/items", "title.read")
@@ -125,6 +127,7 @@ export const titlesContract = oc.tag("Titles").router({
       t.object({
         id: t.uuid(),
         season: t.number().int().min(0).nullable().optional(),
+        extras: t.boolean().$default(false),
       }),
     )
     .output(t.array(MediaItem)),
@@ -250,9 +253,9 @@ export const mediaContract = oc.tag("Media").router({
     .input(IdInput)
     .output(eventIterator(TrickplayStatus)),
   /**
-   * The newest titles in a library, with how many files each has and
-   * when it last grew. The default is Home's shelf, more than fit side by
-   * side on a wide monitor.
+   * The newest titles in a library, with how many episodes each show has
+   * and when it last grew. The default is Home's shelf, more than fit side
+   * by side on a wide monitor.
    */
   shelf: get("/libraries/{libraryId}/shelf", "media.read")
     .input(

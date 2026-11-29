@@ -135,9 +135,9 @@ export default {
   "jobs.task.clean-sessions.description":
     "Entfernt abgelaufene Anmeldungen aus der Datenbank.",
   "jobs.task.forget-detached-watch-state.name":
-    "Wiedergabestand entfernter Dateien vergessen",
+    "Wiedergabestand entfernter Dateien und Titel vergessen",
   "jobs.task.forget-detached-watch-state.description":
-    "Löscht, was Nutzer bei Dateien hatten, die vor 90 Tagen verschwunden und nicht zurückgekommen sind, etwa eine Veröffentlichung, die nicht ersetzt wurde.",
+    "Löscht, was Nutzer bei Dateien hatten, und ihre Favoriten bei Titeln, die vor 90 Tagen verschwunden und nicht zurückgekommen sind, etwa eine Veröffentlichung, die nicht ersetzt wurde.",
   "jobs.task.forget-browsed-pages.name": "Gefilterte Katalogseiten vergessen",
   "jobs.task.forget-browsed-pages.description":
     "Löscht Seiten des gefilterten Katalogs und Suchergebnisse, die eine Woche lang niemand geöffnet hat.",

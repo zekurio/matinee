@@ -95,6 +95,11 @@ export default defineMessages("validation", {
   "validation.browseRuntime":
     "The shortest runtime can't be longer than the longest.",
 
+  // resume.ts: the server's resume settings.
+  "validation.resumeOrder": "The minimum must be below the maximum.",
+  "validation.resumePercent": "Use a percentage from 0 to 100.",
+  "validation.resumeSeconds": "Use whole seconds, 0 or more.",
+
   "validation.browseSortForYou":
     "Sort by best match only among your recommendations.",
 

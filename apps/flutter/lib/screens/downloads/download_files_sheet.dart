@@ -15,7 +15,8 @@ import '../../l10n/server_text.dart';
 import '../../media/format.dart';
 import 'download_sheet.dart';
 
-/// Every file of a show, or of one of its seasons when [season] is set.
+/// Every file of a show, or of one of its seasons when [season] is set,
+/// without the show's extras, which `titles.items` leaves out.
 final class FileSet {
   const FileSet(this.title, {this.season});
 

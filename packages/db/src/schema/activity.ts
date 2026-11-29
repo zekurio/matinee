@@ -280,5 +280,36 @@ export const detachedWatchState = pgTable(
   ],
 )
 
+/**
+ * A title or season a user marked as a favorite, kept after its title
+ * went, as `detachedWatchState` keeps a file's state. A title is its
+ * folder, so renaming the folder, or a scan that finds it empty, deletes
+ * the row and its favorites with it. A title of the same kind that comes
+ * with a key in common takes them back. A title's keys are its match and
+ * its ids at other sites, like `tmdb:603`, without an episode's numbers.
+ * Rows older than the `forget-detached-watch-state` task's window go.
+ */
+export const detachedFavorite = pgTable(
+  "detached_favorite",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    userId: uuid()
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    /** Movie and show ids at a site can be the same number. */
+    titleKind: text().$type<TitleKind>().notNull(),
+    keys: text().array().notNull(),
+    /** Null for the title itself, else the season the user marked. */
+    seasonNumber: integer(),
+    /** When the user marked it, which the favorite keeps. */
+    favoritedAt: timestamp({ withTimezone: true }).notNull(),
+    detachedAt: createdAt(),
+  },
+  (t) => [
+    index("detached_favorite_keys_idx").using("gin", t.keys),
+    index("detached_favorite_detached_idx").on(t.detachedAt),
+  ],
+)
+
 export type WatchProgressRow = typeof watchProgress.$inferSelect
 export type PlaybackSessionRow = typeof playbackSession.$inferSelect

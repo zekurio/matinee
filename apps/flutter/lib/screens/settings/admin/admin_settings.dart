@@ -16,6 +16,7 @@ import 'connections_page.dart';
 import 'jobs_page.dart';
 import 'libraries_page.dart';
 import 'network_page.dart';
+import 'resume_page.dart';
 import 'transcoding_page.dart';
 import 'trickplay_page.dart';
 import 'users_page.dart';
@@ -60,6 +61,11 @@ enum AdminCategory {
       Permission.trickplaySettingsRead,
       Permission.trickplaySettingsUpdate,
     ],
+  ),
+  resume(
+    'resume',
+    Lucide.history,
+    needsAll: [Permission.resumeSettingsRead, Permission.resumeSettingsUpdate],
   ),
   jobs(
     'jobs',
@@ -117,6 +123,7 @@ enum AdminCategory {
     authentication => l.settingsAdminAuthentication,
     transcoding => l.settingsAdminTranscoding,
     trickplay => l.settingsAdminTrickplay,
+    resume => l.settingsAdminResume,
     jobs => l.settingsAdminJobs,
     network => l.settingsAdminNetwork,
     branding => l.settingsAdminBranding,
@@ -132,6 +139,7 @@ enum AdminCategory {
     authentication => l.webSettingsSectionAuthenticationDescription,
     transcoding => l.webSettingsSectionTranscodingDescription,
     trickplay => l.webSettingsSectionTrickplayDescription,
+    resume => l.webSettingsSectionResumeDescription,
     jobs => l.webSettingsSectionJobsDescription,
     network => l.webSettingsSectionNetworkDescription,
     branding => l.webSettingsSectionBrandingDescription,
@@ -148,6 +156,7 @@ enum AdminCategory {
       authentication => const AuthenticationPage(),
       transcoding => const TranscodingPage(),
       trickplay => const TrickplayPage(),
+      resume => const ResumePage(),
       jobs => const JobsPage(),
       network => const NetworkPage(),
       branding => const BrandingPage(),

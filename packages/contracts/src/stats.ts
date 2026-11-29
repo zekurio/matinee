@@ -70,7 +70,11 @@ export const WatchTotals = t.object({
   plays: t.number().int(),
   /** Movies played to the end. */
   movies: t.number().int(),
-  /** Episodes played to the end, each counted once. */
+  /**
+   * Episodes played to the end, each counted once however many of its
+   * versions played. Extras aren't episodes, and an episode whose file is
+   * gone for good drops out until a file of it comes back.
+   */
   episodes: t.number().int(),
   /** Shows with at least one play. */
   shows: t.number().int(),

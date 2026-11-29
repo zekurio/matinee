@@ -247,7 +247,9 @@ function SeasonHeader(props: {
   const facts = () => {
     // The year the season started airing.
     const year = props.season.firstAired?.slice(0, 4)
-    const { watchedCount, itemCount } = props.season
+    // From the tick's state, so a mark shows here at once too.
+    const { itemCount } = props.season
+    const watchedCount = itemCount - watched.left()
     return [
       year,
       tr("title.episodeCount", { count: itemCount }),
@@ -264,7 +266,6 @@ function SeasonHeader(props: {
   const watched = useSeasonWatched(
     () => props.title,
     () => props.season,
-    () => props.items,
   )
 
   const aired = () =>
@@ -322,6 +323,7 @@ function SeasonHeader(props: {
             season: props.season,
           }}
           look="page"
+          watched={watched}
         />
       </div>
 

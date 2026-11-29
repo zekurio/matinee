@@ -59,6 +59,7 @@ final _playbackOptions = {
   'downloads': false,
   'downloadVideoPresets': <Object>[],
   'skipSteps': <Object>[],
+  'nextUpDays': <Object>[],
   'videoCodecs': <Object>[],
   'audioCodecs': <Object>[],
   'audioLanguages': <Object>[],

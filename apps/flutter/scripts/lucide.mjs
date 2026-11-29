@@ -46,6 +46,7 @@ const resources = {
   globe: "globe",
   heart: "heart",
   heartFilled: "heart:filled",
+  history: "history",
   house: "house",
   image: "image",
   imageUp: "image-up",

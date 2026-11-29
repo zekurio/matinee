@@ -48,7 +48,7 @@ final class DownloadMeta {
       final fields = jsonDecode(text);
       if (fields is! Map<String, Object?>) return null;
       return DownloadMeta(
-        item: MediaItem.fromJson(fields['item']),
+        item: MediaItem.fromJson(_upgradeItem(fields['item'])),
         audio: _list(fields['audio'], AudioTrack.fromJson),
         subtitles: _list(fields['subtitles'], SubtitleTrack.fromJson),
         offline: switch (fields['offline']) {
@@ -72,6 +72,17 @@ final class DownloadMeta {
   /// before the server sent them: it plays with no skips, and finds its
   /// episodes by their numbers (`download_neighbours.dart`).
   final DownloadOffline? offline;
+
+  /// The kept item with what a newer `MediaItem` requires and an older
+  /// download didn't keep, at the value it had then: a download made before
+  /// the server marked extras was of a file the server didn't call one.
+  static Object? _upgradeItem(Object? item) => switch (item) {
+    final Map<String, Object?> fields when !fields.containsKey('extra') => {
+      ...fields,
+      'extra': false,
+    },
+    _ => item,
+  };
 
   static List<T> _list<T>(Object? value, T Function(Object?) read) => [
     for (final entry in value is List<Object?> ? value : const <Object?>[])

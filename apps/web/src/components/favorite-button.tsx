@@ -57,11 +57,13 @@ export function useTitleFavorite(
 
 /**
  * As {@link useTitleFavorite}, for a file. A movie is a favorite through its
- * title, so a movie's file flips the movie.
+ * title, so a movie's file flips the movie. An extra is a favorite of its
+ * own, a movie's too.
  */
 export function useItemFavorite(item: () => MediaItem): Toggle {
   const queryClient = useQueryClient()
-  const movie = () => (item().title?.kind === "movie" ? item().title : null)
+  const movie = () =>
+    !item().extra && item().title?.kind === "movie" ? item().title : null
   const setTitle = useSetFavorite()
   const setItem = useMutation(() => ({
     mutationFn: (input: { itemId: string; favorite: boolean }) =>

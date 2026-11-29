@@ -1,4 +1,4 @@
-import { library, libraryFolder, mediaItem } from "@matinee/db"
+import { library, libraryFolder, mediaItem, title } from "@matinee/db"
 import { and, eq, isNull } from "drizzle-orm"
 
 import { db } from "../db"
@@ -10,7 +10,7 @@ import { prepareMissingSubtitles } from "../media/subtitles"
 import { queueTrickplay } from "../media/trickplay"
 import { queueRefresh } from "../metadata/refresh"
 import { libraryChanged } from "../requests/arrival"
-import { reattachWatchState } from "./detached"
+import { reattachFavorites, reattachWatchState } from "./detached"
 import {
   BATCH_SIZE,
   dateFiles,
@@ -225,6 +225,13 @@ async function runScan(
   if (reattached > 0) {
     log.info(
       `Library ${lib.name}: watch state of ${reattached} removed files carried over to new ones`,
+    )
+  }
+  // A title whose folder was renamed takes back its favorites.
+  const refavorited = await reattachFavorites(eq(title.libraryId, libraryId))
+  if (refavorited > 0) {
+    log.info(
+      `Library ${lib.name}: ${refavorited} favorites of removed titles carried over to new ones`,
     )
   }
   libraryChanged(libraryId)

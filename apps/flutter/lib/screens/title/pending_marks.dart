@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 /// What a page shows ahead of the server's answer to a tap on its tick or
@@ -6,6 +8,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 /// again, and the new answer is the truth.
 mixin PendingMarks<T extends ConsumerStatefulWidget> on ConsumerState<T> {
   final _marks = <String, (Object, bool)>{};
+  final _sending = <String>{};
+
+  /// Runs [send], a press of [key]'s tick or heart, unless the last one is
+  /// still on its way. Once a press shows its mark, a second would send the
+  /// opposite and undo it.
+  void once(String key, Future<void> Function() send) {
+    if (!_sending.add(key)) return;
+    unawaited(send().whenComplete(() => _sending.remove(key)));
+  }
 
   /// [server]'s value, or the one marked on [basis] that's on its way.
   bool marked(String key, Object? basis, bool server) {

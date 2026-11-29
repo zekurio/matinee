@@ -692,8 +692,8 @@ class _SubtitlePreview extends StatelessWidget {
   );
 }
 
-/// The account's languages, which every device of the account plays by, and
-/// whether shows list their specials.
+/// The account's languages, which every device of the account plays by,
+/// whether shows list their specials, and how long a show stays in Next Up.
 class _LanguageRows extends ConsumerWidget {
   const _LanguageRows();
 
@@ -797,6 +797,14 @@ class _LanguageRows extends ConsumerWidget {
         checked: user?.library.showSpecials ?? false,
         onChange: (on) => saveShowSpecials(ref, l, on),
       ),
+      if (user?.library.nextUpDays case final days?)
+        _PickRow<int>(
+          title: l.playbackNextUpDaysTitle,
+          description: l.playbackNextUpDaysHint,
+          options: nextUpDayChoices(l, options, days),
+          current: days,
+          onPick: (picked) => saveNextUpDays(ref, l, picked),
+        ),
       _RowNote(l.tvSettingsLanguagesNote),
     ]);
   }

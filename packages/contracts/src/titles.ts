@@ -54,8 +54,29 @@ export const TitleSummary = t.object({
   originalLanguage: t.string().nullable(),
   /** The signed-in user marked it as a favorite. */
   favorite: t.boolean(),
-  /** The signed-in user watched every file it has. False without files. */
+  /**
+   * The signed-in user watched every item it has: an episode or a movie
+   * counts once any of its versions is watched, and extras don't count.
+   * For an account that hides specials, a show's specials don't count
+   * either, unless it has nothing else. False without items.
+   */
   watched: t.boolean(),
+  /**
+   * How many of a show's items the signed-in user hasn't watched any
+   * version of, counted as `Season.itemCount` counts them: extras left
+   * out, each episode once, and for an account that hides specials, the
+   * specials left out unless the show has nothing else. Zero exactly when
+   * a show with items is `watched`. Null for a movie. Nullable also for
+   * the copies clients saved before servers sent it, which lack the key.
+   */
+  unwatchedCount: t.number().int().min(0).nullable(),
+  /**
+   * Its items, counted as `Title.itemCount` counts them: extras left out,
+   * so zero for a title of nothing but extras, which has nothing to mark
+   * watched. Nullable for the copies clients saved before servers sent
+   * it, which lack the key; read null as having items.
+   */
+  itemCount: t.number().int().min(0).nullable(),
 })
 export type TitleSummary = t.infer<typeof TitleSummary>
 
@@ -132,6 +153,14 @@ export const ItemLabel = t.object({
   group: t.string(),
   /** Readable folders in path order. Clients word season numbers. */
   groupLabel: t.array(ItemLabelFolder),
+  /**
+   * What sets a version of a movie apart, from what follows the movie
+   * folder's name in the file's, as Jellyfin names versions: `1080p` for
+   * `Heat (1995) - 1080p.mkv`, or `Director's Cut`. Null for the file
+   * named like the folder, and for a file that isn't a version of a
+   * movie, like an episode, an extra, or a movie on its own.
+   */
+  version: t.string().nullable(),
 })
 export type ItemLabel = t.infer<typeof ItemLabel>
 
@@ -151,6 +180,12 @@ export const MediaItem = t.object({
   episode: EpisodeInfo.nullable(),
   /** Path below the library folder, for display. */
   relativePath: t.string(),
+  /**
+   * Bonus material of its title, like a trailer or a featurette, from an
+   * extras folder. An extra never counts for the title's watch state,
+   * and marking the title or a season watched leaves it be.
+   */
+  extra: t.boolean(),
   container: t.string(),
   mimeType: t.string(),
   sizeBytes: t.number().int().int64(),
@@ -173,7 +208,7 @@ export type MediaItem = t.infer<typeof MediaItem>
 /** The next unstarted episode of a show the viewer has watched. */
 export const NextUpEntry = t.object({
   item: MediaItem,
-  /** When the viewer last finished an episode of this show, used for ordering. */
+  /** When the viewer last played a file of this show, which orders the row. */
   lastWatchedAt: t.date(),
 })
 export type NextUpEntry = t.infer<typeof NextUpEntry>
@@ -183,11 +218,18 @@ export const FeaturedTitle = t.object({
   title: TitleSummary,
   /** What Play starts: the file in progress, the next one, or the first. */
   item: MediaItem,
-  /** Files in the title; 1 for most movies. */
+  /**
+   * Items in the title, without extras: a show's episodes, counting each
+   * episode's versions once, or 1 for a movie.
+   */
   count: t.number().int(),
 })
 export type FeaturedTitle = t.infer<typeof FeaturedTitle>
 
+/**
+ * A season a show has items in. Extras are in no season's counts, and a
+ * season of only extras isn't one.
+ */
 export const Season = t.object({
   /** Null collects files without a season number. */
   number: t.number().int().nullable(),
@@ -199,8 +241,12 @@ export const Season = t.object({
    * files without a season number.
    */
   rating: t.number().nullable(),
+  /**
+   * Items in the season, without extras: each episode once, however many
+   * versions of it there are.
+   */
   itemCount: t.number().int(),
-  /** Files the signed-in user finished. */
+  /** Items the signed-in user finished, any version of them. */
   watchedCount: t.number().int(),
   /**
    * The first and last day its files aired, YYYY-MM-DD, from the
@@ -217,11 +263,12 @@ export const Season = t.object({
 export type Season = t.infer<typeof Season>
 
 /**
- * The files a show got last: those added within a day of its newest, like
- * a season downloaded over an evening.
+ * The episodes a show got last: those with a file added within a day of
+ * its newest, like a season downloaded over an evening. A new version of
+ * an episode it had, or an extra, isn't one.
  */
 export const ShelfAdditions = t.object({
-  /** How many files came. */
+  /** How many episodes came, each once however many versions came. */
   count: t.number().int(),
   /** The first of them in episode order. */
   item: MediaItem,
@@ -237,13 +284,18 @@ export const ShelfEntry = t.object({
   title: TitleSummary,
   /** The title's first file, which Play starts. */
   item: MediaItem,
-  /** Files in the title; 1 for most movies. */
+  /**
+   * Items in the title, without extras: a show's episodes, each once
+   * however many versions it has, or for a movie 1, and 0 when all it has
+   * is extras.
+   */
   count: t.number().int(),
-  /** When the newest of those files was added. */
+  /** When the newest of its files was added. */
   addedAt: t.date(),
   /**
-   * What a show got last. Null for movies, and for shows whose files all
-   * came at once, such as on the library's first scan.
+   * What a show got last. Null for movies, for shows whose episodes all
+   * came at once, such as on the library's first scan, and when the last
+   * files brought no new episode.
    */
   added: ShelfAdditions.nullable(),
 })
@@ -612,8 +664,19 @@ export const Title = TitleSummary.extend({
    * Empty when the provider has none.
    */
   trailers: t.array(Trailer),
-  /** Its files, less the specials when the account hides them. */
+  /**
+   * Items in the title, without extras: a show's episodes, each once
+   * however many versions it has, less the specials when they're left out
+   * of `seasons`; 1 for a movie with a file that isn't an extra.
+   */
   itemCount: t.number().int(),
+  /**
+   * Its extras, which `titles.items` lists with `extras`: trailers,
+   * featurettes, and the like, in no season and counted in no watch
+   * state. Zero when it has none, so a client shows their section only
+   * when there's something in it.
+   */
+  extraCount: t.number().int().min(0),
   /**
    * The seasons it has files in, in order. Season 0 is left out when the
    * account hides specials and the show has other seasons.
@@ -624,7 +687,11 @@ export const Title = TitleSummary.extend({
    * from a link. Null otherwise.
    */
   specials: Season.nullable(),
-  /** What Play starts: the file in progress, the next one, or the first. */
+  /**
+   * What Play starts: the file in progress, the next one, or the first.
+   * Never an extra: null for a title of nothing but extras, which plays
+   * them from its Extras.
+   */
   next: MediaItem.nullable(),
 })
 export type Title = t.infer<typeof Title>

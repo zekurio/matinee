@@ -9,16 +9,31 @@ import 'actions.dart';
 import 'artwork.dart';
 import 'format.dart';
 
-/// The page a file opens: a movie's title page, or an episode's own.
+/// The page a file opens: a movie's title page, or an episode's own. An
+/// extra has no page of its own to speak of, so it plays, as Jellyfin's
+/// special features do, and the web's.
 String itemRoute(MediaItem item) {
+  if (item.extra) return Routes.play(item.id);
   final title = item.title;
   return title != null && title.kind == TitleKind.movie
       ? Routes.title(title.id)
       : Routes.episode(item.id);
 }
 
+/// How many episodes of a show or a season are left to watch, for the
+/// corner of its poster: null when none are, or for a movie, whose count
+/// is null.
+Widget? unwatchedBadge(BuildContext context, int? count) =>
+    count == null || count <= 0
+    ? null
+    : UnwatchedBadge(
+        count: count,
+        label: AppLocalizations.of(context).webTitleUnwatchedCount(count),
+      );
+
 /// A movie or show as its poster, opening its page, or [route] when set.
-/// [poster] stands in for the title's own, as a season's. A long press
+/// [poster] stands in for the title's own, as a season's. A show not yet
+/// watched counts its episodes left where the check goes. A long press
 /// opens its menu, with "Not interested" when a recommendation row offered
 /// it as [recommended].
 class TitleCard extends StatelessWidget {
@@ -70,6 +85,9 @@ class TitleCard extends StatelessWidget {
       watchedLabel: title.watched
           ? AppLocalizations.of(context).mediaWatched
           : null,
+      badge: title.watched
+          ? null
+          : unwatchedBadge(context, title.unwatchedCount),
       onPressed: () => context.push(route ?? Routes.title(title.id)),
       onLongPress: () =>
           showActions(context, TitleActions(title, recommended: recommended)),

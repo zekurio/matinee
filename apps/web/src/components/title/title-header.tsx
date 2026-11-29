@@ -66,15 +66,20 @@ export function TitleHeader(props: {
       props.title.next ? frame(props.title.next.id, "large") : null,
     ),
   )
-  // A movie's files, for the picker one with more than one has.
+  // A movie's files, its versions without its extras, for the picker one
+  // with more than one has.
   const files = useQuery(() =>
     orpc.titles.items.queryOptions({
-      input: props.title.kind === "movie" ? { id: props.title.id } : skipToken,
+      input:
+        props.title.kind === "movie" && props.title.itemCount > 0
+          ? { id: props.title.id }
+          : skipToken,
     }),
   )
   const movieFiles = () => (files.isSuccess ? files.data : [])
   const [picked, setPicked] = createSignal<string>()
-  // A movie plays the file picked, else the one the server names.
+  // A movie plays the file picked, else the one the server names, which
+  // is none for one of nothing but extras; its Extras list them.
   const movie = () =>
     props.title.kind === "movie"
       ? (movieFiles().find((file) => file.id === picked()) ?? props.title.next)
@@ -132,6 +137,7 @@ export function TitleHeader(props: {
             file: play(),
           }}
           look="page"
+          watched={props.title.itemCount > 0 ? props.watched : undefined}
         />
       </div>
       <div class={heroBody}>

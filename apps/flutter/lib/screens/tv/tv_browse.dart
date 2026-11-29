@@ -184,6 +184,7 @@ class TvTitleGrid extends ConsumerWidget {
           name: title.name,
           poster: title.images.poster,
           watched: title.watched,
+          unwatched: title.unwatchedCount,
           width: null,
           focusNode: memory.node(TvGrid.row, title.id),
           onPressed: () => context.push(Routes.title(title.id)),
@@ -542,6 +543,7 @@ class _TvFavoritesScreenState extends ConsumerState<TvFavoritesScreen> {
               name: title.name,
               poster: title.images.poster,
               watched: title.watched,
+              unwatched: title.unwatchedCount,
               focusNode: _memory.node(key, title.id),
               onPressed: () => context.push(Routes.title(title.id)),
               onLongPress: () => showTvActions(context, TitleActions(title)),
@@ -596,9 +598,8 @@ class _TvFavoritesScreenState extends ConsumerState<TvFavoritesScreen> {
                     seasonName(season.number, l),
                   ),
                   poster: season.poster ?? title.images.poster,
-                  watched:
-                      season.itemCount > 0 &&
-                      season.watchedCount >= season.itemCount,
+                  watched: seasonCountedWatched(season),
+                  unwatched: season.itemCount - season.watchedCount,
                   focusNode: _memory.node(_Fav.seasons, _Fav.season(entry)),
                   onPressed: () =>
                       context.push(seasonRoute(title.id, season.number)),
@@ -940,6 +941,7 @@ class _TvSearchScreenState extends ConsumerState<TvSearchScreen> {
                   name: title.name,
                   poster: title.images.poster,
                   watched: title.watched,
+                  unwatched: title.unwatchedCount,
                   focusNode: _memory.node(_Search.library(libraryId), title.id),
                   onPressed: () => context.push(Routes.title(title.id)),
                   onFocused: () => _focus(titleInfo(title, l)),

@@ -102,9 +102,9 @@ String playbackQualityLimitText(AppLocalizations l, int limit) {
   );
 }
 
-/// Settings, Playback: the account's languages, skips, and specials, which
-/// every device of the account plays by, then what this device plays and
-/// how. [playerEngineProvider] keeps the engine and [playerPrefsProvider]
+/// Settings, Playback: the account's languages, skips, specials, and Next Up,
+/// which every device of the account plays by, then what this device plays
+/// and how. [playerEngineProvider] keeps the engine and [playerPrefsProvider]
 /// the rest; the player reads both when it opens.
 class PlaybackPage extends ConsumerWidget {
   const PlaybackPage({super.key});
@@ -129,7 +129,7 @@ class PlaybackPage extends ConsumerWidget {
         if (signedIn) ...[
           _LanguagesSection(options: options),
           _SkipsSection(options: options),
-          const _ShowsSection(),
+          _ShowsSection(options: options),
         ],
         _DeviceSection(
           engine: engine,
@@ -599,10 +599,12 @@ class _SkipsSection extends ConsumerWidget {
   }
 }
 
-/// Whether a show's specials list with its seasons, which the account
-/// keeps and the server applies.
+/// Whether a show's specials list with its seasons, and how long a show
+/// stays in Next Up, which the account keeps and the server applies.
 class _ShowsSection extends ConsumerWidget {
-  const _ShowsSection();
+  const _ShowsSection({required this.options});
+
+  final PlaybackOptions? options;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -611,6 +613,7 @@ class _ShowsSection extends ConsumerWidget {
       SignedIn(:final user) => user,
       _ => null,
     };
+    final days = user?.library.nextUpDays;
     return SettingsSection(
       title: l.playbackShowsTitle,
       child: Panel(
@@ -620,6 +623,14 @@ class _ShowsSection extends ConsumerWidget {
             checked: user?.library.showSpecials ?? true,
             onChanged: (on) => unawaited(saveShowSpecials(ref, l, on)),
           ),
+          if (days != null)
+            PickerRow<int>(
+              title: l.playbackNextUpDaysTitle,
+              description: l.playbackNextUpDaysHint,
+              options: nextUpDayChoices(l, options, days),
+              current: days,
+              onPicked: (picked) => unawaited(saveNextUpDays(ref, l, picked)),
+            ),
         ],
       ),
     );

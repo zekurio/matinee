@@ -16,6 +16,7 @@ import { Skeleton } from "@/kit/skeleton"
 import { errorMessage } from "@/lib/rpc"
 
 import { ShowEpisodes } from "./episodes"
+import { TitleExtras } from "./extras"
 import { RestOfSeasonCard } from "./rest-of-season"
 import { onlySeason } from "./seasons"
 import { SeasonsRail } from "./seasons-rail"
@@ -74,6 +75,7 @@ function TitleContent(props: { title: Title }) {
       <Show when={props.title.kind === "show"}>
         <ShowSections title={props.title} />
       </Show>
+      <TitleExtras title={props.title} />
       <CastRail credits={props.title.credits} />
       <Show when={relatedRef(props.title)} keyed>
         {(ref) => (

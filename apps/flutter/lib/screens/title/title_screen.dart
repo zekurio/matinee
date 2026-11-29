@@ -21,7 +21,7 @@ import 'title_parts.dart';
 /// heading and its facts, a large poster beside it all from a tablet's width
 /// up, Play and the buttons beside it, a movie's file with a picker when it
 /// has several, the overview and the table of details, a show's episode up
-/// next and seasons, the cast, and the related titles.
+/// next and seasons, its extras, the cast, and the related titles.
 class TitleScreen extends ConsumerStatefulWidget {
   const TitleScreen({super.key, required this.id});
 
@@ -39,7 +39,8 @@ class _TitleScreenState extends ConsumerState<TitleScreen> with PendingMarks {
     ref
       ..invalidate(titleProvider(widget.id))
       ..invalidate(movieFilesProvider(widget.id))
-      ..invalidate(seasonItemsProvider);
+      ..invalidate(seasonItemsProvider)
+      ..invalidate(titleExtrasProvider(widget.id));
   }
 
   @override
@@ -68,19 +69,25 @@ class _TitleScreenState extends ConsumerState<TitleScreen> with PendingMarks {
     final wide = isWide(context);
     final summary = title.summary;
     final show = title.isShow;
-    final files = show
+    // A movie's versions; one of nothing but extras has none.
+    final files = show || title.itemCount == 0
         ? const <MediaItem>[]
         : ref.watch(movieFilesProvider(title.id)).value ?? const [];
     final next = title.next;
     // A movie plays the file picked, else the one the server names.
-    final file = show
+    final file = show || next == null
         ? null
         : files.where((f) => f.id == _fileId).firstOrNull ?? next;
     final play = show ? next : file;
     final watched = marked('watched', title, title.watched);
     final favorite = marked('favorite', title, title.favorite);
     final only = title.seasons.length == 1 ? title.seasons.single : null;
-    final more = TitleActions(summary, file: file, here: true);
+    final more = TitleActions(
+      summary,
+      file: file,
+      here: true,
+      watchedPending: pendingFor('watched', title),
+    );
     final backdrop = title.images.backdrop;
     final related = relatedKey(title);
     final gaps = watchShowGaps(ref, title);
@@ -98,24 +105,32 @@ class _TitleScreenState extends ConsumerState<TitleScreen> with PendingMarks {
       ActionRow(
         play: play,
         watched: watched,
-        onWatched: () => toggleWatched(
-          context,
-          watched: watched,
-          name: title.name,
-          send: (api, to, at) =>
-              MediaMarks.title(api, title.id, watched: to, at: at),
-          pending: pendingFor('watched', title),
-          askUnwatched: show
-              ? askShowUnwatched(title.name, count: title.itemCount)
-              : null,
-        ),
+        // Nothing to mark in a title of nothing but extras.
+        onWatched: title.itemCount == 0
+            ? null
+            : () => once(
+                'watched',
+                () => toggleWatched(
+                  context,
+                  watched: watched,
+                  send: (api, to) =>
+                      MediaMarks.title(api, title.id, watched: to),
+                  pending: pendingFor('watched', title),
+                  askUnwatched: show
+                      ? askShowUnwatched(title.name, count: title.itemCount)
+                      : null,
+                ),
+              ),
         favorite: favorite,
-        onFavorite: () => toggleFavorite(
-          context,
-          favorite: favorite,
-          send: (api, to) =>
-              MediaMarks.favoriteTitle(api, title.id, favorite: to),
-          pending: pendingFor('favorite', title),
+        onFavorite: () => once(
+          'favorite',
+          () => toggleFavorite(
+            context,
+            favorite: favorite,
+            send: (api, to) =>
+                MediaMarks.favoriteTitle(api, title.id, favorite: to),
+            pending: pendingFor('favorite', title),
+          ),
         ),
         onMore: hasActionsFor(ref, more)
             ? () => showActions(context, more)
@@ -173,6 +188,7 @@ class _TitleScreenState extends ConsumerState<TitleScreen> with PendingMarks {
           if (SeasonsRail.any(title, gaps: gaps))
             SeasonsRail(title: title, gaps: gaps),
         ],
+        if (title.extraCount > 0) _Extras(title: title),
         if (CastRail.any(title.credits)) CastRail(credits: title.credits),
         ?(related == null ? null : CatalogRelatedRows(relatedTo: related)),
       ],
@@ -247,6 +263,25 @@ class _OnlySeason extends ConsumerWidget {
       trailing: gaps == null || partial == null
           ? null
           : RestOfSeasonCard(showName: title.name, gaps: gaps, season: partial),
+    );
+  }
+}
+
+/// A title's extras as a row of stills, as Jellyfin's Special Features,
+/// after a show's seasons or a movie's details. A tap plays one on its own.
+/// Nothing while they load or when they fail.
+class _Extras extends ConsumerWidget {
+  const _Extras({required this.title});
+
+  final Title title;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final items = ref.watch(titleExtrasProvider(title.id)).value;
+    if (items == null || items.isEmpty) return const SizedBox.shrink();
+    return EpisodesRail(
+      title: AppLocalizations.of(context).webTitleExtras,
+      items: items,
     );
   }
 }

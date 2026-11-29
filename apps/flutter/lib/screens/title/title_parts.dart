@@ -862,7 +862,9 @@ class CastRail extends StatelessWidget {
 /// Trailer goes once the person has begun it, by resuming or [started],
 /// since it's no use then and Resume wants the room. Without
 /// [onFavorite], for what can't be a favorite, the heart stays out;
-/// without [onMore], for a menu that would be empty, the dots do.
+/// without [onMore], for a menu that would be empty, the dots do. Without
+/// [onWatched], for a title of nothing but extras, which has nothing to
+/// play or mark here, Play and the tick stay out too.
 class ActionRow extends ConsumerWidget {
   const ActionRow({
     super.key,
@@ -878,7 +880,7 @@ class ActionRow extends ConsumerWidget {
 
   final MediaItem? play;
   final bool watched;
-  final VoidCallback onWatched;
+  final VoidCallback? onWatched;
   final bool favorite;
   final VoidCallback? onFavorite;
   final VoidCallback? onMore;
@@ -900,6 +902,7 @@ class ActionRow extends ConsumerWidget {
         : pickTrailer(trailers, l.localeName);
     final onFavorite = this.onFavorite;
     final onMore = this.onMore;
+    final onWatched = this.onWatched;
     final button = MatineeButton(
       size: ButtonSize.lg,
       label: [label, ?left].join(', '),
@@ -955,10 +958,10 @@ class ActionRow extends ConsumerWidget {
       child: Row(
         spacing: 10,
         children: [
-          if (isWide(context))
-            SizedBox(width: 260, child: button)
-          else
-            Expanded(child: button),
+          if (onWatched != null)
+            isWide(context)
+                ? SizedBox(width: 260, child: button)
+                : Expanded(child: button),
           if (trailer != null)
             RoundIconButton(
               icon: Lucide.clapperboard,
@@ -968,13 +971,14 @@ class ActionRow extends ConsumerWidget {
                 if (url != null) unawaited(ref.read(linkOpenerProvider)(url));
               },
             ),
-          RoundIconButton(
-            icon: Lucide.check,
-            label: watched ? l.mediaMarkUnwatched : l.mediaMarkWatched,
-            toggled: watched,
-            color: watched ? colors.accent : null,
-            onPressed: onWatched,
-          ),
+          if (onWatched != null)
+            RoundIconButton(
+              icon: Lucide.check,
+              label: watched ? l.mediaMarkUnwatched : l.mediaMarkWatched,
+              toggled: watched,
+              color: watched ? colors.accent : null,
+              onPressed: onWatched,
+            ),
           if (onFavorite != null)
             RoundIconButton(
               icon: favorite ? Lucide.heartFilled : Lucide.heart,
@@ -1506,16 +1510,28 @@ List<(String, String, String)> mediaInfoLines(
   ];
 }
 
-/// One file in a line: its picture, main audio, and size, as the server
-/// words its probe; the server's name for it when it wasn't probed.
-String fileLine(MediaItem item, AppLocalizations l) => [
-  videoSummary(item) ?? itemNames(item, l).title,
+/// What a version is called, as the server names it from the file name,
+/// like "1080p" or "Director's Cut". The file named like the movie's
+/// folder has no name, so its picture stands in, as in Jellyfin, or the
+/// movie's name when it wasn't probed.
+String fileName(MediaItem item, AppLocalizations l) =>
+    item.label.version ?? videoSummary(item) ?? itemNames(item, l).title;
+
+/// The rest of a file: its picture when a name came first, main audio,
+/// and size.
+String fileDetails(MediaItem item, AppLocalizations l) => [
+  if (item.label.version != null) ?videoSummary(item),
   ?mainAudio(item)?.layout,
   formatBytes(item.sizeBytes, l),
 ].join(' · ');
 
-/// Which of a movie's files plays, for a movie with more than one: the
-/// one picked in a line, opening a sheet of them all.
+/// One file in a line.
+String fileLine(MediaItem item, AppLocalizations l) =>
+    [fileName(item, l), fileDetails(item, l)].join(' · ');
+
+/// Which of a movie's versions plays, for a movie with more than one: the
+/// one picked in a line, opening a sheet of them all, best first as the
+/// server orders them.
 class FilePicker extends StatelessWidget {
   const FilePicker({
     super.key,
@@ -1610,12 +1626,11 @@ class _FileChoice extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(fileLine(file, l)),
-                    if (left != null)
-                      Text(
-                        left,
-                        style: KitText.xs.style(color: colors.mutedForeground),
-                      ),
+                    Text(fileName(file, l)),
+                    Text(
+                      [fileDetails(file, l), ?left].join(' · '),
+                      style: KitText.xs.style(color: colors.mutedForeground),
+                    ),
                   ],
                 ),
               ),
@@ -1646,7 +1661,6 @@ class SeasonCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
-    final colors = MatineeTheme.of(context);
     final name = seasonName(season.number, l);
     final left = season.itemCount - season.watchedCount;
     final art = season.poster ?? title.images.poster;
@@ -1660,22 +1674,7 @@ class SeasonCard extends StatelessWidget {
       art: art == null ? null : Picture([ArtSource(art)]),
       artCovers: art?.placeholder != null,
       watchedLabel: left <= 0 ? l.mediaWatched : null,
-      badge: left <= 0
-          ? null
-          : Container(
-              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-              decoration: BoxDecoration(
-                color: colors.accent,
-                borderRadius: KitRadius.pill,
-              ),
-              child: Text(
-                '$left',
-                style: KitText.xs.style(
-                  color: colors.accentForeground,
-                  weight: FontWeight.w600,
-                ),
-              ),
-            ),
+      badge: unwatchedBadge(context, left),
       onPressed: () => context.push(seasonRoute(title.id, season.number)),
       onLongPress: () => showActions(context, SeasonActions(title, season)),
       longPressLabel: l.titleMoreActions,

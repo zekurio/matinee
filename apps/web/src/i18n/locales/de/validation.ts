@@ -74,6 +74,10 @@ export default {
   "validation.browseRuntime":
     "Die kürzeste Laufzeit darf nicht länger als die längste sein.",
 
+  "validation.resumeOrder": "Das Minimum muss unter dem Maximum liegen.",
+  "validation.resumePercent": "Verwende einen Prozentwert von 0 bis 100.",
+  "validation.resumeSeconds": "Verwende ganze Sekunden, 0 oder mehr.",
+
   "validation.browseSortForYou":
     "Sortiere nur unter deinen Empfehlungen nach bester Übereinstimmung.",
 

@@ -26,7 +26,8 @@ final class MatineeApi extends ContractApi {
 
   Uri get base => paths.base;
 
-  /// A title's files in episode order, of one season or all seasons.
+  /// A title's files in episode order, of one season or all seasons,
+  /// without its extras.
   Future<List<MediaItem>> titleItems(String id, {int? season}) =>
       titles.items(id, season: season == null ? null : Explicit(season));
 

@@ -26,7 +26,7 @@ const _user = User(
   avatarUrl: null,
   avatarSource: 'none',
   playback: null,
-  library: LibraryPreferences(showSpecials: false),
+  library: LibraryPreferences(showSpecials: false, nextUpDays: 365),
   sharing: ProfileSharing(favorites: false, stats: false),
 );
 

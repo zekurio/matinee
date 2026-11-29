@@ -7,7 +7,7 @@ import type {
   TitleSort,
   WatchFilter,
 } from "@matinee/contracts"
-import { mediaItem, title, watchProgress } from "@matinee/db"
+import { title } from "@matinee/db"
 import {
   and,
   arrayContains,
@@ -28,6 +28,7 @@ import {
 import type { Seer } from "../access/visible"
 import { visibleTitles } from "../access/visible"
 import { anyOf, db } from "../db"
+import { titleStarted, titleWatched } from "../media/items"
 import { escapeLike, looselyContains } from "./like"
 
 /** A viewer whose own watch state a list can filter by. */
@@ -46,14 +47,14 @@ export type TitleMatch = Pick<TitleQuery, "query" | "kind"> & {
 export type RatingLimits = ReadonlyMap<TitleKind, readonly string[]>
 
 /**
- * Whether the viewer has started any of the title's files, and whether
- * they finished every one, as `TitleSummary.watched` says. Both run per
- * title row, through the indexes on `media_item.title_id` and on the
- * progress's user and file.
+ * Whether the viewer started the title, by `titleStarted`, and whether
+ * they watched it, by `titleWatched`, which `TitleSummary.watched` says
+ * too. Both run per title row, through the indexes on
+ * `media_item.title_id` and on the progress's user and file.
  */
 export function watchFlags(userId: string) {
-  const started = sql<boolean>`exists (select 1 from ${mediaItem} inner join ${watchProgress} on ${watchProgress.mediaItemId} = ${mediaItem.id} and ${watchProgress.userId} = ${userId} where ${mediaItem.titleId} = ${title.id})`
-  const finished = sql<boolean>`(exists (select 1 from ${mediaItem} where ${mediaItem.titleId} = ${title.id}) and not exists (select 1 from ${mediaItem} left join ${watchProgress} on ${watchProgress.mediaItemId} = ${mediaItem.id} and ${watchProgress.userId} = ${userId} where ${mediaItem.titleId} = ${title.id} and ${watchProgress.completed} is not true))`
+  const started = titleStarted(title.id, userId)
+  const finished = titleWatched(title.id, userId)
   return { started, finished }
 }
 

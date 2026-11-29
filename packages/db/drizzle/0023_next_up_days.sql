@@ -1,0 +1,1 @@
+ALTER TABLE "user" ADD COLUMN "next_up_days" integer DEFAULT 365 NOT NULL;

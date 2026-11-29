@@ -160,6 +160,7 @@ class TvCatalogPoster extends ConsumerWidget {
         name: library.name,
         poster: poster ?? library.images.poster,
         watched: library.watched,
+        unwatched: library.unwatchedCount,
         width: width,
         focusNode: focusNode,
         onPressed: () => context.push(Routes.title(library.id)),

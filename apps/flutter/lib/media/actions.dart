@@ -19,7 +19,7 @@ import 'metadata_items.dart';
 import 'watched_at.dart';
 
 /// What changes the person makes to what they watched and like: the requests,
-/// the watched-when ask, and the menu a long press on a card opens. Home and
+/// marking watched on a day, and the menu a long press on a card opens. Home and
 /// the title pages share them.
 
 /// Counts the changes the server took, to what's watched, a favorite, or the
@@ -86,14 +86,15 @@ abstract final class MediaMarks {
     );
   }
 
-  /// A movie's file is a favorite through its title, an episode by itself.
+  /// A movie's file is a favorite through its title, an episode or an extra
+  /// by itself.
   static Future<void> favoriteItem(
     MatineeApi api,
     MediaItem item, {
     required bool favorite,
   }) {
     final title = item.title;
-    return title != null && title.kind == TitleKind.movie
+    return !item.extra && title != null && title.kind == TitleKind.movie
         ? api.favorites.set(title.id, favorite: favorite)
         : api.favorites.setItem(item.id, favorite: favorite);
   }
@@ -113,10 +114,10 @@ abstract final class MediaMarks {
 }
 
 /// Whether a file is a favorite, as the server sent it: a movie's through
-/// its title.
+/// its title, an extra by itself.
 bool isFavoriteItem(MediaItem item) {
   final title = item.title;
-  return title != null && title.kind == TitleKind.movie
+  return !item.extra && title != null && title.kind == TitleKind.movie
       ? title.favorite
       : item.favorite;
 }
@@ -153,38 +154,55 @@ Future<bool> sendChange(
   return true;
 }
 
-/// Marks [name] unwatched at once, or asks when it was watched and marks it
-/// with the answer, as the web's tick does. [pending] hears the value the
-/// page should show before the server answers, and null when it refused.
-/// [ask] asks in place of the phone's sheet, as a TV's panel does.
-/// [askUnwatched], when set, has to say yes before marking unwatched, as a
-/// TV asks before a whole show or season loses where it was.
+/// Marks it watched now, or unwatched, at once, as the web's tick does;
+/// another time is [markWatchedOn]'s, from its menu. [pending] hears the
+/// value the page should show before the server answers, and null when it
+/// refused. [askUnwatched], when set, has to say yes before marking
+/// unwatched, as a TV asks before a whole show or season loses where it
+/// was.
 Future<void> toggleWatched(
   BuildContext context, {
   required bool watched,
-  required String name,
-  required Future<void> Function(MatineeApi api, bool watched, String? at) send,
+  required Future<void> Function(MatineeApi api, bool watched) send,
   void Function(bool? pending)? pending,
-  Future<WatchedWhen?> Function(BuildContext context, String name)? ask,
   Future<bool> Function(BuildContext context)? askUnwatched,
 }) async {
   final container = ProviderScope.containerOf(context, listen: false);
   final l = AppLocalizations.of(context);
   final to = !watched;
-  String? at;
-  if (to) {
-    final answer = await (ask ?? askWatchedAt)(context, name);
-    if (answer == null) return;
-    at = answer.at;
-  } else if (askUnwatched != null && !await askUnwatched(context)) {
-    return;
-  }
+  if (!to && askUnwatched != null && !await askUnwatched(context)) return;
   pending?.call(to);
   final done = await sendChange(
     container,
     l,
     to ? l.mediaMarkWatchedFailed : l.mediaMarkUnwatchedFailed,
-    (api) => send(api, to, at),
+    (api) => send(api, to),
+  );
+  if (!done) pending?.call(null);
+}
+
+/// "Mark watched on…" in the menu of something not yet watched: asks when
+/// [name] was watched, in the phone's sheet or with [ask] as a TV's panel
+/// does, and marks it watched then, for the statistics. [at] is the
+/// contract's `watchedAt`. [pending] hears what the page should show once
+/// the person has answered, as [toggleWatched]'s does.
+Future<void> markWatchedOn(
+  BuildContext context, {
+  required String name,
+  required Future<void> Function(MatineeApi api, String at) send,
+  Future<String?> Function(BuildContext context, String name)? ask,
+  void Function(bool? pending)? pending,
+}) async {
+  final container = ProviderScope.containerOf(context, listen: false);
+  final l = AppLocalizations.of(context);
+  final at = await (ask ?? askWatchedAt)(context, name);
+  if (at == null) return;
+  pending?.call(true);
+  final done = await sendChange(
+    container,
+    l,
+    l.mediaMarkWatchedFailed,
+    (api) => send(api, at),
   );
   if (!done) pending?.call(null);
 }
@@ -263,13 +281,18 @@ Future<void> toggleFavorite(
 /// Play, the tick, and the heart already, so the menu leaves them out, and
 /// a link to the page itself too.
 sealed class ActionTarget {
-  const ActionTarget({required this.here});
+  const ActionTarget({required this.here, this.watchedPending});
 
   final bool here;
+
+  /// Hears what the page should show while "Mark watched on…" is on its
+  /// way, and null when the server refused, as the page's tick does. Set by
+  /// a menu on its own page, which shows the mark at once.
+  final void Function(bool? pending)? watchedPending;
 }
 
 final class ItemActions extends ActionTarget {
-  const ItemActions(this.item, {super.here = false});
+  const ItemActions(this.item, {super.here = false, super.watchedPending});
 
   final MediaItem item;
 }
@@ -283,6 +306,7 @@ final class TitleActions extends ActionTarget {
     this.file,
     this.recommended,
     super.here = false,
+    super.watchedPending,
   });
 
   final TitleSummary title;
@@ -291,17 +315,23 @@ final class TitleActions extends ActionTarget {
 }
 
 final class SeasonActions extends ActionTarget {
-  const SeasonActions(this.title, this.season, {super.here = false});
+  const SeasonActions(
+    this.title,
+    this.season, {
+    super.here = false,
+    super.watchedPending,
+  });
 
   final TitleSummary title;
   final Season season;
 }
 
 /// Whether [target]'s menu holds anything. One opened on its own page
-/// holds only Play from the start, the downloads, and, for an [admin], the
-/// metadata items, so the page leaves its button out without them: for an
-/// account that may not download, a file on the device can still go.
-/// [stored] is the ids downloaded.
+/// holds only Play from the start, Mark watched on… while it's unwatched,
+/// the downloads, and, for an [admin], the metadata items, so the page
+/// leaves its button out without them: for an account that may not
+/// download, a file on the device can still go. [stored] is the ids
+/// downloaded.
 bool hasActions(
   ActionTarget target, {
   bool admin = false,
@@ -311,12 +341,27 @@ bool hasActions(
   if (!target.here || mayDownload) return true;
   return switch (target) {
     ItemActions(:final item) =>
-      admin || isResuming(item) || stored.contains(item.id),
-    TitleActions(:final file) =>
-      admin || isResuming(file) || (file != null && stored.contains(file.id)),
-    SeasonActions(:final season) => admin && season.number != null,
+      admin || isResuming(item) || !isWatched(item) || stored.contains(item.id),
+    TitleActions(:final title, :final file) =>
+      admin ||
+          isResuming(file) ||
+          (!title.watched && hasItems(title)) ||
+          (file != null && stored.contains(file.id)),
+    SeasonActions(:final season) =>
+      (admin && season.number != null) || !seasonCountedWatched(season),
   };
 }
+
+/// Whether [title] has anything to play or mark watched: a title of
+/// nothing but extras doesn't. A copy saved before servers sent the count
+/// has items.
+bool hasItems(TitleSummary title) => title.itemCount != 0;
+
+/// Whether every item of [season] is watched, by the server's counts,
+/// which count an episode once whatever its versions and leave extras out.
+/// Its card, its menu, and its page all go by them.
+bool seasonCountedWatched(Season season) =>
+    season.itemCount > 0 && season.watchedCount >= season.itemCount;
 
 /// [hasActions] with who's signed in and what the downloads say now.
 bool hasActionsFor(WidgetRef ref, ActionTarget target) => hasActions(
@@ -358,6 +403,7 @@ class _ActionsSheet extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l = AppLocalizations.of(context);
     void run(_Act act) => Navigator.of(context).pop(act);
+    final pending = target.watchedPending;
     final downloads = (
       may: ref.watch(mayDownloadProvider),
       stored: ref.watch(shownDownloadsProvider).keys.toSet(),
@@ -369,6 +415,7 @@ class _ActionsSheet extends ConsumerWidget {
         here,
         downloads,
         run,
+        pending,
       ),
       TitleActions(
         :final title,
@@ -376,7 +423,7 @@ class _ActionsSheet extends ConsumerWidget {
         :final recommended,
         :final here,
       ) =>
-        _title(l, title, file, recommended, here, downloads, run),
+        _title(l, title, file, recommended, here, downloads, run, pending),
       SeasonActions(:final title, :final season, :final here) => _season(
         l,
         title,
@@ -384,6 +431,7 @@ class _ActionsSheet extends ConsumerWidget {
         here,
         downloads,
         run,
+        pending,
       ),
     };
     return Sheet(
@@ -402,6 +450,7 @@ class _ActionsSheet extends ConsumerWidget {
     bool here,
     _Downloads downloads,
     void Function(_Act) run,
+    void Function(bool?)? pending,
   ) {
     final names = itemNames(item, l);
     final code = episodeCode(item, l);
@@ -423,7 +472,7 @@ class _ActionsSheet extends ConsumerWidget {
             ),
           ),
         if (resume) _fromStart(l, item, run),
-        if (!here) ...[
+        if (!here)
           SheetItem(
             icon: Lucide.check,
             label: watched ? l.mediaMarkUnwatched : l.mediaMarkWatched,
@@ -431,12 +480,19 @@ class _ActionsSheet extends ConsumerWidget {
               (context) => toggleWatched(
                 context,
                 watched: watched,
-                name: name,
-                send: (api, to, at) =>
-                    MediaMarks.item(api, item, watched: to, at: at),
+                send: (api, to) => MediaMarks.item(api, item, watched: to),
               ),
             ),
           ),
+        if (!watched)
+          _watchedOn(
+            l,
+            name,
+            run,
+            (api, at) => MediaMarks.item(api, item, watched: true, at: at),
+            pending,
+          ),
+        if (!here) ...[
           _favorite(
             l,
             favorite,
@@ -463,7 +519,7 @@ class _ActionsSheet extends ConsumerWidget {
             _link(l.mediaHeroDetails, Lucide.info, Routes.title(title.id), run),
         ],
         // A movie's file is the movie, so it has the movie's; an episode
-        // has its still.
+        // has its still. An extra has no images of its own.
         if (title != null)
           MetadataItems(
             title: title,
@@ -472,6 +528,7 @@ class _ActionsSheet extends ConsumerWidget {
               item.seasonNumber,
               item.episodeNumber,
             )) {
+              _ when item.extra => null,
               (TitleKind.movie, _, _) => ImageTarget(titleId: title.id),
               (_, final season?, final episode?) => ImageTarget(
                 titleId: title.id,
@@ -495,20 +552,24 @@ class _ActionsSheet extends ConsumerWidget {
     bool here,
     _Downloads downloads,
     void Function(_Act) run,
+    void Function(bool?)? pending,
   ) {
     final show = title.kind == TitleKind.show;
+    // Nothing to play, mark, or download as the movie in a title of
+    // nothing but extras; its page lists them.
+    final items = hasItems(title);
     return (
       title.name,
       title.year?.toString(),
       [
-        if (!here)
+        if (!here && items)
           SheetItem(
             icon: Lucide.playOutline,
             label: l.titlePlay,
             onPressed: () => run((context) => playTitle(context, title)),
           ),
         if (file != null && isResuming(file)) _fromStart(l, file, run),
-        if (!here) ...[
+        if (!here && items)
           SheetItem(
             icon: Lucide.check,
             label: switch ((show, title.watched)) {
@@ -521,13 +582,20 @@ class _ActionsSheet extends ConsumerWidget {
               (context) => toggleWatched(
                 context,
                 watched: title.watched,
-                name: title.name,
-                send: (api, to, at) =>
-                    MediaMarks.title(api, title.id, watched: to, at: at),
+                send: (api, to) => MediaMarks.title(api, title.id, watched: to),
                 askUnwatched: show ? askShowUnwatched(title.name) : null,
               ),
             ),
           ),
+        if (!title.watched && items)
+          _watchedOn(
+            l,
+            title.name,
+            run,
+            (api, at) => MediaMarks.title(api, title.id, watched: true, at: at),
+            pending,
+          ),
+        if (!here) ...[
           _favorite(
             l,
             title.favorite,
@@ -545,7 +613,7 @@ class _ActionsSheet extends ConsumerWidget {
           )
         else if (file != null)
           ?_downloadItem(l, file, downloads, run)
-        else if (downloads.may)
+        else if (downloads.may && items)
           _download(l, run, (context) => _downloadTitle(context, title)),
         if (!here) ...[
           _link(
@@ -579,17 +647,16 @@ class _ActionsSheet extends ConsumerWidget {
     bool here,
     _Downloads downloads,
     void Function(_Act) run,
+    void Function(bool?)? pending,
   ) {
     final name = seasonName(season.number, l);
     final number = season.number;
-    // The card goes by the season's counts; its page by its episodes.
-    final watched =
-        season.itemCount > 0 && season.watchedCount >= season.itemCount;
+    final watched = seasonCountedWatched(season);
     return (
       name,
       title.name,
       [
-        if (!here) ...[
+        if (!here)
           SheetItem(
             icon: Lucide.check,
             label: watched ? l.mediaMarkUnwatched : l.mediaMarkWatched,
@@ -597,14 +664,8 @@ class _ActionsSheet extends ConsumerWidget {
               (context) => toggleWatched(
                 context,
                 watched: watched,
-                name: l.titleSeasonOf(title.name, name),
-                send: (api, to, at) => MediaMarks.season(
-                  api,
-                  title.id,
-                  number,
-                  watched: to,
-                  at: at,
-                ),
+                send: (api, to) =>
+                    MediaMarks.season(api, title.id, number, watched: to),
                 askUnwatched: askSeasonUnwatched(
                   title.name,
                   name,
@@ -613,6 +674,16 @@ class _ActionsSheet extends ConsumerWidget {
               ),
             ),
           ),
+        if (!watched)
+          _watchedOn(
+            l,
+            l.titleSeasonOf(title.name, name),
+            run,
+            (api, at) =>
+                MediaMarks.season(api, title.id, number, watched: true, at: at),
+            pending,
+          ),
+        if (!here) ...[
           // The files without a season number aren't a season to mark.
           if (number != null)
             _favorite(
@@ -655,6 +726,24 @@ class _ActionsSheet extends ConsumerWidget {
       ],
     );
   }
+
+  /// Mark watched on…, for what isn't watched yet: when, asked once this
+  /// sheet has closed. The tick marks it watched now. [pending] is the
+  /// target's `watchedPending`.
+  static Widget _watchedOn(
+    AppLocalizations l,
+    String name,
+    void Function(_Act) run,
+    Future<void> Function(MatineeApi api, String at) send,
+    void Function(bool?)? pending,
+  ) => SheetItem(
+    icon: Lucide.calendarClock,
+    label: l.mediaMarkWatchedOn,
+    onPressed: () => run(
+      (context) =>
+          markWatchedOn(context, name: name, send: send, pending: pending),
+    ),
+  );
 
   static Widget _download(
     AppLocalizations l,

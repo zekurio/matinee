@@ -6,10 +6,11 @@ import {
   season,
   watchProgress,
 } from "@matinee/db"
-import { and, count, eq, max, min, sql } from "drizzle-orm"
+import { and, eq, max, min, sql } from "drizzle-orm"
 
 import { anyOf, arg, db } from "../db"
 import { placeholders, toArtwork } from "./artwork"
+import { itemKeySql } from "./versions"
 
 /**
  * Seasons are labelled by number. Provider names disagree with each other
@@ -21,15 +22,20 @@ function seasonName(number: number | null): string {
   return number === 0 ? "Specials" : `Season ${number}`
 }
 
+// An episode's versions count once, watched when any of them is. Extras
+// don't count, and a season of only extras isn't listed.
+// Seasons are a show's, so no file is a movie's.
+const item = itemKeySql(mediaItem, sql`false`)
+
 // Prepared once, for every show on Home and every title page.
 // ACCESS: Counts are keyed by the visible titles supplied to seasonsByTitle.
 const seasonCounts = db
   .select({
     titleId: mediaItem.titleId,
     number: mediaItem.seasonNumber,
-    n: count(),
+    n: sql<number>`count(distinct ${item})`.mapWith(Number),
     watched:
-      sql<number>`count(*) filter (where ${watchProgress.completed})`.mapWith(
+      sql<number>`count(distinct ${item}) filter (where ${watchProgress.completed})`.mapWith(
         Number,
       ),
     firstAired: min(episode.airDate),
@@ -52,7 +58,12 @@ const seasonCounts = db
       eq(episode.episodeNumber, mediaItem.episodeNumber),
     ),
   )
-  .where(anyOf(mediaItem.titleId, arg("ids"), "uuid"))
+  .where(
+    and(
+      anyOf(mediaItem.titleId, arg("ids"), "uuid"),
+      eq(mediaItem.extra, false),
+    ),
+  )
   .groupBy(mediaItem.titleId, mediaItem.seasonNumber)
   .orderBy(sql`${mediaItem.seasonNumber} asc nulls last`)
   .prepare("season_counts")
@@ -78,8 +89,9 @@ const likedSeasons = db
   .prepare("liked_seasons")
 
 /**
- * The seasons each title has files in, in order, with how many of them the
- * user finished and when they aired. Files without a season number come last, as one season.
+ * The seasons each title has items in, in order, with how many items they
+ * hold, how many of those the user finished, and when they aired. Files
+ * without a season number come last, as one season. Extras are in none.
  */
 export async function seasonsByTitle(
   titleIds: string[],

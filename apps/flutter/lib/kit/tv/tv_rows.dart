@@ -8,7 +8,7 @@ import 'package:flutter/rendering.dart'
         SliverGeometry;
 import 'package:flutter/widgets.dart';
 
-import '../cards.dart' show WatchedBadge;
+import '../cards.dart' show UnwatchedBadge, WatchedBadge;
 import '../icon.dart';
 import '../motion.dart';
 import '../spinner.dart';
@@ -109,6 +109,24 @@ class TvWatchedMark extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => WatchedBadge(label: label, size: size);
+}
+
+/// How many episodes are left to watch, the phone's and the web's
+/// [UnwatchedBadge] at a TV's size, where [TvWatchedMark] goes once none
+/// are. [label] is what a screen reader says, "3 unwatched episodes".
+class TvUnwatchedMark extends StatelessWidget {
+  const TvUnwatchedMark({super.key, required this.count, required this.label});
+
+  final int count;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) => UnwatchedBadge(
+    count: count,
+    label: label,
+    size: TvWatchedMark.size,
+    style: TvType.caption.style().copyWith(fontWeight: FontWeight.w600),
+  );
 }
 
 /// A row's heading, one line of [TvType.title].

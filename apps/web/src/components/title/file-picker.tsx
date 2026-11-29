@@ -15,19 +15,33 @@ import { Icon } from "@/kit/icon"
 import { formatBytes } from "@/lib/format"
 import { channelLayout, itemLabel, timeLeft } from "@/lib/media"
 
-/**
- * One file in a line: its picture, main audio, and size, as the server
- * words its probe; the server's name for it when it wasn't probed.
- */
-function fileLine(item: MediaItem): string {
+/** The picture, as the server words the file's probe. */
+function picture(item: MediaItem): string {
   const video = item.probe?.video
-  const audio = item.probe?.audio
-  const main = audio?.find((stream) => stream.default) ?? audio?.[0]
-  const picture = [video?.resolution, video?.format, video?.dynamicRange]
+  return [video?.resolution, video?.format, video?.dynamicRange]
     .filter(Boolean)
     .join(" · ")
+}
+
+/**
+ * What the version is called, as the server names it from the file name,
+ * like "1080p" or "Director's Cut". The file named like the movie's
+ * folder has no name, so its picture stands in, as in Jellyfin, or the
+ * movie's name when it wasn't probed.
+ */
+function fileName(item: MediaItem): string {
+  return item.label.version ?? (picture(item) || itemLabel(item).title)
+}
+
+/**
+ * The rest of a file: its picture when a name came first, main audio, and
+ * size.
+ */
+function fileDetails(item: MediaItem): string {
+  const audio = item.probe?.audio
+  const main = audio?.find((stream) => stream.default) ?? audio?.[0]
   return [
-    picture || itemLabel(item).title,
+    item.label.version ? picture(item) : null,
     main ? channelLayout(main.layout, main.channels) : null,
     formatBytes(item.sizeBytes),
   ]
@@ -35,10 +49,15 @@ function fileLine(item: MediaItem): string {
     .join(" · ")
 }
 
+/** One file in a line. */
+function fileLine(item: MediaItem): string {
+  return [fileName(item), fileDetails(item)].filter(Boolean).join(" · ")
+}
+
 /**
- * Which of a movie's files plays, for a movie with more than one: the one
- * picked in a line, opening a menu of them all, best first as the server
- * orders them.
+ * Which of a movie's versions plays, for a movie with more than one: the
+ * one picked in a line, opening a menu of them all, best first as the
+ * server orders them, each by its name and then its details.
  */
 export function FilePicker(props: {
   files: MediaItem[]
@@ -72,9 +91,11 @@ export function FilePicker(props: {
             {(file) => (
               <DropdownMenuRadioItem value={file().id} closeOnSelect>
                 <span class="flex min-w-0 flex-col">
-                  <span class="truncate">{fileLine(file())}</span>
+                  <span class="truncate">{fileName(file())}</span>
                   <span class="text-muted-foreground text-xs empty:hidden">
-                    {timeLeft(file()) ?? ""}
+                    {[fileDetails(file()), timeLeft(file())]
+                      .filter(Boolean)
+                      .join(" · ")}
                   </span>
                 </span>
               </DropdownMenuRadioItem>

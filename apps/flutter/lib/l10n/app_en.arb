@@ -2247,6 +2247,10 @@
   "@mediaMarkWatchedFailed": {
     "description": "strings.xml"
   },
+  "mediaMarkWatchedOn": "Mark watched on…",
+  "@mediaMarkWatchedOn": {
+    "description": "a menu entry that asks when something unwatched was watched: on its release date, another date, or don't remember"
+  },
   "mediaNewEpisodes": "{count, plural, one{{count} new episode} other{{count} new episodes}}",
   "@mediaNewEpisodes": {
     "description": "strings.xml",
@@ -2357,10 +2361,6 @@
   },
   "mediaWatched": "Watched",
   "@mediaWatched": {
-    "description": "strings.xml"
-  },
-  "mediaWatchedAtNow": "Just now",
-  "@mediaWatchedAtNow": {
     "description": "strings.xml"
   },
   "mediaWatchedAtOther": "Other date",
@@ -2677,6 +2677,31 @@
   "playbackSpecialsTitle": "Show specials",
   "@playbackSpecialsTitle": {
     "description": "strings.xml"
+  },
+  "playbackNextUpDaysTitle": "Days in Next Up",
+  "@playbackNextUpDaysTitle": {
+    "description": "Playback settings: how long a show the user hasn't played stays in Next Up, as jellyfin-web's Max days in Next Up."
+  },
+  "playbackNextUpDaysHint": "Shows you haven't played for longer leave Next Up.",
+  "@playbackNextUpDaysHint": {
+    "description": "Under Days in Next Up."
+  },
+  "playbackNextUpDaysOption": "{count, plural, one{{count} day} other{{count} days}}",
+  "@playbackNextUpDaysOption": {
+    "description": "A choice of Days in Next Up.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "playbackNextUpDaysUnlimited": "No limit",
+  "@playbackNextUpDaysUnlimited": {
+    "description": "The choice of Days in Next Up that keeps every show."
+  },
+  "playbackNextUpDaysFailed": "Couldn't change the days in Next Up",
+  "@playbackNextUpDaysFailed": {
+    "description": "Toast when saving Days in Next Up fails."
   },
   "playbackSubtitlesDeviceLanguage": "This device's ({p1})",
   "@playbackSubtitlesDeviceLanguage": {
@@ -3893,6 +3918,10 @@
   "@settingsAdminTrickplay": {
     "description": "strings.xml"
   },
+  "settingsAdminResume": "Resume",
+  "@settingsAdminResume": {
+    "description": "Administration row for the resume settings: when a video resumes and counts as watched."
+  },
   "settingsAdminUsers": "Users",
   "@settingsAdminUsers": {
     "description": "strings.xml"
@@ -4370,9 +4399,9 @@
   "@titleEpisodesFailed": {
     "description": "strings_loading.xml"
   },
-  "titleFilePick": "Choose a file",
+  "titleFilePick": "Select version",
   "@titleFilePick": {
-    "description": "A movie with several files: the button and sheet that pick the one Play starts."
+    "description": "A movie with several versions: the button, sheet, and TV panel that pick the one Play starts."
   },
   "titleIdentifyAnyYear": "Any",
   "@titleIdentifyAnyYear": {
@@ -11107,5 +11136,66 @@
   "webSettingsSectionBrandingDescription": "Accent color and login screen",
   "@webSettingsSectionBrandingDescription": {
     "description": "settings.section.branding.description"
+  },
+  "webValidationResumeOrder": "The minimum must be below the maximum.",
+  "@webValidationResumeOrder": {
+    "description": "validation.resumeOrder"
+  },
+  "webResumeTitle": "Resume",
+  "@webResumeTitle": {
+    "description": "resume.title"
+  },
+  "webResumeDescription": "Where stopping a video leaves it, for everyone on the server.",
+  "@webResumeDescription": {
+    "description": "resume.description"
+  },
+  "webResumeMinPercent": "Minimum resume percentage",
+  "@webResumeMinPercent": {
+    "description": "resume.minPercent"
+  },
+  "webResumeMinPercentHint": "Stopped before this share of its runtime, a video starts from the beginning next time.",
+  "@webResumeMinPercentHint": {
+    "description": "resume.minPercent.hint"
+  },
+  "webResumeMaxPercent": "Maximum resume percentage",
+  "@webResumeMaxPercent": {
+    "description": "resume.maxPercent"
+  },
+  "webResumeMaxPercentHint": "Stopped after this share, a video is watched.",
+  "@webResumeMaxPercentHint": {
+    "description": "resume.maxPercent.hint"
+  },
+  "webResumeMinDuration": "Shortest video to resume, in seconds",
+  "@webResumeMinDuration": {
+    "description": "resume.minDuration"
+  },
+  "webResumeMinDurationHint": "A shorter video has no resume point. Stopped after the minimum, it's watched.",
+  "@webResumeMinDurationHint": {
+    "description": "resume.minDuration.hint"
+  },
+  "webSettingsSectionResumeDescription": "When videos resume and count as watched",
+  "@webSettingsSectionResumeDescription": {
+    "description": "settings.section.resume.description"
+  },
+  "webTitleExtras": "Extras",
+  "@webTitleExtras": {
+    "description": "title.extras"
+  },
+  "webTitleUnwatchedCount": "{count, plural, one{{count} unwatched episode} other{{count} unwatched episodes}}",
+  "@webTitleUnwatchedCount": {
+    "description": "title.unwatchedCount",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "webValidationResumePercent": "Use a percentage from 0 to 100.",
+  "@webValidationResumePercent": {
+    "description": "validation.resumePercent"
+  },
+  "webValidationResumeSeconds": "Use whole seconds, 0 or more.",
+  "@webValidationResumeSeconds": {
+    "description": "validation.resumeSeconds"
   }
 }

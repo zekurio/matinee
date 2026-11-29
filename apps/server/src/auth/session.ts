@@ -79,7 +79,7 @@ export function publicUser(row: UserRow, granted: readonly Permission[]): User {
     avatarSource: row.avatarSource,
     playback:
       PlaybackPreferences.safeParse(row.playbackPreferences).data ?? null,
-    library: { showSpecials: row.showSpecials },
+    library: { showSpecials: row.showSpecials, nextUpDays: row.nextUpDays },
     sharing: { favorites: row.shareFavorites, stats: row.shareStats },
   }
 }

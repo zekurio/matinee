@@ -42,6 +42,8 @@ DownloadOffline _served(List<String> episodes) => DownloadOffline(
   segments: const [MediaSegment(kind: 'intro', start: 10, end: 80)],
   episodes: episodes,
   upNextAt: 1200,
+  resumeFrom: null,
+  watchedFrom: null,
 );
 
 void main() {

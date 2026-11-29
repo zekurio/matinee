@@ -19,6 +19,12 @@ export default defineMessages("title", {
     one: "{count} episode",
     other: "{count} episodes",
   }),
+  // What a screen reader says for the count in the corner of a show's or
+  // a season's poster.
+  "title.unwatchedCount": plural({
+    one: "{count} unwatched episode",
+    other: "{count} unwatched episodes",
+  }),
 
   // title-page.tsx
   "title.loadError": "Couldn't load this title",
@@ -35,7 +41,7 @@ export default defineMessages("title", {
   "title.trailer": "Trailer",
   "title.trailerHint": "Watch the trailer on YouTube",
   // A movie with several files: the button and menu that pick the one Play starts.
-  "title.filePick": "Choose a file",
+  "title.filePick": "Select version",
 
   // title-menu.tsx
   "title.menu.fixMatch": "Fix match",
@@ -122,6 +128,11 @@ export default defineMessages("title", {
   // episodes.tsx
   "title.episodes": "Episodes",
   "title.episodes.error": "Couldn't load the episodes. {error}",
+
+  // extras.tsx: a title's trailers, featurettes, and the like, after the
+  // rest of its page, as Jellyfin's Special Features.
+  "title.extras": "Extras",
+  "title.extras.error": "Couldn't load the extras. {error}",
   // An episode's number before its name, like "S1E2: Pilot".
 
   // seasons-rail.tsx
@@ -131,10 +142,6 @@ export default defineMessages("title", {
   "title.seasons.partial": plural({
     one: "{here} of {count} episode here",
     other: "{here} of {count} episodes here",
-  }),
-  "title.seasons.left": plural({
-    one: "{count} episode left to watch",
-    other: "{count} episodes left to watch",
   }),
 
   // season-page.tsx

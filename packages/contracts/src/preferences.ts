@@ -105,6 +105,13 @@ export const DEFAULT_PLAYBACK_PREFERENCES: Readonly<PlaybackPreferences> =
     skipForwardSeconds: DEFAULT_SKIP_SECONDS,
   })
 
+/** How long a show stays in Next Up unless the account says otherwise. */
+export const DEFAULT_NEXT_UP_DAYS = 365
+/** The most days `nextUpDays` takes; 0 is no limit. */
+export const NEXT_UP_MAX_DAYS = 3650
+/** The days in Next Up the settings offer, fewest first, then no limit. */
+export const NEXT_UP_DAYS = [7, 14, 30, 60, 90, 180, 365, 0] as const
+
 /**
  * How a show's episodes list for the account, on every device. The server
  * applies these, so each client shows the same.
@@ -118,6 +125,11 @@ export const LibraryPreferences = t.object({
    * opens.
    */
   showSpecials: t.boolean(),
+  /**
+   * Next Up leaves out a show the user hasn't played for this many days,
+   * as jellyfin-web's "Max days in Next Up". 0 is no limit.
+   */
+  nextUpDays: t.number().int().min(0).max(NEXT_UP_MAX_DAYS),
 })
 export type LibraryPreferences = t.infer<typeof LibraryPreferences>
 
@@ -148,6 +160,11 @@ export const PlaybackOptions = t.object({
   downloadVideoPresets: t.array(DownloadVideoPreset),
   /** Allowed skip lengths in seconds, smallest first. */
   skipSteps: t.array(t.number().int()),
+  /**
+   * The days in Next Up (`LibraryPreferences.nextUpDays`) a setting
+   * offers, fewest first, then 0 for no limit.
+   */
+  nextUpDays: t.array(t.number().int()),
   /** The speeds the player's speed menu offers, slowest first, 1 among them. */
   speeds: t.array(t.number().positive()),
   /**

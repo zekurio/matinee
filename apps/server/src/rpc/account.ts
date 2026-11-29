@@ -168,7 +168,11 @@ export const account = {
         const [row] = await db
           .update(user)
           // Drizzle leaves out keys that are undefined.
-          .set({ showSpecials: input.showSpecials, updatedAt: new Date() })
+          .set({
+            showSpecials: input.showSpecials,
+            nextUpDays: input.nextUpDays,
+            updatedAt: new Date(),
+          })
           .where(eq(user.id, context.user.id))
           .returning()
         if (!row) throw notFound("Account not found.")

@@ -22,6 +22,8 @@ extension TitleExtensions on Title {
     originalLanguage: originalLanguage,
     favorite: favorite,
     watched: watched,
+    unwatchedCount: unwatchedCount,
+    itemCount: itemCount,
   );
 }
 

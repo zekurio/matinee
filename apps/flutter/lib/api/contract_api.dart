@@ -677,8 +677,11 @@ final class AccountLibraryApi {
 
   /// The account needs the `account.update` permission, and so does an API token.
   /// `PATCH /account/library`
-  Future<User> setPreferences({bool? showSpecials}) {
-    final input = AccountLibrarySetPreferencesInput(showSpecials: showSpecials);
+  Future<User> setPreferences({bool? showSpecials, int? nextUpDays}) {
+    final input = AccountLibrarySetPreferencesInput(
+      showSpecials: showSpecials,
+      nextUpDays: nextUpDays,
+    );
     final body = JsonBody(input.toJson());
     return _transport.call(
       'PATCH',
@@ -1093,8 +1096,12 @@ final class TitlesApi {
 
   /// The account needs the `title.read` permission, and so does an API token.
   /// `POST /titles/{id}/items`
-  Future<List<MediaItem>> items(String id, {Explicit<int>? season}) {
-    final input = TitlesItemsInput(season: season);
+  Future<List<MediaItem>> items(
+    String id, {
+    Explicit<int>? season,
+    bool? extras,
+  }) {
+    final input = TitlesItemsInput(season: season, extras: extras);
     final body = JsonBody(input.toJson());
     return _transport.call(
       'POST',
@@ -1894,6 +1901,7 @@ final class AdminApi {
       invites = AdminInvitesApi._(transport),
       jobs = AdminJobsApi._(transport),
       network = AdminNetworkApi._(transport),
+      resume = AdminResumeApi._(transport),
       setup = AdminSetupApi._(transport),
       transcoding = AdminTranscodingApi._(transport),
       trickplay = AdminTrickplayApi._(transport),
@@ -1908,6 +1916,7 @@ final class AdminApi {
   final AdminInvitesApi invites;
   final AdminJobsApi jobs;
   final AdminNetworkApi network;
+  final AdminResumeApi resume;
   final AdminSetupApi setup;
   final AdminTranscodingApi transcoding;
   final AdminTrickplayApi trickplay;
@@ -2593,6 +2602,30 @@ final class AdminNetworkApi {
       'PUT',
       ['admin', 'network'],
       AdminNetworkSettings.fromJson,
+      body: body,
+    );
+  }
+}
+
+final class AdminResumeApi {
+  AdminResumeApi._(this._transport);
+
+  final ApiTransport _transport;
+
+  /// The account needs the `resumeSettings.read` permission, and so does an API token.
+  /// `GET /admin/resume`
+  Future<ResumeSettings> get() {
+    return _transport.call('GET', ['admin', 'resume'], ResumeSettings.fromJson);
+  }
+
+  /// The account needs the `resumeSettings.update` permission, and so does an API token.
+  /// `PUT /admin/resume`
+  Future<ResumeSettings> update(ResumeSettings resumeSettings) {
+    final body = JsonBody(resumeSettings.toJson());
+    return _transport.call(
+      'PUT',
+      ['admin', 'resume'],
+      ResumeSettings.fromJson,
       body: body,
     );
   }

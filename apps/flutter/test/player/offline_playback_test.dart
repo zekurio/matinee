@@ -141,6 +141,8 @@ void main() {
           segments: [MediaSegment(kind: 'intro', start: 40, end: 70)],
           episodes: [itemId],
           upNextAt: 100,
+          resumeFrom: null,
+          watchedFrom: null,
         ),
       );
       session.episodes(null, item('next'));

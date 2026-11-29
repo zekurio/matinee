@@ -63,7 +63,7 @@ export default {
   "media.favoriteFailed": "Deine Favoriten konnten nicht geändert werden",
   "media.markWatchedFailed": "Konnte nicht als gesehen markiert werden",
   "media.markUnwatchedFailed": "Konnte nicht als ungesehen markiert werden",
-  "media.watchedAt.now": "Gerade eben",
+  "media.markWatchedOn": "Als gesehen markieren am…",
   "media.watchedAt.released": "Erscheinungsdatum",
   "media.watchedAt.other": "Anderes Datum",
   "media.watchedAt.unknown": "Weiß nicht mehr",

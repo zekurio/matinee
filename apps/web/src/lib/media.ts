@@ -126,8 +126,8 @@ export function present(...sources: (ImageSource | null)[]): ImageSource[] {
 
 /**
  * Landscape images for a file, best first: the provider's episode still,
- * then the show's or movie's backdrop for movies, then a frame from the
- * file itself.
+ * then a frame from the file itself, then the show's backdrop. A movie
+ * puts its backdrop first, but not for an extra, which is its own picture.
  */
 export function landscapeSources(
   item: MediaItem,
@@ -136,7 +136,7 @@ export function landscapeSources(
   const still = art(item.episode?.still, size)
   const backdrop = art(item.title?.images.backdrop, size)
   const file = frame(item.id, size)
-  return item.title?.kind === "movie"
+  return item.title?.kind === "movie" && !item.extra
     ? present(backdrop, file)
     : present(still, file, backdrop)
 }

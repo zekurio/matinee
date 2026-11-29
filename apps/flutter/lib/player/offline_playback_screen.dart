@@ -229,7 +229,10 @@ class _OfflinePlaybackScreenState extends ConsumerState<OfflinePlaybackScreen> {
           ? api.paths.artwork
           : null;
       final pending = ref.read(pendingProgressProvider.notifier);
-      final waiting = pending.report(server, item.id)?.positionSeconds;
+      // Where Home offline shows it, as the server will have it.
+      final waiting = pending
+          .report(server, item.id)
+          ?.resumeAt(download.offline);
       final progress = item.progress;
       final resume = progress != null && !progress.completed
           ? progress.positionSeconds
@@ -335,10 +338,18 @@ final class _Reporter {
         // Out of reach: kept below.
       }
     }
+    // A sitting that hasn't played, as one that failed to open the file,
+    // leaves what an earlier one kept; the server wouldn't let its stop
+    // clear a resume point either.
+    if (report.played <= 0 && pending.report(server, itemId) != null) return;
     await pending.put(
       server,
       itemId,
-      PendingReport(report.position, report.duration),
+      PendingReport(
+        report.position,
+        report.duration,
+        playedSeconds: report.played,
+      ),
     );
     if (report.played > 0) {
       await pending.putPlay(
@@ -436,14 +447,25 @@ class _OfflineHostState extends ConsumerState<_OfflineHost> {
   }
 
   /// The episodes either side, from the server when it answers, and from
-  /// the downloads on the device when it doesn't.
+  /// the downloads on the device when it doesn't. An extra plays alone.
   Future<void> _neighbours() async {
     final title = _session.item.title;
     if (title == null || title.kind != TitleKind.show) return;
+    if (_session.item.extra) return;
     final api = ref.read(apiProvider);
     if (api != null && ref.read(authStateProvider) is SignedIn) {
       try {
-        final all = await api.titleItems(title.id);
+        // The show's files without its extras, and, where the download
+        // has the server's order, one version of each episode in it.
+        final files = await api.titleItems(title.id);
+        final order = ref
+            .read(shownDownloadsProvider)[_session.item.id]
+            ?.offline
+            ?.episodes;
+        final byId = {for (final file in files) file.id: file};
+        final all = order == null || order.isEmpty
+            ? files
+            : [for (final id in order) ?byId[id]];
         final index = all.indexWhere((item) => item.id == _session.item.id);
         if (!mounted) return;
         if (index >= 0) {

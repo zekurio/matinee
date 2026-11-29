@@ -1,5 +1,9 @@
+import { dirname } from "node:path"
+
 import type { ItemLabel, ItemLabelFolder, MediaItem } from "@matinee/contracts"
 import type { ExternalIds } from "@matinee/db"
+
+import { versionName } from "../library/movie-versions"
 
 const YEAR = /^(.*?)[\s._([-]+((?:19|20)\d{2})(?:[\s._)\]-]|$)/
 const EPISODE = /^(.*?)[\s._-]*\b[Ss](\d{1,2})[Ee](\d{1,3})\b/
@@ -165,6 +169,7 @@ type LabelSource = Pick<
   | "seasonNumber"
   | "episodeNumber"
   | "episode"
+  | "extra"
 >
 
 const LABEL_EPISODE = /\bS(\d{1,2})E(\d{1,3})\b/i
@@ -260,6 +265,7 @@ function labelFromPath(item: LabelSource): ItemLabel {
       shortCode: null,
       group,
       groupLabel,
+      version: null,
     }
   }
 
@@ -289,14 +295,21 @@ function labelFromPath(item: LabelSource): ItemLabel {
     shortCode: `E${pad(match[2])}`,
     group,
     groupLabel,
+    version: null,
   }
 }
 
 /**
  * Readable parts of a file: names from the library's metadata provider
- * where it has them, and from the file and folder names otherwise.
+ * where it has them, and from the file and folder names otherwise. An
+ * extra keeps the name of its own file, even in a movie. `titlePath` is
+ * the path of the file's title, which says whether a movie's file is one
+ * of the versions in the movie's folder.
  */
-export function itemLabel(item: LabelSource): ItemLabel {
+export function itemLabel(
+  item: LabelSource,
+  titlePath: string | null = null,
+): ItemLabel {
   const parsed = labelFromPath(item)
   const owner = item.title
   if (!owner) return parsed
@@ -307,8 +320,16 @@ export function itemLabel(item: LabelSource): ItemLabel {
     showName: owner.name,
     year,
   }
+  if (item.extra) return base
   if (owner.kind === "movie") {
-    return { ...base, title: owner.name, untitled: false, code: null }
+    const inFolder = titlePath === dirname(item.relativePath)
+    return {
+      ...base,
+      title: owner.name,
+      untitled: false,
+      code: null,
+      version: inFolder ? versionName(item.relativePath) : null,
+    }
   }
   const { seasonNumber: season, episodeNumber: number } = item
   if (season === null || number === null) return base

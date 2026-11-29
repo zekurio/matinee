@@ -50,10 +50,15 @@ final class OfflinePlaces {
 
   final ServerPending pending;
 
+  /// A place kept offline before where the server's resume settings start
+  /// a resume point is none, as the server will have it once it hears.
   Place? place(OfflineItem entry) {
     final duration = entry.item.durationSeconds;
     if (pending.reports[entry.id] case final report?) {
-      return Place(report.positionSeconds, report.durationSeconds ?? duration);
+      return Place(
+        report.resumeAt(entry.offline),
+        report.durationSeconds ?? duration,
+      );
     }
     if (entry.item.progress case final progress?) {
       return Place(progress.positionSeconds, duration);
@@ -61,11 +66,13 @@ final class OfflinePlaces {
     return null;
   }
 
-  /// Watched as the server last said, or played nearly to the end offline.
-  bool watched(OfflineItem entry) =>
-      isWatched(entry.item) ||
-      (pending.reports.containsKey(entry.id) &&
-          (place(entry)?.ratio ?? 0) >= .9);
+  /// Watched as the server last said, or played offline to where the
+  /// server's resume settings call it watched. A download kept before the
+  /// server sent that waits for the server to say.
+  bool watched(OfflineItem entry) {
+    if (isWatched(entry.item)) return true;
+    return pending.reports[entry.id]?.watchedBy(entry.offline) ?? false;
+  }
 }
 
 /// A downloaded show, its episodes in order.

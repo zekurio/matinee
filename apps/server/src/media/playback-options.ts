@@ -1,5 +1,6 @@
 import {
   DOWNLOAD_VIDEO_PRESETS,
+  NEXT_UP_DAYS,
   PLAYBACK_QUALITIES,
   PLAYBACK_SPEEDS,
   SKIP_STEPS,
@@ -88,6 +89,7 @@ export async function playbackOptions(
     downloadVideoPresets:
       downloads && viewer.access.transcode ? [...DOWNLOAD_VIDEO_PRESETS] : [],
     skipSteps: [...SKIP_STEPS],
+    nextUpDays: [...NEXT_UP_DAYS],
     speeds: [...PLAYBACK_SPEEDS],
     videoCodecs: viewer.access.transcode
       ? encodableVideoCodecs(settings, capabilities)

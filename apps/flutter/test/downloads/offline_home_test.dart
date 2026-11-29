@@ -1,5 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:matinee/api/matinee_api.dart';
 import 'package:matinee/downloads/downloads.dart';
+import 'package:matinee/downloads/pending_progress.dart';
 import 'package:matinee/platform/downloads.g.dart' as wire;
 import 'package:matinee/screens/home/offline_home.dart';
 
@@ -15,6 +17,7 @@ OfflineItem _file(
   int? episode,
   int addedAt = 0,
   wire.DownloadStateMessage state = wire.DownloadStateMessage.done,
+  DownloadOffline? offline,
 }) => OfflineItem.of(
   downloadEntry(
     itemJson(
@@ -30,6 +33,7 @@ OfflineItem _file(
     server: _server,
     addedAt: addedAt,
     state: state,
+    offline: offline,
   ),
 )!;
 
@@ -186,6 +190,73 @@ void main() {
         served: const ServedRows(nextUp: ['s1e3']),
       );
       expect(_ids(rows.nextUp), ['s1e3']);
+    });
+  });
+
+  group('a place kept offline', () {
+    // The server's marks for a 1000-second file at its default settings.
+    const marks = DownloadOffline(
+      segments: [],
+      episodes: [],
+      upNextAt: null,
+      resumeFrom: 50,
+      watchedFrom: 900,
+    );
+    OfflinePlaces kept(double position) => OfflinePlaces(
+      ServerPending(reports: {'a': PendingReport(position, 1000)}),
+    );
+
+    test('is watched past where the server said', () {
+      final entry = _file('a', offline: marks);
+      expect(kept(900).watched(entry), isFalse);
+      expect(kept(900.5).watched(entry), isTrue);
+    });
+
+    test('up to the resume point is no place to resume', () {
+      final entry = _file('a', offline: marks);
+      expect(kept(49).place(entry)?.positionSeconds, 0);
+      expect(kept(50).place(entry)?.positionSeconds, 0);
+      expect(kept(51).place(entry)?.positionSeconds, 51);
+    });
+
+    test('a short file is watched past the start', () {
+      // A 120-second file: no resume point, watched past 6 seconds.
+      const short = DownloadOffline(
+        segments: [],
+        episodes: [],
+        upNextAt: null,
+        resumeFrom: 6,
+        watchedFrom: 6,
+      );
+      final entry = _file('a', offline: short);
+      expect(kept(6).watched(entry), isFalse);
+      expect(kept(6).place(entry)?.positionSeconds, 0);
+      expect(kept(6.5).watched(entry), isTrue);
+    });
+
+    test('with no minimum share only the start is nothing', () {
+      const anywhere = DownloadOffline(
+        segments: [],
+        episodes: [],
+        upNextAt: null,
+        resumeFrom: 0,
+        watchedFrom: 900,
+      );
+      final entry = _file('a', offline: anywhere);
+      expect(kept(0).place(entry)?.positionSeconds, 0);
+      expect(kept(1).place(entry)?.positionSeconds, 1);
+    });
+
+    test('the player opens where Home shows it', () {
+      expect(const PendingReport(40, 1000).resumeAt(marks), 0);
+      expect(const PendingReport(400, 1000).resumeAt(marks), 400);
+      expect(const PendingReport(40, 1000).resumeAt(null), 40);
+    });
+
+    test('without the marks waits for the server', () {
+      final entry = _file('a');
+      expect(kept(999).watched(entry), isFalse);
+      expect(kept(10).place(entry)?.positionSeconds, 10);
     });
   });
 }

@@ -1,5 +1,7 @@
 import {
   audioFormatName,
+  DEFAULT_NEXT_UP_DAYS,
+  type LibraryPreferences,
   ORIGINAL_LANGUAGE,
   PLAYBACK_QUALITY_IDS,
   type PlaybackOptions,
@@ -48,8 +50,8 @@ import {
 const UNSET = ""
 
 /**
- * How videos play: the languages, skips, and specials, which the account
- * syncs, and
+ * How videos play: the languages, skips, specials, and Next Up, which the
+ * account syncs, and
  * the quality, codecs, and the next episode, which stay with this browser.
  * Only what this browser and the server both support is offered.
  */
@@ -59,7 +61,7 @@ export function PlaybackPanel() {
     <SettingsSections>
       <LanguagesSection options={options.data} />
       <SkipsSection />
-      <ShowsSection />
+      <ShowsSection options={options.data} />
       <DeviceSection options={options.data} />
       <SubtitleLookSection />
       <PassthroughSection />
@@ -199,36 +201,69 @@ function SkipsSection() {
 }
 
 /**
- * Whether a show's specials list with its seasons, which the account
- * syncs and the server applies. Everything listed loads again after it.
+ * The days in Next Up to offer: the server's choices, with `current` too
+ * when it isn't one, in the server's order and no limit last.
  */
-function ShowsSection() {
+function nextUpChoices(
+  offered: readonly number[] | undefined,
+  current: number,
+): string[] {
+  const days = [...(offered ?? [current])]
+  if (!days.includes(current)) days.push(current)
+  const limited = days.filter((day) => day > 0).sort((a, b) => a - b)
+  return [...limited, ...(days.includes(0) ? [0] : [])].map(String)
+}
+
+/**
+ * Whether a show's specials list with its seasons, and how long a show
+ * stays in Next Up, which the account syncs and the server applies.
+ * Everything listed loads again after a change.
+ */
+function ShowsSection(props: { options: PlaybackOptions | undefined }) {
   const session = useQuery(() => orpc.auth.session.queryOptions())
   const queryClient = useQueryClient()
-  const update = useMutation(() => ({
-    mutationFn: (showSpecials: boolean) =>
-      client.account.library.setPreferences({ showSpecials }),
-    onSuccess: async (saved) => {
-      queryClient.setQueryData(orpc.auth.session.queryKey(), { user: saved })
-      await queryClient.invalidateQueries()
-    },
-    onError: (error) =>
-      toast.error(tr("playback.specials.failed"), {
-        description: errorMessage(error),
-      }),
-  }))
-  // The switch moves at once; a failure puts it back.
+  const update = (failed: () => string) =>
+    useMutation(() => ({
+      mutationFn: (input: Partial<LibraryPreferences>) =>
+        client.account.library.setPreferences(input),
+      onSuccess: async (saved) => {
+        queryClient.setQueryData(orpc.auth.session.queryKey(), { user: saved })
+        await queryClient.invalidateQueries()
+      },
+      onError: (error) =>
+        toast.error(failed(), { description: errorMessage(error) }),
+    }))
+  const specials = update(() => tr("playback.specials.failed"))
+  const days = update(() => tr("playback.nextUpDays.failed"))
+  const saved = () => session.data?.user?.library
+  // The controls move at once; a failure puts them back.
   const checked = () =>
-    update.isPending && update.variables !== undefined
-      ? update.variables
-      : (session.data?.user?.library.showSpecials ?? true)
+    specials.isPending && specials.variables?.showSpecials !== undefined
+      ? specials.variables.showSpecials
+      : (saved()?.showSpecials ?? true)
+  const nextUpDays = () =>
+    days.isPending && days.variables?.nextUpDays !== undefined
+      ? days.variables.nextUpDays
+      : (saved()?.nextUpDays ?? DEFAULT_NEXT_UP_DAYS)
   return (
     <SettingsSubsection id="shows" title={tr("playback.shows.title")}>
       <SettingRows>
         <SwitchRow
           title={tr("playback.specials.title")}
           checked={checked()}
-          onChange={(value) => update.mutate(value)}
+          onChange={(value) => specials.mutate({ showSpecials: value })}
+        />
+        <SelectRow
+          title={tr("playback.nextUpDays.title")}
+          hint={tr("playback.nextUpDays.hint")}
+          value={String(nextUpDays())}
+          options={nextUpChoices(props.options?.nextUpDays, nextUpDays())}
+          labelOf={(value) =>
+            value === "0"
+              ? tr("playback.nextUpDays.unlimited")
+              : tr("playback.nextUpDays.option", { count: Number(value) })
+          }
+          onChange={(value) => days.mutate({ nextUpDays: Number(value) })}
         />
       </SettingRows>
     </SettingsSubsection>

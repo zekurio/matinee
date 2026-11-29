@@ -26,6 +26,7 @@ import playback from "./playback"
 import player from "./player"
 import profile from "./profile"
 import requests from "./requests"
+import resume from "./resume"
 import search from "./search"
 import server from "./server"
 import settings from "./settings"
@@ -76,6 +77,7 @@ export default {
   ...oidc,
   ...transcoding,
   ...trickplay,
+  ...resume,
   ...jobs,
   ...branding,
   ...account,

@@ -337,7 +337,9 @@ class _TvTitleLogoState extends ConsumerState<TvTitleLogo> {
 
 /// A movie or show as its 2:3 poster, its name on the tone until the
 /// picture loads. [onLongPress] opens its actions. [corner] sits at the
-/// top right, where a watched title's mark does, as a request's state.
+/// top right, where a watched title's mark does, as a request's state;
+/// without one, a show not yet watched counts its [unwatched] episodes
+/// there.
 class TvPosterCard extends StatelessWidget {
   const TvPosterCard({
     super.key,
@@ -346,6 +348,7 @@ class TvPosterCard extends StatelessWidget {
     required this.onPressed,
     this.focusNode,
     this.watched = false,
+    this.unwatched,
     this.onLongPress,
     this.onFocused,
     this.width = TvCards.posterWidth,
@@ -360,6 +363,10 @@ class TvPosterCard extends StatelessWidget {
   final VoidCallback? onFocused;
   final FocusNode? focusNode;
   final bool watched;
+
+  /// The episodes left to watch, as `TitleSummary.unwatchedCount` or a
+  /// season's counts have it. Null, or 0, shows none.
+  final int? unwatched;
   final double? width;
   final Widget? corner;
 
@@ -408,7 +415,16 @@ class TvPosterCard extends StatelessWidget {
             ),
           )
         else if (corner case final widget?)
-          PositionedDirectional(top: 8, end: 8, child: widget),
+          PositionedDirectional(top: 8, end: 8, child: widget)
+        else if (unwatched case final count? when count > 0)
+          PositionedDirectional(
+            top: 8,
+            end: 8,
+            child: TvUnwatchedMark(
+              count: count,
+              label: AppLocalizations.of(context).webTitleUnwatchedCount(count),
+            ),
+          ),
       ],
     );
   }
@@ -519,8 +535,9 @@ class TvLandscapeCard extends StatelessWidget {
 }
 
 /// A [TvPosterCard] with a caption under it, as in a grid or a row of
-/// seasons: [name] and a dimmer [detail]. [badge] sits at the poster's top
-/// right while it isn't watched, like a season's episodes left.
+/// seasons: [name] and a dimmer [detail]. The poster counts the
+/// [unwatched] episodes at its top right while it isn't watched, like a
+/// season's episodes left.
 class TvCaptionedPoster extends StatelessWidget {
   const TvCaptionedPoster({
     super.key,
@@ -529,7 +546,7 @@ class TvCaptionedPoster extends StatelessWidget {
     required this.onPressed,
     this.detail,
     this.watched = false,
-    this.badge,
+    this.unwatched,
     this.focusNode,
     this.onLongPress,
     this.onFocused,
@@ -542,7 +559,7 @@ class TvCaptionedPoster extends StatelessWidget {
   final Artwork? poster;
   final String? detail;
   final bool watched;
-  final String? badge;
+  final int? unwatched;
   final FocusNode? focusNode;
   final VoidCallback onPressed;
   final VoidCallback? onLongPress;
@@ -550,7 +567,7 @@ class TvCaptionedPoster extends StatelessWidget {
   final double? width;
   final String? toneKey;
 
-  /// In place of [badge], as a request's state.
+  /// In place of the count, as a request's state.
   final Widget? corner;
 
   @override
@@ -562,42 +579,17 @@ class TvCaptionedPoster extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
-          Stack(
-            children: [
-              TvPosterCard(
-                name: toneKey ?? name,
-                poster: poster,
-                onPressed: onPressed,
-                onLongPress: onLongPress,
-                onFocused: onFocused,
-                focusNode: focusNode,
-                watched: watched,
-                width: width,
-                corner: corner,
-              ),
-              if (badge != null && !watched && corner == null)
-                PositionedDirectional(
-                  top: 8,
-                  end: 8,
-                  child: IgnorePointer(
-                    child: DecoratedBox(
-                      decoration: ShapeDecoration(
-                        shape: const StadiumBorder(),
-                        color: colors.accent,
-                      ),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 8),
-                        child: Text(
-                          badge!,
-                          style: TvType.caption.style(
-                            color: colors.accentForeground,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-            ],
+          TvPosterCard(
+            name: toneKey ?? name,
+            poster: poster,
+            onPressed: onPressed,
+            onLongPress: onLongPress,
+            onFocused: onFocused,
+            focusNode: focusNode,
+            watched: watched,
+            unwatched: unwatched,
+            width: width,
+            corner: corner,
           ),
           Padding(
             padding: const EdgeInsets.only(top: 12),

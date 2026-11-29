@@ -3,6 +3,7 @@ import { cn } from "@matinee/ui/lib/utils"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/solid-query"
 import { getRouteApi, useNavigate } from "@tanstack/solid-router"
 import {
+  CalendarCheck,
   Ellipsis,
   EyeOff,
   Image,
@@ -12,9 +13,9 @@ import {
   Search,
   Tv,
 } from "lucide"
-import { createMemo, Show } from "solid-js"
+import { createMemo, createSignal, Show } from "solid-js"
 
-import { cardIconButton } from "@/components/card-actions"
+import { cardIconButton, type WatchedState } from "@/components/card-actions"
 import { useDeferredMenu } from "@/components/deferred-menu"
 import {
   DownloadDialog,
@@ -33,6 +34,8 @@ import {
   type ImageOwner,
 } from "@/components/title/image-editor"
 import { useLibraryProvider } from "@/components/title/library-provider"
+import { WatchedDateDialog } from "@/components/watched-date-dialog"
+import { WatchedAtItems } from "@/components/watched-menu"
 import { tr } from "@/i18n"
 import { buttonVariants } from "@/kit/button"
 import {
@@ -40,6 +43,9 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@/kit/dropdown-menu"
 import { Icon } from "@/kit/icon"
@@ -53,8 +59,10 @@ import { createTitleActionsStore } from "@/stores/title-actions"
 /*
  * The "⋯" menu of a movie, show, season, or episode, the same on its card
  * and its page: what has no button of its own.
- * Marking watched and favorites have the tick and the heart beside it.
- * A file the viewer stopped partway into can play from the start.
+ * The tick beside it marks it watched now, and the heart a favorite;
+ * while it's unwatched, the menu marks it watched at another time, for
+ * the statistics. A file the viewer stopped partway into can play from
+ * the start.
  * In a watch party, a file can go to its queue, or be proposed for it.
  * Everyone gets Download…; admins also get fix match and refresh, which
  * act on the movie or show, and the image editor for what the menu is of.
@@ -106,14 +114,18 @@ type Scope = {
   libraryId: string
   /** The movie or show, which fix match and refresh act on. */
   title: TitleSummary | null
-  download: Download
+  /** Null for a title of nothing but extras, which has nothing to save. */
+  download: Download | null
   /** Whose images the editor edits, if anyone's. */
   images: ImageOwner | null
 }
 
-/** A movie's file has the movie's images, an episode its still. */
+/**
+ * A movie's file has the movie's images, an episode its still. An extra
+ * has none of its own.
+ */
 function itemImages(item: MediaItem): ImageOwner | null {
-  if (!item.title) return null
+  if (!item.title || item.extra) return null
   if (item.title.kind === "movie") return { kind: "title" }
   if (item.seasonNumber === null || item.episodeNumber === null) return null
   return {
@@ -152,7 +164,8 @@ function fileOf(target: ActionsTarget): MediaItem | null {
 function titleDownload(
   title: TitleSummary,
   file: MediaItem | null | undefined,
-): Download {
+): Download | null {
+  if (title.itemCount === 0) return null
   if (title.kind === "show") return { kind: "files", title }
   return file ? { kind: "file", item: file } : { kind: "movie", title }
 }
@@ -211,6 +224,12 @@ type MenuPlan = {
   images: ImageOwner | null
   /** "Not interested", for a recommended title. */
   dismiss: (() => void) | null
+  /** The tick's state, which "Mark watched on…" marks. */
+  watched: WatchedState | null
+  /** "Mark watched on…", while it's unwatched. */
+  markOn: boolean
+  /** Opens the day picker for "Other date". */
+  pickDate: () => void
   look: MenuLook
 }
 
@@ -246,6 +265,8 @@ export function ActionsMenu(props: {
   look: MenuLook
   /** "Not interested", for a title the viewer was recommended. */
   dismiss?: () => void
+  /** The tick beside the menu, for "Mark watched on…". */
+  watched?: WatchedState
   /** The menu is on the target's own page, so it doesn't link there. */
   here?: boolean
   /** For the trigger, to place it. */
@@ -253,6 +274,11 @@ export function ActionsMenu(props: {
 }) {
   const context = authed.useRouteContext()
   const role = usePartyRole()
+  // The day picker for "Other date" lives here, above the menu: marking
+  // watched can take away the menu's reason to show, and with it the
+  // branch below, which would take an open picker along. Null until it
+  // first opens, so it doesn't mount before then.
+  const [pickingDate, setPickingDate] = createSignal<boolean | null>(null)
   const plan = createMemo<MenuPlan>(() => {
     // What the menu calls an admin's: fixing a match, refreshing, images.
     const admin = can(context().user, "title.update")
@@ -269,29 +295,45 @@ export function ActionsMenu(props: {
       admin,
       images: admin && scope.title ? scope.images : null,
       dismiss: props.dismiss ?? null,
+      watched: props.watched ?? null,
+      markOn: props.watched ? !props.watched.on() : false,
+      pickDate: () => setPickingDate(true),
       look: props.look,
     }
   })
   // Most menus hold something whatever the server says: playing from the
-  // start, the way back to an episode's show, or an admin's image editor.
+  // start, marking watched on a day, the way back to an episode's show, or
+  // an admin's image editor.
   // Only the rest ask it before showing a trigger.
   const known = () => {
     const current = plan()
     return Boolean(
       current.restart ||
       current.party ||
+      current.markOn ||
       current.episode ||
       current.images ||
       current.dismiss,
     )
   }
   return (
-    <Show
-      when={known()}
-      fallback={<CheckedActionsMenu plan={plan()} class={props.class} />}
-    >
-      <DeferredActionsMenu plan={plan()} class={props.class} />
-    </Show>
+    <>
+      <Show
+        when={known()}
+        fallback={<CheckedActionsMenu plan={plan()} class={props.class} />}
+      >
+        <DeferredActionsMenu plan={plan()} class={props.class} />
+      </Show>
+      <Show when={pickingDate() !== null && props.watched}>
+        {(watched) => (
+          <WatchedDateDialog
+            open={pickingDate() ?? false}
+            onOpenChange={setPickingDate}
+            onPick={(watchedAt) => watched().mark(true, watchedAt)}
+          />
+        )}
+      </Show>
+    </>
   )
 }
 
@@ -301,7 +343,8 @@ export function ActionsMenu(props: {
  * a provider. An account that may do neither gets no menu.
  */
 function CheckedActionsMenu(props: { plan: MenuPlan; class?: string }) {
-  const downloads = useDownloadsAllowed(true)
+  const allowed = useDownloadsAllowed(true)
+  const downloads = () => allowed() && props.plan.scope.download !== null
   const provider = useLibraryProvider(
     () => props.plan.scope.libraryId,
     () => props.plan.admin && props.plan.scope.title !== null,
@@ -370,7 +413,8 @@ function MountedActionsMenu(props: {
   // Set when the user can fix the match and refresh.
   const adminProvider = () =>
     (props.plan.admin && owner() ? provider() : null) ?? null
-  const downloads = useDownloadsAllowed()
+  const allowed = useDownloadsAllowed()
+  const downloads = () => allowed() && props.plan.scope.download !== null
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   // Kept after closing, so the dialogs can animate out. Null until one
@@ -393,6 +437,7 @@ function MountedActionsMenu(props: {
     })
   const startDownload = async () => {
     const download = props.plan.scope.download
+    if (!download) return
     if (download.kind === "file") store.setFile(download.item)
     if (download.kind === "movie") {
       try {
@@ -441,7 +486,8 @@ function MountedActionsMenu(props: {
 
   const adminItems = () =>
     adminProvider() !== null || props.plan.images !== null
-  const playItems = () => Boolean(props.plan.restart || props.plan.party)
+  const playItems = () =>
+    Boolean(props.plan.restart || props.plan.party || props.plan.markOn)
   const episodeItems = () => props.plan.episode !== null
   return (
     <>
@@ -482,6 +528,22 @@ function MountedActionsMenu(props: {
                 name={props.plan.scope.name}
                 role={party().role}
               />
+            )}
+          </Show>
+          <Show when={props.plan.markOn && props.plan.watched}>
+            {(watched) => (
+              <DropdownMenuSub>
+                <DropdownMenuSubTrigger>
+                  <Icon icon={CalendarCheck} />
+                  {tr("media.markWatchedOn")}
+                </DropdownMenuSubTrigger>
+                <DropdownMenuSubContent class="min-w-44">
+                  <WatchedAtItems
+                    onSelect={(watchedAt) => watched().mark(true, watchedAt)}
+                    onPickDate={() => props.plan.pickDate()}
+                  />
+                </DropdownMenuSubContent>
+              </DropdownMenuSub>
             )}
           </Show>
           <Show
@@ -576,7 +638,7 @@ function MountedActionsMenu(props: {
       <Show when={store.downloading() !== null}>
         <Show
           when={
-            props.plan.scope.download.kind === "files" &&
+            props.plan.scope.download?.kind === "files" &&
             props.plan.scope.download
           }
           fallback={

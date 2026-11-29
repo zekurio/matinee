@@ -55,6 +55,7 @@ Title _title({bool empty = false}) => Title.fromJson({
   ],
   'trailers': <Object?>[],
   'itemCount': 1,
+  'extraCount': 0,
   'seasons': <Object?>[],
   'specials': null,
   'next': null,

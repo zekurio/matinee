@@ -9,6 +9,7 @@ import { prepareDiscover } from "../catalog/discover"
 import { db } from "../db"
 import { env } from "../env"
 import { DETACHED_DAYS, forgetDetachedWatchState } from "../library/detached"
+import { groupingDone, groupingStale } from "../library/grouping"
 import { scans } from "../library/scanner"
 import { log } from "../log"
 import { prefetchArtwork } from "../media/artwork"
@@ -37,7 +38,11 @@ events.subscribe("requests", () => {
 const MINUTE_MS = 60_000
 const HOUR_MS = 60 * MINUTE_MS
 
-/** Full scans of every library, the longest unscanned first. */
+/**
+ * Full scans of every library, the longest unscanned first. After an
+ * upgrade that changed how files group into titles, the first run also
+ * regroups every library, once.
+ */
 const scanLibraries: TaskDefinition = {
   id: "scan-libraries",
   name: "Scan libraries",
@@ -56,10 +61,12 @@ const scanLibraries: TaskDefinition = {
       .select({ id: library.id })
       .from(library)
       .orderBy(sql`${library.lastScannedAt} asc nulls first`)
+    const regroup = await groupingStale()
+    const startedAt = new Date()
     let done = 0
     const scanned = rows.map((row) =>
       scans
-        .run({ libraryId: row.id, targets: null, regroup: false })
+        .run({ libraryId: row.id, targets: null, regroup })
         .catch(() => {
           // Logged by the queue.
         })
@@ -69,6 +76,17 @@ const scanLibraries: TaskDefinition = {
       for (const row of rows) scans.cancel(row.id)
     })
     await Promise.all(scanned)
+    if (!regroup || signal.aborted) return
+    // A full scan that finishes stamps its library. One that failed or
+    // stopped regroups on the next run.
+    const behind = await db
+      .select({ id: library.id })
+      .from(library)
+      .where(
+        sql`${library.lastScannedAt} is null or ${library.lastScannedAt} < ${startedAt}`,
+      )
+      .limit(1)
+    if (behind.length === 0) await groupingDone()
   },
 }
 
@@ -198,8 +216,8 @@ const cleanSessions: TaskDefinition = {
 
 const forgetDetached: TaskDefinition = {
   id: "forget-detached-watch-state",
-  name: "Forget watch state of removed files",
-  description: `Delete what users had on files that went ${DETACHED_DAYS} days ago and never came back, such as a release that wasn't replaced.`,
+  name: "Forget watch state of removed files and titles",
+  description: `Delete what users had on files, and their favorites of titles, that went ${DETACHED_DAYS} days ago and never came back, such as a release that wasn't replaced.`,
   queue: null,
   startupDelayMs: 10 * MINUTE_MS,
   intervalMs: 24 * HOUR_MS,

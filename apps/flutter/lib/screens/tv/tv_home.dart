@@ -309,6 +309,7 @@ class _TvHomeScreenState extends ConsumerState<TvHomeScreen> {
           name: title.name,
           poster: title.images.poster,
           watched: title.watched,
+          unwatched: title.unwatchedCount,
           focusNode: _memory.node(_Rows.featured, title.id),
           onPressed: () => context.push(Routes.title(title.id)),
           onLongPress: () => showTvActions(context, TitleActions(title)),
@@ -400,6 +401,7 @@ class _TvHomeScreenState extends ConsumerState<TvHomeScreen> {
           name: title.name,
           poster: title.images.poster,
           watched: title.watched,
+          unwatched: title.unwatchedCount,
           focusNode: _memory.node(key, title.id),
           onPressed: () => context.push(Routes.title(title.id)),
           onLongPress: () => showTvActions(
@@ -510,6 +512,7 @@ class _ShelfRow extends ConsumerWidget {
           name: entry.title.name,
           poster: card.poster,
           watched: entry.title.watched,
+          unwatched: entry.title.unwatchedCount,
           focusNode: memory.node(key, entry.title.id),
           onPressed: () => context.push(card.route),
           onLongPress: () => showTvActions(context, TitleActions(entry.title)),

@@ -36,6 +36,11 @@ export function seasonItemsOptions(id: string, season: number | null) {
   return orpc.titles.items.queryOptions({ input: { id, season } })
 }
 
+/** A title's extras, which no season's files include. */
+export function extrasOptions(id: string) {
+  return orpc.titles.items.queryOptions({ input: { id, extras: true } })
+}
+
 export async function preloadTitle(queryClient: QueryClient, id: string) {
   const options = titleOptions(id)
   const title = await queryClient

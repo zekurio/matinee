@@ -13,7 +13,7 @@ import { type SQL, sql } from "drizzle-orm"
 import { avatarUrl } from "../auth/avatar-url"
 import { db } from "../db"
 import { dated, knownZone, rangeFirstDay, sinceStart } from "./range"
-import { isPlay } from "./sql"
+import { finishedEpisodes, isPlay } from "./sql"
 
 // Places shown per board. The viewer comes after when they rank lower,
 // with the places just above and below them.
@@ -105,7 +105,7 @@ function leaderboardQuery(
         sum(${s.watchedSeconds}) as watch_time,
         count(*) filter (where ${isPlay}) as plays,
         count(distinct ${s.titleId}) filter (where ${s.completed} and ${s.titleKind} = 'movie') as movies,
-        count(distinct ${s.mediaItemId}) filter (where ${s.completed} and ${s.titleKind} = 'show') as episodes
+        ${finishedEpisodes()} as episodes
       from ${s}
       where ${s.userId} in (select id from participants)
         ${since ? sql`and ${since} and ${dated}` : sql.empty()}

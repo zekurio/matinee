@@ -4,15 +4,13 @@ import '../api/matinee_api.dart';
 import '../kit/kit.dart';
 import '../l10n/app_localizations.dart';
 
-/// When someone watched what they're marking watched, as the web's tick asks,
-/// after Trakt: just now, on the release date, on a day they pick, or some time
-/// they don't remember. [at] is the contract's `watchedAt`: null for now,
-/// [WatchedAt.released], [WatchedAt.unknown], or an ISO time.
-typedef WatchedWhen = ({String? at});
-
-/// Asks when [name] was watched; null when the person closed the sheet or
-/// the calendar without answering.
-Future<WatchedWhen?> askWatchedAt(BuildContext context, String name) async {
+/// Asks when [name] was watched, for "Mark watched on…" in its menu, after
+/// Trakt: on the release date, on a day the person picks, or some time they
+/// don't remember. Just now is the tick's, which asks nothing. The answer is
+/// the contract's `watchedAt`, [WatchedAt.released], [WatchedAt.unknown], or
+/// an ISO time; null when the person closed the sheet or the calendar
+/// without answering.
+Future<String?> askWatchedAt(BuildContext context, String name) async {
   final l = AppLocalizations.of(context);
   final answer = await Sheet.show<_When>(
     context,
@@ -20,16 +18,11 @@ Future<WatchedWhen?> askWatchedAt(BuildContext context, String name) async {
     builder: (sheet) {
       void pick(_When when) => Navigator.of(sheet).pop(when);
       return Sheet(
-        title: l.mediaMarkWatched,
+        title: l.mediaMarkWatchedOn,
         description: name,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            SheetItem(
-              icon: Lucide.clock,
-              label: l.mediaWatchedAtNow,
-              onPressed: () => pick(_When.now),
-            ),
             SheetItem(
               icon: Lucide.calendar,
               label: l.mediaWatchedAtReleased,
@@ -53,20 +46,18 @@ Future<WatchedWhen?> askWatchedAt(BuildContext context, String name) async {
   switch (answer) {
     case null:
       return null;
-    case _When.now:
-      return (at: null);
     case _When.released:
-      return (at: WatchedAt.released);
+      return WatchedAt.released;
     case _When.unknown:
-      return (at: WatchedAt.unknown);
+      return WatchedAt.unknown;
     case _When.other:
       if (!context.mounted) return null;
       final day = await _pickDay(context);
-      return day == null ? null : (at: watchedAtOn(day));
+      return day == null ? null : watchedAtOn(day);
   }
 }
 
-enum _When { now, released, other, unknown }
+enum _When { released, other, unknown }
 
 /// A calendar up to today, starting on today, as the web's watched-date
 /// form.

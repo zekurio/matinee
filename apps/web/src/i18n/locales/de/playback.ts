@@ -29,6 +29,16 @@ export default {
   "playback.specials.title": "Specials anzeigen",
   "playback.specials.failed":
     "Konnte nicht ändern, ob Specials angezeigt werden",
+  "playback.nextUpDays.title": "Tage in „Als Nächstes“",
+  "playback.nextUpDays.hint":
+    "Serien, die du länger nicht abgespielt hast, verschwinden aus „Als Nächstes“.",
+  "playback.nextUpDays.option": plural({
+    one: "{count} Tag",
+    other: "{count} Tage",
+  }),
+  "playback.nextUpDays.unlimited": "Unbegrenzt",
+  "playback.nextUpDays.failed":
+    "Die Tage in „Als Nächstes“ konnten nicht geändert werden",
 
   "playback.device.title": "Dieses Gerät",
   "playback.quality.title": "Qualität",
