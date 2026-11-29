@@ -8,6 +8,7 @@ export type ChallengePurpose =
   | "passkey-sign-in"
   | "passkey-sign-up"
   | "passkey-register"
+  | "passkey-recovery"
   | "oidc"
   | "oidc-pending-link"
   | "app-authorize"

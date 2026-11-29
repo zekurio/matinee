@@ -56,6 +56,8 @@ export const User = t.object({
   /** How shows list for this account, on every device. */
   library: LibraryPreferences,
   sharing: ProfileSharing,
+  /** Whether the account has a local password set. */
+  hasPassword: t.boolean(),
 })
 export type User = t.infer<typeof User>
 
@@ -86,6 +88,21 @@ export const DisplayName = t
   .string()
   .trim()
   .max(64, "Use at most 64 characters.")
+
+export const MIN_PASSWORD_LENGTH = 8
+export const MAX_PASSWORD_LENGTH = 128
+
+/** A new password, validated for length without trimming whitespace. */
+export const Password = t
+  .string()
+  .min(MIN_PASSWORD_LENGTH, "Use at least 8 characters.")
+  .max(MAX_PASSWORD_LENGTH, "Use at most 128 characters.")
+
+/** A password submitted to sign in or prove an existing password. */
+export const PasswordAttempt = t
+  .string()
+  .min(1, "Enter your password.")
+  .max(MAX_PASSWORD_LENGTH, "Use at most 128 characters.")
 
 export const MAX_AVATAR_BYTES = 10 * 1024 * 1024
 export const AVATAR_TYPES = ["image/jpeg", "image/png", "image/webp"] as const

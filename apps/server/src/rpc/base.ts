@@ -11,6 +11,8 @@ import type { Context } from "hono"
 
 import { can, readCallerViewer, type Viewer } from "../access/viewer"
 import { passkeysEnabled } from "../auth/passkey-settings"
+import { passwordsEnabled } from "../auth/password-settings"
+import { accountInactiveMessage, accountInactiveReason } from "../auth/status"
 import { type RateLimit, takeTry, TOO_MANY_TRIES } from "../rate-limit"
 
 export type RpcContext = {
@@ -133,8 +135,35 @@ export function notFound(message: string): ORPCError<"NOT_FOUND", unknown> {
 }
 
 const PASSKEYS_OFF = "Passkeys are turned off on this server."
+const PASSWORDS_OFF = "Passwords are turned off on this server."
+const LOCAL_AUTH_OFF = "Local sign-in is turned off on this server."
 
 /** Refuse a passkey procedure while an admin has passkeys off. */
 export async function requirePasskeys(): Promise<void> {
   if (!(await passkeysEnabled())) throw badRequest(PASSKEYS_OFF)
+}
+
+/** Refuse a password procedure while an admin has passwords off. */
+export async function requirePasswords(): Promise<void> {
+  if (!(await passwordsEnabled())) throw badRequest(PASSWORDS_OFF)
+}
+
+/** Refuse when neither passwords nor passkeys are enabled. */
+export async function requireLocalAuth(): Promise<void> {
+  if (!(await passwordsEnabled()) && !(await passkeysEnabled())) {
+    throw badRequest(LOCAL_AUTH_OFF)
+  }
+}
+
+/** Refuse login or recovery for a disabled or expired account. */
+export function requireActiveAccount(account: {
+  disabledAt: Date | null
+  expiresAt: Date | null
+}): void {
+  const reason = accountInactiveReason(account)
+  if (reason) {
+    throw new ORPCError("FORBIDDEN", {
+      message: accountInactiveMessage(reason),
+    })
+  }
 }

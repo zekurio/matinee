@@ -33,6 +33,8 @@ import {
   publicPasskey,
   storePasskey,
 } from "../auth/passkeys"
+import { passwordsEnabled } from "../auth/password-settings"
+import { hashPassword, verifyPassword } from "../auth/passwords"
 import {
   cleanDeviceName,
   deleteSession,
@@ -48,13 +50,14 @@ import {
   badRequest,
   notFound,
   requirePasskeys,
+  requirePasswords,
   requireWholeAccount,
 } from "./base"
 
 const LAST_METHOD =
-  "Add another passkey or link an account before removing your last way to sign in."
+  "Add another sign-in method before removing your last way to sign in."
 const LAST_LINK =
-  "Passkeys are off, so single sign-on is your only way to sign in. Keep it linked."
+  "Local sign-in is off, so single sign-on is your only way to sign in. Keep it linked."
 
 const TOKEN_GONE = "That API token was already revoked."
 
@@ -240,7 +243,8 @@ export const account = {
       async ({ context, input }) => {
         // While passkeys are off, they aren't a way to sign in to keep.
         const methods = await signInMethods(context.user.id)
-        if (methods.passkeys > 0 && methods.passkeys + methods.linked <= 1) {
+        const total = methods.passwords + methods.passkeys + methods.linked
+        if (methods.passkeys > 0 && total <= 1) {
           throw badRequest(LAST_METHOD)
         }
         const deleted = await db
@@ -252,6 +256,61 @@ export const account = {
         if (deleted.length === 0) throw notFound("Passkey not found.")
       },
     ),
+  },
+
+  password: {
+    set: authed.account.password.set.handler(async ({ context, input }) => {
+      requireWholeAccount(context.user)
+      await requirePasswords()
+      const [current] = await db
+        .select()
+        .from(user)
+        .where(eq(user.id, context.user.id))
+      if (!current) throw notFound("Account not found.")
+      if (current.passwordHash !== null) {
+        if (!input.currentPassword) {
+          throw badRequest("Enter your current password.")
+        }
+        const valid = await verifyPassword(
+          input.currentPassword,
+          current.passwordHash,
+        )
+        if (!valid) {
+          throw badRequest("That current password isn't right.")
+        }
+      }
+      const passwordHash = await hashPassword(input.newPassword)
+      const updated = await db.transaction(async (tx) => {
+        const [row] = await tx
+          .update(user)
+          .set({ passwordHash, updatedAt: new Date() })
+          .where(eq(user.id, context.user.id))
+          .returning()
+        if (!row) throw notFound("Account not found.")
+        await deleteUserSessions(context.user.id, sessionIdOf(context.user), tx)
+        return row
+      })
+      return userOf(updated)
+    }),
+
+    remove: authed.account.password.remove.handler(async ({ context }) => {
+      requireWholeAccount(context.user)
+      const updated = await db.transaction(async (tx) => {
+        const methods = await signInMethods(context.user.id, tx)
+        const total = methods.passwords + methods.passkeys + methods.linked
+        if (methods.passwords > 0 && total <= 1) {
+          throw badRequest(LAST_METHOD)
+        }
+        const [row] = await tx
+          .update(user)
+          .set({ passwordHash: null, updatedAt: new Date() })
+          .where(eq(user.id, context.user.id))
+          .returning()
+        if (!row) throw notFound("Account not found.")
+        return row
+      })
+      return userOf(updated)
+    }),
   },
 
   oidc: {
@@ -276,8 +335,10 @@ export const account = {
     unlink: authed.account.oidc.unlink.handler(async ({ context }) => {
       // A link single sign-on doesn't use signs nobody in.
       const methods = await signInMethods(context.user.id)
-      if (methods.linked > 0 && methods.passkeys + methods.linked <= 1) {
-        throw badRequest((await passkeysEnabled()) ? LAST_METHOD : LAST_LINK)
+      const total = methods.passwords + methods.passkeys + methods.linked
+      if (methods.linked > 0 && total <= 1) {
+        const localOn = (await passwordsEnabled()) || (await passkeysEnabled())
+        throw badRequest(localOn ? LAST_METHOD : LAST_LINK)
       }
       if (!(await unlinkOidcAccount(context.user.id))) {
         throw notFound("No account is linked.")

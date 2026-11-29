@@ -119,10 +119,13 @@ Map<String, Object?> userJson(String name) => {
   'playback': null,
   'library': {'showSpecials': true},
   'sharing': {'favorites': false, 'stats': false},
+  'hasPassword': false,
 };
 
 final configJson = <String, Object?>{
   'setup': null,
+  'passwords': true,
+  'openRegistration': false,
   'passkeys': true,
   'passkeySignUp': false,
   'oidc': null,

@@ -20,8 +20,24 @@ export default defineMessages("oidc", {
   "oidc.field.allowedGroups": "Allowed groups",
   "oidc.field.policyClaim": "Policy claim",
 
+  // The passwords section, above passkeys.
+  "oidc.passwords.title": "Passwords",
+  "oidc.passwords.onlyUsers": plural({
+    one: "{count} account signs in only with a password. It can't sign in again until passwords are back on.",
+    other:
+      "{count} accounts sign in only with a password. They can't sign in again until passwords are back on.",
+  }),
+  "oidc.passwords.allowSignUp": "Create accounts",
+  "oidc.passwords.allowSignUpHint":
+    "Anyone who can reach this server can create an account with a password. While this is off, a new person needs an invite link from Settings → Users.",
+
   // The passkeys section, above single sign-on.
   "oidc.passkeys.title": "Passkeys",
+  "oidc.passkeys.onlyUsers": plural({
+    one: "{count} account signs in only with a passkey. It can't sign in again until passkeys are back on.",
+    other:
+      "{count} accounts sign in only with a passkey. They can't sign in again until passkeys are back on.",
+  }),
   "oidc.passkeys.unlinked": plural({
     one: "{count} account isn't linked to {provider}, so it can't sign in while passkeys are off. While still signed in, it can link {provider} under Settings → Account.",
     other:
@@ -42,7 +58,7 @@ export default defineMessages("oidc", {
   "oidc.allowSignUp": "Create accounts",
   "oidc.autoRedirect": "Redirect to provider automatically",
   "oidc.autoRedirect.description":
-    "Sends visitors on the login page straight to the provider. Add ?local=1 to the login URL to sign in with a passkey instead.",
+    "Sends visitors on the login page straight to the provider. Add ?local=1 to the login URL to sign in locally instead.",
   "oidc.syncProfile": "Sync display name from provider",
   "oidc.syncProfile.description":
     "Updates an account's display name and linked provider label on sign-in and background refresh. Usernames stay unchanged.",

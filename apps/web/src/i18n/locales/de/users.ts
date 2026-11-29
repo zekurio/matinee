@@ -9,6 +9,8 @@ export default {
   "users.steppedDown": "Du bist kein Admin mehr",
   "users.removedAdmin": "{name} ist kein Admin mehr",
   "users.deleted": "{name} gelöscht",
+  "users.disabledToast": "{name} deaktiviert",
+  "users.enabledToast": "{name} aktiviert",
   "users.syncedOidc": "Single-Sign-on-Claims für {name} abgeglichen",
   "users.unlinkedOidc": "Single Sign-on von {name} getrennt",
   "users.endedOwnSessions": plural({
@@ -51,10 +53,29 @@ export default {
     "Die Passkeys und der Wiedergabefortschritt des Kontos werden mitgelöscht. Das lässt sich nicht rückgängig machen.",
   "users.delete.ownConfirm": "Mein Konto löschen",
   "users.delete.confirm": "Benutzer löschen",
+  "users.disable.ownTitle": "Dein Konto deaktivieren?",
+  "users.disable.title": "{name} deaktivieren?",
+  "users.disable.ownDescription":
+    "Deine Sitzungen werden sofort beendet und deine API-Tokens funktionieren nicht mehr, bis ein anderer Admin dein Konto wieder aktiviert.",
+  "users.disable.description":
+    "Alle Sitzungen werden sofort beendet und die API-Tokens funktionieren nicht mehr, bis ein Admin das Konto wieder aktiviert.",
+  "users.disable.ownConfirm": "Mein Konto deaktivieren",
+  "users.disable.confirm": "Benutzer deaktivieren",
+  "users.enable.title": "{name} aktivieren?",
+  "users.enable.description":
+    "Die Person kann sich wieder mit ihren bisherigen Zugangsdaten und Rechten anmelden.",
+  "users.enable.confirm": "Benutzer aktivieren",
 
   "users.admin": "Admin",
   "users.you": "(du)",
+  "users.status.disabled": "Deaktiviert",
+  "users.status.expired": "Abgelaufen",
+  "users.status.expiresOn": "Läuft am {date} ab",
+  "users.status.expiredOn": "Abgelaufen am {date}",
   "users.actions": "Aktionen für {name}",
+  "users.menu.createRecoveryLink": "Wiederherstellungslink erstellen",
+  "users.menu.disable": "Benutzer deaktivieren",
+  "users.menu.enable": "Benutzer aktivieren",
   "users.menu.stepDown": "Als Admin zurücktreten",
   "users.menu.removeAdmin": "Admin-Rolle entziehen",
   "users.menu.makeAdmin": "Zum Admin machen",
@@ -78,6 +99,8 @@ export default {
     one: "{count} API-Token",
     other: "{count} API-Tokens",
   }),
+  "users.password": "Passwort",
+  "users.passwordOff": "Passwort (aus)",
   "users.passkeys": plural({
     one: "{count} Passkey",
     other: "{count} Passkeys",
@@ -112,6 +135,8 @@ export default {
   "users.invites.create": "Jemanden einladen",
   "users.invites.passkeysOff":
     "Ein Einladungslink erstellt ein Konto mit Passkey. Schalte Passkeys unter Einstellungen → Authentifizierung ein, um einen zu erstellen.",
+  "users.invites.noMethod":
+    "Schalte Passwörter, Passkeys oder Single Sign-on unter Einstellungen → Authentifizierung ein, um einen Einladungslink zu erstellen.",
   "users.invites.loadFailed":
     "Die Einladungslinks konnten nicht geladen werden. {error}",
   "users.invites.empty":
@@ -128,7 +153,7 @@ export default {
     "Der Einladungslink konnte nicht widerrufen werden",
 
   "users.invites.dialog.description":
-    "Die Person öffnet den Link, wählt einen Benutzernamen und erstellt einen Passkey.",
+    "Die Person öffnet den Link und erstellt ein Konto mit einer der aktivierten Anmeldemethoden.",
   "users.invites.dialog.note": "Notiz",
   "users.invites.dialog.noteHint": "Für wen er ist. Nur Admins sehen sie.",
   "users.invites.dialog.expiry": "Gültig für",
@@ -143,4 +168,32 @@ export default {
   "users.invites.link.copy": "Kopieren",
   "users.invites.link.copied": "Kopiert",
   "users.invites.link.done": "Fertig",
+
+  "users.create.button": "Benutzer erstellen",
+  "users.create.title": "Benutzer erstellen",
+  "users.create.description":
+    "Lege ein Konto vorab mit einem vorläufigen Passwort, einem einmaligen Wiederherstellungslink oder Zugriffsgruppen an.",
+  "users.create.username": "Benutzername",
+  "users.create.displayName": "Anzeigename (optional)",
+  "users.create.password": "Startpasswort (optional)",
+  "users.create.passwordHint":
+    "Mindestens 8 Zeichen. Leer lassen, damit die Person es über einen Wiederherstellungslink oder Single Sign-on setzt.",
+  "users.create.recoveryLink": "Wiederherstellungslink erstellen",
+  "users.create.recoveryLinkHint":
+    "Erzeugt einen einmaligen 24-Stunden-Link, damit ein Passwort oder Passkey eingerichtet werden kann.",
+  "users.create.expiresAt": "Ablaufdatum (optional)",
+  "users.create.expiresAtHint":
+    "Das Konto funktioniert nach diesem Datum automatisch nicht mehr.",
+  "users.create.groups": "Gruppen",
+  "users.create.groupsHint":
+    "Das neue Konto startet in diesen Gruppen und in der Gruppe Alle.",
+  "users.create.submit": "Benutzer erstellen",
+  "users.create.created": "{name} erstellt",
+  "users.recovery.title": "Wiederherstellungslink für {name}",
+  "users.recovery.description":
+    "Funktioniert einmal, bis {date}. Kopiere ihn jetzt, denn er kann nicht noch einmal angezeigt werden.",
+  "users.recovery.label": "Wiederherstellungslink",
+  "users.recovery.copy": "Kopieren",
+  "users.recovery.copied": "Kopiert",
+  "users.recovery.done": "Fertig",
 } satisfies TranslationOf<typeof source>

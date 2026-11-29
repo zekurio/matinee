@@ -111,12 +111,39 @@ export async function beginRegister(input: {
   return { challengeId, options }
 }
 
+/** Start adding a passkey to an existing account via a recovery link. */
+export async function beginRecoveryRegister(input: {
+  userId: string
+  username: string
+  recoveryLinkId: string
+}) {
+  const exclude = await db
+    .select()
+    .from(passkey)
+    .where(eq(passkey.userId, input.userId))
+  const options = await registrationOptions({
+    userId: input.userId,
+    username: input.username,
+    exclude,
+  })
+  const challengeId = await createChallenge({
+    purpose: "passkey-recovery",
+    challenge: options.challenge,
+    payload: {
+      userId: input.userId,
+      recoveryLinkId: input.recoveryLinkId,
+    },
+    ttlMs: REGISTRATION_TTL_MS,
+  })
+  return { challengeId, options }
+}
+
 export type VerifiedRegistration = Awaited<
   ReturnType<typeof finishRegistration>
 >
 
 export async function finishRegistration(
-  purpose: "passkey-sign-up" | "passkey-register",
+  purpose: "passkey-sign-up" | "passkey-register" | "passkey-recovery",
   challengeId: string,
   response: RegistrationResponseJSON,
 ) {

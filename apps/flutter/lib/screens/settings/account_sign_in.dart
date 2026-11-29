@@ -58,12 +58,16 @@ class AccountPasskeysSection extends ConsumerWidget {
     super.key,
     required this.user,
     required this.oidcEnabled,
+    required this.hasActivePassword,
   });
 
   final User user;
 
   /// Whether the server has single sign-on, which may be another way in.
   final bool oidcEnabled;
+
+  /// Whether the account has a password while passwords are enabled.
+  final bool hasActivePassword;
 
   Future<void> _remove(
     BuildContext context,
@@ -112,7 +116,10 @@ class AccountPasskeysSection extends ConsumerWidget {
     final list = passkeys.value;
     // The server refuses to remove the last way to sign in, so the button
     // isn't offered for it.
-    final methods = (list?.length ?? 0) + (linked?.signsIn ?? false ? 1 : 0);
+    final methods =
+        (list?.length ?? 0) +
+        (hasActivePassword ? 1 : 0) +
+        (linked?.signsIn ?? false ? 1 : 0);
     final removable = can(user, Permission.passkeyDelete) && methods > 1;
     return SettingsSection(
       title: l.accountPasskeysTitle,

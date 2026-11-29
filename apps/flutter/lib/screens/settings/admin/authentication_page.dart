@@ -73,6 +73,7 @@ class _AuthForm extends ConsumerStatefulWidget {
 }
 
 class _AuthFormState extends ConsumerState<_AuthForm> {
+  late PasswordSettings _passwords = widget.saved.passwords;
   late PasskeySettings _passkeys = widget.saved.passkeys;
 
   /// The OIDC settings as JSON, for the fields to edit by name.
@@ -97,6 +98,7 @@ class _AuthFormState extends ConsumerState<_AuthForm> {
 
   /// The fields as the server has them, the edits gone.
   void _restart() {
+    _passwords = widget.saved.passwords;
     _passkeys = widget.saved.passkeys;
     _oidc = {..._original};
     _adminGroups = widget.saved.oidc.adminGroups.join(', ');
@@ -114,6 +116,8 @@ class _AuthFormState extends ConsumerState<_AuthForm> {
       : null;
 
   bool get _dirty =>
+      _passwords.enabled != widget.saved.passwords.enabled ||
+      _passwords.allowSignUp != widget.saved.passwords.allowSignUp ||
       _passkeys.enabled != widget.saved.passkeys.enabled ||
       _passkeys.allowSignUp != widget.saved.passkeys.allowSignUp ||
       _original.keys.any((key) => !_sameValue(_original[key], _oidc[key])) ||
@@ -134,6 +138,7 @@ class _AuthFormState extends ConsumerState<_AuthForm> {
   AuthSettingsInput _input() {
     final oidc = OidcSettings.fromJson(_oidc);
     return AuthSettingsInput(
+      passwords: _passwords,
       passkeys: _passkeys,
       oidc: OidcSettingsInput(
         enabled: oidc.enabled,
@@ -244,6 +249,48 @@ class _AuthFormState extends ConsumerState<_AuthForm> {
       child: AdminSections(
         sections: [
           SettingsSection(
+            title: l.webOidcPasswordsTitle,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: 8,
+              children: [
+                Panel(
+                  rows: [
+                    SwitchRow(
+                      title: l.webOidcPasswordsTitle,
+                      icon: Lucide.lock,
+                      checked: _passwords.enabled,
+                      onChanged: (on) => setState(
+                        () => _passwords = PasswordSettings(
+                          enabled: on,
+                          allowSignUp: _passwords.allowSignUp,
+                        ),
+                      ),
+                    ),
+                    SwitchRow(
+                      title: l.webOidcPasswordsAllowSignUp,
+                      checked: _passwords.allowSignUp,
+                      onChanged: (on) => setState(
+                        () => _passwords = PasswordSettings(
+                          enabled: _passwords.enabled,
+                          allowSignUp: on,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                Note(l.webOidcPasswordsAllowSignUpHint),
+                if (saved.passwords.enabled &&
+                    !_passwords.enabled &&
+                    saved.passwordOnlyUsers > 0)
+                  Note(
+                    l.webOidcPasswordsOnlyUsers(saved.passwordOnlyUsers),
+                    danger: true,
+                  ),
+              ],
+            ),
+          ),
+          SettingsSection(
             title: l.webOidcPasskeysTitle,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -277,9 +324,16 @@ class _AuthFormState extends ConsumerState<_AuthForm> {
                 Note(l.webOidcPasskeysAllowSignUpHint),
                 // Accounts that can only sign in with a passkey, told
                 // before they're locked out.
-                if (!_passkeys.enabled && saved.unlinkedUsers > 0)
+                if (saved.passkeys.enabled &&
+                    !_passkeys.enabled &&
+                    (saved.unlinkedUsers > 0 || saved.passkeyOnlyUsers > 0))
                   Note(
-                    l.webOidcPasskeysUnlinked(saved.unlinkedUsers, provider),
+                    saved.active && saved.unlinkedUsers > 0
+                        ? l.webOidcPasskeysUnlinked(
+                            saved.unlinkedUsers,
+                            provider,
+                          )
+                        : l.webOidcPasskeysOnlyUsers(saved.passkeyOnlyUsers),
                     danger: true,
                   ),
               ],

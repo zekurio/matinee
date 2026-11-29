@@ -12,6 +12,7 @@ import { env } from "../env"
 import { log } from "../log"
 import { activeOidc } from "./oidc-settings"
 import { passkeysEnabled } from "./passkey-settings"
+import { passwordsEnabled } from "./password-settings"
 import { safeEqual } from "./tokens"
 
 const SETUP_COOKIE = "matinee_setup"
@@ -40,13 +41,20 @@ export function markSetupDone(): void {
 
 /**
  * How the admin account gets created. With single sign-on set up, only an
- * account the provider's role claim names an admin can, so no token
- * guards it. Null while passkeys are off too, when nothing can. Settings
- * can't change before an admin exists, so neither can the mode.
+ * account the provider's role claim or admin groups name an admin can, so no
+ * token guards it. Otherwise passwords and/or passkeys create the admin after
+ * the setup token. Null while none of them is enabled.
  */
 export async function setupMode(): Promise<SetupMode | null> {
   if (await activeOidc()) return "oidc"
-  return (await passkeysEnabled()) ? "passkey" : null
+  const [passwords, passkeys] = await Promise.all([
+    passwordsEnabled(),
+    passkeysEnabled(),
+  ])
+  if (passwords && passkeys) return "local"
+  if (passwords) return "password"
+  if (passkeys) return "passkey"
+  return null
 }
 
 /** Whether the admin finished setting up transcoding and libraries. */
@@ -94,9 +102,9 @@ export async function initSetupToken(): Promise<void> {
     )
     return
   }
-  if (!(await passkeysEnabled())) {
+  if (!(await passwordsEnabled()) && !(await passkeysEnabled())) {
     log.warn(
-      "No account exists yet, but passkeys are off and single sign-on isn't set up, so nothing can create the admin account. Set MATINEE_PASSKEYS_ENABLED=true or the MATINEE_OIDC_* variables, and restart.",
+      "No account exists yet, but passwords and passkeys are off and single sign-on isn't set up, so nothing can create the admin account. Set MATINEE_PASSWORDS_ENABLED=true, MATINEE_PASSKEYS_ENABLED=true, or the MATINEE_OIDC_* variables, and restart.",
     )
     return
   }
@@ -109,6 +117,10 @@ export async function initSetupToken(): Promise<void> {
 
 export function setupTokenRequired(): boolean {
   return setupToken !== null
+}
+
+export function verifySetupToken(token: string): boolean {
+  return setupToken === null || safeEqual(token, setupToken)
 }
 
 export function unlockSetup(c: Context, token: string): boolean {

@@ -1,6 +1,7 @@
 import { ProviderGroupList, UserAccess } from "./access"
+import { CreatedRecoveryLink } from "./auth"
 import { t } from "./schema"
-import { User } from "./schemas"
+import { DisplayName, Password, User, Username } from "./schemas"
 import { Presence } from "./sessions"
 
 /**
@@ -73,9 +74,23 @@ export const OidcSettings = t.object({
 export type OidcSettings = t.infer<typeof OidcSettings>
 
 /**
- * Passkeys as sign-in uses them. Off, single sign-on is the only way in:
- * nobody signs in, signs up, sets up, or adds a passkey with one. Passkeys
- * stay stored for when they're back on.
+ * Local username and password authentication settings. Off, passwords stop
+ * signing users in and stop counting as an active sign-in method, while
+ * stored hashes stay in place for when passwords are turned back on.
+ */
+export const PasswordSettings = t.object({
+  enabled: t.boolean(),
+  /**
+   * Anyone may create an account with a username and password. Off, a new
+   * person needs an invite link from an admin.
+   */
+  allowSignUp: t.boolean(),
+})
+export type PasswordSettings = t.infer<typeof PasswordSettings>
+
+/**
+ * Passkeys as sign-in uses them. Off, nobody signs in, signs up, sets up,
+ * or adds a passkey with one. Passkeys stay stored for when they're back on.
  */
 export const PasskeySettings = t.object({
   enabled: t.boolean(),
@@ -92,6 +107,8 @@ export const SecretSource = t.enum(["saved", "environment"]).nullable()
 export type SecretSource = t.infer<typeof SecretSource>
 
 export const AdminAuthSettings = t.object({
+  /** Saved values over MATINEE_PASSWORDS_ENABLED and MATINEE_OPEN_REGISTRATION. */
+  passwords: PasswordSettings,
   /** Saved values over MATINEE_PASSKEYS_ENABLED and MATINEE_OPEN_REGISTRATION. */
   passkeys: PasskeySettings,
   /** The provider in use: saved values over the environment's. */
@@ -117,11 +134,22 @@ export const AdminAuthSettings = t.object({
   endSessionEndpoint: t.string().nullable(),
   /** Whether sign-in works: enabled, with an issuer and client ID. */
   active: t.boolean(),
-  /** Accounts with a linked sign-in and no passkey. */
+  /** Accounts that sign in only through single sign-on. */
   ssoOnlyUsers: t.number().int(),
   /**
-   * Accounts not linked at the provider single sign-on uses now, so they
-   * can't sign in while passkeys are off. 0 while single sign-on is off.
+   * Accounts that sign in only with passwords, so they lose sign-in if
+   * passwords are turned off.
+   */
+  passwordOnlyUsers: t.number().int(),
+  /**
+   * Accounts that sign in only with passkeys, so they lose sign-in if
+   * passkeys are turned off.
+   */
+  passkeyOnlyUsers: t.number().int(),
+  /**
+   * Accounts not linked at the provider single sign-on uses now (and without
+   * a password when passwords stay on), so they can't sign in while passkeys
+   * are off. 0 while single sign-on is off.
    */
   unlinkedUsers: t.number().int(),
 })
@@ -182,6 +210,7 @@ export type OidcSettingsInput = t.infer<typeof OidcSettingsInput>
  * other off at once.
  */
 export const AuthSettingsInput = t.object({
+  passwords: PasswordSettings,
   passkeys: PasskeySettings,
   oidc: OidcSettingsInput,
 })
@@ -190,6 +219,10 @@ export type AuthSettingsInput = t.infer<typeof AuthSettingsInput>
 /** An account as the admin's user list shows it. */
 export const AdminUser = User.extend({
   createdAt: t.date(),
+  /** When an admin disabled the account. Null while active. */
+  disabledAt: t.date().nullable(),
+  /** Optional automatic expiration date. Null never expires. */
+  expiresAt: t.date().nullable(),
   /** Latest activity across the user's sessions, to the hour. */
   lastSeenAt: t.date().nullable(),
   /** `now` for the account asking, `signedOut` without `lastSeenAt`. */
@@ -210,3 +243,33 @@ export const AdminUser = User.extend({
   access: UserAccess,
 })
 export type AdminUser = t.infer<typeof AdminUser>
+
+/** Pre-creating a local account from Settings → Users. */
+export const AdminCreateUserInput = t.object({
+  username: Username,
+  displayName: DisplayName.optional(),
+  /** Optional initial password. */
+  password: Password.optional(),
+  /** Also issue a one-time 24h recovery link for onboarding. */
+  createRecoveryLink: t.boolean().$default(false),
+  /** Optional expiration timestamp. */
+  expiresAt: t.date().nullable().optional(),
+  /** Access groups the new account starts in. */
+  groupIds: t.array(t.uuid()).max(32).$default([]),
+})
+export type AdminCreateUserInput = t.infer<typeof AdminCreateUserInput>
+
+export const CreatedAdminUser = t.object({
+  user: AdminUser,
+  recoveryLink: CreatedRecoveryLink.nullable(),
+})
+export type CreatedAdminUser = t.infer<typeof CreatedAdminUser>
+
+/** Disable or enable an account, and optionally update its expiration date. */
+export const AdminUserStatusInput = t.object({
+  id: t.uuid(),
+  disabled: t.boolean(),
+  /** Omit to leave expiration unchanged; pass null to clear it. */
+  expiresAt: t.date().nullable().optional(),
+})
+export type AdminUserStatusInput = t.infer<typeof AdminUserStatusInput>

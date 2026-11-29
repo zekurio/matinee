@@ -22,12 +22,21 @@ import 'admin_data.dart';
 import 'admin_parts.dart';
 
 /// What an admin is about to do to an account, waiting for a yes.
-enum _UserAction { role, unlinkOidc, signOut, revokeTokens, delete }
+enum _UserAction {
+  role,
+  disable,
+  enable,
+  unlinkOidc,
+  signOut,
+  revokeTokens,
+  delete,
+}
 
 /// What the account in use may do to others, as the web's users panel
 /// reads it from its permissions. The server also keeps anyone from
 /// changing an account that may do more than they may.
 typedef _May = ({
+  bool update,
   bool access,
   bool oidc,
   bool role,
@@ -37,6 +46,7 @@ typedef _May = ({
 });
 
 _May _mayOf(WidgetRef ref) => (
+  update: ref.watch(canProvider(Permission.adminUserUpdate)),
   access:
       ref.watch(canProvider(Permission.adminUserUpdate)) &&
       ref.watch(canProvider(Permission.groupRead)),
@@ -49,10 +59,20 @@ _May _mayOf(WidgetRef ref) => (
 );
 
 /// How the server lets people sign in now, for whether an account can.
-typedef _SignIn = ({bool passkeys, String? oidc});
+typedef _SignIn = ({bool passwords, bool passkeys, String? oidc});
 
-_SignIn _signInOf(AuthConfig? config) =>
-    (passkeys: config?.passkeys ?? true, oidc: config?.oidc?.displayName);
+_SignIn _signInOf(AuthConfig? config) => (
+  passwords: config?.passwords ?? true,
+  passkeys: config?.passkeys ?? true,
+  oidc: config?.oidc?.displayName,
+);
+
+bool _isExpired(AdminUser user) {
+  final expires = DateTime.tryParse(user.expiresAt ?? '');
+  return expires != null && !expires.isAfter(DateTime.now());
+}
+
+bool _isInactive(AdminUser user) => user.disabledAt != null || _isExpired(user);
 
 /// Everyone's accounts, as the web's users panel: who they are, how they sign
 /// in, when they were last here, the API tokens they made, and the groups
@@ -80,16 +100,20 @@ class UsersPage extends ConsumerWidget {
         users,
         onRetry: () => ref.invalidate(adminUsersProvider),
         loaded: (list) {
-          // An admin who can sign in now, by a method that's on.
+          // An active admin who can sign in now, by a method that's on.
           bool canSignIn(AdminUser user) =>
-              (signIn.passkeys && user.passkeys > 0) ||
-              (signIn.oidc != null && user.oidcLinked);
+              !_isInactive(user) &&
+              ((signIn.passwords && user.hasPassword) ||
+                  (signIn.passkeys && user.passkeys > 0) ||
+                  (signIn.oidc != null && user.oidcLinked));
           final signInAdmins = list.where(
             (user) => user.isAdmin && canSignIn(user),
           );
           bool lastAdmin(AdminUser user) =>
               user.isAdmin &&
               signInAdmins.every((other) => other.id == user.id);
+          final anySignIn =
+              signIn.passwords || signIn.passkeys || signIn.oidc != null;
           return AdminSections(
             sections: [
               Panel(
@@ -124,7 +148,7 @@ class UsersPage extends ConsumerWidget {
                     ),
                 ],
               ),
-              if (invites) _Invites(passkeys: signIn.passkeys),
+              if (invites) _Invites(anySignIn: anySignIn),
             ],
           );
         },
@@ -158,6 +182,15 @@ class UsersPage extends ConsumerWidget {
           Lucide.listFilter,
           l.webUsersMenuAccess,
           () => unawaited(context.push(Routes.userAccess(user.id))),
+          false,
+        ),
+      if (may.update &&
+          !_isInactive(user) &&
+          (signIn.passwords || signIn.passkeys))
+        (
+          Lucide.link,
+          l.webUsersMenuCreateRecoveryLink,
+          () => unawaited(_createRecoveryLink(context, ref, user)),
           false,
         ),
       if (may.role)
@@ -199,6 +232,20 @@ class UsersPage extends ConsumerWidget {
           () => ask(_UserAction.revokeTokens),
           false,
         ),
+      if (may.update)
+        _isInactive(user)
+            ? (
+                Lucide.check,
+                l.webUsersMenuEnable,
+                () => ask(_UserAction.enable),
+                false,
+              )
+            : (
+                Lucide.lock,
+                l.webUsersMenuDisable,
+                () => lastAdmin ? blocked() : ask(_UserAction.disable),
+                true,
+              ),
       if (may.delete)
         (
           Lucide.trash,
@@ -231,6 +278,27 @@ class UsersPage extends ConsumerWidget {
       lastAdmin: lastAdmin,
     ),
   );
+
+  Future<void> _createRecoveryLink(
+    BuildContext context,
+    WidgetRef ref,
+    AdminUser user,
+  ) async {
+    final l = AppLocalizations.of(context);
+    final api = ref.read(apiProvider);
+    if (api == null) return;
+    CreatedRecoveryLink? created;
+    final done = await runAction(ref, l, () async {
+      created = await api.admin.users.createRecoveryLink(user.id);
+    });
+    final link = created;
+    if (!done || link == null || !context.mounted) return;
+    await Dialog.show<void>(
+      context,
+      dismissLabel: l.webUsersRecoveryDone,
+      builder: (_) => _RecoveryLinkDialog(name: user.name, link: link),
+    );
+  }
 
   Future<void> _syncOidc(
     BuildContext context,
@@ -286,6 +354,21 @@ class UsersPage extends ConsumerWidget {
         l.webUsersRoleRemoveDescription,
         l.webUsersRoleRemoveConfirm,
       ),
+      _UserAction.disable when self => (
+        l.webUsersDisableOwnTitle,
+        l.webUsersDisableOwnDescription,
+        l.webUsersDisableOwnConfirm,
+      ),
+      _UserAction.disable => (
+        l.webUsersDisableTitle(user.name),
+        l.webUsersDisableDescription,
+        l.webUsersDisableConfirm,
+      ),
+      _UserAction.enable => (
+        l.webUsersEnableTitle(user.name),
+        l.webUsersEnableDescription,
+        l.webUsersEnableConfirm,
+      ),
       _UserAction.unlinkOidc when self => (
         l.webUsersUnlinkOidcOwnTitle,
         l.webUsersUnlinkOidcOwnDescription,
@@ -330,8 +413,10 @@ class UsersPage extends ConsumerWidget {
       description: description,
       confirmLabel: confirm,
       cancelLabel: l.webUsersDialogCancel,
-      // Making an admin takes nothing away; the web asks in its plain look.
-      destructive: !(action == _UserAction.role && makeAdmin),
+      // Making an admin or enabling takes nothing away; ask in the plain look.
+      destructive:
+          !(action == _UserAction.enable ||
+              (action == _UserAction.role && makeAdmin)),
     );
     if (!yes || api == null) return;
     await runAction(ref, l, () async {
@@ -358,6 +443,30 @@ class UsersPage extends ConsumerWidget {
             if (context.mounted) context.pop();
             return;
           }
+        case _UserAction.disable:
+          await api.admin.users.setStatus(user.id, disabled: true);
+          if (self) {
+            await session.signOut();
+            return;
+          }
+          unawaited(
+            toasts.show(
+              l.webUsersDisabledToast(user.name),
+              kind: ToastKind.success,
+            ),
+          );
+        case _UserAction.enable:
+          await api.admin.users.setStatus(
+            user.id,
+            disabled: false,
+            expiresAt: _isExpired(user) ? const Explicit(null) : null,
+          );
+          unawaited(
+            toasts.show(
+              l.webUsersEnabledToast(user.name),
+              kind: ToastKind.success,
+            ),
+          );
         case _UserAction.unlinkOidc:
           await api.admin.users.unlinkOidc(user.id);
           unawaited(
@@ -428,11 +537,14 @@ class _UserRow extends StatelessWidget {
   /// signs in to.
   List<String> _facts(AppLocalizations l) => [
     ..._signInFacts(l),
+    ?_expiration(l),
     if (user.apiTokens > 0) l.webUsersApiTokens(user.apiTokens),
   ];
 
   List<String> _signInFacts(AppLocalizations l) {
-    if (user.passkeys == 0 && !user.oidcLinked) return [l.webUsersNoSignIn];
+    if (!user.hasPassword && user.passkeys == 0 && !user.oidcLinked) {
+      return [l.webUsersNoSignIn];
+    }
     // The server decides how recent the account was; this only words it.
     final seen = DateTime.tryParse(user.lastSeenAt ?? '');
     return [
@@ -447,12 +559,23 @@ class _UserRow extends StatelessWidget {
       // When it came, which the web shows on hover, for an account that was
       // never seen.
       if (user.presence == Presence.signedOut) ?_joined(l),
+      if (user.hasPassword)
+        signIn.passwords ? l.webUsersPassword : l.webUsersPasswordOff,
       if (user.passkeys > 0)
         signIn.passkeys
             ? l.webUsersPasskeys(user.passkeys)
             : l.webUsersPasskeysOff(user.passkeys),
       if (user.oidcLinked) signIn.oidc ?? l.webUsersOidcOff,
     ];
+  }
+
+  String? _expiration(AppLocalizations l) {
+    final expires = DateTime.tryParse(user.expiresAt ?? '')?.toLocal();
+    if (expires == null) return null;
+    final formatted = formatDate(expires, l);
+    return _isExpired(user)
+        ? l.webUsersStatusExpiredOn(formatted)
+        : l.webUsersStatusExpiresOn(formatted);
   }
 
   String? _joined(AppLocalizations l) {
@@ -467,7 +590,10 @@ class _UserRow extends StatelessWidget {
     final colors = MatineeTheme.of(context);
     final groups = user.access.groups;
     final own = user.access.override.toJson().isNotEmpty;
-    final noSignIn = user.passkeys == 0 && !user.oidcLinked;
+    final noSignIn =
+        !user.hasPassword && user.passkeys == 0 && !user.oidcLinked;
+    final disabled = user.disabledAt != null;
+    final expired = !disabled && _isExpired(user);
     return PressIndication(
       onPressed: onPressed,
       label: l.webUsersActions(user.name),
@@ -503,6 +629,9 @@ class _UserRow extends StatelessWidget {
                           ),
                           if (user.isAdmin)
                             Badge(l.webUsersAdmin, outlined: true),
+                          if (disabled) Badge(l.webUsersStatusDisabled),
+                          if (expired)
+                            Badge(l.webUsersStatusExpired, outlined: true),
                         ],
                       ),
                       Text(
@@ -554,14 +683,14 @@ class _UserRow extends StatelessWidget {
   }
 }
 
-/// The invite links: one makes an account with a passkey while sign-up
-/// is closed, so without passkeys none can be made.
+/// The invite links: one makes an account with any enabled sign-in method
+/// while sign-up is closed, so without any method enabled none can be made.
 ///
 /// Making one takes `invite.create`, and revoking one `invite.delete`.
 class _Invites extends ConsumerWidget {
-  const _Invites({required this.passkeys});
+  const _Invites({required this.anySignIn});
 
-  final bool passkeys;
+  final bool anySignIn;
 
   Future<void> _revoke(
     BuildContext context,
@@ -605,7 +734,7 @@ class _Invites extends ConsumerWidget {
     final invites = ref.watch(adminInvitesProvider);
     final list = invites.value;
     final error = invites.error;
-    final create = passkeys && ref.watch(canProvider(Permission.inviteCreate));
+    final create = anySignIn && ref.watch(canProvider(Permission.inviteCreate));
     final revoke = ref.watch(canProvider(Permission.inviteDelete));
     return SettingsSection(
       title: l.webUsersInvitesTitle,
@@ -626,7 +755,7 @@ class _Invites extends ConsumerWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: 12,
         children: [
-          if (!passkeys) Note(l.webUsersInvitesPasskeysOff),
+          if (!anySignIn) Note(l.webUsersInvitesNoMethod),
           if (list == null && error != null)
             Note(l.webUsersInvitesLoadFailed(describeFailure(l, error)))
           else if (list == null)
@@ -942,6 +1071,57 @@ class InviteExpiryPicker extends StatelessWidget {
         if (error != null)
           Text(error, style: KitText.sm.style(color: colors.danger)),
       ],
+    );
+  }
+}
+
+/// Shows a newly generated one-time recovery link once so an admin can share it.
+class _RecoveryLinkDialog extends StatefulWidget {
+  const _RecoveryLinkDialog({required this.name, required this.link});
+
+  final String name;
+  final CreatedRecoveryLink link;
+
+  @override
+  State<_RecoveryLinkDialog> createState() => _RecoveryLinkDialogState();
+}
+
+class _RecoveryLinkDialogState extends State<_RecoveryLinkDialog> {
+  bool _copied = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context);
+    final expires = DateTime.tryParse(widget.link.expiresAt);
+    return Dialog(
+      title: l.webUsersRecoveryTitle(widget.name),
+      description: l.webUsersRecoveryDescription(
+        expires == null ? widget.link.expiresAt : formatDateTime(expires, l),
+      ),
+      actions: [
+        MatineeButton(
+          look: ButtonLook.outline,
+          leading: _copied ? Lucide.check : Lucide.link,
+          onPressed: () async {
+            await Clipboard.setData(ClipboardData(text: widget.link.url));
+            if (mounted) setState(() => _copied = true);
+          },
+          child: Text(
+            _copied ? l.webUsersRecoveryCopied : l.webUsersRecoveryCopy,
+          ),
+        ),
+        MatineeButton(
+          onPressed: () => Navigator.pop(context),
+          child: Text(l.webUsersRecoveryDone),
+        ),
+      ],
+      child: Semantics(
+        label: l.webUsersRecoveryLabel,
+        child: Text(
+          widget.link.url,
+          style: KitText.px13.style(color: MatineeTheme.of(context).foreground),
+        ),
+      ),
     );
   }
 }

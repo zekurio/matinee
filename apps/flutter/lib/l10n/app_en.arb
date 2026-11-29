@@ -7043,11 +7043,11 @@
   "@webServerAccountCurrentSession": {
     "description": "strings_web_server.xml"
   },
-  "webServerAccountLastLink": "Passkeys are off, so single sign-on is your only way to sign in. Keep it linked.",
+  "webServerAccountLastLink": "Local sign-in is off, so single sign-on is your only way to sign in. Keep it linked.",
   "@webServerAccountLastLink": {
     "description": "strings_web_server.xml"
   },
-  "webServerAccountLastMethod": "Add another passkey or link an account before removing your last way to sign in.",
+  "webServerAccountLastMethod": "Add another sign-in method before removing your last way to sign in.",
   "@webServerAccountLastMethod": {
     "description": "strings_web_server.xml"
   },
@@ -7146,7 +7146,7 @@
   "@webServerAdminAuthIssuerRequired": {
     "description": "strings_web_server.xml"
   },
-  "webServerAdminAuthNoMethod": "Keep passkeys or single sign-on on. Without either, nobody can sign in.",
+  "webServerAdminAuthNoMethod": "Keep passwords, passkeys, or single sign-on on. Without any of them, nobody can sign in.",
   "@webServerAdminAuthNoMethod": {
     "description": "strings_web_server.xml"
   },
@@ -7163,7 +7163,7 @@
   "@webServerAdminAuthPasskeysOffLink": {
     "description": "strings_web_server.xml"
   },
-  "webServerAdminAuthPasskeysOffSaveFirst": "Save single sign-on first and link your account to it under Account in Settings. Then turn passkeys off.",
+  "webServerAdminAuthPasskeysOffSaveFirst": "Set a password or save single sign-on and link your account under Account in Settings before turning passkeys off.",
   "@webServerAdminAuthPasskeysOffSaveFirst": {
     "description": "strings_web_server.xml"
   },
@@ -7175,19 +7175,19 @@
   "@webServerAdminAuthSecretForOldClient": {
     "description": "strings_web_server.xml"
   },
-  "webServerAdminAuthSsoOnlyIssuer": "You sign in only through single sign-on. Add a passkey before changing the issuer.",
+  "webServerAdminAuthSsoOnlyIssuer": "You sign in only through single sign-on. Set a password or add a passkey before changing the issuer.",
   "@webServerAdminAuthSsoOnlyIssuer": {
     "description": "strings_web_server.xml"
   },
-  "webServerAdminAuthSsoOnlyIssuerPasskeysOff": "You sign in only through single sign-on. Turn passkeys on and add one before changing the issuer.",
+  "webServerAdminAuthSsoOnlyIssuerPasskeysOff": "You sign in only through single sign-on. Turn passwords or passkeys on and add one before changing the issuer.",
   "@webServerAdminAuthSsoOnlyIssuerPasskeysOff": {
     "description": "strings_web_server.xml"
   },
-  "webServerAdminAuthSsoOnlyOff": "You sign in only through single sign-on. Add a passkey before turning it off.",
+  "webServerAdminAuthSsoOnlyOff": "You sign in only through single sign-on. Set a password or add a passkey before turning it off.",
   "@webServerAdminAuthSsoOnlyOff": {
     "description": "strings_web_server.xml"
   },
-  "webServerAdminAuthSsoOnlyOffPasskeysOff": "You sign in only through single sign-on. Turn passkeys on and add one before turning it off.",
+  "webServerAdminAuthSsoOnlyOffPasskeysOff": "You sign in only through single sign-on. Turn passwords or passkeys on and add one before turning it off.",
   "@webServerAdminAuthSsoOnlyOffPasskeysOff": {
     "description": "strings_web_server.xml"
   },
@@ -8954,10 +8954,6 @@
   },
   "webUsersInvitesNoNote": "No note",
   "@webUsersInvitesNoNote": {
-    "description": "strings_web_users.xml"
-  },
-  "webUsersInvitesPasskeysOff": "An invite link creates an account with a passkey. Turn on passkeys under Authentication in Settings to make one.",
-  "@webUsersInvitesPasskeysOff": {
     "description": "strings_web_users.xml"
   },
   "webUsersInvitesRevoke": "Revoke invite link",
@@ -11032,7 +11028,7 @@
       }
     }
   },
-  "webUsersInvitesDialogDescription": "They open the link, pick a username, and create a passkey.",
+  "webUsersInvitesDialogDescription": "They open the link and create an account with any enabled sign-in method.",
   "@webUsersInvitesDialogDescription": {
     "description": "users.invites.dialog.description"
   },
@@ -11205,7 +11201,7 @@
   "@webOidcAutoRedirect": {
     "description": "oidc.autoRedirect"
   },
-  "webOidcAutoRedirectDescription": "Sends visitors on the login page straight to the provider. Add ?local=1 to the login URL to sign in with a passkey instead.",
+  "webOidcAutoRedirectDescription": "Sends visitors on the login page straight to the provider. Add ?local=1 to the login URL to sign in locally instead.",
   "@webOidcAutoRedirectDescription": {
     "description": "oidc.autoRedirect.description"
   },
@@ -11296,11 +11292,11 @@
   "@webServerOidcSyncRefused": {
     "description": "server.oidc.syncRefused"
   },
-  "webServerAdminUsersLastSignInMethod": "Add a passkey before unlinking this account's only way to sign in.",
+  "webServerAdminUsersLastSignInMethod": "Add a password or passkey before unlinking this account's only way to sign in.",
   "@webServerAdminUsersLastSignInMethod": {
     "description": "server.adminUsers.lastSignInMethod"
   },
-  "webServerAdminUsersLastLinkPasskeysOff": "Passkeys are off, so single sign-on is this account's only way to sign in.",
+  "webServerAdminUsersLastLinkPasskeysOff": "Local sign-in is off, so single sign-on is this account's only way to sign in.",
   "@webServerAdminUsersLastLinkPasskeysOff": {
     "description": "server.adminUsers.lastLinkPasskeysOff"
   },
@@ -11504,5 +11500,279 @@
   "webSettingsSectionMetadataDescription": "TMDB and TheTVDB API keys",
   "@webSettingsSectionMetadataDescription": {
     "description": "settings.section.metadata.description"
+  },
+  "webOidcPasswordsTitle": "Passwords",
+  "@webOidcPasswordsTitle": {
+    "description": "oidc.passwords.title"
+  },
+  "webOidcPasswordsOnlyUsers": "{count, plural, one{{count} account signs in only with a password. It can't sign in again until passwords are back on.} other{{count} accounts sign in only with a password. They can't sign in again until passwords are back on.}}",
+  "@webOidcPasswordsOnlyUsers": {
+    "description": "oidc.passwords.onlyUsers",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "webOidcPasswordsAllowSignUp": "Create accounts",
+  "@webOidcPasswordsAllowSignUp": {
+    "description": "oidc.passwords.allowSignUp"
+  },
+  "webOidcPasswordsAllowSignUpHint": "Anyone who can reach this server can create an account with a password. While this is off, a new person needs an invite link from Users in Settings.",
+  "@webOidcPasswordsAllowSignUpHint": {
+    "description": "oidc.passwords.allowSignUpHint"
+  },
+  "webOidcPasskeysOnlyUsers": "{count, plural, one{{count} account signs in only with a passkey. It can't sign in again until passkeys are back on.} other{{count} accounts sign in only with a passkey. They can't sign in again until passkeys are back on.}}",
+  "@webOidcPasskeysOnlyUsers": {
+    "description": "oidc.passkeys.onlyUsers",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "webServerRpcPasswordsOff": "Passwords are turned off on this server.",
+  "@webServerRpcPasswordsOff": {
+    "description": "server.rpc.passwordsOff"
+  },
+  "webServerRpcLocalAuthOff": "Local sign-in is turned off on this server.",
+  "@webServerRpcLocalAuthOff": {
+    "description": "server.rpc.localAuthOff"
+  },
+  "webServerAuthBadCredentials": "Wrong username or password.",
+  "@webServerAuthBadCredentials": {
+    "description": "server.auth.badCredentials"
+  },
+  "webServerAuthAccountDisabled": "This account has been disabled. Ask an admin for help.",
+  "@webServerAuthAccountDisabled": {
+    "description": "server.auth.accountDisabled"
+  },
+  "webServerAuthAccountExpired": "This account has expired. Ask an admin for help.",
+  "@webServerAuthAccountExpired": {
+    "description": "server.auth.accountExpired"
+  },
+  "webServerAuthSignUpOff": "Sign-up is turned off on this server.",
+  "@webServerAuthSignUpOff": {
+    "description": "server.auth.signUpOff"
+  },
+  "webServerAuthInviteOidcLinked": "This sign-in is already linked to an account. Sign in instead.",
+  "@webServerAuthInviteOidcLinked": {
+    "description": "server.auth.inviteOidcLinked"
+  },
+  "webServerAuthRecoveryGone": "This recovery link doesn't work. It may have expired, or been used already.",
+  "@webServerAuthRecoveryGone": {
+    "description": "server.auth.recoveryGone"
+  },
+  "webServerAuthRecoveryInvalid": "The recovery request is invalid.",
+  "@webServerAuthRecoveryInvalid": {
+    "description": "server.auth.recoveryInvalid"
+  },
+  "webServerOidcNoLinkedAccountBoth": "No account is linked to this sign-in. Sign in with your password or passkey, then link it in settings.",
+  "@webServerOidcNoLinkedAccountBoth": {
+    "description": "server.oidc.noLinkedAccountBoth"
+  },
+  "webServerOidcNoLinkedAccountPassword": "No account is linked to this sign-in. Sign in with your password, then link it in settings.",
+  "@webServerOidcNoLinkedAccountPassword": {
+    "description": "server.oidc.noLinkedAccountPassword"
+  },
+  "webServerAccountCurrentPasswordRequired": "Enter your current password.",
+  "@webServerAccountCurrentPasswordRequired": {
+    "description": "server.account.currentPasswordRequired"
+  },
+  "webServerAccountCurrentPasswordWrong": "That current password isn't right.",
+  "@webServerAccountCurrentPasswordWrong": {
+    "description": "server.account.currentPasswordWrong"
+  },
+  "webServerAdminUsersExpiresInPast": "Choose an expiration date in the future.",
+  "@webServerAdminUsersExpiresInPast": {
+    "description": "server.adminUsers.expiresInPast"
+  },
+  "webServerAdminUsersRecoveryNoMethod": "Turn on passwords or passkeys before creating a recovery link.",
+  "@webServerAdminUsersRecoveryNoMethod": {
+    "description": "server.adminUsers.recoveryNoMethod"
+  },
+  "webServerAdminUsersRecoveryDisabled": "Enable this account before creating a recovery link.",
+  "@webServerAdminUsersRecoveryDisabled": {
+    "description": "server.adminUsers.recoveryDisabled"
+  },
+  "webServerAdminInvitesNoMethod": "Turn on passwords, passkeys, or single sign-on before creating an invite link.",
+  "@webServerAdminInvitesNoMethod": {
+    "description": "server.adminInvites.noMethod"
+  },
+  "webServerAdminUsersLastAdminDisable": "You're the only admin who can sign in. Make someone who can sign in an admin before you disable your account.",
+  "@webServerAdminUsersLastAdminDisable": {
+    "description": "server.adminUsers.lastAdminDisable"
+  },
+  "webServerAdminAuthPasswordsOffLink": "Add a passkey or link single sign-on under Account in Settings before turning passwords off.",
+  "@webServerAdminAuthPasswordsOffLink": {
+    "description": "server.adminAuth.passwordsOffLink"
+  },
+  "webUsersDisabledToast": "Disabled {p1}",
+  "@webUsersDisabledToast": {
+    "description": "users.disabledToast",
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "webUsersEnabledToast": "Enabled {p1}",
+  "@webUsersEnabledToast": {
+    "description": "users.enabledToast",
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "webUsersDisableOwnTitle": "Disable your account?",
+  "@webUsersDisableOwnTitle": {
+    "description": "users.disable.ownTitle"
+  },
+  "webUsersDisableTitle": "Disable {p1}?",
+  "@webUsersDisableTitle": {
+    "description": "users.disable.title",
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "webUsersDisableOwnDescription": "Your sessions end immediately and your API tokens stop working until another admin enables your account.",
+  "@webUsersDisableOwnDescription": {
+    "description": "users.disable.ownDescription"
+  },
+  "webUsersDisableDescription": "Their sessions end immediately and their API tokens stop working until an admin enables the account.",
+  "@webUsersDisableDescription": {
+    "description": "users.disable.description"
+  },
+  "webUsersDisableOwnConfirm": "Disable my account",
+  "@webUsersDisableOwnConfirm": {
+    "description": "users.disable.ownConfirm"
+  },
+  "webUsersDisableConfirm": "Disable user",
+  "@webUsersDisableConfirm": {
+    "description": "users.disable.confirm"
+  },
+  "webUsersEnableTitle": "Enable {p1}?",
+  "@webUsersEnableTitle": {
+    "description": "users.enable.title",
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "webUsersEnableDescription": "They can sign in again with their existing credentials and access.",
+  "@webUsersEnableDescription": {
+    "description": "users.enable.description"
+  },
+  "webUsersEnableConfirm": "Enable user",
+  "@webUsersEnableConfirm": {
+    "description": "users.enable.confirm"
+  },
+  "webUsersStatusDisabled": "Disabled",
+  "@webUsersStatusDisabled": {
+    "description": "users.status.disabled"
+  },
+  "webUsersStatusExpired": "Expired",
+  "@webUsersStatusExpired": {
+    "description": "users.status.expired"
+  },
+  "webUsersStatusExpiresOn": "Expires {p1}",
+  "@webUsersStatusExpiresOn": {
+    "description": "users.status.expiresOn",
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "webUsersStatusExpiredOn": "Expired {p1}",
+  "@webUsersStatusExpiredOn": {
+    "description": "users.status.expiredOn",
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "webUsersMenuCreateRecoveryLink": "Create recovery link",
+  "@webUsersMenuCreateRecoveryLink": {
+    "description": "users.menu.createRecoveryLink"
+  },
+  "webUsersMenuDisable": "Disable user",
+  "@webUsersMenuDisable": {
+    "description": "users.menu.disable"
+  },
+  "webUsersMenuEnable": "Enable user",
+  "@webUsersMenuEnable": {
+    "description": "users.menu.enable"
+  },
+  "webUsersPassword": "Password",
+  "@webUsersPassword": {
+    "description": "users.password"
+  },
+  "webUsersPasswordOff": "Password (off)",
+  "@webUsersPasswordOff": {
+    "description": "users.passwordOff"
+  },
+  "webUsersInvitesNoMethod": "Turn on passwords, passkeys, or single sign-on under Authentication in Settings to make an invite link.",
+  "@webUsersInvitesNoMethod": {
+    "description": "users.invites.noMethod"
+  },
+  "webUsersRecoveryTitle": "Recovery link for {p1}",
+  "@webUsersRecoveryTitle": {
+    "description": "users.recovery.title",
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "webUsersRecoveryDescription": "Works once, until {p1}. Copy it now, since it can't be shown again.",
+  "@webUsersRecoveryDescription": {
+    "description": "users.recovery.description",
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "webUsersRecoveryLabel": "Recovery link",
+  "@webUsersRecoveryLabel": {
+    "description": "users.recovery.label"
+  },
+  "webUsersRecoveryCopy": "Copy",
+  "@webUsersRecoveryCopy": {
+    "description": "users.recovery.copy"
+  },
+  "webUsersRecoveryCopied": "Copied",
+  "@webUsersRecoveryCopied": {
+    "description": "users.recovery.copied"
+  },
+  "webUsersRecoveryDone": "Done",
+  "@webUsersRecoveryDone": {
+    "description": "users.recovery.done"
+  },
+  "webValidationRecoveryToken": "That recovery link is incomplete.",
+  "@webValidationRecoveryToken": {
+    "description": "validation.recoveryToken"
+  },
+  "webValidationUsernameRequired": "Enter your username.",
+  "@webValidationUsernameRequired": {
+    "description": "validation.usernameRequired"
+  },
+  "webValidationPasswordMin": "Use at least 8 characters.",
+  "@webValidationPasswordMin": {
+    "description": "validation.passwordMin"
+  },
+  "webValidationPasswordMax": "Use at most 128 characters.",
+  "@webValidationPasswordMax": {
+    "description": "validation.passwordMax"
+  },
+  "webValidationPasswordRequired": "Enter your password.",
+  "@webValidationPasswordRequired": {
+    "description": "validation.passwordRequired"
   }
 }

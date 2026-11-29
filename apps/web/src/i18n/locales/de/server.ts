@@ -141,10 +141,20 @@ export default {
   "server.rpc.ownPermissions":
     "Du kannst nur Berechtigungen vergeben oder entziehen, die du selbst hast. Dir fehlt {permissions}.",
   "server.rpc.passkeysOff": "Passkeys sind auf diesem Server ausgeschaltet.",
+  "server.rpc.passwordsOff": "Passwörter sind auf diesem Server ausgeschaltet.",
+  "server.rpc.localAuthOff":
+    "Die lokale Anmeldung ist auf diesem Server ausgeschaltet.",
   "server.rpc.checkInput": "Prüfe deine Eingabe und versuche es erneut.",
 
+  "server.auth.badCredentials": "Falscher Benutzername oder falsches Passwort.",
+  "server.auth.accountDisabled":
+    "Dieses Konto wurde deaktiviert. Bitte einen Admin um Hilfe.",
+  "server.auth.accountExpired":
+    "Dieses Konto ist abgelaufen. Bitte einen Admin um Hilfe.",
   "server.auth.signUpClosed":
     "Auf diesem Server ist die Registrierung geschlossen.",
+  "server.auth.signUpOff":
+    "Auf diesem Server ist die Registrierung ausgeschaltet.",
   "server.auth.pendingGone":
     "Diese Anmeldung ist abgelaufen. Fahre noch einmal mit Single Sign-on fort.",
   "server.auth.accountGone": "Dieses Konto gibt es nicht mehr.",
@@ -173,9 +183,18 @@ export default {
     "Warte {seconds} Sekunden zwischen den Abfragen.",
   "server.auth.inviteGone":
     "Dieser Einladungslink funktioniert nicht. Vielleicht ist er abgelaufen oder wurde schon benutzt.",
+  "server.auth.inviteOidcLinked":
+    "Diese Anmeldung ist bereits mit einem Konto verknüpft. Melde dich stattdessen an.",
+  "server.auth.recoveryGone":
+    "Dieser Wiederherstellungslink funktioniert nicht. Vielleicht ist er abgelaufen oder wurde schon benutzt.",
+  "server.auth.recoveryInvalid": "Die Wiederherstellungsanfrage ist ungültig.",
   "server.auth.appRequestInvalid":
     "Diese Anmeldeanfrage ist ungültig. Starte die Anmeldung in der App neu.",
 
+  "server.oidc.noLinkedAccountBoth":
+    "Mit dieser Anmeldung ist kein Konto verknüpft. Melde dich mit deinem Passwort oder Passkey an und verknüpfe sie dann in den Einstellungen.",
+  "server.oidc.noLinkedAccountPassword":
+    "Mit dieser Anmeldung ist kein Konto verknüpft. Melde dich mit deinem Passwort an und verknüpfe sie dann in den Einstellungen.",
   "server.oidc.noLinkedAccount":
     "Mit dieser Anmeldung ist kein Konto verknüpft. Melde dich mit einem Passkey an und verknüpfe sie dann in den Einstellungen.",
   "server.oidc.noLinkedAccountSso":
@@ -246,9 +265,11 @@ export default {
   "server.avatars.uploadLabel": "ein Upload",
 
   "server.account.lastMethod":
-    "Füge einen weiteren Passkey hinzu oder verknüpfe ein Konto, bevor du deine letzte Anmeldemöglichkeit entfernst.",
+    "Füge eine weitere Anmeldemethode hinzu, bevor du deine letzte Anmeldemöglichkeit entfernst.",
   "server.account.lastLink":
-    "Passkeys sind aus, also kannst du dich nur über Single Sign-on anmelden. Lass es verknüpft.",
+    "Lokale Anmeldung ist aus, also kannst du dich nur über Single Sign-on anmelden. Lass es verknüpft.",
+  "server.account.currentPasswordRequired": "Gib dein aktuelles Passwort ein.",
+  "server.account.currentPasswordWrong": "Das aktuelle Passwort stimmt nicht.",
   "server.account.notFound": "Konto nicht gefunden.",
   "server.account.passkeyOtherAccount":
     "Diese Passkey-Anfrage gehört zu einem anderen Konto.",
@@ -269,11 +290,18 @@ export default {
   "server.adminUsers.above":
     "{name} ist Admin, und das Konto eines Admins ändert nur ein Admin.",
   "server.adminUsers.lastSignInMethod":
-    "Füge einen Passkey hinzu, bevor du die einzige Anmeldemöglichkeit dieses Kontos trennst.",
+    "Füge ein Passwort oder einen Passkey hinzu, bevor du die einzige Anmeldemöglichkeit dieses Kontos trennst.",
   "server.adminUsers.lastLinkPasskeysOff":
-    "Passkeys sind aus, also ist Single Sign-on die einzige Anmeldemöglichkeit dieses Kontos.",
+    "Lokale Anmeldung ist aus, also ist Single Sign-on die einzige Anmeldemöglichkeit dieses Kontos.",
+  "server.adminUsers.expiresInPast": "Wähle ein Ablaufdatum in der Zukunft.",
+  "server.adminUsers.recoveryNoMethod":
+    "Schalte Passwörter oder Passkeys ein, bevor du einen Wiederherstellungslink erstellst.",
+  "server.adminUsers.recoveryDisabled":
+    "Aktiviere dieses Konto, bevor du einen Wiederherstellungslink erstellst.",
   "server.adminInvites.gone":
     "Diese Einladung gibt es nicht mehr. Lade die Liste neu.",
+  "server.adminInvites.noMethod":
+    "Schalte Passwörter, Passkeys oder Single Sign-on ein, bevor du einen Einladungslink erstellst.",
   // access/media.ts and rpc/playback-start.ts: an account's limits.
   "server.access.downloadVideoOff":
     "Der Server darf für dein Konto kein Video umwandeln. Lade die Datei unverändert herunter oder behalte ihr Video bei.",
@@ -300,6 +328,8 @@ export default {
     "{name} ist der einzige Admin, der sich anmelden kann. Mach zuerst jemanden zum Admin, der sich anmelden kann.",
   "server.adminUsers.lastAdminDemote":
     "Du bist der einzige Admin, der sich anmelden kann. Mach jemanden zum Admin, der sich anmelden kann, bevor du deine Admin-Rechte abgibst.",
+  "server.adminUsers.lastAdminDisable":
+    "Du bist der einzige Admin, der sich anmelden kann. Mach jemanden zum Admin, der sich anmelden kann, bevor du dein Konto deaktivierst.",
   "server.adminUsers.lastAdminDelete":
     "Du bist der einzige Admin, der sich anmelden kann. Mach jemanden zum Admin, der sich anmelden kann, bevor du dein Konto löschst.",
 
@@ -314,19 +344,21 @@ export default {
   "server.adminAuth.secretForOldClient":
     "Das gespeicherte Client-Secret gehört zum vorherigen Issuer und zur vorherigen Client-ID. Gib das Secret des neuen Clients ein oder entferne das gespeicherte.",
   "server.adminAuth.noMethod":
-    "Lass Passkeys oder Single Sign-on an. Ohne beides kann sich niemand anmelden.",
+    "Lass Passwörter, Passkeys oder Single Sign-on an. Ohne eine davon kann sich niemand anmelden.",
+  "server.adminAuth.passwordsOffLink":
+    "Füge einen Passkey hinzu oder verknüpfe Single Sign-on unter Einstellungen → Konto, bevor du Passwörter ausschaltest.",
   "server.adminAuth.passkeysOffLink":
     "Verknüpfe dein Konto unter Einstellungen → Konto mit Single Sign-on, bevor du Passkeys ausschaltest.",
   "server.adminAuth.passkeysOffSaveFirst":
-    "Speichere zuerst Single Sign-on und verknüpfe dein Konto unter Einstellungen → Konto damit. Schalte dann Passkeys aus.",
+    "Lege ein Passwort fest oder speichere Single Sign-on und verknüpfe dein Konto unter Einstellungen → Konto, bevor du Passkeys ausschaltest.",
   "server.adminAuth.ssoOnlyIssuer":
-    "Du meldest dich nur über Single Sign-on an. Füge einen Passkey hinzu, bevor du den Issuer änderst.",
+    "Du meldest dich nur über Single Sign-on an. Lege ein Passwort fest oder füge einen Passkey hinzu, bevor du den Issuer änderst.",
   "server.adminAuth.ssoOnlyOff":
-    "Du meldest dich nur über Single Sign-on an. Füge einen Passkey hinzu, bevor du es ausschaltest.",
+    "Du meldest dich nur über Single Sign-on an. Lege ein Passwort fest oder füge einen Passkey hinzu, bevor du es ausschaltest.",
   "server.adminAuth.ssoOnlyIssuerPasskeysOff":
-    "Du meldest dich nur über Single Sign-on an. Schalte Passkeys ein und füge einen hinzu, bevor du den Issuer änderst.",
+    "Du meldest dich nur über Single Sign-on an. Schalte Passwörter oder Passkeys ein und richte eine Methode ein, bevor du den Issuer änderst.",
   "server.adminAuth.ssoOnlyOffPasskeysOff":
-    "Du meldest dich nur über Single Sign-on an. Schalte Passkeys ein und füge einen hinzu, bevor du es ausschaltest.",
+    "Du meldest dich nur über Single Sign-on an. Schalte Passwörter oder Passkeys ein und richte eine Methode ein, bevor du es ausschaltest.",
   "server.adminAuth.discoveryTimeout":
     "{url} hat nicht innerhalb von 10 Sekunden geantwortet.",
   "server.adminAuth.issuerMismatch":

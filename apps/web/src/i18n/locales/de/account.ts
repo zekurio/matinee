@@ -21,6 +21,33 @@ export default {
   "account.sharing.favorites": "Meine Favoriten zeigen",
   "account.sharing.stats": "Meine Statistiken zeigen",
 
+  "account.password.title": "Passwort",
+  "account.password.set": "Passwort festlegen",
+  "account.password.change": "Passwort ändern",
+  "account.password.none": "Kein Passwort festgelegt.",
+  "account.password.configured": "Passwort festgelegt",
+  "account.password.configuredHint":
+    "Meldet dich mit deinem Benutzernamen und Passwort an.",
+  "account.password.disabledHint":
+    "In deinem Konto gespeichert, aber Passwörter sind auf diesem Server ausgeschaltet.",
+  "account.password.remove": "Passwort entfernen",
+  "account.password.setTitle": "Passwort festlegen",
+  "account.password.setDescription":
+    "Damit kannst du dich mit deinem Benutzernamen in jedem Browser und auf jedem Gerät anmelden.",
+  "account.password.changeTitle": "Passwort ändern",
+  "account.password.changeDescription":
+    "Beim Ändern deines Passworts werden deine anderen Sitzungen abgemeldet.",
+  "account.password.current": "Aktuelles Passwort",
+  "account.password.new": "Neues Passwort",
+  "account.password.saved": "Passwort festgelegt",
+  "account.password.changed": "Passwort geändert",
+  "account.password.saveFailed": "Passwort konnte nicht gespeichert werden",
+  "account.password.removeTitle": "Passwort entfernen?",
+  "account.password.removeDescription":
+    "Du kannst dich nicht mehr mit Passwort anmelden, bis du ein neues festlegst.",
+  "account.password.removed": "Passwort entfernt",
+  "account.password.removeFailed": "Passwort konnte nicht entfernt werden",
+
   "account.passkeys.title": "Passkeys",
   "account.passkeys.empty": "Noch keine Passkeys.",
   "account.passkeys.unnamed": "Passkey",

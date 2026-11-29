@@ -6,7 +6,14 @@ import {
   ProviderGroup,
   UserAccessInput,
 } from "./access"
-import { AdminAuthSettings, AdminUser, AuthSettingsInput } from "./admin"
+import {
+  AdminAuthSettings,
+  AdminCreateUserInput,
+  AdminUser,
+  AdminUserStatusInput,
+  AuthSettingsInput,
+  CreatedAdminUser,
+} from "./admin"
 import { Branding, LoginBackdropArtwork, LoginBackdropTiles } from "./branding"
 import { del, get, post, put } from "./contract-routes"
 import {
@@ -21,6 +28,7 @@ import { AdminNetworkSettings, NetworkSettings } from "./network"
 import { t } from "./schema"
 import {
   CreatedInvite,
+  CreatedRecoveryLink,
   DirectoryListing,
   IdInput,
   Invite,
@@ -167,10 +175,31 @@ export const adminContract = oc.tag("Admin").router({
   users: {
     /** Everyone, oldest account first. */
     list: get("/admin/users", "adminUser.read").output(t.array(AdminUser)),
+    /** Pre-create a local account with optional password, recovery link, and groups. */
+    create: post("/admin/users", "adminUser.update")
+      .input(AdminCreateUserInput)
+      .output(CreatedAdminUser),
     /** Takes effect on the user's next request. */
     setRole: put("/admin/users/{id}/role", "all")
       .input(t.object({ id: t.uuid(), role: UserRole }))
       .output(AdminUser),
+    /**
+     * Disable or re-enable an account and optionally change its expiration date.
+     * Revokes all active sessions when disabled.
+     */
+    setStatus: put("/admin/users/{id}/status", "adminUser.update")
+      .input(AdminUserStatusInput)
+      .output(AdminUser),
+    /**
+     * Issue a one-time 24-hour recovery link for an existing account so its
+     * owner can set a new password or register a new passkey.
+     */
+    createRecoveryLink: post(
+      "/admin/users/{id}/recovery-link",
+      "adminUser.update",
+    )
+      .input(IdInput)
+      .output(CreatedRecoveryLink),
     /**
      * Put the account in groups and set its override. Takes effect on the
      * user's next request. An override the provider's policy claim set

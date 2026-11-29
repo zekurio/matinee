@@ -128,10 +128,14 @@ const EnvSchema = t.object({
   MATINEE_SETUP_TOKEN: t.string().min(32).optional(),
   /**
    * Default for the passkeys switch an admin can change in the app. Off
-   * leaves single sign-on as the only way to sign in, as alloy's
-   * ALLOY_PASSKEY_ENABLED does.
+   * leaves passwords and single sign-on as the ways to sign in.
    */
   MATINEE_PASSKEYS_ENABLED: flag(true),
+  /**
+   * Default for local username/password sign-in, sign-up, and setup. On by
+   * default so LAN IP and plain HTTP setups work without WebAuthn.
+   */
+  MATINEE_PASSWORDS_ENABLED: flag(true),
   MATINEE_OPEN_REGISTRATION: flag(false),
   MATINEE_OIDC_ISSUER_URL: t
     .string()

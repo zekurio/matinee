@@ -1,18 +1,23 @@
 import {
   AUTH_ERROR_QUERY_KEY,
+  InviteToken,
   OIDC_CALLBACK_PATH,
   type OidcMode,
   type OidcSettings,
 } from "@matinee/contracts"
 import { t } from "@matinee/contracts/schema"
+import { user } from "@matinee/db"
+import { eq } from "drizzle-orm"
 import { type Context, Hono } from "hono"
 import { deleteCookie, getCookie, setCookie } from "hono/cookie"
 import * as client from "openid-client"
 
+import { db } from "../db"
 import { env } from "../env"
 import { log } from "../log"
 import { LIMITS, takeTry, TOO_MANY_TRIES } from "../rate-limit"
 import { consumeChallenge, createChallenge } from "./challenges"
+import { findInvite, INVITE_GONE } from "./invites"
 import {
   createOidcUser,
   linkedUserId,
@@ -33,8 +38,10 @@ import {
 } from "./oidc-client"
 import { linkPagePath, savePendingLink } from "./oidc-pending"
 import { passkeysEnabled } from "./passkey-settings"
+import { passwordsEnabled } from "./password-settings"
 import { readSession, signIn } from "./session"
 import { endSetupAccess, markSetupDone, setupRequired } from "./setup"
+import { accountInactiveMessage, accountInactiveReason } from "./status"
 import { findUserByUsernameHint } from "./users"
 
 export { discover, InsecureIssuerError, WrongIssuerError } from "./oidc-client"
@@ -77,6 +84,7 @@ const OidcFlow = t.object({
   mode: Mode,
   setup: t.boolean(),
   userId: t.string().nullable(),
+  inviteId: t.uuid().nullable().optional(),
   redirect: t.string(),
 })
 type FlowStart = Omit<t.infer<typeof OidcFlow>, "codeVerifier" | "nonce">
@@ -200,32 +208,62 @@ async function startFlow(
   }
 }
 
-export const oidcRoutes = new Hono()
-  .get("/start", async (c) => {
-    const mode = Mode.catch("sign-in").parse(c.req.query("mode"))
-    const errorPage = mode === "link" ? LINK_PAGE : "/login"
-    // Before the provider is called or a challenge stored.
-    if ((await takeTry(c, LIMITS.oidcStart)) > 0) {
-      return errorRedirect(c, errorPage, TOO_MANY_TRIES)
+async function handleStart(
+  c: Context,
+  input: { mode?: string; redirect?: string; invite?: string },
+): Promise<Response> {
+  const mode = Mode.catch("sign-in").parse(input.mode)
+  const errorPage = mode === "link" ? LINK_PAGE : "/login"
+  // Before the provider is called or a challenge stored.
+  if ((await takeTry(c, LIMITS.oidcStart)) > 0) {
+    return errorRedirect(c, errorPage, TOO_MANY_TRIES)
+  }
+  return startFlow(c, errorPage, async () => {
+    // With single sign-on set up, setup needs no token: the provider's
+    // role claim or admin groups say who may become the admin.
+    const setup = mode === "sign-in" && (await setupRequired())
+    const current = mode === "link" ? await readSession(c) : null
+    if (mode === "link" && !current) {
+      return errorRedirect(c, "/login", "Sign in before linking an account.")
     }
-    return startFlow(c, errorPage, async () => {
-      // With single sign-on set up, setup needs no token: the provider's
-      // role claim says who may become the admin.
-      const setup = mode === "sign-in" && (await setupRequired())
-      const current = mode === "link" ? await readSession(c) : null
-      if (mode === "link" && !current) {
-        return errorRedirect(c, "/login", "Sign in before linking an account.")
-      }
-      return {
-        mode,
-        setup,
-        userId: current?.id ?? null,
-        redirect: safeRedirect(
-          c.req.query("redirect"),
-          mode === "link" ? LINK_PAGE : "/",
-        ),
-      }
-    })
+    let inviteId: string | null = null
+    if (mode === "sign-in" && !setup && input.invite) {
+      const parsedInvite = InviteToken.safeParse(input.invite)
+      if (!parsedInvite.success) return errorRedirect(c, "/login", INVITE_GONE)
+      const row = await findInvite(parsedInvite.data)
+      if (!row) return errorRedirect(c, "/login", INVITE_GONE)
+      inviteId = row.id
+    }
+    return {
+      mode,
+      setup,
+      userId: current?.id ?? null,
+      inviteId,
+      redirect: safeRedirect(input.redirect, mode === "link" ? LINK_PAGE : "/"),
+    }
+  })
+}
+
+const StartBody = t.object({
+  mode: t.string().optional(),
+  redirect: t.string().optional(),
+  invite: t.string().optional(),
+})
+
+export const oidcRoutes = new Hono()
+  .get("/start", (c) =>
+    handleStart(c, {
+      mode: c.req.query("mode"),
+      redirect: c.req.query("redirect"),
+      invite: c.req.query("invite"),
+    }),
+  )
+  .post("/start", async (c) => {
+    const raw = await c.req
+      .parseBody()
+      .catch((): Record<string, string | File> => ({}))
+    const body = StartBody.safeParse(raw)
+    return handleStart(c, body.success ? body.data : {})
   })
   .get("/callback", async (c) => {
     const flowId = getCookie(c, FLOW_COOKIE)
@@ -240,6 +278,7 @@ export const oidcRoutes = new Hono()
     }
     const payload = parsed.data
     const { mode, setup, redirect } = payload
+    const inviteId = payload.inviteId ?? null
     const errorPage = mode === "link" ? LINK_PAGE : setup ? "/setup" : "/login"
 
     try {
@@ -279,6 +318,18 @@ export const oidcRoutes = new Hono()
 
       const linked = await linkedUserId(identity)
       if (linked) {
+        if (inviteId) {
+          throw new OidcError(
+            "This sign-in is already linked to an account. Sign in instead.",
+          )
+        }
+        const [account] = await db
+          .select({ disabledAt: user.disabledAt, expiresAt: user.expiresAt })
+          .from(user)
+          .where(eq(user.id, linked))
+          .limit(1)
+        const inactive = account ? accountInactiveReason(account) : null
+        if (inactive) throw new OidcError(accountInactiveMessage(inactive))
         assertAllowedGroups(identity, provider.settings)
         await syncRole(linked, identity)
         await syncAccess(linked, identity)
@@ -313,7 +364,7 @@ export const oidcRoutes = new Hono()
         )
       }
       assertAllowedGroups(identity, provider.settings)
-      if (!isSetup) {
+      if (!isSetup && !inviteId) {
         // Linking on the claim alone would hand the account to whoever
         // controls that claim at the provider, so its owner signs in first.
         // Linking is offered only to a caller who holds a valid provider
@@ -321,10 +372,12 @@ export const oidcRoutes = new Hono()
         // in to the account before it links; the username match itself is
         // accepted, since the offer is the point of the branch.
         const match = await findUserByUsernameHint(identity.label)
-        // Signed out, linking needs a passkey, so with passkeys off the
-        // page could only offer a new account.
+        // Signed out, linking needs a passkey or password, so with both off
+        // the page could only offer a new account.
         const canLink =
-          (await passkeysEnabled()) || (await readSession(c)) !== null
+          (await passkeysEnabled()) ||
+          (await passwordsEnabled()) ||
+          (await readSession(c)) !== null
         if (match && (canLink || provider.settings.allowSignUp)) {
           log.info(
             `OIDC sign-in matched the username of user ${match}; asking to link`,
@@ -337,7 +390,7 @@ export const oidcRoutes = new Hono()
         }
       }
 
-      const created = await createOidcUser(identity, isSetup)
+      const created = await createOidcUser(identity, isSetup, inviteId)
       if (created.role === "admin") {
         markSetupDone()
         endSetupAccess(c)

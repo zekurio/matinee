@@ -43,6 +43,8 @@ export default {
   "validation.providerGroupName": "Gib den Namen einer Anbietergruppe ein.",
   "validation.max256": "Verwende höchstens 256 Zeichen.",
   "validation.inviteToken": "Dieser Einladungslink ist unvollständig.",
+  "validation.recoveryToken":
+    "Dieser Wiederherstellungslink ist unvollständig.",
 
   "validation.timeZone": "Verwende eine IANA-Zeitzone wie Europe/Berlin.",
   "validation.profileName": "Gib einen Benutzernamen ein.",
@@ -59,6 +61,10 @@ export default {
   "validation.usernameMax": "Verwende höchstens 32 Zeichen.",
   "validation.usernameChars":
     "Verwende Buchstaben, Ziffern, Punkte, Bindestriche und Unterstriche.",
+  "validation.usernameRequired": "Gib deinen Benutzernamen ein.",
+  "validation.passwordMin": "Verwende mindestens 8 Zeichen.",
+  "validation.passwordMax": "Verwende höchstens 128 Zeichen.",
+  "validation.passwordRequired": "Gib dein Passwort ein.",
   "validation.max64": "Verwende höchstens 64 Zeichen.",
   "validation.fileEmpty": "Diese Datei ist leer.",
   "validation.avatarSize": "Wähle ein Bild unter 10 MB.",

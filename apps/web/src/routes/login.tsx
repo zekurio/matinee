@@ -51,7 +51,12 @@ async function loadPendingLink(
   if (!requested || !config.oidc) return null
   const pending = await client.auth.oidc.pending.get().catch(() => null)
   return pending
-    ? { ...pending, provider: config.oidc, passkeys: config.passkeys }
+    ? {
+        ...pending,
+        provider: config.oidc,
+        passkeys: config.passkeys,
+        passwords: config.passwords,
+      }
     : null
 }
 
@@ -131,7 +136,7 @@ function SignInPage(props: {
   useAuthErrorToast(
     () => props.authError,
     () =>
-      props.config.passkeys
+      props.config.passkeys || props.config.passwords
         ? tr("auth.signIn.errorHint")
         : tr("auth.signIn.errorHintSso"),
   )

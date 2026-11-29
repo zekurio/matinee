@@ -14,6 +14,7 @@ import { Route as ApiDocsRouteImport } from './routes/api-docs'
 import { Route as InviteRouteImport } from './routes/invite'
 import { Route as KitRouteImport } from './routes/kit'
 import { Route as LoginRouteImport } from './routes/login'
+import { Route as RecoverRouteImport } from './routes/recover'
 import { Route as SetupRouteImport } from './routes/setup'
 import { Route as AuthedShellRouteImport } from './routes/_authed/_shell'
 import { Route as AuthedAuthorizeRouteImport } from './routes/_authed/authorize'
@@ -66,6 +67,11 @@ const KitRoute = KitRouteImport.update({
 const LoginRoute = LoginRouteImport.update({
   id: '/login',
   path: '/login',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const RecoverRoute = RecoverRouteImport.update({
+  id: '/recover',
+  path: '/recover',
   getParentRoute: () => rootRouteImport,
 } as any)
 const SetupRoute = SetupRouteImport.update({
@@ -233,6 +239,7 @@ export interface FileRoutesByFullPath {
   '/invite': typeof InviteRoute
   '/kit': typeof KitRoute
   '/login': typeof LoginRoute
+  '/recover': typeof RecoverRoute
   '/setup': typeof SetupRoute
   '/authorize': typeof AuthedAuthorizeRoute
   '/link': typeof AuthedLinkRoute
@@ -267,6 +274,7 @@ export interface FileRoutesByTo {
   '/invite': typeof InviteRoute
   '/kit': typeof KitRoute
   '/login': typeof LoginRoute
+  '/recover': typeof RecoverRoute
   '/setup': typeof SetupRoute
   '/authorize': typeof AuthedAuthorizeRoute
   '/link': typeof AuthedLinkRoute
@@ -302,6 +310,7 @@ export interface FileRoutesById {
   '/invite': typeof InviteRoute
   '/kit': typeof KitRoute
   '/login': typeof LoginRoute
+  '/recover': typeof RecoverRoute
   '/setup': typeof SetupRoute
   '/_authed/_shell': typeof AuthedShellRouteWithChildren
   '/_authed/authorize': typeof AuthedAuthorizeRoute
@@ -340,6 +349,7 @@ export interface FileRouteTypes {
     | '/invite'
     | '/kit'
     | '/login'
+    | '/recover'
     | '/setup'
     | '/authorize'
     | '/link'
@@ -374,6 +384,7 @@ export interface FileRouteTypes {
     | '/invite'
     | '/kit'
     | '/login'
+    | '/recover'
     | '/setup'
     | '/authorize'
     | '/link'
@@ -408,6 +419,7 @@ export interface FileRouteTypes {
     | '/invite'
     | '/kit'
     | '/login'
+    | '/recover'
     | '/setup'
     | '/_authed/_shell'
     | '/_authed/authorize'
@@ -445,6 +457,7 @@ export interface RootRouteChildren {
   InviteRoute: typeof InviteRoute
   KitRoute: typeof KitRoute
   LoginRoute: typeof LoginRoute
+  RecoverRoute: typeof RecoverRoute
   SetupRoute: typeof SetupRoute
 }
 
@@ -483,6 +496,13 @@ declare module '@tanstack/solid-router' {
       path: '/login'
       fullPath: '/login'
       preLoaderRoute: typeof LoginRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/recover': {
+      id: '/recover'
+      path: '/recover'
+      fullPath: '/recover'
+      preLoaderRoute: typeof RecoverRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/setup': {
@@ -776,6 +796,7 @@ const rootRouteChildren: RootRouteChildren = {
   InviteRoute: InviteRoute,
   KitRoute: KitRoute,
   LoginRoute: LoginRoute,
+  RecoverRoute: RecoverRoute,
   SetupRoute: SetupRoute,
 }
 export const routeTree = rootRouteImport

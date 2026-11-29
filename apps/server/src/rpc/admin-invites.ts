@@ -4,20 +4,26 @@ import {
   listInvites,
   revokeInvite,
 } from "../auth/invites"
+import { activeOidc } from "../auth/oidc-settings"
+import { passkeysEnabled } from "../auth/passkey-settings"
+import { passwordsEnabled } from "../auth/password-settings"
 import { log } from "../log"
-import {
-  authed,
-  forbidden,
-  notFound,
-  requireOwn,
-  requirePasskeys,
-} from "./base"
+import { authed, badRequest, forbidden, notFound, requireOwn } from "./base"
 
 export const adminInvites = {
   list: authed.admin.invites.list.handler(() => listInvites()),
 
   create: authed.admin.invites.create.handler(async ({ context, input }) => {
-    await requirePasskeys()
+    const [passwords, passkeys, provider] = await Promise.all([
+      passwordsEnabled(),
+      passkeysEnabled(),
+      activeOidc(),
+    ])
+    if (!passwords && !passkeys && !provider) {
+      throw badRequest(
+        "Turn on passwords, passkeys, or single sign-on before creating an invite link.",
+      )
+    }
     // Judged with the maker's access as the transaction reads it, and the
     // request's credential, so a token still grants only what it holds.
     const created = await createInvite(

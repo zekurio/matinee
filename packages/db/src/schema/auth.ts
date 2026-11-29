@@ -19,7 +19,7 @@ import {
   uuid,
 } from "drizzle-orm/pg-core"
 
-import { createdAt, inValues, nullableInValues } from "./columns"
+import { createdAt, instant, inValues, nullableInValues } from "./columns"
 import { user } from "./users"
 
 /** One row per signed-in client. Only the token's SHA-256 is stored. */
@@ -217,4 +217,29 @@ export const deviceAuthorization = pgTable(
   ],
 )
 
+/**
+ * A single-use link that lets an existing account set a new password or
+ * register a new passkey without losing watch history. Only the token's
+ * SHA-256 is stored.
+ */
+export const recoveryLink = pgTable(
+  "recovery_link",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    userId: uuid()
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    tokenHash: text().notNull().unique(),
+    createdBy: uuid().references(() => user.id, { onDelete: "set null" }),
+    expiresAt: instant().notNull(),
+    usedAt: instant(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index("recovery_link_user_idx").on(t.userId),
+    index("recovery_link_expires_idx").on(t.expiresAt),
+  ],
+)
+
 export type PasskeyRow = typeof passkey.$inferSelect
+export type RecoveryLinkRow = typeof recoveryLink.$inferSelect

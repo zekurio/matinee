@@ -323,6 +323,9 @@ final class RequestsApi {
 final class AuthApi {
   AuthApi._(ApiTransport transport)
     : _transport = transport,
+      setup = AuthSetupApi._(transport),
+      password = AuthPasswordApi._(transport),
+      recovery = AuthRecoveryApi._(transport),
       invite = AuthInviteApi._(transport),
       passkey = AuthPasskeyApi._(transport),
       oidc = AuthOidcApi._(transport),
@@ -330,6 +333,9 @@ final class AuthApi {
       device = AuthDeviceApi._(transport);
 
   final ApiTransport _transport;
+  final AuthSetupApi setup;
+  final AuthPasswordApi password;
+  final AuthRecoveryApi recovery;
   final AuthInviteApi invite;
   final AuthPasskeyApi passkey;
   final AuthOidcApi oidc;
@@ -370,6 +376,132 @@ final class AuthApi {
     final input = AuthUnlockSetupInput(token: token);
     final body = JsonBody(input.toJson());
     return _transport.send('POST', ['auth', 'setup', 'unlock'], body: body);
+  }
+}
+
+final class AuthSetupApi {
+  AuthSetupApi._(this._transport);
+
+  final ApiTransport _transport;
+
+  /// `POST /auth/setup/password`
+  Future<User> password({
+    required String username,
+    required String password,
+    String? token,
+  }) {
+    final input = AuthSetupPasswordInput(
+      username: username,
+      password: password,
+      token: token,
+    );
+    final body = JsonBody(input.toJson());
+    return _transport.call(
+      'POST',
+      ['auth', 'setup', 'password'],
+      User.fromJson,
+      body: body,
+    );
+  }
+}
+
+final class AuthPasswordApi {
+  AuthPasswordApi._(this._transport);
+
+  final ApiTransport _transport;
+
+  /// `POST /auth/password/sign-in`
+  Future<User> signIn({required String username, required String password}) {
+    final input = AuthPasswordSignInInput(
+      username: username,
+      password: password,
+    );
+    final body = JsonBody(input.toJson());
+    return _transport.call(
+      'POST',
+      ['auth', 'password', 'sign-in'],
+      User.fromJson,
+      body: body,
+    );
+  }
+
+  /// `POST /auth/password/sign-up`
+  Future<User> signUp({
+    required String username,
+    required String password,
+    String? inviteToken,
+  }) {
+    final input = AuthPasswordSignUpInput(
+      username: username,
+      password: password,
+      inviteToken: inviteToken,
+    );
+    final body = JsonBody(input.toJson());
+    return _transport.call(
+      'POST',
+      ['auth', 'password', 'sign-up'],
+      User.fromJson,
+      body: body,
+    );
+  }
+
+  /// `POST /auth/password/link-oidc`
+  Future<AuthPasswordLinkOidcOutput> linkOidc({
+    required String username,
+    required String password,
+  }) {
+    final input = AuthPasswordLinkOidcInput(
+      username: username,
+      password: password,
+    );
+    final body = JsonBody(input.toJson());
+    return _transport.call(
+      'POST',
+      ['auth', 'password', 'link-oidc'],
+      AuthPasswordLinkOidcOutput.fromJson,
+      body: body,
+    );
+  }
+}
+
+final class AuthRecoveryApi {
+  AuthRecoveryApi._(this._transport);
+
+  final ApiTransport _transport;
+
+  /// `POST /auth/recovery/check`
+  Future<RecoveryInfo> check({required String token}) {
+    final input = AuthRecoveryCheckInput(token: token);
+    final body = JsonBody(input.toJson());
+    return _transport.call(
+      'POST',
+      ['auth', 'recovery', 'check'],
+      RecoveryInfo.fromJson,
+      body: body,
+    );
+  }
+
+  /// `POST /auth/recovery/passkey/options`
+  Future<PasskeyCreation> passkeyOptions({required String token}) {
+    final input = AuthRecoveryPasskeyOptionsInput(token: token);
+    final body = JsonBody(input.toJson());
+    return _transport.call(
+      'POST',
+      ['auth', 'recovery', 'passkey', 'options'],
+      PasskeyCreation.fromJson,
+      body: body,
+    );
+  }
+
+  /// `POST /auth/recovery/complete`
+  Future<User> complete(RecoveryCompleteInput recoveryCompleteInput) {
+    final body = JsonBody(recoveryCompleteInput.toJson());
+    return _transport.call(
+      'POST',
+      ['auth', 'recovery', 'complete'],
+      User.fromJson,
+      body: body,
+    );
   }
 }
 
@@ -582,6 +714,7 @@ final class AccountApi {
       playback = AccountPlaybackApi._(transport),
       library = AccountLibraryApi._(transport),
       passkeys = AccountPasskeysApi._(transport),
+      password = AccountPasswordApi._(transport),
       oidc = AccountOidcApi._(transport),
       apiTokens = AccountApiTokensApi._(transport),
       sessions = AccountSessionsApi._(transport);
@@ -591,6 +724,7 @@ final class AccountApi {
   final AccountPlaybackApi playback;
   final AccountLibraryApi library;
   final AccountPasskeysApi passkeys;
+  final AccountPasswordApi password;
   final AccountOidcApi oidc;
   final AccountApiTokensApi apiTokens;
   final AccountSessionsApi sessions;
@@ -754,6 +888,34 @@ final class AccountPasskeysApi {
   /// `DELETE /account/passkeys/{id}`
   Future<void> remove(String id) {
     return _transport.send('DELETE', ['account', 'passkeys', id]);
+  }
+}
+
+final class AccountPasswordApi {
+  AccountPasswordApi._(this._transport);
+
+  final ApiTransport _transport;
+
+  /// The account needs the `account.update` permission, and so does an API token.
+  /// `PUT /account/password`
+  Future<User> set({String? currentPassword, required String newPassword}) {
+    final input = AccountPasswordSetInput(
+      currentPassword: currentPassword,
+      newPassword: newPassword,
+    );
+    final body = JsonBody(input.toJson());
+    return _transport.call(
+      'PUT',
+      ['account', 'password'],
+      User.fromJson,
+      body: body,
+    );
+  }
+
+  /// The account needs the `account.update` permission, and so does an API token.
+  /// `DELETE /account/password`
+  Future<User> remove() {
+    return _transport.call('DELETE', ['account', 'password'], User.fromJson);
   }
 }
 
@@ -2858,6 +3020,49 @@ final class AdminUsersApi {
       'admin',
       'users',
     ], (value) => readList(value, AdminUser.fromJson));
+  }
+
+  /// The account needs the `adminUser.update` permission, and so does an API token.
+  /// `POST /admin/users`
+  Future<CreatedAdminUser> create(AdminCreateUserInput adminCreateUserInput) {
+    final body = JsonBody(adminCreateUserInput.toJson());
+    return _transport.call(
+      'POST',
+      ['admin', 'users'],
+      CreatedAdminUser.fromJson,
+      body: body,
+    );
+  }
+
+  /// The account needs the `adminUser.update` permission, and so does an API token.
+  /// `PUT /admin/users/{id}/status`
+  Future<AdminUser> setStatus(
+    String id, {
+    required bool disabled,
+    Explicit<String>? expiresAt,
+  }) {
+    final input = AdminUsersSetStatusInput(
+      disabled: disabled,
+      expiresAt: expiresAt,
+    );
+    final body = JsonBody(input.toJson());
+    return _transport.call(
+      'PUT',
+      ['admin', 'users', id, 'status'],
+      AdminUser.fromJson,
+      body: body,
+    );
+  }
+
+  /// The account needs the `adminUser.update` permission, and so does an API token.
+  /// `POST /admin/users/{id}/recovery-link`
+  Future<CreatedRecoveryLink> createRecoveryLink(String id) {
+    return _transport.call('POST', [
+      'admin',
+      'users',
+      id,
+      'recovery-link',
+    ], CreatedRecoveryLink.fromJson);
   }
 
   /// Only an admin calls this, and an API token needs the `all` permission.

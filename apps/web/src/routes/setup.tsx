@@ -1,4 +1,9 @@
-import { AUTH_ERROR_QUERY_KEY, oidcStartPath } from "@matinee/contracts"
+import {
+  AUTH_ERROR_QUERY_KEY,
+  oidcStartPath,
+  Password,
+  Username,
+} from "@matinee/contracts"
 import { t } from "@matinee/contracts/schema"
 import { useMutation, useQueryClient } from "@tanstack/solid-query"
 import {
@@ -7,20 +12,21 @@ import {
   useNavigate,
   useRouter,
 } from "@tanstack/solid-router"
-import { LogIn } from "lucide"
+import { KeyRound, Lock, LogIn } from "lucide"
 import { createSignal, Match, Show, Switch } from "solid-js"
 
 import { AuthScreen } from "@/components/auth-screen"
 import { FormAlert } from "@/components/form-alert"
+import { PasskeyPreflightAlert } from "@/components/passkey-preflight"
 import { SetupSteps, type SetupStep } from "@/components/setup-steps"
 import { UsernamePasskeyForm } from "@/components/username-passkey-form"
 import { tr } from "@/i18n"
-import { buttonVariants } from "@/kit/button"
+import { Button, buttonVariants } from "@/kit/button"
 import { Icon } from "@/kit/icon"
 import { toast } from "@/kit/toast"
 import { createForm } from "@/lib/form"
 import { SubmitButton, TextField } from "@/lib/form-fields"
-import { signUpWithPasskey } from "@/lib/passkey"
+import { passkeyUnavailableReason, signUpWithPasskey } from "@/lib/passkey"
 import { client, errorMessage, orpc } from "@/lib/rpc"
 import { useAuthErrorToast } from "@/lib/use-auth-error-toast"
 
@@ -72,10 +78,11 @@ function SetupPage() {
   const data = Route.useLoaderData()
   const search = Route.useSearch()
   const setup = () => context().setup
+  const config = () => context().config
   const [unlocked, setUnlocked] = createSignal(() => !setup().tokenRequired)
   useAuthErrorToast(() => search()[AUTH_ERROR_QUERY_KEY])
 
-  const provider = () => context().config.oidc?.displayName ?? null
+  const provider = () => config().oidc?.displayName ?? null
 
   return (
     <Switch>
@@ -119,7 +126,10 @@ function SetupPage() {
             when={unlocked()}
             fallback={<SetupToken onUnlocked={() => setUnlocked(true)} />}
           >
-            <CreateAdmin />
+            <CreateAdmin
+              passwords={config().passwords}
+              passkeys={config().passkeys}
+            />
           </Show>
         </AuthScreen>
       </Match>
@@ -166,28 +176,137 @@ function SetupToken(props: { onUnlocked: () => void }) {
   )
 }
 
-function CreateAdmin() {
+function CreateAdmin(props: { passwords: boolean; passkeys: boolean }) {
   const router = useRouter()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
-  const signUp = useMutation(() => ({
+  const passkeyBlocked = passkeyUnavailableReason() !== null
+  const [method, setMethod] = createSignal<"password" | "passkey">(
+    props.passwords ? "password" : "passkey",
+  )
+
+  const created = async (
+    user: Awaited<ReturnType<typeof signUpWithPasskey>>,
+  ) => {
+    queryClient.setQueryData(orpc.auth.session.queryKey(), { user })
+    await queryClient.invalidateQueries({ queryKey: orpc.auth.config.key() })
+    // The same page goes on with the steps after the account.
+    await navigate({ to: "/setup" })
+    await router.invalidate()
+  }
+
+  const passkeySignUp = useMutation(() => ({
     mutationFn: (username: string) => signUpWithPasskey(username),
-    onSuccess: async (user) => {
-      queryClient.setQueryData(orpc.auth.session.queryKey(), { user })
-      await queryClient.invalidateQueries({ queryKey: orpc.auth.config.key() })
-      // The same page goes on with the steps after the account.
-      await navigate({ to: "/setup" })
-      await router.invalidate()
-    },
+    onSuccess: created,
     onError: (error) => toast.error(errorMessage(error)),
   }))
+
+  const passwordSignUp = useMutation(() => ({
+    mutationFn: (input: { username: string; password: string }) =>
+      client.auth.setup.password(input),
+    onSuccess: created,
+    onError: (error) => toast.error(errorMessage(error)),
+  }))
+
+  const passwordForm = createForm({
+    defaultValues: { username: "", password: "", confirmPassword: "" },
+    checks: {
+      username: Username,
+      password: Password,
+      confirmPassword: (value, values) =>
+        value !== values.password ? tr("auth.password.mismatch") : undefined,
+    },
+    onSubmit: async (values) => {
+      await passwordSignUp
+        .mutate({
+          username: Username.parse(values.username),
+          password: Password.parse(values.password),
+        })
+        .catch(() => undefined)
+    },
+  })
+
   return (
-    <UsernamePasskeyForm
-      submitLabel={tr("auth.setup.adminPasskey")}
-      onSubmit={async (username) => {
-        // The mutation already displays the error in a toast.
-        await signUp.mutate(username).catch(() => undefined)
-      }}
-    />
+    <div class="flex flex-col gap-4">
+      <Show when={props.passwords && props.passkeys}>
+        <div class="grid grid-cols-2 gap-2">
+          <Button
+            type="button"
+            variant={method() === "password" ? "default" : "outline"}
+            onClick={() => setMethod("password")}
+          >
+            <Icon icon={Lock} />
+            {tr("auth.method.password")}
+          </Button>
+          <Button
+            type="button"
+            variant={method() === "passkey" ? "default" : "outline"}
+            onClick={() => setMethod("passkey")}
+          >
+            <Icon icon={KeyRound} />
+            {tr("auth.method.passkey")}
+          </Button>
+        </div>
+      </Show>
+
+      <Show when={method() === "passkey" && passkeyBlocked}>
+        <PasskeyPreflightAlert passwordsAvailable={props.passwords} />
+      </Show>
+
+      <Show
+        when={method() === "password" && props.passwords}
+        fallback={
+          <UsernamePasskeyForm
+            submitLabel={tr("auth.setup.adminPasskey")}
+            onSubmit={async (username) => {
+              await passkeySignUp.mutate(username).catch(() => undefined)
+            }}
+          />
+        }
+      >
+        <form
+          class="flex flex-col gap-4"
+          onSubmit={(event) => {
+            event.preventDefault()
+            void passwordForm.submit()
+          }}
+        >
+          <TextField
+            form={passwordForm}
+            name="username"
+            label={tr("auth.username")}
+            autocomplete="username"
+            autocapitalize="none"
+            spellcheck={false}
+            revealEmptyOnBlur={false}
+          />
+          <TextField
+            form={passwordForm}
+            name="password"
+            type="password"
+            label={tr("auth.password")}
+            description={tr("auth.passwordHint")}
+            autocomplete="new-password"
+            revealEmptyOnBlur={false}
+          />
+          <TextField
+            form={passwordForm}
+            name="confirmPassword"
+            type="password"
+            label={tr("auth.confirmPassword")}
+            autocomplete="new-password"
+            revealEmptyOnBlur={false}
+          />
+          <SubmitButton
+            form={passwordForm}
+            size="lg"
+            pending={passwordSignUp.isPending}
+            icon={<Icon icon={Lock} />}
+          >
+            {tr("auth.setup.adminPassword")}
+          </SubmitButton>
+        </form>
+      </Show>
+    </div>
   )
 }

@@ -18,6 +18,7 @@ import { arg, db } from "../db"
 import { env } from "../env"
 import { findApiToken, isApiToken } from "./api-tokens"
 import { avatarUrl } from "./avatar-url"
+import { isAccountActive } from "./status"
 import { randomToken, sha256 } from "./tokens"
 import type { Tx } from "./users"
 
@@ -81,6 +82,7 @@ export function publicUser(row: UserRow, granted: readonly Permission[]): User {
       PlaybackPreferences.safeParse(row.playbackPreferences).data ?? null,
     library: { showSpecials: row.showSpecials },
     sharing: { favorites: row.shareFavorites, stats: row.shareStats },
+    hasPassword: row.passwordHash !== null,
   }
 }
 
@@ -140,7 +142,7 @@ export async function readCaller(c: Context): Promise<SessionUser | null> {
   if (sent && isApiToken(sent.token)) {
     const row =
       sent.from === "header" ? await findApiToken(sent.token) : undefined
-    if (row) {
+    if (row && isAccountActive(row.user)) {
       result = {
         ...row.user,
         credential: {
@@ -158,7 +160,7 @@ export async function readCaller(c: Context): Promise<SessionUser | null> {
       hash: sha256(token),
       now,
     })
-    if (row) {
+    if (row && isAccountActive(row.user, now)) {
       result = {
         ...row.user,
         credential: { kind: "session", id: row.session.id },
@@ -173,6 +175,8 @@ export async function readCaller(c: Context): Promise<SessionUser | null> {
           })
           .where(eq(session.id, row.session.id))
       }
+    } else if (row && sent.from === "cookie") {
+      deleteCookie(c, SESSION_COOKIE, { path: "/", secure: env.secureCookies })
     }
   }
   c.set("sessionUser", result)

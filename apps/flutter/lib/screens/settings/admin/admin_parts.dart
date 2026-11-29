@@ -578,4 +578,5 @@ User userOf(AdminUser user) => User(
   playback: user.playback,
   library: user.library,
   sharing: user.sharing,
+  hasPassword: user.hasPassword,
 );

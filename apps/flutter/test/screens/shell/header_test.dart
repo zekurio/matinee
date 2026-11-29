@@ -28,6 +28,7 @@ const _user = User(
   playback: null,
   library: LibraryPreferences(showSpecials: false),
   sharing: ProfileSharing(favorites: false, stats: false),
+  hasPassword: false,
 );
 
 /// A bare header on a 400-wide page, as the shell lays it out: full width,

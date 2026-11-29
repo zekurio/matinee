@@ -4,6 +4,7 @@ import { env } from "../env"
 import { log } from "../log"
 import { defineSettingStore } from "../settings-store"
 import { activeOidc } from "./oidc-settings"
+import { passwordsEnabled, savedPasswordOverrides } from "./password-settings"
 
 /*
  * Whether passkeys sign in, over MATINEE_PASSKEYS_ENABLED, as alloy's
@@ -62,12 +63,22 @@ export async function savePasskeys(
  * changed, or passkeys are off by default.
  */
 export async function warnWithoutSignIn(): Promise<void> {
-  if ((await passkeysEnabled()) || (await activeOidc())) return
+  if (
+    (await passwordsEnabled()) ||
+    (await passkeysEnabled()) ||
+    (await activeOidc())
+  ) {
+    return
+  }
+  const [savedPasskeys, savedPasswords] = await Promise.all([
+    store.loadSaved(),
+    savedPasswordOverrides(),
+  ])
   const fix =
-    (await store.loadSaved()).enabled === false
-      ? "An admin turned passkeys off. Set up single sign-on again with the MATINEE_OIDC_* variables, or delete the passkeys row from the setting table, and restart."
-      : "Set MATINEE_PASSKEYS_ENABLED=true or the MATINEE_OIDC_* variables, and restart."
+    savedPasskeys.enabled === false || savedPasswords.enabled === false
+      ? "An admin turned local sign-in off. Set up single sign-on again with the MATINEE_OIDC_* variables, or run `recover enable-local-auth` and restart."
+      : "Set MATINEE_PASSWORDS_ENABLED=true, MATINEE_PASSKEYS_ENABLED=true, or the MATINEE_OIDC_* variables, and restart."
   log.warn(
-    `Passkeys are off and single sign-on isn't set up, so nobody can sign in. ${fix}`,
+    `Passwords and passkeys are off and single sign-on isn't set up, so nobody can sign in. ${fix}`,
   )
 }

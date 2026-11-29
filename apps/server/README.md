@@ -146,17 +146,19 @@ still needs drivers in `hardware.graphics.extraPackages`, like
 
 The first visit goes to `/setup`. Without OIDC, it asks for the setup
 token the server logs at start, or `MATINEE_SETUP_TOKEN`, then a username
-and a passkey. On NixOS the token is in `journalctl -u matinee`. It asks
-even when `PUBLIC_URL` is localhost, since `HOST` defaults to `::` and the
-server answers on every address.
+and either a password or a passkey. Password setup works on plain HTTP LAN
+addresses where browsers block WebAuthn. On NixOS the token is in
+`journalctl -u matinee`. It asks even when `PUBLIC_URL` is localhost, since
+`HOST` defaults to `::` and the server answers on every address.
 
 With `MATINEE_OIDC_ISSUER_URL` and `MATINEE_OIDC_CLIENT_ID` set, setup
 offers only the provider. The first sign-in becomes admin only if its role
 claim is `admin`. That claim is `matinee_role` unless
 `MATINEE_OIDC_ROLE_CLAIM` names another. In Pocket ID, give a group like
 `matinee-admins` the custom claim `matinee_role` = `admin`. Custom claims
-need the `profile` scope. With no OIDC and `MATINEE_PASSKEYS_ENABLED=false`,
-nobody can become admin, and setup says so.
+need the `profile` scope. With no OIDC and both `MATINEE_PASSWORDS_ENABLED=false`
+and `MATINEE_PASSKEYS_ENABLED=false`, nobody can become admin, and setup
+says so.
 
 Then setup asks for a GPU, unless `MATINEE_HARDWARE_ACCELERATION` is set,
 and for libraries. Both can wait for Settings.
@@ -737,41 +739,73 @@ everywhere once the provider refuses its token for good.
   cookie for browsers and sent as `Authorization: Bearer` by apps. A
   session expires 30 days after its last use, and Settings → Account signs
   any of them out.
+- Passwords use Argon2id via Node's native `crypto.argon2` (64 MiB memory,
+  3 passes, parallelism 1), stored in PHC format and compared in constant
+  time. Changing a password signs out every other session for that account.
 - Passkeys go through SimpleWebAuthn, and OIDC through openid-client with
   PKCE, state, and nonce. Accounts match a provider on issuer and subject,
   never email. The server refuses a provider whose discovery document
   names a different issuer, or plain http off loopback without
   `MATINEE_OIDC_ALLOW_HTTP`.
-- Nobody can remove their last passkey or linked account, and an admin who
+- Nobody can remove their last active sign-in method, and an admin who
   only uses SSO can't turn SSO off or change the issuer. The server won't
-  demote or delete the last admin, even when the role claim says so.
+  demote, disable, or delete the last active admin who can sign in, even
+  when the role claim says so.
 - With SSO, the role claim sets the role at every sign-in: `admin`,
   `user`, or a list where admin wins. Roles are read on every request.
-- Admins can turn passkeys off, or default them off with
-  `MATINEE_PASSKEYS_ENABLED=false`, once their own account is linked. If
-  the provider goes down then, run
-  `delete from setting where key = 'passkeys'` and restart.
-- Sign-up is off by default. `MATINEE_OPEN_REGISTRATION` opens it with
-  passkeys, and `MATINEE_OIDC_ALLOW_SIGN_UP` lets an unlinked provider
-  account make one. An OIDC username that matches an unlinked account
-  never signs in to it, since whoever controls the claim would get the
-  account. The login page offers to link it instead.
-- Invite links work once, expire, and stop working when whoever made them
-  is deleted or may no longer invite.
-- Deleting a user deletes their sessions, API tokens, passkeys, links,
-  progress, favorites, and history.
+- Admins can turn passwords or passkeys off under Settings →
+  Authentication, or default them off with `MATINEE_PASSWORDS_ENABLED=false`
+  and `MATINEE_PASSKEYS_ENABLED=false`, as long as their own account keeps
+  another working sign-in method.
+- Sign-up is off by default. `MATINEE_OPEN_REGISTRATION` defaults open
+  registration for passwords and passkeys, and `MATINEE_OIDC_ALLOW_SIGN_UP`
+  lets an unlinked provider account make one. An OIDC username that matches
+  an unlinked account never signs in to it, since whoever controls the
+  claim would get the account. The login page offers to link it with a
+  password or passkey instead.
+- Invite links work once with any enabled sign-in method (password,
+  passkey, or OIDC), expire, and stop working when whoever made them is
+  disabled, deleted, or may no longer invite.
+- Admins can pre-create accounts with optional passwords, access groups,
+  expiration dates, and one-time 24-hour recovery links, and can disable or
+  re-enable accounts without deleting watch history. Disabling or expiring
+  an account immediately rejects sessions, API tokens, and new sign-ins.
+- Deleting a user deletes their sessions, API tokens, passkeys, recovery
+  links, OIDC links, progress, favorites, and history.
 - A client secret saved in Settings is stored as plain text.
   `MATINEE_OIDC_CLIENT_SECRET_FILE` keeps it out of the database.
 - What anyone can call without signing in is limited per client address:
-  passkey sign-in and sign-up options to 30 a minute, single sign-on
-  starts to 20 a minute, device codes to 20 per 10 minutes, device polls
-  to 120 a minute, and setup token tries to 10 per 15 minutes. Past a
-  limit the API answers 429 with `Retry-After`. The address is the one
-  Settings → Network works out, so behind a reverse proxy, add it to the
-  trusted proxies, or all clients share one limit. IPv6 clients count by
-  their /64. The counts live in memory and reset on restart.
+  password sign-in and sign-up to 20 per 10 minutes, recovery link checks
+  and completions to 20 per 10 minutes, passkey sign-in and sign-up options
+  to 30 a minute, single sign-on starts to 20 a minute, device codes to 20
+  per 10 minutes, device polls to 120 a minute, and setup token tries to 10
+  per 15 minutes. Past a limit the API answers 429 with `Retry-After`. The
+  address is the one Settings → Network works out, so behind a reverse
+  proxy, add it to the trusted proxies, or all clients share one limit.
+  IPv6 clients count by their /64. The counts live in memory and reset on
+  restart.
 - Request bodies are capped at 1 MB before anything parses them, except
   avatar and title image uploads, which get the file's limit.
+
+### Account recovery
+
+When someone loses their password or passkey, an admin can generate a
+one-time 24-hour recovery link from Settings → Users. Opening `/recover`
+with that link lets them set a new password or register a new passkey
+without losing their watch history.
+
+If an admin is locked out or an OIDC provider is unreachable, run the
+server binary with a `recover` subcommand on the host (for example
+`matinee recover ...` on NixOS, or `node apps/server/dist/server/index.mjs recover ...`):
+
+- `recover enable-local-auth` re-enables passwords and passkeys in the
+  database settings so local sign-in works again after a restart.
+- `recover promote-admin <username>` promotes an existing account to admin.
+- `recover reset-password <username>` prompts interactively (without
+  echoing) for a new password, sets it, and ends all existing sessions for
+  that account.
+- `recover create-link <username>` prints a one-time 24-hour recovery URL
+  for the account.
 
 ### API tokens
 

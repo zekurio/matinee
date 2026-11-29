@@ -17,6 +17,12 @@ export default defineMessages("common", {
     "The passkey prompt was closed before it finished.",
   "common.error.passkeyExists":
     "This device already has a passkey for your account.",
+  "common.error.passkeySecurity":
+    "Passkeys require HTTPS on a domain name, or localhost. Use a password instead, or open Matinee over HTTPS.",
+  "common.error.passkeyUnsupported":
+    "This browser doesn't support passkeys. Try another browser or sign in with a password.",
+  "common.error.passkeyWebAuthn":
+    "The passkey couldn't be used here. Make sure Matinee is opened over HTTPS on a domain name, or try another browser.",
   "common.error.unknown": "Something went wrong.",
   "common.error.invalidInput":
     "That didn't go through. Check what you entered and try again.",

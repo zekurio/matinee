@@ -9,6 +9,8 @@ export default defineMessages("users", {
   "users.steppedDown": "You're no longer an admin",
   "users.removedAdmin": "{name} is no longer an admin",
   "users.deleted": "Deleted {name}",
+  "users.disabledToast": "Disabled {name}",
+  "users.enabledToast": "Enabled {name}",
   "users.syncedOidc": "Synced single sign-on claims for {name}",
   "users.unlinkedOidc": "Unlinked single sign-on from {name}",
   "users.endedOwnSessions": plural({
@@ -51,11 +53,30 @@ export default defineMessages("users", {
     "Their passkeys and watch progress go with it. This can't be undone.",
   "users.delete.ownConfirm": "Delete my account",
   "users.delete.confirm": "Delete user",
+  "users.disable.ownTitle": "Disable your account?",
+  "users.disable.title": "Disable {name}?",
+  "users.disable.ownDescription":
+    "Your sessions end immediately and your API tokens stop working until another admin enables your account.",
+  "users.disable.description":
+    "Their sessions end immediately and their API tokens stop working until an admin enables the account.",
+  "users.disable.ownConfirm": "Disable my account",
+  "users.disable.confirm": "Disable user",
+  "users.enable.title": "Enable {name}?",
+  "users.enable.description":
+    "They can sign in again with their existing credentials and access.",
+  "users.enable.confirm": "Enable user",
 
   // A user's row and its menu.
   "users.admin": "Admin",
   "users.you": "(you)",
+  "users.status.disabled": "Disabled",
+  "users.status.expired": "Expired",
+  "users.status.expiresOn": "Expires {date}",
+  "users.status.expiredOn": "Expired {date}",
   "users.actions": "Actions for {name}",
+  "users.menu.createRecoveryLink": "Create recovery link",
+  "users.menu.disable": "Disable user",
+  "users.menu.enable": "Enable user",
   "users.menu.stepDown": "Step down as admin",
   "users.menu.removeAdmin": "Remove admin role",
   "users.menu.makeAdmin": "Make admin",
@@ -82,6 +103,8 @@ export default defineMessages("users", {
     one: "{count} API token",
     other: "{count} API tokens",
   }),
+  "users.password": "Password",
+  "users.passwordOff": "Password (off)",
   "users.passkeys": plural({
     one: "{count} passkey",
     other: "{count} passkeys",
@@ -117,6 +140,8 @@ export default defineMessages("users", {
   "users.invites.create": "Invite someone",
   "users.invites.passkeysOff":
     "An invite link creates an account with a passkey. Turn on passkeys under Settings → Authentication to make one.",
+  "users.invites.noMethod":
+    "Turn on passwords, passkeys, or single sign-on under Settings → Authentication to make an invite link.",
   "users.invites.loadFailed": "Couldn't load invite links. {error}",
   "users.invites.empty": "No invite links are waiting to be used.",
   "users.invites.noNote": "No note",
@@ -133,7 +158,7 @@ export default defineMessages("users", {
 
   // Making an invite link.
   "users.invites.dialog.description":
-    "They open the link, pick a username, and create a passkey.",
+    "They open the link and create an account with any enabled sign-in method.",
   "users.invites.dialog.note": "Note",
   "users.invites.dialog.noteHint": "Who it's for. Only admins see it.",
   "users.invites.dialog.expiry": "Works for",
@@ -148,4 +173,33 @@ export default defineMessages("users", {
   "users.invites.link.copy": "Copy",
   "users.invites.link.copied": "Copied",
   "users.invites.link.done": "Done",
+
+  // Pre-creating a user account and showing one-time recovery links.
+  "users.create.button": "Create user",
+  "users.create.title": "Create user",
+  "users.create.description":
+    "Pre-create an account with a temporary password, a one-time recovery link, or access groups.",
+  "users.create.username": "Username",
+  "users.create.displayName": "Display name (optional)",
+  "users.create.password": "Initial password (optional)",
+  "users.create.passwordHint":
+    "At least 8 characters. Leave empty to let them set it via a recovery link or single sign-on.",
+  "users.create.recoveryLink": "Create recovery link",
+  "users.create.recoveryLinkHint":
+    "Generates a one-time 24-hour link so they can set a password or passkey.",
+  "users.create.expiresAt": "Expiration date (optional)",
+  "users.create.expiresAtHint":
+    "Account stops working automatically after this date.",
+  "users.create.groups": "Groups",
+  "users.create.groupsHint":
+    "The new account starts in these groups, and in Everyone.",
+  "users.create.submit": "Create user",
+  "users.create.created": "Created {name}",
+  "users.recovery.title": "Recovery link for {name}",
+  "users.recovery.description":
+    "Works once, until {date}. Copy it now, since it can't be shown again.",
+  "users.recovery.label": "Recovery link",
+  "users.recovery.copy": "Copy",
+  "users.recovery.copied": "Copied",
+  "users.recovery.done": "Done",
 })

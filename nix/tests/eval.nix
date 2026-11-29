@@ -183,20 +183,30 @@ let
     "a secret in settings warns" = lib.any (lib.hasInfix "world-readable") (
       (server { settings.MATINEE_TMDB_API_KEY = "key"; }).warnings
     );
-    "passkeys off becomes its variable, and warns without single sign-on" =
+    "passwords and passkeys off become variables, and warn together without single sign-on" =
       let
         ssoOnly = server {
+          passwords = false;
           passkeys = false;
           oidc = {
             issuerUrl = "https://id.example.com";
             clientId = "matinee";
           };
         };
-        noWayIn = server { passkeys = false; };
+        passwordsOnly = server { passkeys = false; };
+        passkeysOnly = server { passwords = false; };
+        noWayIn = server {
+          passwords = false;
+          passkeys = false;
+        };
       in
-      (env ssoOnly).MATINEE_PASSKEYS_ENABLED == "false"
+      (env ssoOnly).MATINEE_PASSWORDS_ENABLED == "false"
+      && (env ssoOnly).MATINEE_PASSKEYS_ENABLED == "false"
       && !lib.any (lib.hasInfix "services.matinee.passkeys") ssoOnly.warnings
+      && !lib.any (lib.hasInfix "services.matinee.passkeys") passwordsOnly.warnings
+      && !lib.any (lib.hasInfix "services.matinee.passkeys") passkeysOnly.warnings
       && lib.any (lib.hasInfix "services.matinee.passkeys") noWayIn.warnings
+      && !((env plain) ? MATINEE_PASSWORDS_ENABLED)
       && !((env plain) ? MATINEE_PASSKEYS_ENABLED);
     "directories elsewhere come from tmpfiles" =
       let

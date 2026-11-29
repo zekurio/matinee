@@ -20,7 +20,22 @@ export default {
   "oidc.field.allowedGroups": "Erlaubte Gruppen",
   "oidc.field.policyClaim": "Richtlinien-Claim",
 
+  "oidc.passwords.title": "Passwörter",
+  "oidc.passwords.onlyUsers": plural({
+    one: "{count} Konto meldet sich nur mit Passwort an. Es kann sich erst wieder anmelden, wenn Passwörter wieder an sind.",
+    other:
+      "{count} Konten melden sich nur mit Passwort an. Sie können sich erst wieder anmelden, wenn Passwörter wieder an sind.",
+  }),
+  "oidc.passwords.allowSignUp": "Konten erstellen",
+  "oidc.passwords.allowSignUpHint":
+    "Alle, die diesen Server erreichen, können ein Konto mit Passwort erstellen. Solange das aus ist, braucht eine neue Person einen Einladungslink aus Einstellungen → Benutzer.",
+
   "oidc.passkeys.title": "Passkeys",
+  "oidc.passkeys.onlyUsers": plural({
+    one: "{count} Konto meldet sich nur mit Passkey an. Es kann sich erst wieder anmelden, wenn Passkeys wieder an sind.",
+    other:
+      "{count} Konten melden sich nur mit Passkey an. Sie können sich erst wieder anmelden, wenn Passkeys wieder an sind.",
+  }),
   "oidc.passkeys.unlinked": plural({
     one: "{count} Konto ist nicht mit {provider} verknüpft und kann sich nicht anmelden, solange Passkeys aus sind. Solange es noch angemeldet ist, kann es {provider} unter Einstellungen → Konto verknüpfen.",
     other:
@@ -40,7 +55,7 @@ export default {
   "oidc.allowSignUp": "Konten erstellen",
   "oidc.autoRedirect": "Automatisch zum Anbieter weiterleiten",
   "oidc.autoRedirect.description":
-    "Leitet Besucher von der Anmeldeseite direkt zum Anbieter weiter. Mit ?local=1 in der Anmelde-URL lässt sich weiterhin ein Passkey nutzen.",
+    "Leitet Besucher von der Anmeldeseite direkt zum Anbieter weiter. Mit ?local=1 in der Anmelde-URL lässt sich weiterhin lokal anmelden.",
   "oidc.syncProfile": "Anzeigenamen vom Anbieter übernehmen",
   "oidc.syncProfile.description":
     "Aktualisiert den Anzeigenamen und das verknüpfte Anbieterkonto bei der Anmeldung und beim Hintergrundabgleich. Benutzernamen bleiben unverändert.",

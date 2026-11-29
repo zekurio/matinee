@@ -14,14 +14,17 @@ import { and, eq } from "drizzle-orm"
 import {
   forgetGroups,
   groupsFollowingIn,
+  inviteGroupIds,
   readAccess,
   setMemberships,
 } from "../access/groups"
 import { db } from "../db"
 import { log } from "../log"
 import { recordProviderPicture } from "./avatars"
+import { consumeInvite, INVITE_GONE } from "./invites"
 import { sameIssuer } from "./oidc-settings"
 import { passkeysEnabled } from "./passkey-settings"
+import { passwordsEnabled } from "./password-settings"
 import {
   availableUsername,
   insertUser,
@@ -33,14 +36,22 @@ import {
 /** A failure the person can act on. Its message is shown as is. */
 export class OidcError extends Error {}
 
-const NO_LINKED_ACCOUNT =
-  "No account is linked to this sign-in. Sign in with a passkey, then link it in settings."
-
 /** What a sign-in that matches no account hears, while sign-up is off. */
 export async function noLinkedAccount(): Promise<string> {
-  return (await passkeysEnabled())
-    ? NO_LINKED_ACCOUNT
-    : "No account is linked to this sign-in. Ask an admin for access."
+  const [passwords, passkeys] = await Promise.all([
+    passwordsEnabled(),
+    passkeysEnabled(),
+  ])
+  if (passwords && passkeys) {
+    return "No account is linked to this sign-in. Sign in with your password or passkey, then link it in settings."
+  }
+  if (passwords) {
+    return "No account is linked to this sign-in. Sign in with your password, then link it in settings."
+  }
+  if (passkeys) {
+    return "No account is linked to this sign-in. Sign in with a passkey, then link it in settings."
+  }
+  return "No account is linked to this sign-in. Ask an admin for access."
 }
 
 /** Who the provider says signed in, from the ID token and userinfo. */
@@ -238,6 +249,7 @@ export async function syncRole(
 export async function createOidcUser(
   identity: OidcIdentity,
   setup: boolean,
+  inviteId: string | null = null,
 ): Promise<UserRow> {
   const created = await db.transaction(async (tx) => {
     const { empty } = await lockUsers(tx)
@@ -246,6 +258,11 @@ export async function createOidcUser(
     }
     if (!setup && empty) {
       throw new OidcError("Create the admin account on the setup page first.")
+    }
+    const groupIds =
+      !setup && inviteId ? await inviteGroupIds(tx, inviteId) : []
+    if (!setup && inviteId && !(await consumeInvite(tx, inviteId))) {
+      throw new OidcError(INVITE_GONE)
     }
     const username = await availableUsername(identity.label ?? "user", tx)
     const row = await insertUser(tx, {
@@ -259,8 +276,12 @@ export async function createOidcUser(
       subject: identity.subject,
       label: identity.label,
     })
+    if (groupIds.length > 0) {
+      await setMemberships(tx, row.id, "manual", groupIds)
+    }
     return row
   })
+  if (inviteId) forgetGroups()
   await syncAccess(created.id, identity)
   await takePicture(created.id, identity)
   // As the claims left it, with the override they set.

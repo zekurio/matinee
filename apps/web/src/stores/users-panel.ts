@@ -1,9 +1,11 @@
-import type { AdminUser } from "@matinee/contracts"
+import type { AdminUser, CreatedRecoveryLink } from "@matinee/contracts"
 import { createSignal } from "solid-js"
 
 /** What the users panel asks about before it does it. */
 export type UserAction =
   | "role"
+  | "disable"
+  | "enable"
   | "sign-out"
   | "revoke-tokens"
   | "unlink-oidc"
@@ -27,11 +29,23 @@ export function createUsersPanelStore() {
   /** The account whose access is open, kept the same way. */
   const [accessUserId, setAccessUserId] = createSignal<string | null>(null)
   const [accessOpen, setAccessOpen] = createSignal(false)
+  /** Create-user dialog visibility. */
+  const [createOpen, setCreateOpen] = createSignal(false)
+  /** One-time recovery link shown after creation. */
+  const [recoveryLink, setRecoveryLink] = createSignal<{
+    name: string
+    link: CreatedRecoveryLink
+  } | null>(null)
+  const [recoveryOpen, setRecoveryOpen] = createSignal(false)
+
   return {
     confirming,
     confirmOpen,
     accessUserId,
     accessOpen,
+    createOpen,
+    recoveryLink,
+    recoveryOpen,
     openConfirm: (action: UserAction, user: AdminUser) => {
       setConfirming({ action, user })
       setConfirmOpen(true)
@@ -42,5 +56,12 @@ export function createUsersPanelStore() {
       setAccessOpen(true)
     },
     closeAccess: () => setAccessOpen(false),
+    openCreate: () => setCreateOpen(true),
+    closeCreate: () => setCreateOpen(false),
+    openRecoveryLink: (name: string, link: CreatedRecoveryLink) => {
+      setRecoveryLink({ name, link })
+      setRecoveryOpen(true)
+    },
+    closeRecoveryLink: () => setRecoveryOpen(false),
   }
 }

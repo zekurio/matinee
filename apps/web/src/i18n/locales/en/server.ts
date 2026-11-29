@@ -145,13 +145,21 @@ export default defineMessages("server", {
   "server.rpc.ownPermissions":
     "You can only grant or take away permissions you have yourself. You don't have {permissions}.",
   "server.rpc.passkeysOff": "Passkeys are turned off on this server.",
+  "server.rpc.passwordsOff": "Passwords are turned off on this server.",
+  "server.rpc.localAuthOff": "Local sign-in is turned off on this server.",
 
   // rpc/errors.ts: input that fails its schema, when its own message is no
   // help.
   "server.rpc.checkInput": "Check what you entered and try again.",
 
   // rpc/auth.ts: setup, sign-up, sign-in, and devices.
+  "server.auth.badCredentials": "Wrong username or password.",
+  "server.auth.accountDisabled":
+    "This account has been disabled. Ask an admin for help.",
+  "server.auth.accountExpired":
+    "This account has expired. Ask an admin for help.",
   "server.auth.signUpClosed": "Sign-up is closed on this server.",
+  "server.auth.signUpOff": "Sign-up is turned off on this server.",
   "server.auth.pendingGone":
     "This sign-in expired. Continue with single sign-on again.",
   "server.auth.accountGone": "This account no longer exists.",
@@ -174,6 +182,11 @@ export default defineMessages("server", {
   "server.auth.devicePollTooSoon": "Wait {seconds} seconds between polls.",
   "server.auth.inviteGone":
     "This invite link doesn't work. It may have expired, or been used already.",
+  "server.auth.inviteOidcLinked":
+    "This sign-in is already linked to an account. Sign in instead.",
+  "server.auth.recoveryGone":
+    "This recovery link doesn't work. It may have expired, or been used already.",
+  "server.auth.recoveryInvalid": "The recovery request is invalid.",
 
   // auth/apps.ts: the sign-in page an app opens, when its request is bad.
   "server.auth.appRequestInvalid":
@@ -181,6 +194,10 @@ export default defineMessages("server", {
 
   // auth/oidc.ts and auth/oidc-accounts.ts: single sign-on, also as the
   // auth error on redirects.
+  "server.oidc.noLinkedAccountBoth":
+    "No account is linked to this sign-in. Sign in with your password or passkey, then link it in settings.",
+  "server.oidc.noLinkedAccountPassword":
+    "No account is linked to this sign-in. Sign in with your password, then link it in settings.",
   "server.oidc.noLinkedAccount":
     "No account is linked to this sign-in. Sign in with a passkey, then link it in settings.",
   // The same, while passkeys are off.
@@ -248,9 +265,11 @@ export default defineMessages("server", {
 
   // rpc/account.ts.
   "server.account.lastMethod":
-    "Add another passkey or link an account before removing your last way to sign in.",
+    "Add another sign-in method before removing your last way to sign in.",
   "server.account.lastLink":
-    "Passkeys are off, so single sign-on is your only way to sign in. Keep it linked.",
+    "Local sign-in is off, so single sign-on is your only way to sign in. Keep it linked.",
+  "server.account.currentPasswordRequired": "Enter your current password.",
+  "server.account.currentPasswordWrong": "That current password isn't right.",
   "server.account.notFound": "Account not found.",
   "server.account.passkeyOtherAccount":
     "This passkey request belongs to another account.",
@@ -270,10 +289,17 @@ export default defineMessages("server", {
   "server.adminUsers.above":
     "{name} is an admin, and only an admin changes an admin's account.",
   "server.adminUsers.lastSignInMethod":
-    "Add a passkey before unlinking this account's only way to sign in.",
+    "Add a password or passkey before unlinking this account's only way to sign in.",
   "server.adminUsers.lastLinkPasskeysOff":
-    "Passkeys are off, so single sign-on is this account's only way to sign in.",
+    "Local sign-in is off, so single sign-on is this account's only way to sign in.",
+  "server.adminUsers.expiresInPast": "Choose an expiration date in the future.",
+  "server.adminUsers.recoveryNoMethod":
+    "Turn on passwords or passkeys before creating a recovery link.",
+  "server.adminUsers.recoveryDisabled":
+    "Enable this account before creating a recovery link.",
   "server.adminInvites.gone": "That invite no longer exists. Reload the list.",
+  "server.adminInvites.noMethod":
+    "Turn on passwords, passkeys, or single sign-on before creating an invite link.",
   // access/media.ts and rpc/playback-start.ts: an account's limits.
   "server.access.downloadVideoOff":
     "The server may not convert video for your account. Download the file as it is or keep its video.",
@@ -301,10 +327,12 @@ export default defineMessages("server", {
     "{name} is the only admin who can sign in. Make someone who can sign in an admin first.",
   "server.adminUsers.lastAdminDemote":
     "You're the only admin who can sign in. Make someone who can sign in an admin before you step down.",
+  "server.adminUsers.lastAdminDisable":
+    "You're the only admin who can sign in. Make someone who can sign in an admin before you disable your account.",
   "server.adminUsers.lastAdminDelete":
     "You're the only admin who can sign in. Make someone who can sign in an admin before you delete your account.",
 
-  // rpc/admin-auth.ts: saving passkeys and the single sign-on settings.
+  // rpc/admin-auth.ts: saving passwords, passkeys, and single sign-on settings.
   // {url} is the issuer's discovery document URL.
   "server.adminAuth.issuerRequired":
     "Enter an issuer URL to turn on single sign-on.",
@@ -317,19 +345,21 @@ export default defineMessages("server", {
   "server.adminAuth.secretForOldClient":
     "The saved client secret is for the previous issuer and client ID. Enter the new client's secret, or remove the saved one.",
   "server.adminAuth.noMethod":
-    "Keep passkeys or single sign-on on. Without either, nobody can sign in.",
+    "Keep passwords, passkeys, or single sign-on on. Without any of them, nobody can sign in.",
+  "server.adminAuth.passwordsOffLink":
+    "Add a passkey or link single sign-on under Settings → Account before turning passwords off.",
   "server.adminAuth.passkeysOffLink":
     "Link your account to single sign-on under Settings → Account before turning passkeys off.",
   "server.adminAuth.passkeysOffSaveFirst":
-    "Save single sign-on first and link your account to it under Settings → Account. Then turn passkeys off.",
+    "Set a password or save single sign-on and link your account under Settings → Account before turning passkeys off.",
   "server.adminAuth.ssoOnlyIssuer":
-    "You sign in only through single sign-on. Add a passkey before changing the issuer.",
+    "You sign in only through single sign-on. Set a password or add a passkey before changing the issuer.",
   "server.adminAuth.ssoOnlyOff":
-    "You sign in only through single sign-on. Add a passkey before turning it off.",
+    "You sign in only through single sign-on. Set a password or add a passkey before turning it off.",
   "server.adminAuth.ssoOnlyIssuerPasskeysOff":
-    "You sign in only through single sign-on. Turn passkeys on and add one before changing the issuer.",
+    "You sign in only through single sign-on. Turn passwords or passkeys on and add one before changing the issuer.",
   "server.adminAuth.ssoOnlyOffPasskeysOff":
-    "You sign in only through single sign-on. Turn passkeys on and add one before turning it off.",
+    "You sign in only through single sign-on. Turn passwords or passkeys on and add one before turning it off.",
   "server.adminAuth.discoveryTimeout": "{url} didn't answer within 10 seconds.",
   "server.adminAuth.issuerMismatch":
     "The provider calls itself {issuer}. Use exactly that as the issuer URL.",

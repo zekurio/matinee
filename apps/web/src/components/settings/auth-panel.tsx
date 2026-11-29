@@ -58,6 +58,9 @@ type TextField = (typeof TEXT_FIELDS)[number]
  * the environment's, which shows as its placeholder.
  */
 type Draft = Record<TextField, string> & {
+  passwords: boolean
+  /** Anyone may create an account with a password, without an invite. */
+  passwordSignUp: boolean
   passkeys: boolean
   /** Anyone may create an account with a passkey, without an invite. */
   passkeySignUp: boolean
@@ -75,10 +78,17 @@ type Draft = Record<TextField, string> & {
   dropSecret: boolean
 }
 
-function draftFrom({ passkeys, oidc, defaults }: AdminAuthSettings): Draft {
+function draftFrom({
+  passwords,
+  passkeys,
+  oidc,
+  defaults,
+}: AdminAuthSettings): Draft {
   const text = (key: TextField) =>
     oidc[key] === defaults[key] ? "" : oidc[key]
   return {
+    passwords: passwords.enabled,
+    passwordSignUp: passwords.allowSignUp,
     passkeys: passkeys.enabled,
     passkeySignUp: passkeys.allowSignUp,
     displayName: text("displayName"),
@@ -233,6 +243,10 @@ function OidcForm(props: { settings: AdminAuthSettings }) {
     const parsed = inputFrom(value)
     if (!parsed.success) throw inputError(parsed.error.issues[0])
     const next = await save.mutate({
+      passwords: {
+        enabled: value.passwords,
+        allowSignUp: value.passwordSignUp,
+      },
       passkeys: {
         enabled: value.passkeys,
         allowSignUp: value.passkeySignUp,
@@ -247,6 +261,7 @@ function OidcForm(props: { settings: AdminAuthSettings }) {
 
   return (
     <form class="contents" onSubmit={(event) => event.preventDefault()}>
+      <PasswordsSection form={form} settings={props.settings} />
       <PasskeysSection form={form} settings={props.settings} />
       <SingleSignOnSection form={form} settings={props.settings} />
       <ProviderAccessSection
@@ -266,6 +281,44 @@ function OidcForm(props: { settings: AdminAuthSettings }) {
 
 type SectionProps = { form: Form<Draft>; settings: AdminAuthSettings }
 
+function PasswordsSection(props: SectionProps) {
+  return (
+    <SettingsSubsection id="passwords" title={tr("oidc.passwords.title")}>
+      <SettingRows>
+        <SwitchField
+          form={props.form}
+          name="passwords"
+          title={tr("oidc.enabled")}
+          footer={
+            <Show
+              when={
+                props.settings.passwords.enabled &&
+                !props.form.values().passwords &&
+                props.settings.passwordOnlyUsers > 0
+              }
+            >
+              <SettingWarning>
+                {tr("oidc.passwords.onlyUsers", {
+                  count: props.settings.passwordOnlyUsers,
+                })}
+              </SettingWarning>
+            </Show>
+          }
+        />
+        <SwitchField
+          form={props.form}
+          name="passwordSignUp"
+          title={tr("oidc.passwords.allowSignUp")}
+          disabled={!props.form.values().passwords}
+          footer={
+            <SettingNote>{tr("oidc.passwords.allowSignUpHint")}</SettingNote>
+          }
+        />
+      </SettingRows>
+    </SettingsSubsection>
+  )
+}
+
 function PasskeysSection(props: SectionProps) {
   return (
     <SettingsSubsection id="passkeys" title={tr("oidc.passkeys.title")}>
@@ -279,14 +332,19 @@ function PasskeysSection(props: SectionProps) {
               when={
                 props.settings.passkeys.enabled &&
                 !props.form.values().passkeys &&
-                props.settings.unlinkedUsers > 0
+                (props.settings.unlinkedUsers > 0 ||
+                  props.settings.passkeyOnlyUsers > 0)
               }
             >
               <SettingWarning>
-                {tr("oidc.passkeys.unlinked", {
-                  count: props.settings.unlinkedUsers,
-                  provider: props.settings.oidc.displayName,
-                })}
+                {props.settings.active && props.settings.unlinkedUsers > 0
+                  ? tr("oidc.passkeys.unlinked", {
+                      count: props.settings.unlinkedUsers,
+                      provider: props.settings.oidc.displayName,
+                    })
+                  : tr("oidc.passkeys.onlyUsers", {
+                      count: props.settings.passkeyOnlyUsers,
+                    })}
               </SettingWarning>
             </Show>
           }

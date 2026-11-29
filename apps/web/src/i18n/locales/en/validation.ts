@@ -59,8 +59,9 @@ export default defineMessages("validation", {
   // network.ts: the network settings.
   "validation.networkRange": "Use an address or a range like 192.168.0.0/16.",
 
-  // invites.ts: invite links.
+  // invites.ts and auth.ts: invite and recovery links.
   "validation.inviteToken": "That invite link is incomplete.",
+  "validation.recoveryToken": "That recovery link is incomplete.",
 
   // stats.ts.
   "validation.timeZone": "Use an IANA time zone like Europe/Berlin.",
@@ -81,6 +82,10 @@ export default defineMessages("validation", {
   "validation.usernameMax": "Use at most 32 characters.",
   "validation.usernameChars":
     "Use letters, numbers, dots, dashes, and underscores.",
+  "validation.usernameRequired": "Enter your username.",
+  "validation.passwordMin": "Use at least 8 characters.",
+  "validation.passwordMax": "Use at most 128 characters.",
+  "validation.passwordRequired": "Enter your password.",
   "validation.max64": "Use at most 64 characters.",
   "validation.fileEmpty": "That file is empty.",
   "validation.avatarSize": "Pick an image under 10 MB.",

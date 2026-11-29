@@ -367,6 +367,13 @@ export function invitePagePath(token: string): string {
   return `${INVITE_PAGE_PATH}#${token}`
 }
 
+/** The web page a one-time account recovery link opens. */
+export const RECOVER_PAGE_PATH = "/recover"
+
+export function recoverPagePath(token: string): string {
+  return `${RECOVER_PAGE_PATH}?${new URLSearchParams({ token })}`
+}
+
 /** The web page where someone enters the code an app shows. */
 export const DEVICE_LINK_PAGE_PATH = "/link"
 

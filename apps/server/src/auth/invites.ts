@@ -27,6 +27,7 @@ import {
 import type { Access } from "../access/policy"
 import { db } from "../db"
 import { env } from "../env"
+import { isAccountActive } from "./status"
 import { randomToken, sha256 } from "./tokens"
 import { lockUsers, type Tx } from "./users"
 
@@ -66,6 +67,7 @@ function makerMayGrant(maker: Access, granted: readonly Permission[]): boolean {
 }
 
 async function mayInvite(creator: UserRow, inviteId: string): Promise<boolean> {
+  if (!isAccountActive(creator)) return false
   const groupIds = await inviteGroupIds(db, inviteId)
   return makerMayGrant(
     await accessOf(creator),
@@ -90,7 +92,7 @@ export async function createInvite(
     // afterwards.
     await lockUsers(tx)
     const [creator] = await tx.select().from(user).where(eq(user.id, createdBy))
-    if (!creator) return null
+    if (!creator || !isAccountActive(creator)) return null
     // Through the transaction: see `readAccess`.
     const state = await readAccess(tx)
     const maker = accessIn(state, creator)
@@ -219,7 +221,7 @@ export async function consumeInvite(tx: Tx, id: string): Promise<boolean> {
     .from(invite)
     .innerJoin(user, eq(user.id, invite.createdBy))
     .where(eq(invite.id, id))
-  if (!made) return false
+  if (!made || !isAccountActive(made.creator)) return false
   // Through the transaction: see `readAccess`.
   const state = await readAccess(tx)
   const granted = groupPermissionsIn(state, await inviteGroupIds(tx, id))

@@ -2,10 +2,20 @@ import {
   type AdminAuthSettings,
   OIDC_CALLBACK_PATH,
   type PasskeySettings,
+  type PasswordSettings,
 } from "@matinee/contracts"
 import { t } from "@matinee/contracts/schema"
 import { oidcAccount, passkey, user } from "@matinee/db"
-import { and, count, countDistinct, eq, notExists } from "drizzle-orm"
+import {
+  and,
+  count,
+  countDistinct,
+  eq,
+  exists,
+  isNotNull,
+  isNull,
+  notExists,
+} from "drizzle-orm"
 import * as client from "openid-client"
 
 import { discover, InsecureIssuerError, WrongIssuerError } from "../auth/oidc"
@@ -24,6 +34,7 @@ import {
 } from "../auth/oidc-settings"
 import { PLAIN_HTTP_REFUSED, plainHttpRefused } from "../auth/oidc-transport"
 import { passkeySettings, savePasskeys } from "../auth/passkey-settings"
+import { passwordSettings, savePasswords } from "../auth/password-settings"
 import { atIssuer } from "../auth/users"
 import { db } from "../db"
 import { env } from "../env"
@@ -31,19 +42,109 @@ import { log } from "../log"
 import { authed, badRequest } from "./base"
 
 /** Accounts that can only sign in through the provider. */
-async function ssoOnlyUsers(): Promise<number> {
+async function ssoOnlyUsers(
+  passkeysOn: boolean,
+  passwordsOn: boolean,
+): Promise<number> {
   const [row] = await db
     .select({ n: countDistinct(oidcAccount.userId) })
     .from(oidcAccount)
+    .innerJoin(user, eq(user.id, oidcAccount.userId))
     .where(
-      notExists(
-        db
-          .select({ id: passkey.id })
-          .from(passkey)
-          .where(eq(passkey.userId, oidcAccount.userId)),
+      and(
+        passkeysOn
+          ? notExists(
+              db
+                .select({ id: passkey.id })
+                .from(passkey)
+                .where(eq(passkey.userId, oidcAccount.userId)),
+            )
+          : undefined,
+        passwordsOn ? isNull(user.passwordHash) : undefined,
       ),
     )
   return row?.n ?? 0
+}
+
+/** Accounts that can only sign in with a password while current settings apply. */
+async function passwordOnlyUsers(
+  state: OidcState,
+  passkeysOn: boolean,
+): Promise<number> {
+  const [row] = await db
+    .select({ n: count() })
+    .from(user)
+    .where(
+      and(
+        isNotNull(user.passwordHash),
+        passkeysOn
+          ? notExists(
+              db
+                .select({ id: passkey.id })
+                .from(passkey)
+                .where(eq(passkey.userId, user.id)),
+            )
+          : undefined,
+        isActive(state.settings)
+          ? notExists(
+              db
+                .select({ id: oidcAccount.id })
+                .from(oidcAccount)
+                .where(
+                  and(
+                    eq(oidcAccount.userId, user.id),
+                    atIssuer(state.settings.issuerUrl),
+                  ),
+                ),
+            )
+          : undefined,
+      ),
+    )
+  return row?.n ?? 0
+}
+
+/** Accounts that can only sign in with a passkey while current settings apply. */
+async function passkeyOnlyUsers(
+  state: OidcState,
+  passwordsOn: boolean,
+): Promise<number> {
+  const [row] = await db
+    .select({ n: count() })
+    .from(user)
+    .where(
+      and(
+        exists(
+          db
+            .select({ id: passkey.id })
+            .from(passkey)
+            .where(eq(passkey.userId, user.id)),
+        ),
+        passwordsOn ? isNull(user.passwordHash) : undefined,
+        isActive(state.settings)
+          ? notExists(
+              db
+                .select({ id: oidcAccount.id })
+                .from(oidcAccount)
+                .where(
+                  and(
+                    eq(oidcAccount.userId, user.id),
+                    atIssuer(state.settings.issuerUrl),
+                  ),
+                ),
+            )
+          : undefined,
+      ),
+    )
+  return row?.n ?? 0
+}
+
+async function hasPassword(userId: string): Promise<boolean> {
+  const [row] = await db
+    .select({ passwordHash: user.passwordHash })
+    .from(user)
+    .where(eq(user.id, userId))
+    .limit(1)
+  return row?.passwordHash !== null && row?.passwordHash !== undefined
 }
 
 async function hasPasskey(userId: string): Promise<boolean> {
@@ -64,23 +165,29 @@ async function linkedAt(userId: string, issuerUrl: string): Promise<boolean> {
   return row !== undefined
 }
 
-/** Accounts that can't sign in while passkeys are off. */
-async function unlinkedUsers(state: OidcState): Promise<number> {
+/** Accounts without an active OIDC link (or password if passwords stay on). */
+async function unlinkedUsers(
+  state: OidcState,
+  passwordsOn: boolean,
+): Promise<number> {
   if (!isActive(state.settings)) return 0
   const [row] = await db
     .select({ n: count() })
     .from(user)
     .where(
-      notExists(
-        db
-          .select({ id: oidcAccount.id })
-          .from(oidcAccount)
-          .where(
-            and(
-              eq(oidcAccount.userId, user.id),
-              atIssuer(state.settings.issuerUrl),
+      and(
+        passwordsOn ? isNull(user.passwordHash) : undefined,
+        notExists(
+          db
+            .select({ id: oidcAccount.id })
+            .from(oidcAccount)
+            .where(
+              and(
+                eq(oidcAccount.userId, user.id),
+                atIssuer(state.settings.issuerUrl),
+              ),
             ),
-          ),
+        ),
       ),
     )
   return row?.n ?? 0
@@ -88,9 +195,17 @@ async function unlinkedUsers(state: OidcState): Promise<number> {
 
 async function describe(
   state: OidcState,
+  passwords: PasswordSettings,
   passkeys: PasskeySettings,
 ): Promise<AdminAuthSettings> {
+  const [ssoOnly, passwordOnly, passkeyOnly, unlinked] = await Promise.all([
+    ssoOnlyUsers(passkeys.enabled, passwords.enabled),
+    passwordOnlyUsers(state, passkeys.enabled),
+    passkeyOnlyUsers(state, passwords.enabled),
+    unlinkedUsers(state, passwords.enabled),
+  ])
   return {
+    passwords,
     passkeys,
     oidc: state.settings,
     defaults: oidcDefaults(),
@@ -101,8 +216,10 @@ async function describe(
     callbackUrl: `${env.PUBLIC_URL}${OIDC_CALLBACK_PATH}`,
     endSessionEndpoint: state.endSessionEndpoint,
     active: isActive(state.settings),
-    ssoOnlyUsers: await ssoOnlyUsers(),
-    unlinkedUsers: await unlinkedUsers(state),
+    ssoOnlyUsers: ssoOnly,
+    passwordOnlyUsers: passwordOnly,
+    passkeyOnlyUsers: passkeyOnly,
+    unlinkedUsers: unlinked,
   }
 }
 
@@ -186,37 +303,52 @@ function discoveryError(issuerUrl: string, cause: unknown): string {
  * to another issuer, the only way they sign in.
  */
 function lockoutMessage(change: {
-  passkeysBefore: boolean
+  passwordsLost: boolean
   passkeysLost: boolean
+  passkeysBefore: boolean
+  passwordsBefore: boolean
   /** Single sign-on stays on at the issuer it uses now. */
   oidcKept: boolean
   oidcOn: boolean
 }): string {
+  if (change.passwordsLost && !change.passkeysLost) {
+    return "Add a passkey or link single sign-on under Settings → Account before turning passwords off."
+  }
   if (change.passkeysLost) {
     return change.oidcKept
       ? "Link your account to single sign-on under Settings → Account before turning passkeys off."
-      : "Save single sign-on first and link your account to it under Settings → Account. Then turn passkeys off."
+      : "Set a password or save single sign-on and link your account under Settings → Account before turning passkeys off."
   }
-  if (change.passkeysBefore) {
+  if (change.passkeysBefore || change.passwordsBefore) {
     return change.oidcOn
-      ? "You sign in only through single sign-on. Add a passkey before changing the issuer."
-      : "You sign in only through single sign-on. Add a passkey before turning it off."
+      ? "You sign in only through single sign-on. Set a password or add a passkey before changing the issuer."
+      : "You sign in only through single sign-on. Set a password or add a passkey before turning it off."
   }
   return change.oidcOn
-    ? "You sign in only through single sign-on. Turn passkeys on and add one before changing the issuer."
-    : "You sign in only through single sign-on. Turn passkeys on and add one before turning it off."
+    ? "You sign in only through single sign-on. Turn passwords or passkeys on and add one before changing the issuer."
+    : "You sign in only through single sign-on. Turn passwords or passkeys on and add one before turning it off."
 }
 
 export const adminAuth = {
   get: authed.admin.auth.get.handler(async () =>
-    describe(await oidcState(), await passkeySettings()),
+    describe(
+      await oidcState(),
+      await passwordSettings(),
+      await passkeySettings(),
+    ),
   ),
 
   update: authed.admin.auth.update.handler(async ({ context, input }) => {
-    const before = await oidcState()
-    const passkeysBefore = (await passkeySettings()).enabled
+    const [before, passwordsCurrent, passkeysCurrent] = await Promise.all([
+      oidcState(),
+      passwordSettings(),
+      passkeySettings(),
+    ])
+    const passwordsBefore = passwordsCurrent.enabled
+    const passkeysBefore = passkeysCurrent.enabled
     const next = await previewOidc(input.oidc)
     const { settings } = next
+    const passwordsAfter = input.passwords.enabled
     const passkeysAfter = input.passkeys.enabled
 
     if (settings.enabled && !settings.issuerUrl) {
@@ -258,30 +390,32 @@ export const adminAuth = {
 
     const wasActive = isActive(before.settings)
     const willBeActive = isActive(settings)
-    if (!passkeysAfter && !willBeActive) {
+    if (!passwordsAfter && !passkeysAfter && !willBeActive) {
       throw badRequest(
-        "Keep passkeys or single sign-on on. Without either, nobody can sign in.",
+        "Keep passwords, passkeys, or single sign-on on. Without any of them, nobody can sign in.",
       )
     }
 
-    // Linked accounts match on the issuer, so switching sign-in off or to
-    // another issuer locks out anyone who has no passkey, and switching
-    // passkeys off anyone who isn't linked. Never yourself.
+    // Never lock out the admin saving these settings.
     const issuerChanged = !sameIssuer(
       before.settings.issuerUrl,
       settings.issuerUrl,
     )
     const oidcLost = wasActive && (!willBeActive || issuerChanged)
+    const passwordsLost = passwordsBefore && !passwordsAfter
     const passkeysLost = passkeysBefore && !passkeysAfter
-    if (oidcLost || passkeysLost) {
+    if (oidcLost || passwordsLost || passkeysLost) {
       const keepsWayIn =
+        (passwordsAfter && (await hasPassword(context.user.id))) ||
         (passkeysAfter && (await hasPasskey(context.user.id))) ||
         (willBeActive && (await linkedAt(context.user.id, settings.issuerUrl)))
       if (!keepsWayIn) {
         throw badRequest(
           lockoutMessage({
-            passkeysBefore,
+            passwordsLost,
             passkeysLost,
+            passwordsBefore,
+            passkeysBefore,
             oidcKept: wasActive && willBeActive && !issuerChanged,
             oidcOn: willBeActive,
           }),
@@ -320,10 +454,13 @@ export const adminAuth = {
         discoveredEndSessionEndpoint(discovered),
       )
     }
-    const passkeys = await savePasskeys(input.passkeys)
+    const [passwords, passkeys] = await Promise.all([
+      savePasswords(input.passwords),
+      savePasskeys(input.passkeys),
+    ])
     log.info(
-      `Sign-in settings saved by ${context.user.username}${passkeysLost ? ", with passkeys turned off" : ""}`,
+      `Sign-in settings saved by ${context.user.username}${passwordsLost ? ", with passwords turned off" : ""}${passkeysLost ? ", with passkeys turned off" : ""}`,
     )
-    return describe(saved, passkeys)
+    return describe(saved, passwords, passkeys)
   }),
 }

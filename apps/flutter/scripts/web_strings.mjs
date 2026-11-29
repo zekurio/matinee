@@ -212,6 +212,7 @@ function flutterText(key, lang, text) {
       return text.slice(2)
     case "oidc.passkeys.unlinked":
     case "stats.private.hint":
+    case "server.adminAuth.passwordsOffLink":
     case "server.adminAuth.passkeysOffLink":
     case "server.adminAuth.passkeysOffSaveFirst":
       return lang === "en"
@@ -219,6 +220,7 @@ function flutterText(key, lang, text) {
         : replaceExact("Einstellungen → Konto", "Konto in den Einstellungen")
     case "access.group.providerGroupHintNoClaim":
     case "users.invites.passkeysOff":
+    case "users.invites.noMethod":
       return lang === "en"
         ? replaceExact(
             "Settings → Authentication",
@@ -228,6 +230,7 @@ function flutterText(key, lang, text) {
             "Einstellungen → Authentifizierung",
             "Authentifizierung in den Einstellungen",
           )
+    case "oidc.passwords.allowSignUpHint":
     case "oidc.passkeys.allowSignUpHint":
       return lang === "en"
         ? replaceExact("Settings → Users", "Users in Settings")

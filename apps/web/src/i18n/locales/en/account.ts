@@ -21,6 +21,34 @@ export default defineMessages("account", {
   "account.sharing.favorites": "Show my favorites",
   "account.sharing.stats": "Show my statistics",
 
+  // Password.
+  "account.password.title": "Password",
+  "account.password.set": "Set password",
+  "account.password.change": "Change password",
+  "account.password.none": "No password set.",
+  "account.password.configured": "Password set",
+  "account.password.configuredHint":
+    "Signs in with your username and password.",
+  "account.password.disabledHint":
+    "Stored on your account, but passwords are turned off on this server.",
+  "account.password.remove": "Remove password",
+  "account.password.setTitle": "Set a password",
+  "account.password.setDescription":
+    "Use it to sign in with your username on any browser or device.",
+  "account.password.changeTitle": "Change your password",
+  "account.password.changeDescription":
+    "Changing your password signs out your other sessions.",
+  "account.password.current": "Current password",
+  "account.password.new": "New password",
+  "account.password.saved": "Password set",
+  "account.password.changed": "Password changed",
+  "account.password.saveFailed": "Couldn't save password",
+  "account.password.removeTitle": "Remove your password?",
+  "account.password.removeDescription":
+    "You won't be able to sign in with a password until you set a new one.",
+  "account.password.removed": "Removed password",
+  "account.password.removeFailed": "Couldn't remove password",
+
   // Passkeys.
   "account.passkeys.title": "Passkeys",
   "account.passkeys.empty": "No passkeys yet.",

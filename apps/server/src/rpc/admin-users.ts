@@ -4,6 +4,7 @@ import {
   permissionsOf,
 } from "@matinee/contracts"
 import {
+  accessGroup,
   apiToken,
   invite,
   oidcAccount,
@@ -13,7 +14,7 @@ import {
   type UserRow,
 } from "@matinee/db"
 import { ORPCError } from "@orpc/server"
-import { asc, count, eq, inArray, max, sql } from "drizzle-orm"
+import { and, asc, count, eq, inArray, max, sql } from "drizzle-orm"
 
 import {
   accessIn,
@@ -34,6 +35,9 @@ import { deleteAvatarFile } from "../auth/avatars"
 import { clearProviderAccess, OidcError } from "../auth/oidc-accounts"
 import { syncUserOidcAccount } from "../auth/oidc-refresh"
 import { passkeysEnabled } from "../auth/passkey-settings"
+import { passwordsEnabled } from "../auth/password-settings"
+import { hashPassword } from "../auth/passwords"
+import { createRecoveryLink } from "../auth/recovery"
 import {
   deleteUserSessions,
   presenceOf,
@@ -41,11 +45,14 @@ import {
   sessionIdOf,
   signOut,
 } from "../auth/session"
+import { isAccountActive } from "../auth/status"
 import {
+  insertUser,
   lockUsers,
   otherAdminCanSignIn,
   signInMethods,
   type Tx,
+  usernameTaken,
 } from "../auth/users"
 import { db } from "../db"
 import { log } from "../log"
@@ -102,6 +109,8 @@ async function toAdminUsers(
           row.role === "admin" ? ["all"] : permissionsOf(described.effective),
         ),
         createdAt: row.createdAt,
+        disabledAt: row.disabledAt,
+        expiresAt: row.expiresAt,
         lastSeenAt: activity.get(row.id)?.lastSeenAt ?? null,
         presence: presenceOf(
           activity.get(row.id)?.lastSeenAt ?? null,
@@ -191,19 +200,23 @@ function changed<T>(before: readonly T[], after: readonly T[]): T[] {
   ]
 }
 
-/** Why the admin can't demote or delete `target`, the last admin left. */
+/** Why the admin can't demote, disable, or delete `target`, the last admin left. */
 function lastAdminMessage(
   target: UserRow,
   actorId: string,
-  action: "demote" | "delete",
+  action: "demote" | "delete" | "disable",
 ): string {
   const fix = "Make someone who can sign in an admin"
   if (target.id !== actorId) {
     return `${target.username} is the only admin who can sign in. ${fix} first.`
   }
-  return action === "demote"
-    ? `You're the only admin who can sign in. ${fix} before you step down.`
-    : `You're the only admin who can sign in. ${fix} before you delete your account.`
+  if (action === "demote") {
+    return `You're the only admin who can sign in. ${fix} before you step down.`
+  }
+  if (action === "disable") {
+    return `You're the only admin who can sign in. ${fix} before you disable your account.`
+  }
+  return `You're the only admin who can sign in. ${fix} before you delete your account.`
 }
 
 export const adminUsers = {
@@ -212,6 +225,159 @@ export const adminUsers = {
       await db.select().from(user).orderBy(asc(user.createdAt)),
       context.user.id,
     ),
+  ),
+
+  create: authed.admin.users.create.handler(async ({ context, input }) => {
+    if (input.expiresAt && input.expiresAt.getTime() <= Date.now()) {
+      throw badRequest("Choose an expiration date in the future.")
+    }
+    if (input.createRecoveryLink) {
+      const [passwords, passkeys] = await Promise.all([
+        passwordsEnabled(),
+        passkeysEnabled(),
+      ])
+      if (!passwords && !passkeys) {
+        throw badRequest(
+          "Turn on passwords or passkeys before creating a recovery link.",
+        )
+      }
+    }
+    const passwordHash = input.password
+      ? await hashPassword(input.password)
+      : null
+    const { created, recoveryLink } = await db.transaction(async (tx) => {
+      const { actor, state } = await lockAsHolder(
+        tx,
+        context.user,
+        "adminUser.update",
+      )
+      if (await usernameTaken(input.username, tx)) {
+        throw badRequest("That username is taken.")
+      }
+      const groups =
+        input.groupIds.length > 0
+          ? await tx
+              .select({ id: accessGroup.id })
+              .from(accessGroup)
+              .where(
+                and(
+                  inArray(accessGroup.id, input.groupIds),
+                  eq(accessGroup.everyone, false),
+                ),
+              )
+          : []
+      const groupIds = groups.map((group) => group.id)
+      requireOwn(actor, groupPermissionsIn(state, groupIds))
+      const row = await insertUser(tx, {
+        username: input.username,
+        displayName: input.displayName || null,
+        role: "user",
+        passwordHash,
+        expiresAt: input.expiresAt ?? null,
+      })
+      if (groupIds.length > 0) {
+        await setMemberships(tx, row.id, "manual", groupIds)
+      }
+      const link = input.createRecoveryLink
+        ? await createRecoveryLink({ userId: row.id, createdBy: actor.id }, tx)
+        : null
+      return { created: row, recoveryLink: link }
+    })
+    forgetGroups()
+    log.info(`${context.user.username} created user ${created.username}`)
+    return {
+      user: await toAdminUser(created, context.user.id),
+      recoveryLink,
+    }
+  }),
+
+  setStatus: authed.admin.users.setStatus.handler(
+    async ({ context, input }) => {
+      const { updated, becomingInactive } = await db.transaction(async (tx) => {
+        const { target, actor } = await lockedUser(
+          tx,
+          input.id,
+          context.user,
+          "adminUser.update",
+        )
+        requirePeer(actor, target)
+        const now = new Date()
+        const nextDisabledAt = input.disabled
+          ? (target.disabledAt ?? now)
+          : null
+        const nextExpiresAt =
+          input.expiresAt === undefined ? target.expiresAt : input.expiresAt
+        const inactive =
+          nextDisabledAt !== null ||
+          (nextExpiresAt !== null && nextExpiresAt.getTime() <= now.getTime())
+        if (
+          target.role === "admin" &&
+          inactive &&
+          !(await otherAdminCanSignIn(tx, target.id))
+        ) {
+          throw badRequest(lastAdminMessage(target, context.user.id, "disable"))
+        }
+        const [row] = await tx
+          .update(user)
+          .set({
+            disabledAt: nextDisabledAt,
+            expiresAt: nextExpiresAt,
+            updatedAt: now,
+          })
+          .where(eq(user.id, target.id))
+          .returning()
+        if (!row) throw notFound(USER_GONE)
+        if (inactive) {
+          await deleteUserSessions(target.id, undefined, tx)
+        }
+        return { updated: row, becomingInactive: inactive }
+      })
+      log.info(
+        `${context.user.username} ${updated.disabledAt ? "disabled" : "enabled"} ${updated.username}`,
+      )
+      if (becomingInactive && updated.id === context.user.id) {
+        await signOut(context.hono)
+      }
+      return toAdminUser(updated, context.user.id)
+    },
+  ),
+
+  createRecoveryLink: authed.admin.users.createRecoveryLink.handler(
+    async ({ context, input }) => {
+      const [passwords, passkeys] = await Promise.all([
+        passwordsEnabled(),
+        passkeysEnabled(),
+      ])
+      if (!passwords && !passkeys) {
+        throw badRequest(
+          "Turn on passwords or passkeys before creating a recovery link.",
+        )
+      }
+      const { target, link } = await db.transaction(async (tx) => {
+        const { target, actor, state } = await lockedUser(
+          tx,
+          input.id,
+          context.user,
+          "adminUser.update",
+        )
+        requirePeer(actor, target)
+        requireOwn(actor, accessIn(state, target).permissions)
+        if (!isAccountActive(target)) {
+          throw badRequest(
+            "Enable this account before creating a recovery link.",
+          )
+        }
+        const created = await createRecoveryLink(
+          { userId: target.id, createdBy: actor.id },
+          tx,
+        )
+        return { target, link: created }
+      })
+      log.info(
+        `${context.user.username} created a recovery link for ${target.username}`,
+      )
+      return link
+    },
   ),
 
   setRole: authed.admin.users.setRole.handler(async ({ context, input }) => {
@@ -387,20 +553,22 @@ export const adminUsers = {
           ...providerOverride.deny,
         ])
         const methods = await signInMethods(target.id, tx)
-        if (methods.linked > 0 && methods.passkeys + methods.linked <= 1) {
+        const total = methods.passwords + methods.passkeys + methods.linked
+        if (methods.linked > 0 && total <= 1) {
           const self = target.id === context.user.id
-          const passkeys = await passkeysEnabled()
+          const localOn =
+            (await passwordsEnabled()) || (await passkeysEnabled())
           if (self) {
             throw badRequest(
-              passkeys
-                ? "Add another passkey or link an account before removing your last way to sign in."
-                : "Passkeys are off, so single sign-on is your only way to sign in. Keep it linked.",
+              localOn
+                ? "Add another sign-in method before removing your last way to sign in."
+                : "Local sign-in is off, so single sign-on is your only way to sign in. Keep it linked.",
             )
           }
           throw badRequest(
-            passkeys
-              ? "Add a passkey before unlinking this account's only way to sign in."
-              : "Passkeys are off, so single sign-on is this account's only way to sign in.",
+            localOn
+              ? "Add a password or passkey before unlinking this account's only way to sign in."
+              : "Local sign-in is off, so single sign-on is this account's only way to sign in.",
           )
         }
         await clearProviderAccess(tx, target.id)

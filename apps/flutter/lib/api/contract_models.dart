@@ -4128,6 +4128,23 @@ final class ActivityCell {
   };
 }
 
+final class PasswordSettings {
+  const PasswordSettings({required this.enabled, required this.allowSignUp});
+
+  factory PasswordSettings.fromJson(Object? json) {
+    final fields = json as JsonMap;
+    return PasswordSettings(
+      enabled: fields['enabled'] as bool,
+      allowSignUp: fields['allowSignUp'] as bool,
+    );
+  }
+
+  final bool enabled;
+  final bool allowSignUp;
+
+  JsonMap toJson() => {'enabled': enabled, 'allowSignUp': allowSignUp};
+}
+
 final class PasskeySettings {
   const PasskeySettings({required this.enabled, required this.allowSignUp});
 
@@ -4233,6 +4250,7 @@ final class OidcSettings {
 
 final class AdminAuthSettings {
   const AdminAuthSettings({
+    required this.passwords,
     required this.passkeys,
     required this.oidc,
     required this.defaults,
@@ -4241,12 +4259,15 @@ final class AdminAuthSettings {
     required this.endSessionEndpoint,
     required this.active,
     required this.ssoOnlyUsers,
+    required this.passwordOnlyUsers,
+    required this.passkeyOnlyUsers,
     required this.unlinkedUsers,
   });
 
   factory AdminAuthSettings.fromJson(Object? json) {
     final fields = json as JsonMap;
     return AdminAuthSettings(
+      passwords: PasswordSettings.fromJson(fields['passwords']),
       passkeys: PasskeySettings.fromJson(fields['passkeys']),
       oidc: OidcSettings.fromJson(fields['oidc']),
       defaults: OidcSettings.fromJson(fields['defaults']),
@@ -4257,10 +4278,13 @@ final class AdminAuthSettings {
       endSessionEndpoint: fields['endSessionEndpoint'] as String?,
       active: fields['active'] as bool,
       ssoOnlyUsers: fields['ssoOnlyUsers'] as int,
+      passwordOnlyUsers: fields['passwordOnlyUsers'] as int,
+      passkeyOnlyUsers: fields['passkeyOnlyUsers'] as int,
       unlinkedUsers: fields['unlinkedUsers'] as int,
     );
   }
 
+  final PasswordSettings passwords;
   final PasskeySettings passkeys;
   final OidcSettings oidc;
   final OidcSettings defaults;
@@ -4269,9 +4293,12 @@ final class AdminAuthSettings {
   final String? endSessionEndpoint;
   final bool active;
   final int ssoOnlyUsers;
+  final int passwordOnlyUsers;
+  final int passkeyOnlyUsers;
   final int unlinkedUsers;
 
   JsonMap toJson() => {
+    'passwords': passwords.toJson(),
     'passkeys': passkeys.toJson(),
     'oidc': oidc.toJson(),
     'defaults': defaults.toJson(),
@@ -4280,6 +4307,8 @@ final class AdminAuthSettings {
     'endSessionEndpoint': endSessionEndpoint,
     'active': active,
     'ssoOnlyUsers': ssoOnlyUsers,
+    'passwordOnlyUsers': passwordOnlyUsers,
+    'passkeyOnlyUsers': passkeyOnlyUsers,
     'unlinkedUsers': unlinkedUsers,
   };
 }
@@ -4302,6 +4331,48 @@ final class AdminAuthSettingsClientSecret {
   final bool environment;
 
   JsonMap toJson() => {'source': source, 'environment': environment};
+}
+
+final class AdminCreateUserInput {
+  const AdminCreateUserInput({
+    required this.username,
+    this.displayName,
+    this.password,
+    this.createRecoveryLink,
+    this.expiresAt,
+    this.groupIds,
+  });
+
+  factory AdminCreateUserInput.fromJson(Object? json) {
+    final fields = json as JsonMap;
+    return AdminCreateUserInput(
+      username: fields['username'] as String,
+      displayName: fields['displayName'] as String?,
+      password: fields['password'] as String?,
+      createRecoveryLink: fields['createRecoveryLink'] as bool?,
+      expiresAt: readExplicit(fields, 'expiresAt', (value) => value as String),
+      groupIds: readNullable(
+        fields['groupIds'],
+        (value) => readList(value, (value) => value as String),
+      ),
+    );
+  }
+
+  final String username;
+  final String? displayName;
+  final String? password;
+  final bool? createRecoveryLink;
+  final Explicit<String>? expiresAt;
+  final List<String>? groupIds;
+
+  JsonMap toJson() => {
+    'username': username,
+    'displayName': ?displayName,
+    'password': ?password,
+    'createRecoveryLink': ?createRecoveryLink,
+    if (expiresAt case final field?) 'expiresAt': field.value,
+    'groupIds': ?groupIds,
+  };
 }
 
 abstract final class HardwareAcceleration {
@@ -5332,7 +5403,10 @@ final class AdminUser {
     required this.playback,
     required this.library,
     required this.sharing,
+    required this.hasPassword,
     required this.createdAt,
+    required this.disabledAt,
+    required this.expiresAt,
     required this.lastSeenAt,
     required this.presence,
     required this.passkeys,
@@ -5356,7 +5430,10 @@ final class AdminUser {
       playback: readNullable(fields['playback'], PlaybackPreferences.fromJson),
       library: LibraryPreferences.fromJson(fields['library']),
       sharing: ProfileSharing.fromJson(fields['sharing']),
+      hasPassword: fields['hasPassword'] as bool,
       createdAt: fields['createdAt'] as String,
+      disabledAt: fields['disabledAt'] as String?,
+      expiresAt: fields['expiresAt'] as String?,
       lastSeenAt: fields['lastSeenAt'] as String?,
       presence: fields['presence'] as String,
       passkeys: fields['passkeys'] as int,
@@ -5378,7 +5455,10 @@ final class AdminUser {
   final PlaybackPreferences? playback;
   final LibraryPreferences library;
   final ProfileSharing sharing;
+  final bool hasPassword;
   final String createdAt;
+  final String? disabledAt;
+  final String? expiresAt;
   final String? lastSeenAt;
   final String presence;
   final int passkeys;
@@ -5399,7 +5479,10 @@ final class AdminUser {
     'playback': playback?.toJson(),
     'library': library.toJson(),
     'sharing': sharing.toJson(),
+    'hasPassword': hasPassword,
     'createdAt': createdAt,
+    'disabledAt': disabledAt,
+    'expiresAt': expiresAt,
     'lastSeenAt': lastSeenAt,
     'presence': presence,
     'passkeys': passkeys,
@@ -5469,6 +5552,33 @@ final class AdminUserAccessGroup {
   JsonMap toJson() => {'id': id, 'name': name, 'source': source};
 }
 
+final class AdminUserStatusInput {
+  const AdminUserStatusInput({
+    required this.id,
+    required this.disabled,
+    this.expiresAt,
+  });
+
+  factory AdminUserStatusInput.fromJson(Object? json) {
+    final fields = json as JsonMap;
+    return AdminUserStatusInput(
+      id: fields['id'] as String,
+      disabled: fields['disabled'] as bool,
+      expiresAt: readExplicit(fields, 'expiresAt', (value) => value as String),
+    );
+  }
+
+  final String id;
+  final bool disabled;
+  final Explicit<String>? expiresAt;
+
+  JsonMap toJson() => {
+    'id': id,
+    'disabled': disabled,
+    if (expiresAt case final field?) 'expiresAt': field.value,
+  };
+}
+
 final class ApiToken {
   const ApiToken({
     required this.id,
@@ -5516,6 +5626,7 @@ final class User {
     required this.playback,
     required this.library,
     required this.sharing,
+    required this.hasPassword,
   });
 
   factory User.fromJson(Object? json) {
@@ -5531,6 +5642,7 @@ final class User {
       playback: readNullable(fields['playback'], PlaybackPreferences.fromJson),
       library: LibraryPreferences.fromJson(fields['library']),
       sharing: ProfileSharing.fromJson(fields['sharing']),
+      hasPassword: fields['hasPassword'] as bool,
     );
   }
 
@@ -5544,6 +5656,7 @@ final class User {
   final PlaybackPreferences? playback;
   final LibraryPreferences library;
   final ProfileSharing sharing;
+  final bool hasPassword;
 
   JsonMap toJson() => {
     'id': id,
@@ -5556,6 +5669,7 @@ final class User {
     'playback': playback?.toJson(),
     'library': library.toJson(),
     'sharing': sharing.toJson(),
+    'hasPassword': hasPassword,
   };
 }
 
@@ -5574,6 +5688,46 @@ final class AppSession {
   final User user;
 
   JsonMap toJson() => {'token': token, 'user': user.toJson()};
+}
+
+final class CreatedRecoveryLink {
+  const CreatedRecoveryLink({required this.url, required this.expiresAt});
+
+  factory CreatedRecoveryLink.fromJson(Object? json) {
+    final fields = json as JsonMap;
+    return CreatedRecoveryLink(
+      url: fields['url'] as String,
+      expiresAt: fields['expiresAt'] as String,
+    );
+  }
+
+  final String url;
+  final String expiresAt;
+
+  JsonMap toJson() => {'url': url, 'expiresAt': expiresAt};
+}
+
+final class CreatedAdminUser {
+  const CreatedAdminUser({required this.user, required this.recoveryLink});
+
+  factory CreatedAdminUser.fromJson(Object? json) {
+    final fields = json as JsonMap;
+    return CreatedAdminUser(
+      user: AdminUser.fromJson(fields['user']),
+      recoveryLink: readNullable(
+        fields['recoveryLink'],
+        CreatedRecoveryLink.fromJson,
+      ),
+    );
+  }
+
+  final AdminUser user;
+  final CreatedRecoveryLink? recoveryLink;
+
+  JsonMap toJson() => {
+    'user': user.toJson(),
+    'recoveryLink': recoveryLink?.toJson(),
+  };
 }
 
 final class CreatedApiToken {
@@ -5699,6 +5853,8 @@ final class LoginBackdrop {
 final class AuthConfig {
   const AuthConfig({
     required this.setup,
+    required this.passwords,
+    required this.openRegistration,
     required this.passkeys,
     required this.passkeySignUp,
     required this.oidc,
@@ -5710,6 +5866,8 @@ final class AuthConfig {
     final fields = json as JsonMap;
     return AuthConfig(
       setup: readNullable(fields['setup'], AuthConfigSetup.fromJson),
+      passwords: fields['passwords'] as bool,
+      openRegistration: fields['openRegistration'] as bool,
       passkeys: fields['passkeys'] as bool,
       passkeySignUp: fields['passkeySignUp'] as bool,
       oidc: readNullable(fields['oidc'], AuthConfigOidc.fromJson),
@@ -5719,6 +5877,8 @@ final class AuthConfig {
   }
 
   final AuthConfigSetup? setup;
+  final bool passwords;
+  final bool openRegistration;
   final bool passkeys;
   final bool passkeySignUp;
   final AuthConfigOidc? oidc;
@@ -5727,6 +5887,8 @@ final class AuthConfig {
 
   JsonMap toJson() => {
     'setup': setup?.toJson(),
+    'passwords': passwords,
+    'openRegistration': openRegistration,
     'passkeys': passkeys,
     'passkeySignUp': passkeySignUp,
     'oidc': oidc?.toJson(),
@@ -9564,6 +9726,198 @@ final class Profile {
   };
 }
 
+final class RegistrationResponse {
+  const RegistrationResponse({
+    required this.id,
+    required this.rawId,
+    required this.type,
+    required this.clientExtensionResults,
+    this.authenticatorAttachment,
+    required this.response,
+  });
+
+  factory RegistrationResponse.fromJson(Object? json) {
+    final fields = json as JsonMap;
+    return RegistrationResponse(
+      id: fields['id'] as String,
+      rawId: fields['rawId'] as String,
+      type: fields['type'] as String,
+      clientExtensionResults: fields['clientExtensionResults'],
+      authenticatorAttachment: fields['authenticatorAttachment'] as String?,
+      response: RegistrationResponseResponse.fromJson(fields['response']),
+    );
+  }
+
+  final String id;
+  final String rawId;
+  final String type;
+  final Object? clientExtensionResults;
+  final String? authenticatorAttachment;
+  final RegistrationResponseResponse response;
+
+  JsonMap toJson() => {
+    'id': id,
+    'rawId': rawId,
+    'type': type,
+    'clientExtensionResults': clientExtensionResults,
+    'authenticatorAttachment': ?authenticatorAttachment,
+    'response': response.toJson(),
+  };
+}
+
+final class RegistrationResponseResponse {
+  const RegistrationResponseResponse({
+    required this.clientDataJSON,
+    required this.attestationObject,
+    this.authenticatorData,
+    this.transports,
+    this.publicKeyAlgorithm,
+    this.publicKey,
+  });
+
+  factory RegistrationResponseResponse.fromJson(Object? json) {
+    final fields = json as JsonMap;
+    return RegistrationResponseResponse(
+      clientDataJSON: fields['clientDataJSON'] as String,
+      attestationObject: fields['attestationObject'] as String,
+      authenticatorData: fields['authenticatorData'] as String?,
+      transports: readNullable(
+        fields['transports'],
+        (value) => readList(value, (value) => value as String),
+      ),
+      publicKeyAlgorithm: fields['publicKeyAlgorithm'] as int?,
+      publicKey: fields['publicKey'] as String?,
+    );
+  }
+
+  final String clientDataJSON;
+  final String attestationObject;
+  final String? authenticatorData;
+  final List<String>? transports;
+  final int? publicKeyAlgorithm;
+  final String? publicKey;
+
+  JsonMap toJson() => {
+    'clientDataJSON': clientDataJSON,
+    'attestationObject': attestationObject,
+    'authenticatorData': ?authenticatorData,
+    'transports': ?transports,
+    'publicKeyAlgorithm': ?publicKeyAlgorithm,
+    'publicKey': ?publicKey,
+  };
+}
+
+sealed class RecoveryCompleteInput {
+  const RecoveryCompleteInput();
+
+  factory RecoveryCompleteInput.fromJson(Object? json) {
+    final fields = json as JsonMap;
+    return switch (fields['method']) {
+      'set-password' => RecoveryCompleteInputSetPassword.fromJson(fields),
+      'add-passkey' => RecoveryCompleteInputAddPasskey.fromJson(fields),
+      final tag => throw FormatException(
+        'Unknown RecoveryCompleteInput tag',
+        tag,
+      ),
+    };
+  }
+
+  JsonMap toJson();
+}
+
+final class RecoveryCompleteInputSetPassword extends RecoveryCompleteInput {
+  const RecoveryCompleteInputSetPassword({
+    required this.token,
+    required this.password,
+  });
+
+  factory RecoveryCompleteInputSetPassword.fromJson(Object? json) {
+    final fields = json as JsonMap;
+    return RecoveryCompleteInputSetPassword(
+      token: fields['token'] as String,
+      password: fields['password'] as String,
+    );
+  }
+
+  final String token;
+  final String password;
+
+  @override
+  JsonMap toJson() => {
+    'method': 'set-password',
+    'token': token,
+    'password': password,
+  };
+}
+
+final class RecoveryCompleteInputAddPasskey extends RecoveryCompleteInput {
+  const RecoveryCompleteInputAddPasskey({
+    required this.token,
+    required this.challengeId,
+    required this.response,
+    this.name,
+  });
+
+  factory RecoveryCompleteInputAddPasskey.fromJson(Object? json) {
+    final fields = json as JsonMap;
+    return RecoveryCompleteInputAddPasskey(
+      token: fields['token'] as String,
+      challengeId: fields['challengeId'] as String,
+      response: RegistrationResponse.fromJson(fields['response']),
+      name: readExplicit(fields, 'name', (value) => value as String),
+    );
+  }
+
+  final String token;
+  final String challengeId;
+  final RegistrationResponse response;
+  final Explicit<String>? name;
+
+  @override
+  JsonMap toJson() => {
+    'method': 'add-passkey',
+    'token': token,
+    'challengeId': challengeId,
+    'response': response.toJson(),
+    if (name case final field?) 'name': field.value,
+  };
+}
+
+final class RecoveryInfo {
+  const RecoveryInfo({
+    required this.username,
+    required this.displayName,
+    required this.expiresAt,
+    required this.passwords,
+    required this.passkeys,
+  });
+
+  factory RecoveryInfo.fromJson(Object? json) {
+    final fields = json as JsonMap;
+    return RecoveryInfo(
+      username: fields['username'] as String,
+      displayName: fields['displayName'] as String?,
+      expiresAt: fields['expiresAt'] as String,
+      passwords: fields['passwords'] as bool,
+      passkeys: fields['passkeys'] as bool,
+    );
+  }
+
+  final String username;
+  final String? displayName;
+  final String expiresAt;
+  final bool passwords;
+  final bool passkeys;
+
+  JsonMap toJson() => {
+    'username': username,
+    'displayName': displayName,
+    'expiresAt': expiresAt,
+    'passwords': passwords,
+    'passkeys': passkeys,
+  };
+}
+
 abstract final class RefreshMode {
   static const missing = 'missing';
   static const unlocked = 'unlocked';
@@ -11239,20 +11593,30 @@ final class OidcSettingsInput {
 }
 
 final class AuthSettingsInput {
-  const AuthSettingsInput({required this.passkeys, required this.oidc});
+  const AuthSettingsInput({
+    required this.passwords,
+    required this.passkeys,
+    required this.oidc,
+  });
 
   factory AuthSettingsInput.fromJson(Object? json) {
     final fields = json as JsonMap;
     return AuthSettingsInput(
+      passwords: PasswordSettings.fromJson(fields['passwords']),
       passkeys: PasskeySettings.fromJson(fields['passkeys']),
       oidc: OidcSettingsInput.fromJson(fields['oidc']),
     );
   }
 
+  final PasswordSettings passwords;
   final PasskeySettings passkeys;
   final OidcSettingsInput oidc;
 
-  JsonMap toJson() => {'passkeys': passkeys.toJson(), 'oidc': oidc.toJson()};
+  JsonMap toJson() => {
+    'passwords': passwords.toJson(),
+    'passkeys': passkeys.toJson(),
+    'oidc': oidc.toJson(),
+  };
 }
 
 final class ApiTokenInput {
@@ -11356,87 +11720,6 @@ final class LibraryInput {
     'paths': paths,
     'metadataProvider': metadataProvider,
     'metadataLanguage': metadataLanguage,
-  };
-}
-
-final class RegistrationResponse {
-  const RegistrationResponse({
-    required this.id,
-    required this.rawId,
-    required this.type,
-    required this.clientExtensionResults,
-    this.authenticatorAttachment,
-    required this.response,
-  });
-
-  factory RegistrationResponse.fromJson(Object? json) {
-    final fields = json as JsonMap;
-    return RegistrationResponse(
-      id: fields['id'] as String,
-      rawId: fields['rawId'] as String,
-      type: fields['type'] as String,
-      clientExtensionResults: fields['clientExtensionResults'],
-      authenticatorAttachment: fields['authenticatorAttachment'] as String?,
-      response: RegistrationResponseResponse.fromJson(fields['response']),
-    );
-  }
-
-  final String id;
-  final String rawId;
-  final String type;
-  final Object? clientExtensionResults;
-  final String? authenticatorAttachment;
-  final RegistrationResponseResponse response;
-
-  JsonMap toJson() => {
-    'id': id,
-    'rawId': rawId,
-    'type': type,
-    'clientExtensionResults': clientExtensionResults,
-    'authenticatorAttachment': ?authenticatorAttachment,
-    'response': response.toJson(),
-  };
-}
-
-final class RegistrationResponseResponse {
-  const RegistrationResponseResponse({
-    required this.clientDataJSON,
-    required this.attestationObject,
-    this.authenticatorData,
-    this.transports,
-    this.publicKeyAlgorithm,
-    this.publicKey,
-  });
-
-  factory RegistrationResponseResponse.fromJson(Object? json) {
-    final fields = json as JsonMap;
-    return RegistrationResponseResponse(
-      clientDataJSON: fields['clientDataJSON'] as String,
-      attestationObject: fields['attestationObject'] as String,
-      authenticatorData: fields['authenticatorData'] as String?,
-      transports: readNullable(
-        fields['transports'],
-        (value) => readList(value, (value) => value as String),
-      ),
-      publicKeyAlgorithm: fields['publicKeyAlgorithm'] as int?,
-      publicKey: fields['publicKey'] as String?,
-    );
-  }
-
-  final String clientDataJSON;
-  final String attestationObject;
-  final String? authenticatorData;
-  final List<String>? transports;
-  final int? publicKeyAlgorithm;
-  final String? publicKey;
-
-  JsonMap toJson() => {
-    'clientDataJSON': clientDataJSON,
-    'attestationObject': attestationObject,
-    'authenticatorData': ?authenticatorData,
-    'transports': ?transports,
-    'publicKeyAlgorithm': ?publicKeyAlgorithm,
-    'publicKey': ?publicKey,
   };
 }
 
@@ -11740,6 +12023,146 @@ final class AuthUnlockSetupInput {
   JsonMap toJson() => {'token': token};
 }
 
+final class AuthSetupPasswordInput {
+  const AuthSetupPasswordInput({
+    required this.username,
+    required this.password,
+    this.token,
+  });
+
+  factory AuthSetupPasswordInput.fromJson(Object? json) {
+    final fields = json as JsonMap;
+    return AuthSetupPasswordInput(
+      username: fields['username'] as String,
+      password: fields['password'] as String,
+      token: fields['token'] as String?,
+    );
+  }
+
+  final String username;
+  final String password;
+  final String? token;
+
+  JsonMap toJson() => {
+    'username': username,
+    'password': password,
+    'token': ?token,
+  };
+}
+
+final class AuthPasswordSignInInput {
+  const AuthPasswordSignInInput({
+    required this.username,
+    required this.password,
+  });
+
+  factory AuthPasswordSignInInput.fromJson(Object? json) {
+    final fields = json as JsonMap;
+    return AuthPasswordSignInInput(
+      username: fields['username'] as String,
+      password: fields['password'] as String,
+    );
+  }
+
+  final String username;
+  final String password;
+
+  JsonMap toJson() => {'username': username, 'password': password};
+}
+
+final class AuthPasswordSignUpInput {
+  const AuthPasswordSignUpInput({
+    required this.username,
+    required this.password,
+    this.inviteToken,
+  });
+
+  factory AuthPasswordSignUpInput.fromJson(Object? json) {
+    final fields = json as JsonMap;
+    return AuthPasswordSignUpInput(
+      username: fields['username'] as String,
+      password: fields['password'] as String,
+      inviteToken: fields['inviteToken'] as String?,
+    );
+  }
+
+  final String username;
+  final String password;
+  final String? inviteToken;
+
+  JsonMap toJson() => {
+    'username': username,
+    'password': password,
+    'inviteToken': ?inviteToken,
+  };
+}
+
+final class AuthPasswordLinkOidcInput {
+  const AuthPasswordLinkOidcInput({
+    required this.username,
+    required this.password,
+  });
+
+  factory AuthPasswordLinkOidcInput.fromJson(Object? json) {
+    final fields = json as JsonMap;
+    return AuthPasswordLinkOidcInput(
+      username: fields['username'] as String,
+      password: fields['password'] as String,
+    );
+  }
+
+  final String username;
+  final String password;
+
+  JsonMap toJson() => {'username': username, 'password': password};
+}
+
+final class AuthPasswordLinkOidcOutput {
+  const AuthPasswordLinkOidcOutput({
+    required this.user,
+    required this.redirect,
+  });
+
+  factory AuthPasswordLinkOidcOutput.fromJson(Object? json) {
+    final fields = json as JsonMap;
+    return AuthPasswordLinkOidcOutput(
+      user: User.fromJson(fields['user']),
+      redirect: fields['redirect'] as String,
+    );
+  }
+
+  final User user;
+  final String redirect;
+
+  JsonMap toJson() => {'user': user.toJson(), 'redirect': redirect};
+}
+
+final class AuthRecoveryCheckInput {
+  const AuthRecoveryCheckInput({required this.token});
+
+  factory AuthRecoveryCheckInput.fromJson(Object? json) {
+    final fields = json as JsonMap;
+    return AuthRecoveryCheckInput(token: fields['token'] as String);
+  }
+
+  final String token;
+
+  JsonMap toJson() => {'token': token};
+}
+
+final class AuthRecoveryPasskeyOptionsInput {
+  const AuthRecoveryPasskeyOptionsInput({required this.token});
+
+  factory AuthRecoveryPasskeyOptionsInput.fromJson(Object? json) {
+    final fields = json as JsonMap;
+    return AuthRecoveryPasskeyOptionsInput(token: fields['token'] as String);
+  }
+
+  final String token;
+
+  JsonMap toJson() => {'token': token};
+}
+
 final class AuthInviteCheckInput {
   const AuthInviteCheckInput({required this.token});
 
@@ -11985,6 +12408,29 @@ final class AccountPasskeysRenameInput {
   final String? name;
 
   JsonMap toJson() => {'name': name};
+}
+
+final class AccountPasswordSetInput {
+  const AccountPasswordSetInput({
+    this.currentPassword,
+    required this.newPassword,
+  });
+
+  factory AccountPasswordSetInput.fromJson(Object? json) {
+    final fields = json as JsonMap;
+    return AccountPasswordSetInput(
+      currentPassword: fields['currentPassword'] as String?,
+      newPassword: fields['newPassword'] as String,
+    );
+  }
+
+  final String? currentPassword;
+  final String newPassword;
+
+  JsonMap toJson() => {
+    'currentPassword': ?currentPassword,
+    'newPassword': newPassword,
+  };
 }
 
 final class AccountApiTokensUpdateInput {
@@ -13499,6 +13945,26 @@ final class AdminJobsUpdateConcurrencyInput {
   final Map<String, int> concurrency;
 
   JsonMap toJson() => {'concurrency': concurrency};
+}
+
+final class AdminUsersSetStatusInput {
+  const AdminUsersSetStatusInput({required this.disabled, this.expiresAt});
+
+  factory AdminUsersSetStatusInput.fromJson(Object? json) {
+    final fields = json as JsonMap;
+    return AdminUsersSetStatusInput(
+      disabled: fields['disabled'] as bool,
+      expiresAt: readExplicit(fields, 'expiresAt', (value) => value as String),
+    );
+  }
+
+  final bool disabled;
+  final Explicit<String>? expiresAt;
+
+  JsonMap toJson() => {
+    'disabled': disabled,
+    if (expiresAt case final field?) 'expiresAt': field.value,
+  };
 }
 
 final class AdminUsersSetRoleInput {
