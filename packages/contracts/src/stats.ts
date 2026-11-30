@@ -45,9 +45,31 @@ export const TimeZone = t
   .regex(/^[A-Za-z0-9_+\-/]+$/, "Use an IANA time zone like Europe/Berlin.")
   .refine(isTimeZone, "Use an IANA time zone like Europe/Berlin.")
 
+const ISO_DAY_PATTERN = /^\d{4}-\d{2}-\d{2}$/
+
+function isCalendarDay(value: string): boolean {
+  if (!ISO_DAY_PATTERN.test(value)) return false
+  const [year = 0, month = 0, day = 0] = value.split("-").map(Number)
+  const date = new Date(Date.UTC(year, month - 1, day))
+  return (
+    date.getUTCFullYear() === year &&
+    date.getUTCMonth() === month - 1 &&
+    date.getUTCDate() === day
+  )
+}
+
+/** A calendar day like `2024-01-31`, in the requested time zone. */
+export const StatsDay = t
+  .string()
+  .refine(isCalendarDay, "Use a date like 2024-01-31.")
+
 export const StatsInput = t.object({
   range: StatsRange.$default("30d"),
   timeZone: TimeZone.$default("UTC"),
+  /** Optional inclusive start day (YYYY-MM-DD in `timeZone`), overriding `range`. */
+  from: StatsDay.optional(),
+  /** Optional inclusive end day (YYYY-MM-DD in `timeZone`), defaulting to today. */
+  to: StatsDay.optional(),
 })
 export type StatsInput = t.infer<typeof StatsInput>
 
@@ -67,6 +89,10 @@ export type StatsUnit = t.infer<typeof StatsUnit>
 
 export const WatchTotals = t.object({
   watchSeconds: t.number(),
+  /** Time spent watching movies. */
+  movieWatchSeconds: t.number(),
+  /** Time spent watching shows. */
+  showWatchSeconds: t.number(),
   plays: t.number().int(),
   /** Movies played to the end. */
   movies: t.number().int(),
@@ -132,6 +158,10 @@ export const WatchStats = t.object({
    * Removed titles drop out.
    */
   titles: t.array(TitleStat),
+  /** Consecutive days with a play running up to today or yesterday. */
+  currentStreak: t.number().int(),
+  /** Longest consecutive run of play days within the requested period. */
+  longestStreak: t.number().int(),
 })
 export type WatchStats = t.infer<typeof WatchStats>
 
@@ -293,6 +323,10 @@ export const LibraryStats = t.object({
   /** By name. */
   /** Largest first. */
   libraries: t.array(LibraryShare),
+  /** Visible titles the viewer has finished watching. */
+  watchedTitles: t.number().int(),
+  /** Percentage (0–100) of visible titles the viewer has finished. */
+  watchedPercent: t.number().min(0).max(100),
 })
 export type LibraryStats = t.infer<typeof LibraryStats>
 
@@ -306,8 +340,21 @@ export const ServerStats = WatchStats.extend({
   users: t.array(UserStat),
   /** Browsers and apps, most plays first. */
   clients: t.array(NamedCount),
+  /** Stream quality tiers (`original` or preset ids), most plays first. */
+  qualities: t.array(NamedCount),
 })
 export type ServerStats = t.infer<typeof ServerStats>
+
+/** How the server played one user's sessions, for admin drill-down. */
+export const UserPlaybackStats = t.object({
+  user: ProfileUser,
+  range: StatsRange,
+  methods: t.array(MethodStat),
+  transcoding: TranscodingStats,
+  clients: t.array(NamedCount),
+  qualities: t.array(NamedCount),
+})
+export type UserPlaybackStats = t.infer<typeof UserPlaybackStats>
 
 /**
  * A video encoder of ffmpeg's, named for people. Product and format names,
@@ -586,3 +633,154 @@ export const Leaderboard = t.object({
   sharing: t.boolean(),
 })
 export type Leaderboard = t.infer<typeof Leaderboard>
+
+/** How much of a watch session's timestamp is known. */
+export const PLAY_PRECISIONS = ["time", "day", "none"] as const
+export const PlayPrecision = t.enum(PLAY_PRECISIONS)
+export type PlayPrecision = t.infer<typeof PlayPrecision>
+
+/** One individual sitting in a user's chronological watch history. */
+export const WatchHistoryEntry = t.object({
+  id: t.uuid(),
+  /** Null when the title was removed from its library. */
+  title: TitleSummary.nullable(),
+  /** Null when the file was removed from its library. */
+  item: MediaItem.nullable(),
+  startedAt: t.date(),
+  endedAt: t.date().nullable(),
+  watchedSeconds: t.number(),
+  completed: t.boolean(),
+  marked: t.boolean(),
+  precision: PlayPrecision,
+  client: t.string().nullable(),
+  method: PlaybackMethod,
+  quality: PlaybackQuality.nullable(),
+})
+export type WatchHistoryEntry = t.infer<typeof WatchHistoryEntry>
+
+/** A page of chronological watch history entries, newest first. */
+export const WatchHistoryPage = t.object({
+  entries: t.array(WatchHistoryEntry),
+  total: t.number().int(),
+  limit: t.number().int(),
+  offset: t.number().int(),
+})
+export type WatchHistoryPage = t.infer<typeof WatchHistoryPage>
+
+/** Edit a session's watched timestamp or timestamp precision. */
+export const UpdateHistoryEntryInput = t.object({
+  id: t.uuid(),
+  startedAt: t.date().optional(),
+  precision: PlayPrecision.optional(),
+})
+export type UpdateHistoryEntryInput = t.infer<typeof UpdateHistoryEntryInput>
+
+/** One playback session of a specific media item. */
+export const ItemHistoryEntry = t.object({
+  id: t.uuid(),
+  startedAt: t.date(),
+  endedAt: t.date().nullable(),
+  watchedSeconds: t.number(),
+  completed: t.boolean(),
+  marked: t.boolean(),
+  precision: PlayPrecision,
+  client: t.string().nullable(),
+  method: PlaybackMethod,
+  quality: PlaybackQuality.nullable(),
+})
+export type ItemHistoryEntry = t.infer<typeof ItemHistoryEntry>
+
+/** The viewer's play count and individual sessions for one media item. */
+export const ItemHistory = t.object({
+  playCount: t.number().int(),
+  lastPlayedAt: t.date().nullable(),
+  entries: t.array(ItemHistoryEntry),
+})
+export type ItemHistory = t.infer<typeof ItemHistory>
+
+/**
+ * Server-wide thresholds for marking files watched, saving resume points,
+ * counting plays in statistics, and ageing untouched items out of Home rows.
+ */
+export const PlaybackRules = t.object({
+  /** Percent of runtime (50–99) past which a file counts as watched. */
+  watchedPercent: t
+    .number()
+    .int("Use a whole number.")
+    .min(50, "Use 50 to 99.")
+    .max(99, "Use 50 to 99."),
+  /** Seconds (5–600) played before a resume point is saved. */
+  resumeMinSeconds: t
+    .number()
+    .int("Use a whole number.")
+    .min(5, "Use 5 to 600.")
+    .max(600, "Use 5 to 600."),
+  /** Seconds (10–600) played before a session counts as a play in statistics. */
+  playMinSeconds: t
+    .number()
+    .int("Use a whole number.")
+    .min(10, "Use 10 to 600.")
+    .max(600, "Use 10 to 600."),
+  /** Days (1–3650) before untouched items leave Continue Watching, or null for unlimited. */
+  continueWatchingCutoffDays: t
+    .number()
+    .int("Use a whole number.")
+    .min(1, "Use 1 to 3650.")
+    .max(3650, "Use 1 to 3650.")
+    .nullable(),
+  /** Days (1–3650) before untouched shows leave Next Up, or null for unlimited. */
+  nextUpCutoffDays: t
+    .number()
+    .int("Use a whole number.")
+    .min(1, "Use 1 to 3650.")
+    .max(3650, "Use 1 to 3650.")
+    .nullable(),
+})
+export type PlaybackRules = t.infer<typeof PlaybackRules>
+
+export const DEFAULT_PLAYBACK_RULES: PlaybackRules = {
+  watchedPercent: 92,
+  resumeMinSeconds: 30,
+  playMinSeconds: 60,
+  continueWatchingCutoffDays: null,
+  nextUpCutoffDays: null,
+}
+
+export const HISTORY_EXPORT_FORMATS = ["json", "csv"] as const
+export const HistoryExportFormat = t.enum(HISTORY_EXPORT_FORMATS)
+export type HistoryExportFormat = t.infer<typeof HistoryExportFormat>
+
+export const HistoryExportResponse = t.object({
+  format: HistoryExportFormat,
+  filename: t.string(),
+  mimeType: t.string(),
+  content: t.string(),
+  count: t.number().int(),
+})
+export type HistoryExportResponse = t.infer<typeof HistoryExportResponse>
+
+export const HISTORY_IMPORT_FORMATS = [
+  "auto",
+  "matinee",
+  "jellyfin",
+  "trakt",
+] as const
+export const HistoryImportFormat = t.enum(HISTORY_IMPORT_FORMATS)
+export type HistoryImportFormat = t.infer<typeof HistoryImportFormat>
+
+export const HistoryImportInput = t.object({
+  data: t
+    .string()
+    .min(1, "Choose an export file to import.")
+    .max(25 * 1024 * 1024, "Pick a file under 25 MB."),
+  format: HistoryImportFormat.$default("auto"),
+})
+export type HistoryImportInput = t.infer<typeof HistoryImportInput>
+
+export const HistoryImportResult = t.object({
+  matched: t.number().int(),
+  imported: t.number().int(),
+  skipped: t.number().int(),
+  unmatched: t.array(t.string()),
+})
+export type HistoryImportResult = t.infer<typeof HistoryImportResult>

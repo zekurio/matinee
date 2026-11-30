@@ -14,7 +14,7 @@ export default defineMessages("settings", {
   "settings.section.account.description":
     "Profile, passkeys, single sign-on, sessions, and API tokens",
   "settings.section.account.keywords":
-    "Profile, Display name, Picture, Favorites, Statistics, Share, Privacy, Passkeys, Security key, Sign-in methods, Single sign-on, Linked accounts, OIDC, Sessions, Devices, Sign out, API tokens, Tokens",
+    "Profile, Display name, Picture, Favorites, Statistics, Share, Privacy, Watch history, Export, Import, Jellyfin, Trakt, Passkeys, Security key, Sign-in methods, Single sign-on, Linked accounts, OIDC, Sessions, Devices, Sign out, API tokens, Tokens",
   "settings.section.appearance.label": "Appearance",
   "settings.section.appearance.description":
     "Language, color scheme, and themes",
@@ -58,6 +58,11 @@ export default defineMessages("settings", {
   "settings.section.trickplay.description": "Thumbnails on the seek bar",
   "settings.section.trickplay.keywords":
     "Seek bar, Scrubbing, Preview thumbnails, Thumbnails, Keyframes, Interval",
+  "settings.section.playbackRules.label": "Playback rules",
+  "settings.section.playbackRules.description":
+    "Watched, resume, and shelf staleness thresholds",
+  "settings.section.playbackRules.keywords":
+    "Watched, Threshold, Resume, Play minimum, Continue watching, Next up, Cutoff, Staleness, Rewatch",
   "settings.section.network.label": "Network",
   "settings.section.network.description":
     "Local networks, proxies, and upload speed",

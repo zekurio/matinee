@@ -23,6 +23,7 @@ class ContractApi {
       media = MediaApi._(transport),
       downloads = DownloadsApi._(transport),
       playback = PlaybackApi._(transport),
+      watched = WatchedApi._(transport),
       party = PartyApi._(transport),
       home = HomeApi._(transport),
       favorites = FavoritesApi._(transport),
@@ -44,6 +45,7 @@ class ContractApi {
   final MediaApi media;
   final DownloadsApi downloads;
   final PlaybackApi playback;
+  final WatchedApi watched;
   final PartyApi party;
   final HomeApi home;
   final FavoritesApi favorites;
@@ -1990,6 +1992,28 @@ final class PlaybackApi {
   }
 }
 
+final class WatchedApi {
+  WatchedApi._(this._transport);
+
+  final ApiTransport _transport;
+
+  /// The account needs the `watchState.update` permission, and so does an API token.
+  /// `POST /watched/rewatch`
+  Future<ItemHistoryEntry> logRewatch({
+    required String mediaItemId,
+    String? at,
+  }) {
+    final input = WatchedLogRewatchInput(mediaItemId: mediaItemId, at: at);
+    final body = JsonBody(input.toJson());
+    return _transport.call(
+      'POST',
+      ['watched', 'rewatch'],
+      ItemHistoryEntry.fromJson,
+      body: body,
+    );
+  }
+}
+
 final class PartyApi {
   PartyApi._(ApiTransport transport)
     : _transport = transport,
@@ -2247,12 +2271,14 @@ final class ProfilesApi {
     String username, {
     String? range,
     String? timeZone,
+    String? from,
+    String? to,
   }) {
     return _transport.call(
       'GET',
       ['profiles', username, 'stats'],
       (value) => readNullable(value, WatchStats.fromJson),
-      query: {'range': ?range, 'timeZone': ?timeZone},
+      query: {'range': ?range, 'timeZone': ?timeZone, 'from': ?from, 'to': ?to},
     );
   }
 
@@ -2277,6 +2303,87 @@ final class ProfilesApi {
       query: {'limit': ?limit?.toString()},
     );
   }
+
+  /// The account needs the `profile.read` permission, and so does an API token.
+  /// `GET /profiles/{username}/history`
+  Future<WatchHistoryPage?> history(
+    String username, {
+    int? limit,
+    int? offset,
+    bool? includeMarked,
+  }) {
+    return _transport.call(
+      'GET',
+      ['profiles', username, 'history'],
+      (value) => readNullable(value, WatchHistoryPage.fromJson),
+      query: {
+        'limit': ?limit?.toString(),
+        'offset': ?offset?.toString(),
+        'includeMarked': ?includeMarked?.toString(),
+      },
+    );
+  }
+
+  /// The account needs the `watchState.update` permission, and so does an API token.
+  /// `PATCH /account/history/{id}`
+  Future<WatchHistoryEntry> updateHistoryEntry(
+    String id, {
+    String? startedAt,
+    String? precision,
+  }) {
+    final input = ProfilesUpdateHistoryEntryInput(
+      startedAt: startedAt,
+      precision: precision,
+    );
+    final body = JsonBody(input.toJson());
+    return _transport.call(
+      'PATCH',
+      ['account', 'history', id],
+      WatchHistoryEntry.fromJson,
+      body: body,
+    );
+  }
+
+  /// The account needs the `watchState.update` permission, and so does an API token.
+  /// `DELETE /account/history/{id}`
+  Future<void> deleteHistoryEntry(String id) {
+    return _transport.send('DELETE', ['account', 'history', id]);
+  }
+
+  /// The account needs the `watchState.read` permission, and so does an API token.
+  /// `GET /media/{mediaItemId}/history`
+  Future<ItemHistory> itemHistory(String mediaItemId) {
+    return _transport.call('GET', [
+      'media',
+      mediaItemId,
+      'history',
+    ], ItemHistory.fromJson);
+  }
+
+  /// The account needs the `watchState.read` permission, and so does an API token.
+  /// `GET /account/history/export`
+  Future<HistoryExportResponse> exportHistory({String? format}) {
+    return _transport.call(
+      'GET',
+      ['account', 'history', 'export'],
+      HistoryExportResponse.fromJson,
+      query: {'format': ?format},
+    );
+  }
+
+  /// The account needs the `watchState.update` permission, and so does an API token.
+  /// `POST /account/history/import`
+  Future<HistoryImportResult> importHistory(
+    HistoryImportInput historyImportInput,
+  ) {
+    final body = JsonBody(historyImportInput.toJson());
+    return _transport.call(
+      'POST',
+      ['account', 'history', 'import'],
+      HistoryImportResult.fromJson,
+      body: body,
+    );
+  }
 }
 
 final class StatsApi {
@@ -2286,12 +2393,34 @@ final class StatsApi {
 
   /// The account needs the `serverStats.read` permission, and so does an API token.
   /// `GET /stats`
-  Future<ServerStats> server({String? range, String? timeZone}) {
+  Future<ServerStats> server({
+    String? range,
+    String? timeZone,
+    String? from,
+    String? to,
+  }) {
     return _transport.call(
       'GET',
       ['stats'],
       ServerStats.fromJson,
-      query: {'range': ?range, 'timeZone': ?timeZone},
+      query: {'range': ?range, 'timeZone': ?timeZone, 'from': ?from, 'to': ?to},
+    );
+  }
+
+  /// The account needs the `serverStats.read` permission, and so does an API token.
+  /// `GET /stats/users/{username}`
+  Future<UserPlaybackStats> userPlayback(
+    String username, {
+    String? range,
+    String? timeZone,
+    String? from,
+    String? to,
+  }) {
+    return _transport.call(
+      'GET',
+      ['stats', 'users', username],
+      UserPlaybackStats.fromJson,
+      query: {'range': ?range, 'timeZone': ?timeZone, 'from': ?from, 'to': ?to},
     );
   }
 
@@ -2303,23 +2432,33 @@ final class StatsApi {
 
   /// The account needs the `stats.read` permission, and so does an API token.
   /// `GET /stats/library`
-  Future<LibraryStats> library({String? range, String? timeZone}) {
+  Future<LibraryStats> library({
+    String? range,
+    String? timeZone,
+    String? from,
+    String? to,
+  }) {
     return _transport.call(
       'GET',
       ['stats', 'library'],
       LibraryStats.fromJson,
-      query: {'range': ?range, 'timeZone': ?timeZone},
+      query: {'range': ?range, 'timeZone': ?timeZone, 'from': ?from, 'to': ?to},
     );
   }
 
   /// The account needs the `stats.read` permission, and so does an API token.
   /// `GET /stats/leaderboard`
-  Future<Leaderboard> leaderboard({String? range, String? timeZone}) {
+  Future<Leaderboard> leaderboard({
+    String? range,
+    String? timeZone,
+    String? from,
+    String? to,
+  }) {
     return _transport.call(
       'GET',
       ['stats', 'leaderboard'],
       Leaderboard.fromJson,
-      query: {'range': ?range, 'timeZone': ?timeZone},
+      query: {'range': ?range, 'timeZone': ?timeZone, 'from': ?from, 'to': ?to},
     );
   }
 }
@@ -2329,6 +2468,7 @@ final class AdminApi {
     : _transport = transport,
       requests = AdminRequestsApi._(transport),
       fulfilment = AdminFulfilmentApi._(transport),
+      playbackRules = AdminPlaybackRulesApi._(transport),
       auth = AdminAuthApi._(transport),
       branding = AdminBrandingApi._(transport),
       groups = AdminGroupsApi._(transport),
@@ -2343,6 +2483,7 @@ final class AdminApi {
   final ApiTransport _transport;
   final AdminRequestsApi requests;
   final AdminFulfilmentApi fulfilment;
+  final AdminPlaybackRulesApi playbackRules;
   final AdminAuthApi auth;
   final AdminBrandingApi branding;
   final AdminGroupsApi groups;
@@ -2735,6 +2876,33 @@ final class AdminFulfilmentApi {
       ['admin', 'fulfilment', 'keywords'],
       (value) => readList(value, FulfilmentKeyword.fromJson),
       query: {'query': query},
+    );
+  }
+}
+
+final class AdminPlaybackRulesApi {
+  AdminPlaybackRulesApi._(this._transport);
+
+  final ApiTransport _transport;
+
+  /// The account needs the `serverSettings.read` permission, and so does an API token.
+  /// `GET /admin/playback-rules`
+  Future<PlaybackRules> get() {
+    return _transport.call('GET', [
+      'admin',
+      'playback-rules',
+    ], PlaybackRules.fromJson);
+  }
+
+  /// The account needs the `serverSettings.update` permission, and so does an API token.
+  /// `PUT /admin/playback-rules`
+  Future<PlaybackRules> update(PlaybackRules playbackRules) {
+    final body = JsonBody(playbackRules.toJson());
+    return _transport.call(
+      'PUT',
+      ['admin', 'playback-rules'],
+      PlaybackRules.fromJson,
+      body: body,
     );
   }
 }

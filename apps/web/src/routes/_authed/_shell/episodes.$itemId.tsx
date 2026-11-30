@@ -22,6 +22,7 @@ import {
 } from "@/components/title/episode-groups"
 import { extraRoleLabel } from "@/components/title/extras-rail"
 import { FilePicker } from "@/components/title/file-picker"
+import { ItemHistoryBar } from "@/components/title/item-history"
 import { MediaInfo } from "@/components/title/media-info"
 import { railStart } from "@/components/title/rail-start"
 import { Score } from "@/components/title/score"
@@ -51,6 +52,7 @@ import { formatDate, formatRuntime, parseDay } from "@/lib/format"
 import {
   art,
   frame,
+  isResuming,
   itemLabel,
   landscapeSources,
   present,
@@ -245,7 +247,9 @@ function EpisodeParent(props: { item: MediaItem }) {
 function EpisodeHeader(props: { item: MediaItem }) {
   const label = () => itemLabel(props.item)
   const marked = useItemWatched(() => props.item)
-  const resume = () => props.item.progress !== null && !marked.on()
+  const resume = () =>
+    marked.on() === (props.item.progress?.completed ?? false) &&
+    isResuming(props.item)
   const facts = () => {
     const { episode, durationSeconds } = props.item
     const runtime = formatRuntime(
@@ -305,7 +309,7 @@ function EpisodeHeader(props: { item: MediaItem }) {
         <Thumb
           sources={landscapeSources(props.item, "large")}
           toneKey={label().showKey}
-          progress={progressRatio(props.item)}
+          progress={resume() ? progressRatio(props.item) : null}
           watched={marked.on()}
           hover={false}
           class="w-full rounded-lg shadow-2xl shadow-black/60"
@@ -379,6 +383,7 @@ function EpisodeHeader(props: { item: MediaItem }) {
       </div>
 
       <div class={heroBody}>
+        <ItemHistoryBar item={props.item} label={label().title} />
         <MediaInfo item={props.item} />
         <Show when={versions().length > 1}>
           <FilePicker

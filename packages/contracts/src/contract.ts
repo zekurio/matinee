@@ -12,11 +12,13 @@ import {
 } from "./contract-library"
 import { partyContract } from "./contract-party"
 import {
+  adminPlaybackRulesContract,
   favoritesContract,
   homeContract,
   playbackContract,
   profilesContract,
   statsContract,
+  watchedContract,
 } from "./contract-watching"
 import { discoverContract } from "./discover"
 import { adminFulfilmentContract } from "./fulfilment"
@@ -45,6 +47,7 @@ export const contract = {
   media: mediaContract,
   downloads: downloadsContract,
   playback: playbackContract,
+  watched: watchedContract,
   party: partyContract,
   home: homeContract,
   favorites: favoritesContract,
@@ -54,6 +57,7 @@ export const contract = {
     ...adminContract,
     requests: adminRequestsContract,
     fulfilment: adminFulfilmentContract,
+    playbackRules: adminPlaybackRulesContract,
   },
 }
 

@@ -3,7 +3,6 @@ import {
   type Leaderboard,
   LeaderboardMetric,
   type StatsInput,
-  type StatsRange,
   UserRole,
 } from "@matinee/contracts"
 import { t } from "@matinee/contracts/schema"
@@ -12,8 +11,16 @@ import { type SQL, sql } from "drizzle-orm"
 
 import { avatarUrl } from "../auth/avatar-url"
 import { db } from "../db"
-import { dated, knownZone, rangeFirstDay, sinceStart } from "./range"
-import { isPlay } from "./sql"
+import { playbackRules } from "../media/playback-rules"
+import {
+  dated,
+  type DateWindow,
+  knownZone,
+  rangeFirstDay,
+  rangeLastDay,
+  timeWindow,
+} from "./range"
+import { isPlayFor } from "./sql"
 
 // Places shown per board. The viewer comes after when they rank lower,
 // with the places just above and below them.
@@ -46,9 +53,12 @@ export async function leaderboard(
   input: StatsInput,
   viewer: { id: string; shareStats: boolean },
 ): Promise<Leaderboard> {
-  const zone = await knownZone(input.timeZone)
+  const [zone, rules] = await Promise.all([
+    knownZone(input.timeZone),
+    playbackRules(),
+  ])
   const result = await db.execute(
-    leaderboardQuery(input.range, zone, viewer.id),
+    leaderboardQuery(input, zone, viewer.id, rules.playMinSeconds),
   )
   const rows = Rows.parse(result.rows)
   return {
@@ -88,14 +98,17 @@ export async function leaderboard(
  * place wherever it is, between its neighbors.
  */
 function leaderboardQuery(
-  range: StatsRange,
+  window: DateWindow,
   zone: string,
   viewerId: string,
+  playMinSeconds: number,
 ): SQL {
   const s = playbackSession
-  // A play without a day belongs to no range but all time, and to no streak.
-  const since = sinceStart(s.startedAt, range, zone)
-  const firstDay = rangeFirstDay(range, zone)
+  const play = isPlayFor(playMinSeconds)
+  // A play without a day belongs to no bounded window, only all time, and to no streak.
+  const bounds = timeWindow(s.startedAt, window, zone)
+  const firstDay = rangeFirstDay(window, zone)
+  const lastDay = rangeLastDay(window)
   return sql`
     with participants as (
       select ${user.id} as id from ${user}
@@ -104,19 +117,19 @@ function leaderboardQuery(
     totals as (
       select ${s.userId} as user_id,
         sum(${s.watchedSeconds}) as watch_time,
-        count(*) filter (where ${isPlay}) as plays,
+        count(*) filter (where ${play}) as plays,
         count(distinct ${s.titleId}) filter (where ${s.completed} and ${s.titleKind} = 'movie') as movies,
         count(distinct ${s.mediaItemId}) filter (where ${s.completed} and ${s.titleKind} = 'show') as episodes
       from ${s}
       where ${s.userId} in (select id from participants)
-        ${since ? sql`and ${since} and ${dated}` : sql.empty()}
+        ${bounds ? sql`and ${bounds} and ${dated}` : sql.empty()}
       group by ${s.userId}
     ),
     days as (
       select distinct ${s.userId} as user_id,
         (${s.startedAt} at time zone ${zone})::date as day
       from ${s}
-      where ${s.userId} in (select id from participants) and ${isPlay}
+      where ${s.userId} in (select id from participants) and ${play}
         and ${dated}
     ),
     -- Consecutive days share day - row_number, which names their run.
@@ -136,9 +149,9 @@ function leaderboardQuery(
         max(length) filter (
           where last_day >= (now() at time zone ${zone})::date - 1
         ) as current_streak,
-        -- Only the days inside the range count toward the longest.
-        max(last_day - greatest(first_day, ${firstDay}) + 1) filter (
-          where last_day >= ${firstDay}
+        -- Only the days inside the window count toward the longest.
+        max(least(last_day, ${lastDay}) - greatest(first_day, ${firstDay}) + 1) filter (
+          where last_day >= ${firstDay} and first_day <= ${lastDay}
         ) as longest_streak
       from runs
       group by user_id

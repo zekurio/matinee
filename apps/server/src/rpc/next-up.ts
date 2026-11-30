@@ -19,6 +19,10 @@ export type NextUpCursor = {
 export type NextUpCandidate = NextUpCursor & {
   /** `true` completed, `false` in progress, `null` unstarted. */
   completed: boolean | null
+  /** True when a completed file has an active mid-rewatch position (Continue Watching owns it). */
+  rewatching?: boolean
+  /** When this file was last completed, used to advance Next Up during rewatches. */
+  completedAt?: Date | null
 }
 
 /** Folder depth of a relative path, matching SQL `episodeOrder` depth. */
@@ -50,77 +54,116 @@ type Resolution =
   | { status: "in-progress" }
   | { status: "all-watched" }
 
+type EpisodeState = {
+  completed: boolean
+  inProgress: boolean
+  lastCompletedAt: Date | null
+}
+
 /**
  * Resolve the next-up candidate from a complete prefix of episodes (every
  * version of every numbered episode in `candidates` must be present).
  *
- * Skips sibling versions of `lastFinished` and any episode where at least one
- * version is completed. Stops at the first non-completed episode: returns
- * `"in-progress"` if any version of it is started (so Continue Watching owns
- * it), or `"found"` with its first file otherwise.
+ * Skips sibling versions of `lastFinished` and any episode considered finished.
+ * When `rewatchAfter` is set (the show is being rewatched after finishing an
+ * episode at `rewatchAfter`), a subsequent completed episode counts as finished
+ * only if it was completed at or after `rewatchAfter`; an older completion is
+ * surfaced again as the next rewatch episode unless actively mid-rewatch.
  */
 function resolveNextUp(
   lastFinished: NextUpCursor,
   candidates: readonly NextUpCandidate[],
   showSpecials: boolean,
+  rewatchAfter?: Date,
 ): Resolution {
   const shown = showSpecials
     ? candidates
     : candidates.filter((candidate) => candidate.seasonNumber !== 0)
 
-  // An episode is completed when any version of it is, and started when any
-  // version has a watch_progress row.
-  const episodes = new Map<string, boolean>()
+  const episodes = new Map<string, EpisodeState>()
   for (const candidate of shown) {
     if (candidate.completed === null) continue
     const key = episodeKey(candidate)
-    episodes.set(key, candidate.completed || episodes.get(key) === true)
+    const state = episodes.get(key) ?? {
+      completed: false,
+      inProgress: false,
+      lastCompletedAt: null,
+    }
+    if (candidate.completed === false || candidate.rewatching === true) {
+      state.inProgress = true
+    } else if (candidate.completed === true) {
+      state.completed = true
+      if (
+        candidate.completedAt &&
+        (!state.lastCompletedAt ||
+          candidate.completedAt.getTime() > state.lastCompletedAt.getTime())
+      ) {
+        state.lastCompletedAt = candidate.completedAt
+      }
+    }
+    episodes.set(key, state)
+  }
+
+  const isDone = (state: EpisodeState | undefined): boolean => {
+    if (!state || state.inProgress || !state.completed) return false
+    if (rewatchAfter && state.lastCompletedAt) {
+      return state.lastCompletedAt.getTime() >= rewatchAfter.getTime()
+    }
+    return true
   }
 
   const next = shown.find(
     (candidate) =>
       !sameNumberedEpisode(candidate, lastFinished) &&
-      episodes.get(episodeKey(candidate)) !== true,
+      !isDone(episodes.get(episodeKey(candidate))),
   )
   if (!next) return { status: "all-watched" }
-  if (episodes.has(episodeKey(next))) return { status: "in-progress" }
+  if (episodes.get(episodeKey(next))?.inProgress) {
+    return { status: "in-progress" }
+  }
   return { status: "found", item: next }
 }
 
+export type NextUpOptions = {
+  showSpecials?: boolean
+  /**
+   * When set, `lastFinished` is a rewatch completed at this instant, so
+   * subsequent episodes completed strictly before `rewatchAfter` qualify as
+   * Next Up.
+   */
+  rewatchAfter?: Date
+}
+
 /**
- * Pick the next unstarted episode after `lastFinished` from an ordered list of
- * main files. Returns `null` if the next non-completed episode is in progress
- * or every file after `lastFinished` is already completed.
+ * Pick the next unstarted (or due-for-rewatch) episode after `lastFinished`
+ * from an ordered list of main files. Returns `null` if the next candidate
+ * episode is in progress (Continue Watching owns it) or every file after
+ * `lastFinished` is already completed.
  */
 export function pickNextUp(
   lastFinished: NextUpCursor,
   candidates: readonly NextUpCandidate[],
-  options: { showSpecials?: boolean } = {},
+  options: NextUpOptions = {},
 ): NextUpCandidate | null {
   const result = resolveNextUp(
     lastFinished,
     candidates,
     options.showSpecials ?? true,
+    options.rewatchAfter,
   )
   return result.status === "found" ? result.item : null
 }
 
-/**
- * Walk pages of main files after `lastFinished` without an upper cap until the
- * first non-completed episode is unambiguously resolved. Holds back the
- * numbered episode at the end of a full page so alternate versions split
- * across a page boundary are always evaluated together.
- */
-export async function findNextUp(
+async function walkNextUp(
   lastFinished: NextUpCursor,
   fetchPage: (
     cursor: NextUpCursor,
     limit: number,
   ) => Promise<readonly NextUpCandidate[]>,
-  options: { pageSize?: number; showSpecials?: boolean } = {},
-): Promise<NextUpCandidate | null> {
-  const pageSize = Math.max(1, options.pageSize ?? NEXT_UP_PAGE_SIZE)
-  const showSpecials = options.showSpecials ?? true
+  pageSize: number,
+  showSpecials: boolean,
+  rewatchAfter?: Date,
+): Promise<Resolution> {
   let cursor = lastFinished
   let pending: NextUpCandidate[] = []
 
@@ -151,10 +194,59 @@ export async function findNextUp(
       pending = []
     }
 
-    const result = resolveNextUp(lastFinished, decided, showSpecials)
-    if (result.status === "found") return result.item
-    if (result.status === "in-progress") return null
-    if (!hasMore || !tail) return null
+    const result = resolveNextUp(
+      lastFinished,
+      decided,
+      showSpecials,
+      rewatchAfter,
+    )
+    if (result.status === "found" || result.status === "in-progress") {
+      return result
+    }
+    if (!hasMore || !tail) return { status: "all-watched" }
     cursor = tail
   }
+}
+
+/**
+ * Walk pages of main files after `lastFinished` without an upper cap until the
+ * first non-completed episode is unambiguously resolved. Holds back the
+ * numbered episode at the end of a full page so alternate versions split
+ * across a page boundary are always evaluated together.
+ *
+ * When `rewatchFallback` is provided and every subsequent episode is already
+ * completed (none in progress), retries with `rewatchAfter: rewatchFallback` so
+ * rewatching an earlier episode of a finished show surfaces the following
+ * episode.
+ */
+export async function findNextUp(
+  lastFinished: NextUpCursor,
+  fetchPage: (
+    cursor: NextUpCursor,
+    limit: number,
+  ) => Promise<readonly NextUpCandidate[]>,
+  options: NextUpOptions & { pageSize?: number; rewatchFallback?: Date } = {},
+): Promise<NextUpCandidate | null> {
+  const pageSize = Math.max(1, options.pageSize ?? NEXT_UP_PAGE_SIZE)
+  const showSpecials = options.showSpecials ?? true
+  const primary = await walkNextUp(
+    lastFinished,
+    fetchPage,
+    pageSize,
+    showSpecials,
+    options.rewatchAfter,
+  )
+  if (primary.status === "found") return primary.item
+  if (primary.status === "in-progress") return null
+  if (!options.rewatchAfter && options.rewatchFallback) {
+    const rewatch = await walkNextUp(
+      lastFinished,
+      fetchPage,
+      pageSize,
+      showSpecials,
+      options.rewatchFallback,
+    )
+    return rewatch.status === "found" ? rewatch.item : null
+  }
+  return null
 }

@@ -55,6 +55,8 @@ void main() {
               dynamicRange: [],
               audioCodecs: [],
               libraries: [],
+              watchedTitles: 0,
+              watchedPercent: 0,
             ).toJson(),
           ),
           _ => throw StateError('Unexpected request: $uri'),
@@ -129,11 +131,15 @@ void main() {
             unit: StatsUnit.day,
             totals: const WatchTotals(
               watchSeconds: 3600,
+              movieWatchSeconds: 1200,
+              showWatchSeconds: 2400,
               plays: 10,
               movies: 2,
               episodes: 8,
               shows: 1,
             ),
+            currentStreak: 3,
+            longestStreak: 7,
             viewers: 1,
             buckets: [],
             scaleTop: 60,
@@ -150,6 +156,9 @@ void main() {
               ),
             ],
             clients: [],
+            qualities: const [
+              NamedCount(name: PlaybackQuality.original, plays: 6),
+            ],
             transcoding: const TranscodingStats(
               videoTranscodes: 8,
               hardwareEncodes: 6,
@@ -179,6 +188,7 @@ void main() {
     await tester.tap(find.text(l.webStatsViewPlayback));
     await tester.pumpAndSettle();
 
+    expect(find.text(l.webStatsServerQualities), findsOneWidget);
     expect(find.text(l.webStatsServerTranscoding), findsOneWidget);
     expect(find.text(l.webStatsServerVideoTranscodes), findsOneWidget);
     expect(find.text('8'), findsOneWidget);

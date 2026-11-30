@@ -78,6 +78,7 @@ import { ApiTokensSection } from "./api-tokens"
 import { SharingRows } from "./profile-sharing"
 import { Sessions } from "./sessions"
 import { RowIcon, SettingsSections, SettingsSubsection } from "./settings-panel"
+import { WatchHistoryPortabilitySection } from "./watch-history-portability"
 
 /** Where an OIDC link round trip lands, success or failure. */
 const LINK_RETURN = "/settings/account"
@@ -132,6 +133,14 @@ export function AccountPanel() {
       </Show>
       <Sessions />
       <ApiTokensSection />
+      <Show when={session.data?.user}>
+        {(user) => (
+          <WatchHistoryPortabilitySection
+            canExport={can(user(), "watchState.read")}
+            canImport={can(user(), "watchState.update")}
+          />
+        )}
+      </Show>
     </SettingsSections>
   )
 }

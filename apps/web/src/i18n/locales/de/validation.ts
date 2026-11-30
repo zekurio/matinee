@@ -48,6 +48,13 @@ export default {
 
   "validation.timeZone": "Verwende eine IANA-Zeitzone wie Europe/Berlin.",
   "validation.profileName": "Gib einen Benutzernamen ein.",
+  "validation.watchedPercent": "Verwende 50 bis 99.",
+  "validation.resumeMinSeconds": "Verwende 5 bis 600.",
+  "validation.playMinSeconds": "Verwende 10 bis 600.",
+  "validation.cutoffDays": "Verwende 1 bis 3650.",
+  "validation.historyImportEmpty":
+    "Wähle eine Exportdatei zum Importieren aus.",
+  "validation.fileSize25": "Wähle eine Datei unter 25 MB.",
 
   "validation.hexColor": "Verwende #rrggbb.",
 

@@ -458,6 +458,11 @@ export default defineMessages("server", {
   "server.playback.segmentDuration":
     "Segment end time can't exceed the video's duration.",
   "server.profiles.notFound": "Nobody on this server has that username.",
+  "server.profiles.historyGone": "This watch history entry no longer exists.",
+  "server.profiles.historyFutureDate":
+    "Choose a date that isn't in the future.",
+  "server.profiles.importUnreadable":
+    "Couldn't read that watch history export. Use Matinee JSON/CSV, Jellyfin JSON, or Trakt JSON.",
   "server.people.noCredits":
     "No movie or show in the libraries credits this person.",
   "server.people.notFound": "Person not found.",

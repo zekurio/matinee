@@ -66,6 +66,12 @@ export default defineMessages("validation", {
   // stats.ts.
   "validation.timeZone": "Use an IANA time zone like Europe/Berlin.",
   "validation.profileName": "Enter a username.",
+  "validation.watchedPercent": "Use 50 to 99.",
+  "validation.resumeMinSeconds": "Use 5 to 600.",
+  "validation.playMinSeconds": "Use 10 to 600.",
+  "validation.cutoffDays": "Use 1 to 3650.",
+  "validation.historyImportEmpty": "Choose an export file to import.",
+  "validation.fileSize25": "Pick a file under 25 MB.",
 
   // theme.ts: custom themes.
   "validation.hexColor": "Use #rrggbb.",

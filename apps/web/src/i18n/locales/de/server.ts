@@ -490,6 +490,12 @@ export default {
     "Der Server kann dieses Video mit seinen Transkodierungseinstellungen nicht kodieren.",
   "server.profiles.notFound":
     "Niemand auf diesem Server hat diesen Benutzernamen.",
+  "server.profiles.historyGone":
+    "Dieser Eintrag im Wiedergabeverlauf existiert nicht mehr.",
+  "server.profiles.historyFutureDate":
+    "Wähle ein Datum, das nicht in der Zukunft liegt.",
+  "server.profiles.importUnreadable":
+    "Dieser Wiedergabeverlauf konnte nicht gelesen werden. Verwende Matinee-JSON/CSV, Jellyfin-JSON oder Trakt-JSON.",
   "server.people.noCredits":
     "Kein Film und keine Serie in den Mediatheken führt diese Person auf.",
   "server.people.notFound": "Person nicht gefunden.",

@@ -11948,5 +11948,61 @@
   "webValidationMergeSourceIds": "Pick at least one title to merge.",
   "@webValidationMergeSourceIds": {
     "description": "validation.mergeSourceIds"
+  },
+  "webServerProfilesHistoryGone": "This watch history entry no longer exists.",
+  "@webServerProfilesHistoryGone": {
+    "description": "server.profiles.historyGone"
+  },
+  "webServerProfilesHistoryFutureDate": "Choose a date that isn't in the future.",
+  "@webServerProfilesHistoryFutureDate": {
+    "description": "server.profiles.historyFutureDate"
+  },
+  "webServerProfilesImportUnreadable": "Couldn't read that watch history export. Use Matinee JSON/CSV, Jellyfin JSON, or Trakt JSON.",
+  "@webServerProfilesImportUnreadable": {
+    "description": "server.profiles.importUnreadable"
+  },
+  "webStatsServerQualities": "Quality tiers",
+  "@webStatsServerQualities": {
+    "description": "stats.server.qualities"
+  },
+  "webStatsLibraryWatched": "Library watched",
+  "@webStatsLibraryWatched": {
+    "description": "stats.library.watched"
+  },
+  "webStatsLibraryWatchedOf": "{p1} of {p2} titles",
+  "@webStatsLibraryWatchedOf": {
+    "description": "stats.library.watchedOf",
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      },
+      "p2": {
+        "type": "String"
+      }
+    }
+  },
+  "webValidationWatchedPercent": "Use 50 to 99.",
+  "@webValidationWatchedPercent": {
+    "description": "validation.watchedPercent"
+  },
+  "webValidationResumeMinSeconds": "Use 5 to 600.",
+  "@webValidationResumeMinSeconds": {
+    "description": "validation.resumeMinSeconds"
+  },
+  "webValidationPlayMinSeconds": "Use 10 to 600.",
+  "@webValidationPlayMinSeconds": {
+    "description": "validation.playMinSeconds"
+  },
+  "webValidationCutoffDays": "Use 1 to 3650.",
+  "@webValidationCutoffDays": {
+    "description": "validation.cutoffDays"
+  },
+  "webValidationHistoryImportEmpty": "Choose an export file to import.",
+  "@webValidationHistoryImportEmpty": {
+    "description": "validation.historyImportEmpty"
+  },
+  "webValidationFileSize25": "Pick a file under 25 MB.",
+  "@webValidationFileSize25": {
+    "description": "validation.fileSize25"
   }
 }

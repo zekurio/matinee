@@ -6,6 +6,7 @@ import { adminGroups } from "./admin-groups"
 import { adminInvites } from "./admin-invites"
 import { adminJobs } from "./admin-jobs"
 import { adminNetwork } from "./admin-network"
+import { adminPlaybackRules } from "./admin-playback-rules"
 import { adminRequests } from "./admin-requests"
 import { adminSetup } from "./admin-setup"
 import { adminTranscoding } from "./admin-transcoding"
@@ -21,7 +22,7 @@ import { adminRoutes, libraries, media } from "./libraries"
 import { metadata } from "./metadata"
 import { party } from "./party"
 import { people } from "./people"
-import { home, playback } from "./playback"
+import { home, playback, watched } from "./playback"
 import { favorites, profiles } from "./profiles"
 import { recommendations } from "./recommendations"
 import { requests } from "./requests"
@@ -50,6 +51,7 @@ export const procedures = {
   media,
   downloads,
   playback,
+  watched,
   party,
   home,
   favorites,
@@ -58,6 +60,7 @@ export const procedures = {
   admin: {
     requests: adminRequests,
     fulfilment: adminFulfilment,
+    playbackRules: adminPlaybackRules,
     ...adminRoutes,
     auth: adminAuth,
     branding: adminBranding,

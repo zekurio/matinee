@@ -15,7 +15,7 @@ import { For, Show } from "solid-js"
 import { UserAvatar } from "@/components/user-avatar"
 import { tr } from "@/i18n"
 import { formatCount, formatSpan, formatWatchTime } from "@/lib/format"
-import { methodName } from "@/lib/stats"
+import { methodName, qualityBreakdownName } from "@/lib/stats"
 
 import {
   percent,
@@ -155,7 +155,9 @@ function TranscodingSummary(props: { transcoding: TranscodingStats }) {
 }
 
 /** What transcoding needed: summary counts, encoders, and converted codecs. */
-export function TranscodingSections(props: { stats: ServerStats }) {
+export function TranscodingSections(props: {
+  stats: Pick<ServerStats, "transcoding">
+}) {
   return (
     <>
       <TranscodingSummary transcoding={props.stats.transcoding} />
@@ -175,6 +177,23 @@ export function TranscodingSections(props: { stats: ServerStats }) {
         name={(row) => audioFormatName(row.name)}
       />
     </>
+  )
+}
+
+export function Qualities(props: { qualities: NamedCount[] }) {
+  return (
+    <Show when={props.qualities.length > 0}>
+      <StatsSection title={tr("stats.server.qualities")}>
+        <RankedBars
+          rows={props.qualities.map((entry) => ({
+            key: entry.name,
+            label: qualityBreakdownName(entry.name),
+            value: entry.plays,
+            detail: tr("stats.plays", { count: entry.plays }),
+          }))}
+        />
+      </StatsSection>
+    </Show>
   )
 }
 
@@ -209,7 +228,7 @@ export function Viewers(props: { stats: ServerStats }) {
   )
 }
 
-export function Clients(props: { stats: ServerStats }) {
+export function Clients(props: { stats: Pick<ServerStats, "clients"> }) {
   return (
     <Show when={props.stats.clients.length > 0}>
       <StatsSection title={tr("stats.server.clients")}>

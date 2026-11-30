@@ -20,6 +20,7 @@ import { anyOf, arg, db } from "../db"
 import { placeholders, type Placeholders, toArtwork } from "./artwork"
 import { displayProbe } from "./display-probe"
 import { mimeType } from "./mime"
+import { isMidRewatch, playbackRules } from "./playback-rules"
 import { itemLabel } from "./title"
 
 // How many folders deep a file sits in its library.
@@ -507,6 +508,7 @@ const titleProgress = db
   .select({
     id: watchProgress.mediaItemId,
     completed: watchProgress.completed,
+    positionSeconds: watchProgress.positionSeconds,
   })
   .from(watchProgress)
   .innerJoin(mediaItem, eq(mediaItem.id, watchProgress.mediaItemId))
@@ -520,15 +522,18 @@ const titleProgress = db
   .prepare("title_progress")
 
 /**
- * What Play starts in a title: the file in progress, the one after the
- * last watched, or the first. Versions of one episode, or a movie's
- * versions, count as one: watching either finishes it.
+ * What Play starts in a title: the file in progress (including an active
+ * mid-rewatch), the one after the last watched, or the first. Versions of one
+ * episode, or a movie's versions, count as one: watching either finishes it.
  */
 export async function nextItem(
   row: TitleRow,
   viewer: { id: string; showSpecials: boolean },
 ): Promise<MediaItem | null> {
-  const all = await titleFiles.execute({ titleId: row.id })
+  const [all, rules] = await Promise.all([
+    titleFiles.execute({ titleId: row.id }),
+    playbackRules(),
+  ])
   // Extras and hidden specials don't come next, unless they're all the
   // title has.
   const main = all.filter((file) => file.role === "main")
@@ -553,7 +558,19 @@ export async function nextItem(
   let pick = files[0]
   if (latest) {
     const index = files.findIndex((file) => file.id === latest.id)
-    if (latest.completed) {
+    const latestFile = files[index]
+    const latestDuration =
+      latestFile?.durationSeconds ??
+      latestFile?.probe?.format.durationSeconds ??
+      null
+    const midRewatch =
+      latest.completed &&
+      isMidRewatch(
+        { positionSeconds: latest.positionSeconds, completed: true },
+        latestDuration,
+        rules,
+      )
+    if (latest.completed && !midRewatch) {
       // Files marked watched by hand can sit ahead of the latest one, and
       // unwatched ones behind it.
       const completed = new Set(

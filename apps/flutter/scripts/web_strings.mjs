@@ -61,6 +61,7 @@ const webOnlyAreas = new Set([
   "media",
   "party",
   "playback",
+  "playbackRules",
   "player",
   "profile",
   "search",

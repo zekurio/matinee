@@ -13,7 +13,7 @@ export default {
   "settings.section.account.description":
     "Profil, Passkeys, Single Sign-on, Sitzungen und API-Tokens",
   "settings.section.account.keywords":
-    "Profil, Anzeigename, Bild, Favoriten, Statistiken, Teilen, Privatsphäre, Passkeys, Sicherheitsschlüssel, Anmeldemethoden, Single Sign-on, Verknüpfte Konten, OIDC, Sitzungen, Geräte, Abmelden, API-Tokens, Tokens",
+    "Profil, Anzeigename, Bild, Favoriten, Statistiken, Teilen, Privatsphäre, Wiedergabeverlauf, Exportieren, Importieren, Jellyfin, Trakt, Passkeys, Sicherheitsschlüssel, Anmeldemethoden, Single Sign-on, Verknüpfte Konten, OIDC, Sitzungen, Geräte, Abmelden, API-Tokens, Tokens",
   "settings.section.appearance.label": "Darstellung",
   "settings.section.appearance.description": "Sprache, Farbschema und Designs",
   "settings.section.appearance.keywords":
@@ -57,6 +57,11 @@ export default {
   "settings.section.trickplay.description": "Vorschaubilder auf der Zeitleiste",
   "settings.section.trickplay.keywords":
     "Zeitleiste, Spulen, Vorschaubilder, Thumbnails, Keyframes, Intervall",
+  "settings.section.playbackRules.label": "Wiedergaberegeln",
+  "settings.section.playbackRules.description":
+    "Schwellenwerte für Gesehen, Fortsetzen und Ablaufgrenzen",
+  "settings.section.playbackRules.keywords":
+    "Gesehen, Schwellenwert, Fortsetzen, Mindestdauer, Weiterschauen, Als Nächstes, Ablaufgrenze, Erneut ansehen",
   "settings.section.network.label": "Netzwerk",
   "settings.section.network.description":
     "Lokale Netzwerke, Proxys und Upload-Geschwindigkeit",

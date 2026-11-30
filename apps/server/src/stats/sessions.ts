@@ -7,6 +7,10 @@ import { type MediaItemRow, playbackSession, title } from "@matinee/db"
 import { and, eq, isNull, ne, type SQL, sql } from "drizzle-orm"
 
 import { db } from "../db"
+import {
+  capWatchedSeconds,
+  maxSessionWatchSeconds,
+} from "../media/playback-rules"
 import { events } from "../realtime/events"
 import { queueRecommendations } from "../recommendations/enqueue"
 import { mayGoLive, otherLiveSessions } from "./live"
@@ -177,11 +181,21 @@ export async function recordReport(
   const guard = report.closed
     ? undefined
     : mayGoLive(owner.userId, owner.id, limit)
+  const duration =
+    owner.item.durationSeconds ??
+    owner.item.probe?.format.durationSeconds ??
+    null
+  const durationCap = maxSessionWatchSeconds(duration)
+  const cappedPlayed =
+    durationCap === null
+      ? sql`least(${report.playedSeconds}::double precision, extract(epoch from now() - ${playbackSession.startedAt})::double precision + ${PLAYED_SLACK_S})`
+      : sql`least(${report.playedSeconds}::double precision, extract(epoch from now() - ${playbackSession.startedAt})::double precision + ${PLAYED_SLACK_S}, ${durationCap}::double precision)`
   const changed = {
     positionSeconds: report.positionSeconds,
-    // The player's count, but no more than the time that has passed.
+    // The player's count, capped by elapsed wall-clock time and (when duration
+    // is known) `max(duration * 2, 1800)` to guard against looped players.
     // A report that arrives late never takes time away.
-    watchedSeconds: sql`greatest(${playbackSession.watchedSeconds}, least(${report.playedSeconds}::double precision, extract(epoch from now() - ${playbackSession.startedAt})::double precision + ${PLAYED_SLACK_S}))`,
+    watchedSeconds: sql`greatest(${playbackSession.watchedSeconds}, ${cappedPlayed})`,
     completed: sql`${playbackSession.completed} or ${report.completed}`,
     paused: report.paused,
     endedAt,
@@ -209,7 +223,12 @@ export async function recordReport(
     .values({
       ...(await startValues(owner)),
       positionSeconds: report.positionSeconds,
-      watchedSeconds: Math.min(report.playedSeconds, PLAYED_SLACK_S),
+      watchedSeconds: capWatchedSeconds(
+        report.playedSeconds,
+        0,
+        duration,
+        PLAYED_SLACK_S,
+      ),
       completed: report.completed,
       paused: report.paused,
       endedAt,
@@ -247,7 +266,21 @@ export async function recordOfflinePlay(
   report: OfflineReport,
 ): Promise<void> {
   const span = (report.endedAt.getTime() - report.startedAt.getTime()) / 1000
-  const watched = Math.min(report.playedSeconds, span + PLAYED_SLACK_S)
+  const duration =
+    owner.item.durationSeconds ??
+    owner.item.probe?.format.durationSeconds ??
+    null
+  const durationCap = maxSessionWatchSeconds(duration)
+  const watched = capWatchedSeconds(
+    report.playedSeconds,
+    span,
+    duration,
+    PLAYED_SLACK_S,
+  )
+  const offlineCap =
+    durationCap === null
+      ? sql`least(${report.playedSeconds}::double precision, extract(epoch from ${report.endedAt}::timestamptz - ${playbackSession.startedAt})::double precision + ${PLAYED_SLACK_S})`
+      : sql`least(${report.playedSeconds}::double precision, extract(epoch from ${report.endedAt}::timestamptz - ${playbackSession.startedAt})::double precision + ${PLAYED_SLACK_S}, ${durationCap}::double precision)`
   await db
     .insert(playbackSession)
     .values({
@@ -265,7 +298,7 @@ export async function recordOfflinePlay(
       set: {
         positionSeconds: report.positionSeconds,
         // From the session's own start, which came with its first report.
-        watchedSeconds: sql`greatest(${playbackSession.watchedSeconds}, least(${report.playedSeconds}::double precision, extract(epoch from ${report.endedAt}::timestamptz - ${playbackSession.startedAt})::double precision + ${PLAYED_SLACK_S}))`,
+        watchedSeconds: sql`greatest(${playbackSession.watchedSeconds}, ${offlineCap})`,
         completed: sql`${playbackSession.completed} or ${report.completed}`,
         paused: false,
         endedAt: sql`greatest(${playbackSession.endedAt}, ${report.endedAt}::timestamptz)`,

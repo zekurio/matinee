@@ -8,10 +8,16 @@ import { tr } from "@/i18n"
 import { Button } from "@/kit/button"
 import { formatCount } from "@/lib/format"
 import { errorMessage, orpc } from "@/lib/rpc"
-import { browserTimeZone, rangePhrase } from "@/lib/stats"
+import { browserTimeZone, hasCustomRange, periodPhrase } from "@/lib/stats"
 
 import { WatchingNow } from "./now-playing"
-import { Clients, Methods, TranscodingSections, Viewers } from "./server-panels"
+import {
+  Clients,
+  Methods,
+  Qualities,
+  TranscodingSections,
+  Viewers,
+} from "./server-panels"
 import { ActivitySection } from "./standing"
 import { StatsEmpty, StatsGrid } from "./stat-blocks"
 import {
@@ -27,6 +33,8 @@ const TIME_ZONE = browserTimeZone()
 
 type RangeProps = {
   range: StatsRange
+  from?: string
+  to?: string
   onRange: (range: StatsRange) => void
 }
 
@@ -41,7 +49,12 @@ function WithServerStats(
 ) {
   const stats = useQuery(() => ({
     ...orpc.stats.server.queryOptions({
-      input: { range: props.range, timeZone: TIME_ZONE },
+      input: {
+        range: props.range,
+        from: props.from,
+        to: props.to,
+        timeZone: TIME_ZONE,
+      },
     }),
     placeholderData: keepPreviousData,
   }))
@@ -58,7 +71,14 @@ function WithServerStats(
         {(data) => (
           <Show
             when={hasPlays(data())}
-            fallback={<NoPlays range={props.range} onRange={props.onRange} />}
+            fallback={
+              <NoPlays
+                range={props.range}
+                from={props.from}
+                to={props.to}
+                onRange={props.onRange}
+              />
+            }
           >
             {props.children(data)}
           </Show>
@@ -72,13 +92,15 @@ function WithServerStats(
 function NoPlays(props: RangeProps) {
   return (
     <Show
-      when={props.range !== "all"}
+      when={props.range !== "all" || hasCustomRange(props.from, props.to)}
       fallback={<StatsEmpty icon={Sparkles} title={tr("stats.server.empty")} />}
     >
       <StatsEmpty
         compact
         icon={CalendarDays}
-        title={tr("stats.server.noPlays", { period: rangePhrase(props.range) })}
+        title={tr("stats.server.noPlays", {
+          period: periodPhrase(props.range, props.from, props.to),
+        })}
         action={
           <Button variant="outline" onClick={() => props.onRange("all")}>
             {tr("stats.showAllTime")}
@@ -94,11 +116,18 @@ export function ActivityView(props: RangeProps) {
   return (
     <div class="flex flex-col gap-10">
       <WatchingNow />
-      <WithServerStats range={props.range} onRange={props.onRange}>
+      <WithServerStats
+        range={props.range}
+        from={props.from}
+        to={props.to}
+        onRange={props.onRange}
+      >
         {(stats) => (
           <div class="flex flex-col gap-4">
             <WatchOverview
               stats={stats()}
+              from={props.from}
+              to={props.to}
               figures={[
                 {
                   label: tr("stats.figure.people", { count: stats().viewers }),
@@ -124,10 +153,16 @@ export function ActivityView(props: RangeProps) {
 /** How the server played what people watched, and what it converted. */
 export function PlaybackView(props: RangeProps) {
   return (
-    <WithServerStats range={props.range} onRange={props.onRange}>
+    <WithServerStats
+      range={props.range}
+      from={props.from}
+      to={props.to}
+      onRange={props.onRange}
+    >
       {(stats) => (
         <StatsGrid>
           <Methods methods={stats().methods} />
+          <Qualities qualities={stats().qualities} />
           <Clients stats={stats()} />
           <Show
             when={

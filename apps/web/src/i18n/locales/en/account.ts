@@ -170,5 +170,44 @@ export default defineMessages("account", {
   "account.device.app": "{platform} app",
   "account.device.browser": "Browser",
 
+  // Watch history export and import.
+  "account.history.title": "Watch history",
+  "account.history.description":
+    "Export your watch history as JSON or CSV, or import history from Matinee, Jellyfin, or Trakt.",
+  "account.history.export": "Export",
+  "account.history.exportJson": "Export as JSON",
+  "account.history.exportCsv": "Export as CSV",
+  "account.history.exportSucceeded": plural({
+    one: "Exported {count} watch history entry as {format}",
+    other: "Exported {count} watch history entries as {format}",
+  }),
+  "account.history.exportFailed": "Couldn't export watch history",
+  "account.history.import": "Import",
+  "account.history.importTitle": "Import watch history",
+  "account.history.importDescription":
+    "Import plays from a Matinee JSON/CSV export, Jellyfin user data JSON, or Trakt history JSON. Existing plays are skipped.",
+  "account.history.formatLabel": "Format",
+  "account.history.format.auto": "Auto-detect",
+  "account.history.format.matinee": "Matinee (JSON or CSV)",
+  "account.history.format.jellyfin": "Jellyfin JSON",
+  "account.history.format.trakt": "Trakt JSON",
+  "account.history.fileLabel": "Export file",
+  "account.history.chooseFile": "Choose file",
+  "account.history.noFile": "No file chosen",
+  "account.history.importAction": "Import",
+  "account.history.importSucceeded": plural({
+    one: "Imported {count} play",
+    other: "Imported {count} plays",
+  }),
+  "account.history.importFailed": "Couldn't import watch history",
+  "account.history.result.matched": "Matched items",
+  "account.history.result.imported": "Imported plays",
+  "account.history.result.skipped": "Already recorded",
+  "account.history.result.unmatched": "Unmatched",
+  "account.history.result.showUnmatched": plural({
+    one: "Show {count} unmatched item",
+    other: "Show {count} unmatched items",
+  }),
+
   "account.cancel": "Cancel",
 })

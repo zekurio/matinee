@@ -7299,6 +7299,105 @@ final class GenreStat {
   JsonMap toJson() => {'name': name, 'watchSeconds': watchSeconds};
 }
 
+abstract final class HistoryExportFormat {
+  static const json = 'json';
+  static const csv = 'csv';
+
+  static const all = <String>[json, csv];
+}
+
+final class HistoryExportResponse {
+  const HistoryExportResponse({
+    required this.format,
+    required this.filename,
+    required this.mimeType,
+    required this.content,
+    required this.count,
+  });
+
+  factory HistoryExportResponse.fromJson(Object? json) {
+    final fields = json as JsonMap;
+    return HistoryExportResponse(
+      format: fields['format'] as String,
+      filename: fields['filename'] as String,
+      mimeType: fields['mimeType'] as String,
+      content: fields['content'] as String,
+      count: fields['count'] as int,
+    );
+  }
+
+  final String format;
+  final String filename;
+  final String mimeType;
+  final String content;
+  final int count;
+
+  JsonMap toJson() => {
+    'format': format,
+    'filename': filename,
+    'mimeType': mimeType,
+    'content': content,
+    'count': count,
+  };
+}
+
+abstract final class HistoryImportFormat {
+  static const auto = 'auto';
+  static const matinee = 'matinee';
+  static const jellyfin = 'jellyfin';
+  static const trakt = 'trakt';
+
+  static const all = <String>[auto, matinee, jellyfin, trakt];
+}
+
+final class HistoryImportInput {
+  const HistoryImportInput({required this.data, this.format});
+
+  factory HistoryImportInput.fromJson(Object? json) {
+    final fields = json as JsonMap;
+    return HistoryImportInput(
+      data: fields['data'] as String,
+      format: fields['format'] as String?,
+    );
+  }
+
+  final String data;
+  final String? format;
+
+  JsonMap toJson() => {'data': data, 'format': ?format};
+}
+
+final class HistoryImportResult {
+  const HistoryImportResult({
+    required this.matched,
+    required this.imported,
+    required this.skipped,
+    required this.unmatched,
+  });
+
+  factory HistoryImportResult.fromJson(Object? json) {
+    final fields = json as JsonMap;
+    return HistoryImportResult(
+      matched: fields['matched'] as int,
+      imported: fields['imported'] as int,
+      skipped: fields['skipped'] as int,
+      unmatched: readList(fields['unmatched'], (value) => value as String),
+    );
+  }
+
+  final int matched;
+  final int imported;
+  final int skipped;
+  final List<String> unmatched;
+
+  JsonMap toJson() => {
+    'matched': matched,
+    'imported': imported,
+    'skipped': skipped,
+    'unmatched': unmatched,
+  };
+}
+
 abstract final class ImageSlot {
   static const poster = 'poster';
   static const backdrop = 'backdrop';
@@ -7306,6 +7405,96 @@ abstract final class ImageSlot {
   static const still = 'still';
 
   static const all = <String>[poster, backdrop, logo, still];
+}
+
+abstract final class PlayPrecision {
+  static const time = 'time';
+  static const day = 'day';
+  static const none = 'none';
+
+  static const all = <String>[time, day, none];
+}
+
+final class ItemHistoryEntry {
+  const ItemHistoryEntry({
+    required this.id,
+    required this.startedAt,
+    required this.endedAt,
+    required this.watchedSeconds,
+    required this.completed,
+    required this.marked,
+    required this.precision,
+    required this.client,
+    required this.method,
+    required this.quality,
+  });
+
+  factory ItemHistoryEntry.fromJson(Object? json) {
+    final fields = json as JsonMap;
+    return ItemHistoryEntry(
+      id: fields['id'] as String,
+      startedAt: fields['startedAt'] as String,
+      endedAt: fields['endedAt'] as String?,
+      watchedSeconds: (fields['watchedSeconds'] as num).toDouble(),
+      completed: fields['completed'] as bool,
+      marked: fields['marked'] as bool,
+      precision: fields['precision'] as String,
+      client: fields['client'] as String?,
+      method: fields['method'] as String,
+      quality: fields['quality'] as String?,
+    );
+  }
+
+  final String id;
+  final String startedAt;
+  final String? endedAt;
+  final double watchedSeconds;
+  final bool completed;
+  final bool marked;
+  final String precision;
+  final String? client;
+  final String method;
+  final String? quality;
+
+  JsonMap toJson() => {
+    'id': id,
+    'startedAt': startedAt,
+    'endedAt': endedAt,
+    'watchedSeconds': watchedSeconds,
+    'completed': completed,
+    'marked': marked,
+    'precision': precision,
+    'client': client,
+    'method': method,
+    'quality': quality,
+  };
+}
+
+final class ItemHistory {
+  const ItemHistory({
+    required this.playCount,
+    required this.lastPlayedAt,
+    required this.entries,
+  });
+
+  factory ItemHistory.fromJson(Object? json) {
+    final fields = json as JsonMap;
+    return ItemHistory(
+      playCount: fields['playCount'] as int,
+      lastPlayedAt: fields['lastPlayedAt'] as String?,
+      entries: readList(fields['entries'], ItemHistoryEntry.fromJson),
+    );
+  }
+
+  final int playCount;
+  final String? lastPlayedAt;
+  final List<ItemHistoryEntry> entries;
+
+  JsonMap toJson() => {
+    'playCount': playCount,
+    'lastPlayedAt': lastPlayedAt,
+    'entries': entries.map((item) => item.toJson()).toList(),
+  };
 }
 
 final class ItemImage {
@@ -8049,6 +8238,8 @@ final class LibraryStats {
     required this.dynamicRange,
     required this.audioCodecs,
     required this.libraries,
+    required this.watchedTitles,
+    required this.watchedPercent,
   });
 
   factory LibraryStats.fromJson(Object? json) {
@@ -8065,6 +8256,8 @@ final class LibraryStats {
       dynamicRange: readList(fields['dynamicRange'], QualityStat.fromJson),
       audioCodecs: readList(fields['audioCodecs'], QualityStat.fromJson),
       libraries: readList(fields['libraries'], LibraryShare.fromJson),
+      watchedTitles: fields['watchedTitles'] as int,
+      watchedPercent: (fields['watchedPercent'] as num).toDouble(),
     );
   }
 
@@ -8079,6 +8272,8 @@ final class LibraryStats {
   final List<QualityStat> dynamicRange;
   final List<QualityStat> audioCodecs;
   final List<LibraryShare> libraries;
+  final int watchedTitles;
+  final double watchedPercent;
 
   JsonMap toJson() => {
     'range': range,
@@ -8092,6 +8287,8 @@ final class LibraryStats {
     'dynamicRange': dynamicRange.map((item) => item.toJson()).toList(),
     'audioCodecs': audioCodecs.map((item) => item.toJson()).toList(),
     'libraries': libraries.map((item) => item.toJson()).toList(),
+    'watchedTitles': watchedTitles,
+    'watchedPercent': watchedPercent,
   };
 }
 
@@ -10000,6 +10197,41 @@ final class PlaybackOptions {
   };
 }
 
+final class PlaybackRules {
+  const PlaybackRules({
+    required this.watchedPercent,
+    required this.resumeMinSeconds,
+    required this.playMinSeconds,
+    required this.continueWatchingCutoffDays,
+    required this.nextUpCutoffDays,
+  });
+
+  factory PlaybackRules.fromJson(Object? json) {
+    final fields = json as JsonMap;
+    return PlaybackRules(
+      watchedPercent: fields['watchedPercent'] as int,
+      resumeMinSeconds: fields['resumeMinSeconds'] as int,
+      playMinSeconds: fields['playMinSeconds'] as int,
+      continueWatchingCutoffDays: fields['continueWatchingCutoffDays'] as int?,
+      nextUpCutoffDays: fields['nextUpCutoffDays'] as int?,
+    );
+  }
+
+  final int watchedPercent;
+  final int resumeMinSeconds;
+  final int playMinSeconds;
+  final int? continueWatchingCutoffDays;
+  final int? nextUpCutoffDays;
+
+  JsonMap toJson() => {
+    'watchedPercent': watchedPercent,
+    'resumeMinSeconds': resumeMinSeconds,
+    'playMinSeconds': playMinSeconds,
+    'continueWatchingCutoffDays': continueWatchingCutoffDays,
+    'nextUpCutoffDays': nextUpCutoffDays,
+  };
+}
+
 final class WatchedEntry {
   const WatchedEntry({
     required this.item,
@@ -10408,6 +10640,8 @@ final class SeasonMetadataUpdate {
 final class WatchTotals {
   const WatchTotals({
     required this.watchSeconds,
+    required this.movieWatchSeconds,
+    required this.showWatchSeconds,
     required this.plays,
     required this.movies,
     required this.episodes,
@@ -10418,6 +10652,8 @@ final class WatchTotals {
     final fields = json as JsonMap;
     return WatchTotals(
       watchSeconds: (fields['watchSeconds'] as num).toDouble(),
+      movieWatchSeconds: (fields['movieWatchSeconds'] as num).toDouble(),
+      showWatchSeconds: (fields['showWatchSeconds'] as num).toDouble(),
       plays: fields['plays'] as int,
       movies: fields['movies'] as int,
       episodes: fields['episodes'] as int,
@@ -10426,6 +10662,8 @@ final class WatchTotals {
   }
 
   final double watchSeconds;
+  final double movieWatchSeconds;
+  final double showWatchSeconds;
   final int plays;
   final int movies;
   final int episodes;
@@ -10433,6 +10671,8 @@ final class WatchTotals {
 
   JsonMap toJson() => {
     'watchSeconds': watchSeconds,
+    'movieWatchSeconds': movieWatchSeconds,
+    'showWatchSeconds': showWatchSeconds,
     'plays': plays,
     'movies': movies,
     'episodes': episodes,
@@ -10578,11 +10818,14 @@ final class ServerStats {
     required this.activity,
     required this.genres,
     required this.titles,
+    required this.currentStreak,
+    required this.longestStreak,
     required this.viewers,
     required this.methods,
     required this.transcoding,
     required this.users,
     required this.clients,
+    required this.qualities,
   });
 
   factory ServerStats.fromJson(Object? json) {
@@ -10596,11 +10839,14 @@ final class ServerStats {
       activity: readList(fields['activity'], ActivityCell.fromJson),
       genres: readList(fields['genres'], GenreStat.fromJson),
       titles: readList(fields['titles'], TitleStat.fromJson),
+      currentStreak: fields['currentStreak'] as int,
+      longestStreak: fields['longestStreak'] as int,
       viewers: fields['viewers'] as int,
       methods: readList(fields['methods'], MethodStat.fromJson),
       transcoding: TranscodingStats.fromJson(fields['transcoding']),
       users: readList(fields['users'], UserStat.fromJson),
       clients: readList(fields['clients'], NamedCount.fromJson),
+      qualities: readList(fields['qualities'], NamedCount.fromJson),
     );
   }
 
@@ -10612,11 +10858,14 @@ final class ServerStats {
   final List<ActivityCell> activity;
   final List<GenreStat> genres;
   final List<TitleStat> titles;
+  final int currentStreak;
+  final int longestStreak;
   final int viewers;
   final List<MethodStat> methods;
   final TranscodingStats transcoding;
   final List<UserStat> users;
   final List<NamedCount> clients;
+  final List<NamedCount> qualities;
 
   JsonMap toJson() => {
     'range': range,
@@ -10627,11 +10876,14 @@ final class ServerStats {
     'activity': activity.map((item) => item.toJson()).toList(),
     'genres': genres.map((item) => item.toJson()).toList(),
     'titles': titles.map((item) => item.toJson()).toList(),
+    'currentStreak': currentStreak,
+    'longestStreak': longestStreak,
     'viewers': viewers,
     'methods': methods.map((item) => item.toJson()).toList(),
     'transcoding': transcoding.toJson(),
     'users': users.map((item) => item.toJson()).toList(),
     'clients': clients.map((item) => item.toJson()).toList(),
+    'qualities': qualities.map((item) => item.toJson()).toList(),
   };
 }
 
@@ -11755,6 +12007,166 @@ final class TrickplayStatusUnavailable extends TrickplayStatus {
   JsonMap toJson() => {'status': 'unavailable'};
 }
 
+final class UpdateHistoryEntryInput {
+  const UpdateHistoryEntryInput({
+    required this.id,
+    this.startedAt,
+    this.precision,
+  });
+
+  factory UpdateHistoryEntryInput.fromJson(Object? json) {
+    final fields = json as JsonMap;
+    return UpdateHistoryEntryInput(
+      id: fields['id'] as String,
+      startedAt: fields['startedAt'] as String?,
+      precision: fields['precision'] as String?,
+    );
+  }
+
+  final String id;
+  final String? startedAt;
+  final String? precision;
+
+  JsonMap toJson() => {
+    'id': id,
+    'startedAt': ?startedAt,
+    'precision': ?precision,
+  };
+}
+
+final class UserPlaybackStats {
+  const UserPlaybackStats({
+    required this.user,
+    required this.range,
+    required this.methods,
+    required this.transcoding,
+    required this.clients,
+    required this.qualities,
+  });
+
+  factory UserPlaybackStats.fromJson(Object? json) {
+    final fields = json as JsonMap;
+    return UserPlaybackStats(
+      user: ProfileUser.fromJson(fields['user']),
+      range: fields['range'] as String,
+      methods: readList(fields['methods'], MethodStat.fromJson),
+      transcoding: TranscodingStats.fromJson(fields['transcoding']),
+      clients: readList(fields['clients'], NamedCount.fromJson),
+      qualities: readList(fields['qualities'], NamedCount.fromJson),
+    );
+  }
+
+  final ProfileUser user;
+  final String range;
+  final List<MethodStat> methods;
+  final TranscodingStats transcoding;
+  final List<NamedCount> clients;
+  final List<NamedCount> qualities;
+
+  JsonMap toJson() => {
+    'user': user.toJson(),
+    'range': range,
+    'methods': methods.map((item) => item.toJson()).toList(),
+    'transcoding': transcoding.toJson(),
+    'clients': clients.map((item) => item.toJson()).toList(),
+    'qualities': qualities.map((item) => item.toJson()).toList(),
+  };
+}
+
+final class WatchHistoryEntry {
+  const WatchHistoryEntry({
+    required this.id,
+    required this.title,
+    required this.item,
+    required this.startedAt,
+    required this.endedAt,
+    required this.watchedSeconds,
+    required this.completed,
+    required this.marked,
+    required this.precision,
+    required this.client,
+    required this.method,
+    required this.quality,
+  });
+
+  factory WatchHistoryEntry.fromJson(Object? json) {
+    final fields = json as JsonMap;
+    return WatchHistoryEntry(
+      id: fields['id'] as String,
+      title: readNullable(fields['title'], TitleSummary.fromJson),
+      item: readNullable(fields['item'], MediaItem.fromJson),
+      startedAt: fields['startedAt'] as String,
+      endedAt: fields['endedAt'] as String?,
+      watchedSeconds: (fields['watchedSeconds'] as num).toDouble(),
+      completed: fields['completed'] as bool,
+      marked: fields['marked'] as bool,
+      precision: fields['precision'] as String,
+      client: fields['client'] as String?,
+      method: fields['method'] as String,
+      quality: fields['quality'] as String?,
+    );
+  }
+
+  final String id;
+  final TitleSummary? title;
+  final MediaItem? item;
+  final String startedAt;
+  final String? endedAt;
+  final double watchedSeconds;
+  final bool completed;
+  final bool marked;
+  final String precision;
+  final String? client;
+  final String method;
+  final String? quality;
+
+  JsonMap toJson() => {
+    'id': id,
+    'title': title?.toJson(),
+    'item': item?.toJson(),
+    'startedAt': startedAt,
+    'endedAt': endedAt,
+    'watchedSeconds': watchedSeconds,
+    'completed': completed,
+    'marked': marked,
+    'precision': precision,
+    'client': client,
+    'method': method,
+    'quality': quality,
+  };
+}
+
+final class WatchHistoryPage {
+  const WatchHistoryPage({
+    required this.entries,
+    required this.total,
+    required this.limit,
+    required this.offset,
+  });
+
+  factory WatchHistoryPage.fromJson(Object? json) {
+    final fields = json as JsonMap;
+    return WatchHistoryPage(
+      entries: readList(fields['entries'], WatchHistoryEntry.fromJson),
+      total: fields['total'] as int,
+      limit: fields['limit'] as int,
+      offset: fields['offset'] as int,
+    );
+  }
+
+  final List<WatchHistoryEntry> entries;
+  final int total;
+  final int limit;
+  final int offset;
+
+  JsonMap toJson() => {
+    'entries': entries.map((item) => item.toJson()).toList(),
+    'total': total,
+    'limit': limit,
+    'offset': offset,
+  };
+}
+
 final class WatchStats {
   const WatchStats({
     required this.range,
@@ -11765,6 +12177,8 @@ final class WatchStats {
     required this.activity,
     required this.genres,
     required this.titles,
+    required this.currentStreak,
+    required this.longestStreak,
   });
 
   factory WatchStats.fromJson(Object? json) {
@@ -11778,6 +12192,8 @@ final class WatchStats {
       activity: readList(fields['activity'], ActivityCell.fromJson),
       genres: readList(fields['genres'], GenreStat.fromJson),
       titles: readList(fields['titles'], TitleStat.fromJson),
+      currentStreak: fields['currentStreak'] as int,
+      longestStreak: fields['longestStreak'] as int,
     );
   }
 
@@ -11789,6 +12205,8 @@ final class WatchStats {
   final List<ActivityCell> activity;
   final List<GenreStat> genres;
   final List<TitleStat> titles;
+  final int currentStreak;
+  final int longestStreak;
 
   JsonMap toJson() => {
     'range': range,
@@ -11799,6 +12217,8 @@ final class WatchStats {
     'activity': activity.map((item) => item.toJson()).toList(),
     'genres': genres.map((item) => item.toJson()).toList(),
     'titles': titles.map((item) => item.toJson()).toList(),
+    'currentStreak': currentStreak,
+    'longestStreak': longestStreak,
   };
 }
 
@@ -13614,6 +14034,23 @@ final class PlaybackSetSegmentsInput {
   };
 }
 
+final class WatchedLogRewatchInput {
+  const WatchedLogRewatchInput({required this.mediaItemId, this.at});
+
+  factory WatchedLogRewatchInput.fromJson(Object? json) {
+    final fields = json as JsonMap;
+    return WatchedLogRewatchInput(
+      mediaItemId: fields['mediaItemId'] as String,
+      at: fields['at'] as String?,
+    );
+  }
+
+  final String mediaItemId;
+  final String? at;
+
+  JsonMap toJson() => {'mediaItemId': mediaItemId, 'at': ?at};
+}
+
 final class PartyCreateInput {
   const PartyCreateInput({this.name});
 
@@ -13777,6 +14214,23 @@ final class FavoritesSetItemInput {
   final bool favorite;
 
   JsonMap toJson() => {'favorite': favorite};
+}
+
+final class ProfilesUpdateHistoryEntryInput {
+  const ProfilesUpdateHistoryEntryInput({this.startedAt, this.precision});
+
+  factory ProfilesUpdateHistoryEntryInput.fromJson(Object? json) {
+    final fields = json as JsonMap;
+    return ProfilesUpdateHistoryEntryInput(
+      startedAt: fields['startedAt'] as String?,
+      precision: fields['precision'] as String?,
+    );
+  }
+
+  final String? startedAt;
+  final String? precision;
+
+  JsonMap toJson() => {'startedAt': ?startedAt, 'precision': ?precision};
 }
 
 final class AdminRequestsQueueInput {

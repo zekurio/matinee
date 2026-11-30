@@ -165,20 +165,31 @@ export function landscapeSources(
     : present(still, file, backdrop)
 }
 
+/**
+ * Whether the item has an active resume point: either unfinished, or an active
+ * mid-rewatch whose position sits below the watched threshold.
+ */
+export function isResuming(item: MediaItem): boolean {
+  if (!item.progress || item.progress.positionSeconds <= 0) return false
+  if (!item.progress.completed) return true
+  return Boolean(
+    item.durationSeconds &&
+    item.durationSeconds > 0 &&
+    item.progress.positionSeconds < item.durationSeconds * 0.92,
+  )
+}
+
 /** Share of the file watched, 0 to 1, or null when unknown. */
 export function progressRatio(item: MediaItem): number | null {
-  // A finished file shows the watched mark, never a bar. Cards hide the bar
-  // while the user's mark says watched, but unmarking one flips that mark
-  // before the file's progress refetches, which would flash a full bar.
-  if (!item.progress || !item.durationSeconds || item.progress.completed) {
+  if (!item.progress || !item.durationSeconds || !isResuming(item)) {
     return null
   }
   return item.progress.positionSeconds / item.durationSeconds
 }
 
-/** "12 min left", for files the user started. */
+/** "12 min left", for files the user started or is actively rewatching. */
 export function timeLeft(item: MediaItem): string | null {
-  if (!item.progress || !item.durationSeconds || item.progress.completed) {
+  if (!item.progress || !item.durationSeconds || !isResuming(item)) {
     return null
   }
   const minutes = Math.max(

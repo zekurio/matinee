@@ -2290,5 +2290,17 @@
   "webServerTitlesSplitOnlyFile": "Diese Datei ist bereits die einzige Datei dieses Titels.",
   "webValidationMax120": "Verwende höchstens 120 Zeichen.",
   "webValidationEpisodeEndOrder": "Die Endfolge muss nach der Startfolge liegen.",
-  "webValidationMergeSourceIds": "Wähle mindestens einen Titel zum Zusammenführen."
+  "webValidationMergeSourceIds": "Wähle mindestens einen Titel zum Zusammenführen.",
+  "webServerProfilesHistoryGone": "Dieser Eintrag im Wiedergabeverlauf existiert nicht mehr.",
+  "webServerProfilesHistoryFutureDate": "Wähle ein Datum, das nicht in der Zukunft liegt.",
+  "webServerProfilesImportUnreadable": "Dieser Wiedergabeverlauf konnte nicht gelesen werden. Verwende Matinee-JSON/CSV, Jellyfin-JSON oder Trakt-JSON.",
+  "webStatsServerQualities": "Qualitätsstufen",
+  "webStatsLibraryWatched": "Gesehen",
+  "webStatsLibraryWatchedOf": "{p1} von {p2} Titeln",
+  "webValidationWatchedPercent": "Verwende 50 bis 99.",
+  "webValidationResumeMinSeconds": "Verwende 5 bis 600.",
+  "webValidationPlayMinSeconds": "Verwende 10 bis 600.",
+  "webValidationCutoffDays": "Verwende 1 bis 3650.",
+  "webValidationHistoryImportEmpty": "Wähle eine Exportdatei zum Importieren aus.",
+  "webValidationFileSize25": "Wähle eine Datei unter 25 MB."
 }

@@ -1,4 +1,4 @@
-import { StatsRange } from "@matinee/contracts"
+import { StatsDay, StatsRange } from "@matinee/contracts"
 import { t } from "@matinee/contracts/schema"
 import { createFileRoute } from "@tanstack/solid-router"
 import { Lock } from "lucide"
@@ -32,6 +32,8 @@ const ADMIN_VIEWS = new Set<StatsView>(["activity", "playback"])
 const StatsSearch = t.object({
   view: StatsView.optional().catch(undefined),
   range: StatsRange.exclude(["30d"]).optional().catch(undefined),
+  from: StatsDay.optional().catch(undefined),
+  to: StatsDay.optional().catch(undefined),
 })
 
 export const Route = createFileRoute("/_authed/_shell/stats")({
@@ -53,6 +55,8 @@ function StatsPage() {
     ),
   )
   const range = (): StatsRange => search().range ?? "30d"
+  const from = () => search().from
+  const to = () => search().to
   const options = createMemo(() =>
     views().map((view) => ({ value: view, label: tr(`stats.view.${view}`) })),
   )
@@ -76,7 +80,26 @@ function StatsPage() {
 
   const setRange = (next: StatsRange) =>
     void navigate({
-      search: (prev) => ({ ...prev, range: next === "30d" ? undefined : next }),
+      search: (prev) => ({
+        ...prev,
+        range: next === "30d" ? undefined : next,
+        from: undefined,
+        to: undefined,
+      }),
+      replace: true,
+      resetScroll: false,
+    })
+
+  const setCustomRange = (
+    nextFrom: string | undefined,
+    nextTo: string | undefined,
+  ) =>
+    void navigate({
+      search: (prev) => ({
+        ...prev,
+        from: nextFrom,
+        to: nextTo,
+      }),
       replace: true,
       resetScroll: false,
     })
@@ -118,7 +141,13 @@ function StatsPage() {
             </Select>
           </Show>
           <Show when={views().length > 0}>
-            <RangePicker value={range()} onChange={setRange} />
+            <RangePicker
+              value={range()}
+              onChange={setRange}
+              from={from()}
+              to={to()}
+              onCustomRange={setCustomRange}
+            />
           </Show>
         </div>
       </div>
@@ -134,16 +163,36 @@ function StatsPage() {
       >
         <Switch>
           <Match when={view() === "activity"}>
-            <ActivityView range={range()} onRange={setRange} />
+            <ActivityView
+              range={range()}
+              from={from()}
+              to={to()}
+              onRange={setRange}
+            />
           </Match>
           <Match when={view() === "playback"}>
-            <PlaybackView range={range()} onRange={setRange} />
+            <PlaybackView
+              range={range()}
+              from={from()}
+              to={to()}
+              onRange={setRange}
+            />
           </Match>
           <Match when={view() === "library"}>
-            <LibraryView range={range()} admin={mayAdmin()} />
+            <LibraryView
+              range={range()}
+              from={from()}
+              to={to()}
+              admin={mayAdmin()}
+            />
           </Match>
           <Match when={view() === "leaderboard"}>
-            <LeaderboardView range={range()} onRange={setRange} />
+            <LeaderboardView
+              range={range()}
+              from={from()}
+              to={to()}
+              onRange={setRange}
+            />
           </Match>
         </Switch>
       </Show>

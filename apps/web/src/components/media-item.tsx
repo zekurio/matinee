@@ -50,6 +50,7 @@ import {
   art,
   episodeCode,
   type ImageSource,
+  isResuming,
   itemLabel,
   landscapeSources,
   present,
@@ -131,7 +132,7 @@ export function Thumb(
       <Show when={props.watched}>
         <WatchedBadge class="absolute top-1.5 right-1.5" />
       </Show>
-      <Show when={!props.watched && props.progress}>
+      <Show when={props.progress}>
         {(progress) => (
           <span
             aria-hidden="true"
@@ -262,8 +263,7 @@ export function ThumbPlayButton(props: {
   label: string
   class?: string
 }) {
-  const resume = () =>
-    props.item.progress !== null && !props.item.progress.completed
+  const resume = () => isResuming(props.item)
   return (
     <Link
       to="/watch/$itemId"
@@ -366,6 +366,9 @@ export function EpisodeCard(props: {
   const name = () => spokenName(active())
   const watched = useItemWatched(active)
   const favorite = useItemFavorite(active)
+  const resuming = () =>
+    watched.on() === (active().progress?.completed ?? false) &&
+    isResuming(active())
   return (
     <div class="group/card">
       <div class="relative">
@@ -373,7 +376,7 @@ export function EpisodeCard(props: {
           <Thumb
             sources={landscapeSources(active())}
             toneKey={label().showKey}
-            progress={watched.on() ? null : progressRatio(active())}
+            progress={resuming() ? progressRatio(active()) : null}
             class="w-full"
           >
             <CardScrim />
@@ -432,10 +435,7 @@ export function EpisodeCard(props: {
 function ShowEpisodeText(props: { item: MediaItem }) {
   const label = () => itemLabel(props.item)
   const code = () => episodeCode(props.item)
-  const left = () =>
-    props.item.progress && !props.item.progress.completed
-      ? timeLeft(props.item)
-      : null
+  const left = () => (isResuming(props.item) ? timeLeft(props.item) : null)
   const episode = () => {
     const at = code()
     return at ? tr("media.codeTitle", { code: at, title: label().title }) : null
@@ -812,7 +812,8 @@ export function EpisodeRow(props: {
   const watched = useItemWatched(active)
   const favorite = useItemFavorite(active)
   const resume = () =>
-    active().progress !== null && !active().progress?.completed
+    watched.on() === (active().progress?.completed ?? false) &&
+    isResuming(active())
   // On a phone a plain row is one target, as a list's rows are: a tap
   // anywhere opens the episode, where Play is. The featured row keeps its
   // controls, so its still and name stay their own targets.
@@ -838,7 +839,7 @@ export function EpisodeRow(props: {
               props.featured ? "large" : "small",
             )}
             toneKey={label().showKey}
-            progress={watched.on() ? null : progressRatio(active())}
+            progress={resume() ? progressRatio(active()) : null}
             class="w-full"
           >
             <CardScrim />
@@ -957,7 +958,7 @@ function EpisodeText(props: {
   const label = () => itemLabel(props.item)
   const detail = () => {
     const item = props.item
-    const resume = item.progress && !item.progress.completed
+    const resume = isResuming(item)
     const number = props.featured
       ? episodeCode(item)
       : item.episodeNumber === null

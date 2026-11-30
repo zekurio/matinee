@@ -17,6 +17,7 @@ import { itemFor } from "../access/visible"
 import { db } from "../db"
 import { episodeNeighbours, publicItems, showFiles } from "../media/items"
 import { keyframesNear, listAudio, mayStreamOriginal } from "../media/playback"
+import { isResumableProgress, playbackRules } from "../media/playback-rules"
 import { decidePlayback, snapPlayback } from "../media/playback-start"
 import { currentProbe } from "../media/probe"
 import { playerSegments } from "../media/segments"
@@ -111,7 +112,7 @@ export const startPlayback = authed.playback.start.handler(
         "This file can't be read. Try again once the server has scanned it.",
       )
     // ACCESS: The parent title is keyed by the visible item above.
-    const [audio, subtitles, picks, [row], [progress], transcoding] =
+    const [audio, subtitles, picks, [row], [progress], transcoding, rules] =
       await Promise.all([
         listAudio(item),
         listSubtitles(item),
@@ -129,7 +130,14 @@ export const startPlayback = authed.playback.start.handler(
             ),
           ),
         currentTranscoding(),
+        playbackRules(),
       ])
+    const durationSeconds =
+      item.durationSeconds ?? probe.format.durationSeconds ?? null
+    const resume =
+      progress && isResumableProgress(progress, durationSeconds, rules)
+        ? progress.positionSeconds
+        : 0
     let plan = decidePlayback(input, {
       probe,
       sizeBytes: info?.size ?? item.sizeBytes,
@@ -143,7 +151,7 @@ export const startPlayback = authed.playback.start.handler(
         PlaybackPreferences.safeParse(context.user.playbackPreferences).data ??
         DEFAULT_PLAYBACK_PREFERENCES,
       originalLanguage: row?.originalLanguage ?? null,
-      resume: progress && !progress.completed ? progress.positionSeconds : 0,
+      resume,
       audioCodecs: encodableStreamAudioCodecs(transcoding.capabilities),
       videoCodecs: encodableVideoCodecs(
         transcoding.settings,

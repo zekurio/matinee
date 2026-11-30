@@ -1,6 +1,11 @@
 import { randomUUID } from "node:crypto"
 
-import type { MediaItemRole, TitleKind, WatchedAt } from "@matinee/contracts"
+import type {
+  ItemHistoryEntry,
+  MediaItemRole,
+  TitleKind,
+  WatchedAt,
+} from "@matinee/contracts"
 import {
   episode,
   mediaItem,
@@ -13,6 +18,7 @@ import { and, eq, inArray, type SQL, sql } from "drizzle-orm"
 
 import type { Tx } from "../auth/users"
 import { db } from "../db"
+import { events } from "../realtime/events"
 import { queueRecommendations } from "../recommendations/enqueue"
 import { fileDuration } from "../stats/sql"
 
@@ -180,6 +186,9 @@ export async function markWatched(
     await addMarkedPlays(tx, userId, files, watchedAt)
     // One statement, so every file gets the same time; reverseEpisodeOrder
     // then counts the last one as the latest for Play and next up.
+    // Position resets to 0 so finished items leave Continue Watching cleanly
+    // while mid-rewatch positions sit strictly between resumeThreshold and
+    // duration * watchedRatio.
     // ACCESS: files is keyed by a visible item or title checked by the playback procedure.
     await tx
       .insert(watchProgress)
@@ -188,9 +197,7 @@ export async function markWatched(
           .select({
             userId: sql`${userId}::uuid`.as("user_id"),
             mediaItemId: mediaItem.id,
-            positionSeconds: sql`coalesce(${mediaItem.durationSeconds}, 0)`.as(
-              "position_seconds",
-            ),
+            positionSeconds: sql`0::double precision`.as("position_seconds"),
             completed: sql`true`.as("completed"),
             updatedAt: sql`now()`.as("updated_at"),
           })
@@ -199,10 +206,112 @@ export async function markWatched(
       )
       .onConflictDoUpdate({
         target: [watchProgress.userId, watchProgress.mediaItemId],
-        set: { completed: true, updatedAt: sql`now()` },
+        set: {
+          positionSeconds: 0,
+          completed: true,
+          updatedAt: sql`now()`,
+        },
       })
   })
   queueRecommendations(userId)
+  events.publish("playback", undefined)
+}
+
+/**
+ * Record an additional completed watch of a file — even when it is already
+ * marked watched — as a marked session at `watchedAt` (default: now).
+ */
+export async function logRewatch(
+  userId: string,
+  mediaItemId: string,
+  watchedAt: WatchedAt | undefined,
+): Promise<ItemHistoryEntry | null> {
+  const entry = await db.transaction(async (tx) => {
+    // ACCESS: mediaItemId was verified visible by the caller via `itemFor`.
+    const [row] = await tx
+      .select({
+        itemId: mediaItem.id,
+        titleId: title.id,
+        kind: title.kind,
+        runtime,
+        airDate: episode.airDate,
+        releaseDate: title.releaseDate,
+      })
+      .from(mediaItem)
+      .leftJoin(title, eq(title.id, mediaItem.titleId))
+      .leftJoin(
+        episode,
+        and(
+          eq(episode.titleId, mediaItem.titleId),
+          eq(episode.seasonNumber, mediaItem.seasonNumber),
+          eq(episode.episodeNumber, mediaItem.episodeNumber),
+        ),
+      )
+      .where(eq(mediaItem.id, mediaItemId))
+    if (!row) return null
+
+    const now = new Date()
+    const released = row.kind === "show" ? row.airDate : row.releaseDate
+    const { at, precision } = watchedTime(watchedAt, released, now)
+    const seconds = Math.max(0, row.runtime)
+    const startedAt = new Date(at.getTime() - seconds * 1000)
+    const id = randomUUID()
+
+    await tx.insert(playbackSession).values({
+      id,
+      userId,
+      mediaItemId: row.itemId,
+      titleId: row.titleId,
+      titleKind: row.kind,
+      positionSeconds: seconds,
+      watchedSeconds: seconds,
+      completed: true,
+      marked: true,
+      precision,
+      startedAt,
+      updatedAt: at,
+      endedAt: at,
+    })
+
+    // Advance watch_progress if this rewatch is at least as recent as the
+    // stored progress so Next Up surfaces the following episode, while logging
+    // a historical past rewatch never clobbers a newer active rewatch position.
+    await tx
+      .insert(watchProgress)
+      .values({
+        userId,
+        mediaItemId: row.itemId,
+        positionSeconds: 0,
+        completed: true,
+        updatedAt: at,
+      })
+      .onConflictDoUpdate({
+        target: [watchProgress.userId, watchProgress.mediaItemId],
+        set: {
+          completed: true,
+          positionSeconds: sql`case when ${at}::timestamptz >= ${watchProgress.updatedAt} then 0 else ${watchProgress.positionSeconds} end`,
+          updatedAt: sql`greatest(${watchProgress.updatedAt}, ${at}::timestamptz)`,
+        },
+      })
+
+    return {
+      id,
+      startedAt,
+      endedAt: at,
+      watchedSeconds: seconds,
+      completed: true,
+      marked: true,
+      precision,
+      client: null,
+      method: "direct" as const,
+      quality: null,
+    }
+  })
+  if (entry) {
+    queueRecommendations(userId)
+    events.publish("playback", undefined)
+  }
+  return entry
 }
 
 /**

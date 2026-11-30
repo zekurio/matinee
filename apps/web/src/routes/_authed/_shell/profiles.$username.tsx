@@ -1,4 +1,4 @@
-import { type Profile, StatsRange } from "@matinee/contracts"
+import { type Profile, StatsDay, StatsRange } from "@matinee/contracts"
 import { t } from "@matinee/contracts/schema"
 import {
   keepPreviousData,
@@ -11,6 +11,7 @@ import {
   CalendarDays,
   ChevronRight,
   Heart,
+  History,
   Link as LinkIcon,
   Lock,
   Pencil,
@@ -30,6 +31,12 @@ import { PartyDialog } from "@/components/party/party-panel"
 import { phoneBarButton, PhoneTopBar } from "@/components/phone-nav"
 import { Rail, RailItem } from "@/components/rail"
 import { RangePicker } from "@/components/stats/range-picker"
+import {
+  Clients,
+  Methods,
+  Qualities,
+  TranscodingSections,
+} from "@/components/stats/server-panels"
 import { ActivitySection, StandingSection } from "@/components/stats/standing"
 import {
   PrivateNote,
@@ -55,7 +62,7 @@ import { Skeleton } from "@/kit/skeleton"
 import { toast } from "@/kit/toast"
 import { formatMonth } from "@/lib/format"
 import { usePartyRole } from "@/lib/party"
-import { canAny } from "@/lib/permissions"
+import { can, canAny } from "@/lib/permissions"
 import {
   profileDisplayName as displayName,
   profileOptions,
@@ -63,50 +70,73 @@ import {
 import { reloadOnEnter } from "@/lib/route-loading"
 import { errorMessage, orpc } from "@/lib/rpc"
 import { useOpenSettings } from "@/lib/settings"
-import { browserTimeZone, rangePhrase } from "@/lib/stats"
+import { browserTimeZone, hasCustomRange, periodPhrase } from "@/lib/stats"
 import { useActionFeedback } from "@/lib/use-action-feedback"
 import { isPhone, mediaQuery } from "@/lib/viewport"
 
 /** All time is the default, so the URL leaves it out. */
 const ProfileSearch = t.object({
   range: StatsRange.exclude(["all"]).optional().catch(undefined),
+  from: StatsDay.optional().catch(undefined),
+  to: StatsDay.optional().catch(undefined),
 })
 
 export const Route = createFileRoute("/_authed/_shell/profiles/$username")({
   validateSearch: ProfileSearch,
-  loaderDeps: ({ search }) => ({ range: search.range }),
+  loaderDeps: ({ search }) => ({
+    range: search.range,
+    from: search.from,
+    to: search.to,
+  }),
   // Starts the profile's fetch while the page's code loads, and on hover,
   // and its statistics as soon as the profile says they show.
   shouldReload: reloadOnEnter,
   loader: ({ context, params, deps }) => {
-    void preloadProfile(context.queryClient, params.username, deps.range)
+    void preloadProfile(
+      context.queryClient,
+      params.username,
+      can(context.user, "serverStats.read"),
+      deps.range,
+      deps.from,
+      deps.to,
+    )
   },
   component: ProfilePage,
 })
 
 // The loader runs with the app's code, so the time zone is read when asked
 // for rather than as the app starts.
-function statsOptions(username: string, range: StatsRange) {
+function statsOptions(
+  username: string,
+  range: StatsRange,
+  from?: string,
+  to?: string,
+) {
   return orpc.profiles.stats.queryOptions({
-    input: { username, range, timeZone: browserTimeZone() },
+    input: { username, range, from, to, timeZone: browserTimeZone() },
   })
 }
 
 async function preloadProfile(
   queryClient: QueryClient,
   username: string,
+  adminStats: boolean,
   range: StatsRange = "all",
+  from?: string,
+  to?: string,
 ) {
   const options = profileOptions(username)
   await queryClient.prefetchQuery(options)
   const profile = queryClient.getQueryData(options.queryKey)
-  if (!profile || !statsShown(profile)) return
-  await queryClient.prefetchQuery(statsOptions(profile.user.username, range))
+  if (!profile || !statsShown(profile, adminStats)) return
+  await queryClient.prefetchQuery(
+    statsOptions(profile.user.username, range, from, to),
+  )
 }
 
 /** Whether the page shows the profile's statistics. */
-function statsShown(profile: Profile) {
-  return profile.self || profile.sharing.stats
+function statsShown(profile: Profile, adminStats: boolean) {
+  return profile.self || profile.sharing.stats || adminStats
 }
 
 // A profile is never a tab's first page here, so phones always get the bar
@@ -150,6 +180,8 @@ function ProfilePage() {
 }
 
 function ProfileContent(props: { username: string }) {
+  const context = Route.useRouteContext()
+  const adminStats = () => can(context().user, "serverStats.read")
   const profile = useQuery(() => profileOptions(props.username))
   useDocumentTitle(() => (profile.isSuccess ? displayName(profile.data) : null))
   return (
@@ -177,10 +209,16 @@ function ProfileContent(props: { username: string }) {
       <Match when={profile.isSuccess && profile.data}>
         {(data) => (
           <div class="flex flex-col gap-10">
-            <ProfileHeader profile={data()} />
+            <ProfileHeader
+              profile={data()}
+              canSeeHistory={statsShown(data(), adminStats())}
+            />
             <Show
               when={
-                data().self || data().sharing.favorites || data().sharing.stats
+                data().self ||
+                data().sharing.favorites ||
+                data().sharing.stats ||
+                adminStats()
               }
               fallback={
                 <StatsEmpty
@@ -190,8 +228,8 @@ function ProfileContent(props: { username: string }) {
               }
             >
               <Favorites profile={data()} />
-              <Show when={statsShown(data())}>
-                <Statistics profile={data()} />
+              <Show when={statsShown(data(), adminStats())}>
+                <Statistics profile={data()} adminStats={adminStats()} />
               </Show>
               <Show when={data().recent?.length ? data().recent : undefined}>
                 {(recent) => (
@@ -208,6 +246,16 @@ function ProfileContent(props: { username: string }) {
                           icon={ChevronRight}
                           class="text-muted-foreground group-hover/heading:text-foreground size-5 shrink-0 transition-colors"
                         />
+                      </Link>
+                    }
+                    action={
+                      <Link
+                        to="/profiles/$username/recent"
+                        params={{ username: data().user.username }}
+                        search={{ view: "history" }}
+                        class="text-muted-foreground hover:text-foreground text-sm underline-offset-2 hover:underline"
+                      >
+                        {tr("profile.history.viewAll")}
                       </Link>
                     }
                   >
@@ -289,7 +337,7 @@ function ProfileSkeleton() {
 }
 
 /** The picture, the name, and a way to share the page or change it. */
-function ProfileHeader(props: { profile: Profile }) {
+function ProfileHeader(props: { profile: Profile; canSeeHistory: boolean }) {
   const openSettings = useOpenSettings()
   const user = () => props.profile.user
   return (
@@ -319,7 +367,18 @@ function ProfileHeader(props: { profile: Profile }) {
           </p>
         </div>
         {/* A row of its own on phones, so the name keeps the width. */}
-        <div class="flex items-center gap-2 max-sm:w-full">
+        <div class="flex flex-wrap items-center gap-2 max-sm:w-full">
+          <Show when={props.canSeeHistory}>
+            <Link
+              to="/profiles/$username/recent"
+              params={{ username: user().username }}
+              search={{ view: "history" }}
+              class={buttonVariants({ variant: "secondary" })}
+            >
+              <Icon icon={History} />
+              {tr("profile.history.title")}
+            </Link>
+          </Show>
           <Show when={props.profile.self}>
             <Button variant="secondary" onClick={() => openSettings("account")}>
               <Icon icon={Pencil} />
@@ -448,17 +507,36 @@ function Favorites(props: { profile: Profile }) {
   )
 }
 
-function Statistics(props: { profile: Profile }) {
+function Statistics(props: { profile: Profile; adminStats: boolean }) {
   const search = Route.useSearch()
   const navigate = Route.useNavigate()
   const range = (): StatsRange => search().range ?? "all"
+  const from = () => search().from
+  const to = () => search().to
   const stats = useQuery(() => ({
-    ...statsOptions(props.profile.user.username, range()),
+    ...statsOptions(props.profile.user.username, range(), from(), to()),
     placeholderData: keepPreviousData,
   }))
   const setRange = (next: StatsRange) =>
     void navigate({
-      search: { range: next === "all" ? undefined : next },
+      search: {
+        range: next === "all" ? undefined : next,
+        from: undefined,
+        to: undefined,
+      },
+      replace: true,
+      resetScroll: false,
+    })
+  const setCustomRange = (
+    nextFrom: string | undefined,
+    nextTo: string | undefined,
+  ) =>
+    void navigate({
+      search: (prev) => ({
+        ...prev,
+        from: nextFrom,
+        to: nextTo,
+      }),
       replace: true,
       resetScroll: false,
     })
@@ -467,6 +545,7 @@ function Statistics(props: { profile: Profile }) {
     stats.isSuccess &&
     stats.data !== null &&
     range() === "all" &&
+    !hasCustomRange(from(), to()) &&
     !hasPlays(stats.data)
 
   return (
@@ -475,12 +554,33 @@ function Statistics(props: { profile: Profile }) {
         title={tr("profile.statistics")}
         action={
           neverWatched() ? undefined : (
-            <RangePicker value={range()} onChange={setRange} />
+            <RangePicker
+              value={range()}
+              onChange={setRange}
+              from={from()}
+              to={to()}
+              onCustomRange={setCustomRange}
+            />
           )
         }
       >
         <Show when={props.profile.self && !props.profile.sharing.stats}>
           <PrivateNote />
+        </Show>
+        <Show
+          when={
+            !props.profile.self &&
+            !props.profile.sharing.stats &&
+            props.adminStats
+          }
+        >
+          <span
+            title={tr("profile.adminViewHint")}
+            class="text-muted-foreground bg-foreground/[0.06] inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs"
+          >
+            <Icon icon={Shield} class="size-3" />
+            {tr("profile.adminView")}
+          </span>
         </Show>
       </SectionHeading>
       <Switch
@@ -536,7 +636,7 @@ function Statistics(props: { profile: Profile }) {
                   compact
                   icon={CalendarDays}
                   title={tr("profile.nothingWatched", {
-                    period: rangePhrase(range()),
+                    period: periodPhrase(range(), from(), to()),
                   })}
                   action={
                     <Button variant="outline" onClick={() => setRange("all")}>
@@ -546,24 +646,96 @@ function Statistics(props: { profile: Profile }) {
                 />
               }
             >
-              <div class="flex flex-col gap-4 pt-1">
-                <WatchOverview stats={data()} figures={watchFigures(data())} />
-                <StatsGrid>
-                  <TopTitlesSection stats={data()} />
-                  <GenresSection stats={data()} />
-                  {/* Where you stand among the people sharing their
-                      statistics, only on your own profile since the board
-                      is the viewer's. */}
-                  <Show when={props.profile.self}>
-                    <StandingSection range={range()} />
-                  </Show>
-                  <ActivitySection stats={data()} />
-                </StatsGrid>
+              <div class="flex flex-col gap-6 pt-1">
+                <div class="flex flex-col gap-4">
+                  <WatchOverview
+                    stats={data()}
+                    figures={watchFigures(data())}
+                    from={from()}
+                    to={to()}
+                  />
+                  <StatsGrid>
+                    <TopTitlesSection stats={data()} />
+                    <GenresSection stats={data()} />
+                    {/* Where you stand among the people sharing their
+                        statistics, only on your own profile since the board
+                        is the viewer's. */}
+                    <Show when={props.profile.self}>
+                      <StandingSection
+                        range={range()}
+                        from={from()}
+                        to={to()}
+                      />
+                    </Show>
+                    <ActivitySection stats={data()} />
+                  </StatsGrid>
+                </div>
+                <Show when={props.adminStats}>
+                  <UserPlaybackSection
+                    username={props.profile.user.username}
+                    range={range()}
+                    from={from()}
+                    to={to()}
+                  />
+                </Show>
               </div>
             </Show>
           )}
         </Match>
       </Switch>
     </section>
+  )
+}
+
+/** Per-user playback methods, qualities, clients, and transcoding for admins. */
+function UserPlaybackSection(props: {
+  username: string
+  range: StatsRange
+  from?: string
+  to?: string
+}) {
+  const playback = useQuery(() => ({
+    ...orpc.stats.userPlayback.queryOptions({
+      input: {
+        username: props.username,
+        range: props.range,
+        from: props.from,
+        to: props.to,
+        timeZone: browserTimeZone(),
+      },
+    }),
+    placeholderData: keepPreviousData,
+  }))
+  const hasAny = () => {
+    const data = playback.data
+    if (!data) return false
+    return (
+      data.methods.some((entry) => entry.plays > 0) ||
+      data.clients.length > 0 ||
+      data.qualities.length > 0
+    )
+  }
+  return (
+    <Show when={playback.isSuccess && hasAny() && playback.data}>
+      {(data) => (
+        <section aria-label={tr("profile.playbackBreakdown")}>
+          <SectionHeading title={tr("profile.playbackBreakdown")} />
+          <StatsGrid>
+            <Methods methods={data().methods} />
+            <Qualities qualities={data().qualities} />
+            <Clients stats={data()} />
+            <Show
+              when={
+                data().transcoding.videoTranscodes > 0 ||
+                data().transcoding.audioConversions > 0 ||
+                data().transcoding.encodeSeconds > 0
+              }
+            >
+              <TranscodingSections stats={data()} />
+            </Show>
+          </StatsGrid>
+        </section>
+      )}
+    </Show>
   )
 }

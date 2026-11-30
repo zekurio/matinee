@@ -23,6 +23,7 @@ import oidc from "./oidc"
 import party from "./party"
 import people from "./people"
 import playback from "./playback"
+import playbackRules from "./playbackRules"
 import player from "./player"
 import profile from "./profile"
 import requests from "./requests"
@@ -80,6 +81,7 @@ export default {
   ...branding,
   ...account,
   ...playback,
+  ...playbackRules,
   ...common,
   ...link,
   ...requests,

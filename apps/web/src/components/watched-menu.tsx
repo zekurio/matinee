@@ -36,8 +36,7 @@ function withWatched(item: MediaItem, watched: boolean): MediaItem {
   return {
     ...item,
     progress: {
-      positionSeconds:
-        item.progress?.positionSeconds ?? item.durationSeconds ?? 0,
+      positionSeconds: 0,
       completed: true,
       updatedAt: new Date(),
     },

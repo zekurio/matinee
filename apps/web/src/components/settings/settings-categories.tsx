@@ -12,6 +12,7 @@ import {
   Paintbrush,
   Palette,
   ShieldCheck,
+  SlidersHorizontal,
   TvMinimalPlay,
   UserRound,
   Users,
@@ -34,6 +35,7 @@ import { LibrariesPanel } from "./libraries-panel"
 import { MetadataPanel } from "./metadata-panel"
 import { NetworkPanel } from "./network-panel"
 import { PlaybackPanel } from "./playback-panel"
+import { PlaybackRulesPanel } from "./playback-rules-panel"
 import { RequestsPanel } from "./requests-panel"
 import { TranscodingPanel } from "./transcoding-panel"
 import { TrickplayPanel } from "./trickplay-panel"
@@ -194,6 +196,17 @@ const SECTIONS: SectionEntry[] = [
     Panel: TrickplayPanel,
     prefetch: (queryClient) =>
       void queryClient.prefetchQuery(orpc.admin.trickplay.get.queryOptions()),
+  },
+  {
+    id: "playbackRules",
+    group: "admin",
+    needsAll: ["serverSettings.read", "serverSettings.update"],
+    icon: SlidersHorizontal,
+    Panel: PlaybackRulesPanel,
+    prefetch: (queryClient) =>
+      void queryClient.prefetchQuery(
+        orpc.admin.playbackRules.get.queryOptions(),
+      ),
   },
   {
     id: "jobs",

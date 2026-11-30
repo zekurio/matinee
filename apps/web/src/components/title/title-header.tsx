@@ -18,6 +18,7 @@ import {
   art,
   frame,
   type ImageSource,
+  isResuming,
   mediaFlags,
   present,
   timeLeft,
@@ -26,6 +27,7 @@ import { orpc } from "@/lib/rpc"
 
 import { FilePicker } from "./file-picker"
 import { HeaderOverview } from "./header-overview"
+import { ItemHistoryBar } from "./item-history"
 import { MediaInfo } from "./media-info"
 import { Score } from "./score"
 import { releasedOn, TitleDetails } from "./title-details"
@@ -140,6 +142,7 @@ export function TitleHeader(props: {
         <Show when={movie()}>
           {(item) => (
             <>
+              <ItemHistoryBar item={item()} label={props.title.name} />
               <MediaInfo item={item()} />
               <Show when={movieFiles().length > 1}>
                 <FilePicker
@@ -307,7 +310,7 @@ function TitleFacts(props: { title: Title; file: MediaItem | null }) {
  * first file. Fills the row on phones.
  */
 export function PlayButton(props: { item: MediaItem }) {
-  const resume = () => props.item.progress && !props.item.progress.completed
+  const resume = () => isResuming(props.item)
   return (
     <Link
       to="/watch/$itemId"
