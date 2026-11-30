@@ -352,15 +352,10 @@ function playbackMethod(
   if (method !== "direct" && !audio) return null
   if (method === "transcode" && (!encodeVideo.length || (burn && !device.hls)))
     return null
-  // Serve remuxes over fMP4 HLS whenever the device speaks HLS and the file
-  // has video with a known duration. This unblocks Safari (which rejects
-  // progressive empty_moov fMP4 pipes) and shares cached remux segments across
-  // viewers and seeks.
-  const canHlsRemux =
-    facts.probe.video !== null && (facts.probe.format.durationSeconds ?? 0) > 0
-  const hls =
-    device.hls &&
-    (method === "transcode" || (method === "remux" && canHlsRemux))
+  // Only transcodes force keyframes onto the fixed HLS segment grid; copied
+  // video cuts on variable source keyframes, which drifts out of step with a
+  // synthetic VOD playlist across seeks.
+  const hls = method === "transcode" && device.hls
   return { method, quality, reasons, encodeVideo, hls }
 }
 

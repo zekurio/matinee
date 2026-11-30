@@ -399,9 +399,112 @@ test("decidePlayback burns in a text/ASS subtitle when burnSubtitles is requeste
   const decision = decidePlayback(input, facts)
   assert.ok(decision && !("restricted" in decision))
   assert.equal(decision.method, "transcode")
+  assert.equal(decision.hls, true)
   assert.equal(decision.subtitleMode, "burn-in")
   assert.equal(decision.subtitle?.id, "stream-5")
   assert.equal(decision.subtitleUrl, null)
   assert.ok(decision.url.includes("subtitle=stream-5"))
   assert.ok(decision.reasons.includes("subtitle"))
+})
+
+test("decidePlayback serves remuxes as progressive streams rather than synthetic HLS", () => {
+  const video: VideoStream = {
+    index: 0,
+    codec: "h264",
+    codecTag: "avc1",
+    profile: "High",
+    level: 41,
+    width: 1920,
+    height: 1080,
+    frameRate: 23.976,
+    bitRate: 8_000_000,
+    pixelFormat: "yuv420p",
+    bitDepth: 8,
+    colorTransfer: "bt709",
+    colorPrimaries: "bt709",
+    colorSpace: "bt709",
+    colorRange: "tv",
+    interlaced: false,
+    hdr: null,
+    dolbyVisionProfile: null,
+    dolbyVision: null,
+    hdr10Plus: false,
+    masteringDisplay: false,
+    contentLightLevel: null,
+  }
+  const device: PlaybackDevice = {
+    containers: ["mp4"],
+    video: [
+      {
+        codec: "h264",
+        maxWidth: 1920,
+        maxHeight: 1080,
+        maxBitDepth: 8,
+        profiles: ["High"],
+        maxLevel: 51,
+        hdr: null,
+        dolbyVisionProfiles: null,
+      },
+    ],
+    audio: ["aac"],
+    streamAudio: ["aac"],
+    encodeVideo: ["h264"],
+    hls: true,
+    selectAudio: false,
+    subtitles: ["webvtt"],
+    sidecarSubtitles: [],
+    embeddedSubtitles: [],
+    language: "en",
+  }
+  const facts: StartFacts = {
+    probe: {
+      format: {
+        name: "matroska,webm",
+        durationSeconds: 1400,
+        bitRate: 8_500_000,
+      },
+      video,
+      audio: [
+        {
+          index: 1,
+          codec: "aac",
+          profile: "LC",
+          channels: 2,
+          channelLayout: "stereo",
+          language: "eng",
+          title: "English",
+          default: true,
+        },
+      ],
+      subtitles: [],
+      chapters: [],
+    },
+    sizeBytes: 1_500_000_000,
+    durationSeconds: 1400,
+    access: { maxBitrate: null, transcode: true },
+    container: "mkv",
+    audio: [{ ...jaAacAudio, index: 1, language: "en", primary: true }],
+    subtitles: [],
+    preferences: DEFAULT_PLAYBACK_PREFERENCES,
+    picks: { audio: null, subtitle: null },
+    originalLanguage: "en",
+    resume: 0,
+    audioCodecs: ["aac", "opus"],
+    videoCodecs: ["h264"],
+  }
+  const input: PlaybackStartInput = {
+    itemId: "00000000-0000-4000-8000-000000000001",
+    sessionId: "00000000-0000-4000-8000-000000000002",
+    device,
+    quality: "original",
+    snap: "before",
+    failed: [],
+  }
+
+  const decision = decidePlayback(input, facts)
+  assert.ok(decision && !("restricted" in decision))
+  assert.equal(decision.method, "remux")
+  assert.equal(decision.hls, false)
+  assert.ok(decision.url.includes("/play?"))
+  assert.ok(!decision.url.includes("/hls/"))
 })

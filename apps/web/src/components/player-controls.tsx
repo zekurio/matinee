@@ -191,6 +191,7 @@ function MediaSlider(props: {
   playerKeys?: boolean
   onChange: (value: number) => void
   onCommit?: (value: number) => void
+  onCancel?: () => void
   class?: string
 }) {
   const safeMax = () => (props.max > 0 ? props.max : 1)
@@ -200,6 +201,8 @@ function MediaSlider(props: {
   )
   let control: HTMLDivElement | undefined
   let drag: TouchDrag | null = null
+  let pointerActive = false
+  let committed = false
 
   const moveDrag = (event: PointerEvent, box: DOMRect) => {
     const current = drag
@@ -226,15 +229,30 @@ function MediaSlider(props: {
     const current = drag
     if (!current || current.done) return
     current.done = true
-    if (current.value !== null) props.onCommit?.(current.value)
+    if (current.value !== null) {
+      committed = true
+      props.onCommit?.(current.value)
+    }
   }
 
   onSettled(() => {
     const el = control
     if (!el) return
+    const doc = el.ownerDocument
+    const finishPointer = () => {
+      if (!pointerActive) return
+      pointerActive = false
+      // Let ui-sdk's commit listener finish first; if the drag returned to
+      // its starting value or cancelled without committing, clear scrub.
+      queueMicrotask(() => {
+        if (!pointerActive && !committed) props.onCancel?.()
+      })
+    }
     // In the capture phase, so a touch drag starts before the slider takes
     // the press.
     const start = (event: PointerEvent) => {
+      pointerActive = true
+      committed = false
       drag =
         props.preciseTouch && event.pointerType !== "mouse"
           ? {
@@ -278,6 +296,8 @@ function MediaSlider(props: {
     el.addEventListener("lostpointercapture", endDrag)
     el.addEventListener("pointerleave", leave)
     el.addEventListener("keydown", keys, true)
+    doc.addEventListener("pointerup", finishPointer)
+    doc.addEventListener("pointercancel", finishPointer)
     return () => {
       el.removeEventListener("pointerdown", start, true)
       el.removeEventListener("pointermove", track)
@@ -286,6 +306,8 @@ function MediaSlider(props: {
       el.removeEventListener("lostpointercapture", endDrag)
       el.removeEventListener("pointerleave", leave)
       el.removeEventListener("keydown", keys, true)
+      doc.removeEventListener("pointerup", finishPointer)
+      doc.removeEventListener("pointercancel", finishPointer)
     }
   })
 
@@ -351,6 +373,7 @@ function MediaSlider(props: {
           endDrag()
           return
         }
+        committed = true
         props.onCommit?.(Array.isArray(next) ? (next[0] ?? 0) : next)
       }}
       class={cn("group/slider", props.class)}
@@ -539,6 +562,7 @@ export function SeekBar(props: {
           actions.commitScrub(value)
           props.onSeek(value)
         }}
+        onCancel={() => actions.setScrub(null)}
         // Half the thumbnail and its padding, for 10rem and 15rem.
         class={
           props.trickplay

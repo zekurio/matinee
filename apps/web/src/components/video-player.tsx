@@ -517,6 +517,7 @@ function Player(props: VideoPlayerProps & { store: PlayerStore }) {
       <video
         ref={(el) => (video = el)}
         playsinline
+        preload="auto"
         class="size-full object-contain"
         onClick={() => {
           if (!coarse()) toggle()
@@ -565,19 +566,38 @@ function Player(props: VideoPlayerProps & { store: PlayerStore }) {
           actions.setEnded(false)
         }}
         // So "watching now" sees the new position without waiting for the
-        // timer.
-        onSeeked={() => report()}
+        // timer. Also clear `waiting` when a seek lands on buffered data or
+        // completes while paused without firing `canplay`/`playing`.
+        onSeeked={(event) => {
+          const el = event.currentTarget
+          if (
+            el.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA ||
+            (el.paused && el.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA)
+          ) {
+            actions.setWaiting(false)
+          }
+          report()
+        }}
         onPlaying={() => {
           playedTime.start()
           actions.setWaiting(false)
         }}
         onCanPlay={() => actions.setWaiting(false)}
-        onTimeUpdate={() => {
+        onTimeUpdate={(event) => {
+          const el = event.currentTarget
+          if (
+            store.getState().waiting &&
+            !el.paused &&
+            el.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA
+          ) {
+            actions.setWaiting(false)
+          }
           playedTime.update()
           playback.onTimeUpdate()
           actions.setTime(position())
         }}
         onDurationChange={() => actions.setDuration(lengthOf())}
+        onSuspend={() => playback.onBuffered()}
         onProgress={(event) => {
           playback.onBuffered()
           const el = event.currentTarget
