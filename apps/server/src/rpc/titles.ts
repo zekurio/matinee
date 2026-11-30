@@ -22,6 +22,7 @@ import {
   season,
   title,
   type TitleRow,
+  watchlistEntry,
 } from "@matinee/db"
 import { ORPCError } from "@orpc/server"
 import { and, asc, count, eq, inArray, sql } from "drizzle-orm"
@@ -179,15 +180,26 @@ export async function withEpisodeLocks(
  */
 async function toTitle(row: TitleRow, viewer: SessionUser): Promise<Title> {
   const userId = viewer.id
-  const [rawSeasons, rawNext, credits, states, art] = await Promise.all([
-    row.kind === "show"
-      ? seasonsByTitle([row.id], userId).then((by) => by.get(row.id) ?? [])
-      : [],
-    nextItem(row, viewer),
-    creditsOf(row),
-    viewerStates([row.id], userId),
-    placeholders(titleArtwork(row)),
-  ])
+  const [rawSeasons, rawNext, credits, states, art, [watchlistRow]] =
+    await Promise.all([
+      row.kind === "show"
+        ? seasonsByTitle([row.id], userId).then((by) => by.get(row.id) ?? [])
+        : [],
+      nextItem(row, viewer),
+      creditsOf(row),
+      viewerStates([row.id], userId),
+      placeholders(titleArtwork(row)),
+      db
+        .select()
+        .from(watchlistEntry)
+        .where(
+          and(
+            eq(watchlistEntry.userId, userId),
+            eq(watchlistEntry.titleId, row.id),
+          ),
+        )
+        .limit(1),
+    ])
   const [all, nextList] = await Promise.all([
     row.kind === "show" ? withSeasonLocks(row.id, rawSeasons) : [],
     rawNext ? withEpisodeLocks([rawNext]) : [],
@@ -235,6 +247,15 @@ async function toTitle(row: TitleRow, viewer: SessionUser): Promise<Title> {
     lockedFields: row.lockedFields,
     refreshedAt: row.refreshedAt,
     studios: row.studios,
+    tags: row.tags,
+    watchlist: watchlistRow
+      ? {
+          status: watchlistRow.status,
+          score: watchlistRow.score,
+          dismissedFromHomeAt: watchlistRow.dismissedFromHomeAt,
+          updatedAt: watchlistRow.updatedAt,
+        }
+      : null,
     credits,
     trailers: row.trailers.map((trailer) => ({
       url: youTubeUrl(trailer.key),
@@ -554,6 +575,10 @@ export const titles = {
       if (input.studios !== undefined) {
         set.studios = cleanTagList(input.studios)
         edited.push("studios")
+      }
+      if (input.tags !== undefined) {
+        set.tags = cleanTagList(input.tags)
+        edited.push("tags")
       }
       if (input.contentRating !== undefined) {
         set.contentRating = cleanNullableText(input.contentRating) ?? null

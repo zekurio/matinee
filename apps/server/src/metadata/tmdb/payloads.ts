@@ -60,6 +60,12 @@ export type ShowResult = {
 
 export type Movie = MovieResult & {
   tagline?: string
+  belongs_to_collection?: {
+    id: number
+    name: string
+    poster_path?: string | null
+    backdrop_path?: string | null
+  } | null
   genres?: Named[]
   vote_average?: number
   vote_count?: number

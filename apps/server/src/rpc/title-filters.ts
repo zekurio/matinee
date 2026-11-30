@@ -220,55 +220,58 @@ export async function filterOptions(
   const { started, finished } = watchFlags(viewer.id)
   const titleCount = count()
   // ACCESS: Every query here is narrowed by scopeWhere, which applies visibleTitles.
-  const [genres, studios, rated, languages, [totals]] = await Promise.all([
-    tagCounts(viewer, title.genres, { where }),
-    tagCounts(viewer, title.studios, { where }),
-    db
-      .select({
-        kind: title.kind,
-        rating: sql<string>`${title.contentRating}`,
-        language: library.metadataLanguage,
-        titleCount,
-      })
-      .from(title)
-      .innerJoin(library, eq(library.id, title.libraryId))
-      .where(and(where, isNotNull(title.contentRating)))
-      .groupBy(title.kind, title.contentRating, library.metadataLanguage),
-    db
-      .select({
-        language: sql<string>`${title.originalLanguage}`,
-        titleCount,
-      })
-      .from(title)
-      .where(and(where, isNotNull(title.originalLanguage)))
-      .groupBy(title.originalLanguage)
-      .orderBy(desc(titleCount), title.originalLanguage),
-    db
-      .select({
-        total: count(),
-        yearMin: min(title.year),
-        yearMax: max(title.year),
-        scoreMin: min(title.rating),
-        scoreMax: max(title.rating),
-        runtimeMin: min(title.runtimeMinutes),
-        runtimeMax: max(title.runtimeMinutes),
-        dated: count(title.year),
-        scored: count(title.rating),
-        timed: count(title.runtimeMinutes),
-        started: sql<number>`count(*) filter (where ${started})`.mapWith(
-          Number,
-        ),
-        finished: sql<number>`count(*) filter (where ${finished})`.mapWith(
-          Number,
-        ),
-        unmatched:
-          sql<number>`count(*) filter (where ${isNull(title.providerId)})`.mapWith(
+  const [genres, studios, tags, rated, languages, [totals]] = await Promise.all(
+    [
+      tagCounts(viewer, title.genres, { where }),
+      tagCounts(viewer, title.studios, { where }),
+      tagCounts(viewer, title.tags, { where }),
+      db
+        .select({
+          kind: title.kind,
+          rating: sql<string>`${title.contentRating}`,
+          language: library.metadataLanguage,
+          titleCount,
+        })
+        .from(title)
+        .innerJoin(library, eq(library.id, title.libraryId))
+        .where(and(where, isNotNull(title.contentRating)))
+        .groupBy(title.kind, title.contentRating, library.metadataLanguage),
+      db
+        .select({
+          language: sql<string>`${title.originalLanguage}`,
+          titleCount,
+        })
+        .from(title)
+        .where(and(where, isNotNull(title.originalLanguage)))
+        .groupBy(title.originalLanguage)
+        .orderBy(desc(titleCount), title.originalLanguage),
+      db
+        .select({
+          total: count(),
+          yearMin: min(title.year),
+          yearMax: max(title.year),
+          scoreMin: min(title.rating),
+          scoreMax: max(title.rating),
+          runtimeMin: min(title.runtimeMinutes),
+          runtimeMax: max(title.runtimeMinutes),
+          dated: count(title.year),
+          scored: count(title.rating),
+          timed: count(title.runtimeMinutes),
+          started: sql<number>`count(*) filter (where ${started})`.mapWith(
             Number,
           ),
-      })
-      .from(title)
-      .where(where),
-  ])
+          finished: sql<number>`count(*) filter (where ${finished})`.mapWith(
+            Number,
+          ),
+          unmatched:
+            sql<number>`count(*) filter (where ${isNull(title.providerId)})`.mapWith(
+              Number,
+            ),
+        })
+        .from(title)
+        .where(where),
+    ],
+  )
   const total = totals?.total ?? 0
   const startedCount = totals?.started ?? 0
   const finishedCount = totals?.finished ?? 0
@@ -280,6 +283,7 @@ export async function filterOptions(
       .filter((facet) => facet.name !== scope.genre)
       .toSorted((a, b) => collator.compare(a.name, b.name)),
     studios: studios.filter((facet) => facet.name !== scope.studio),
+    tags: tags.toSorted((a, b) => collator.compare(a.name, b.name)),
     ratings: await ratingOptions(rated),
     languages,
     years: range(totals?.yearMin ?? null, totals?.yearMax ?? null, 1),

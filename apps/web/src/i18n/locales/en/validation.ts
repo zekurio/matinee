@@ -54,6 +54,7 @@ export default defineMessages("validation", {
   "validation.streamLimit": "Allow at least one stream.",
   "validation.groupName": "Give the group a name.",
   "validation.providerGroupName": "Enter a provider group name.",
+  "validation.parentalTag": "Enter a tag.",
   "validation.max256": "Use at most 256 characters.",
 
   // network.ts: the network settings.
@@ -109,6 +110,14 @@ export default defineMessages("validation", {
   "validation.episodeEndOrder":
     "The ending episode must be after the starting episode.",
   "validation.mergeSourceIds": "Pick at least one title to merge.",
+
+  // collections.ts, playlists.ts, and watchlist-state.ts.
+  "validation.collectionName": "Give the collection a name.",
+  "validation.collectionSortName": "Give the collection a sort name.",
+  "validation.collectionItems": "Pick at least one title.",
+  "validation.playlistName": "Give the playlist a name.",
+  "validation.playlistItems": "Pick at least one item.",
+  "validation.watchlistScore": "Pick a rating from 1 to 10.",
 
   // discover.ts: browsing the catalog with filters.
   "validation.browseLanguage": "Use a two-letter language code like en.",

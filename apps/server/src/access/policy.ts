@@ -9,11 +9,20 @@ import {
   MANAGES_EVERYTHING,
   MANAGES_NOTHING,
   MIN_BITRATE_LIMIT,
+  type ParentalPolicy,
   type Permission,
   permissionsOf,
   REQUEST_MODES,
   type RequestMode,
 } from "@matinee/contracts"
+
+import {
+  looserParental,
+  normalizeParental,
+  type ResolvedParental,
+  resolveParental,
+  type TmdbCertificationTable,
+} from "./parental"
 
 /*
  * How policies combine. An account gets the most generous of what its
@@ -31,6 +40,7 @@ export const EVERYTHING: AccessPolicy = {
   requests: "add",
   requestLimit: null,
   apiTokens: true,
+  parental: null,
   manages: MANAGES_EVERYTHING,
 }
 
@@ -47,6 +57,7 @@ const NOTHING: AccessPolicy = {
   requests: "off",
   requestLimit: null,
   apiTokens: false,
+  parental: null,
   manages: MANAGES_NOTHING,
 }
 
@@ -122,17 +133,27 @@ function eachArea(
  * not, so a group can grant asking for titles, or a part of running the
  * server, and nothing else.
  */
-export function mostGenerous(policies: readonly AccessPolicy[]): AccessPolicy {
+export function mostGenerous(
+  policies: readonly AccessPolicy[],
+  tmdb?: TmdbCertificationTable | null,
+): AccessPolicy {
   if (policies.length === 0) return NOTHING
   const all = policies.some((policy) => policy.libraries.all)
   const opening = policies.filter(opensSomething)
-  const limits = (opening.length > 0 ? opening : policies)
+  const scoped = opening.length > 0 ? opening : policies
+  const limits = scoped
     .map((policy): Limits => ({
       maxBitrate: policy.maxBitrate,
       transcode: policy.transcode,
       maxStreams: policy.maxStreams,
     }))
     .reduce(looserLimits)
+  // Parental controls scope to library-opening groups like streaming limits so
+  // an opt-in built-in Everyone group without libraries doesn't lift a kid
+  // group's content restrictions.
+  const parental = scoped
+    .map((policy): ParentalPolicy | null => normalizeParental(policy.parental))
+    .reduce((a, b) => looserParental(a, b, tmdb))
   return {
     libraries: {
       all,
@@ -148,6 +169,7 @@ export function mostGenerous(policies: readonly AccessPolicy[]): AccessPolicy {
     ),
     requestLimit: requestQuota(policies),
     apiTokens: policies.some((policy) => policy.apiTokens),
+    parental,
     manages: mostManaged(policies),
   }
 }
@@ -198,6 +220,10 @@ export function withOverride(
         ? policy.requestLimit
         : override.requestLimit,
     apiTokens: override.apiTokens ?? policy.apiTokens,
+    parental:
+      override.parental === undefined
+        ? normalizeParental(policy.parental)
+        : normalizeParental(override.parental),
     manages: { ...policy.manages, ...override.manages },
   }
 }
@@ -241,6 +267,8 @@ export type Access = {
   transcode: boolean
   requestLimit: AccessPolicy["requestLimit"]
   maxStreams: number | null
+  /** Resolved parental controls; always null for admins (`all`). */
+  parental: ResolvedParental | null
   /**
    * What the account was granted beyond what every account may; `all`
    * for an admin. Ask `can` in viewer.ts, which also holds an API token
@@ -249,8 +277,12 @@ export type Access = {
   permissions: readonly Permission[]
 }
 
-/** `policy` for request code. An admin's permissions are `all`. */
-export function toAccess(policy: AccessPolicy, admin = false): Access {
+/** `policy` for request code. An admin's permissions are `all` and parental controls never restrict them. */
+export function toAccess(
+  policy: AccessPolicy,
+  admin = false,
+  tmdb?: TmdbCertificationTable | null,
+): Access {
   return {
     permissions: admin ? ["all"] : permissionsOf(policy),
     requestLimit: policy.requestLimit,
@@ -258,6 +290,7 @@ export function toAccess(policy: AccessPolicy, admin = false): Access {
     maxBitrate: policy.maxBitrate,
     transcode: policy.transcode,
     maxStreams: policy.maxStreams,
+    parental: admin ? null : resolveParental(policy.parental, tmdb),
   }
 }
 

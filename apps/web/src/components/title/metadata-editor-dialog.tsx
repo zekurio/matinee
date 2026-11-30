@@ -437,6 +437,7 @@ function TitleMetadataForm(props: {
   )
   const [genres, setGenres] = createSignal<string[]>([...seed.genres])
   const [studios, setStudios] = createSignal<string[]>([...seed.studios])
+  const [tags, setTags] = createSignal<string[]>([...seed.tags])
   let nextRowId = 1
   const rowId = () => nextRowId++
   const [externalIds, setExternalIds] = createSignal<ExternalIdEntry[]>(
@@ -577,6 +578,7 @@ function TitleMetadataForm(props: {
       tagline: tagline().trim() || null,
       genres: genres(),
       studios: studios(),
+      tags: tags(),
       contentRating: contentRating().trim() || null,
       rating: parsedRating,
       releaseDate: releaseDate().trim() || null,
@@ -953,6 +955,19 @@ function TitleMetadataForm(props: {
             onChange={(next) => {
               setStudios(next)
               autoLock("studios")
+            }}
+          />
+
+          <TagChipsEditor
+            id="meta-tags"
+            label={tr("title.editor.tags")}
+            placeholder={tr("title.editor.tagsPlaceholder")}
+            values={tags()}
+            locked={isLocked("tags")}
+            onToggleLock={() => toggleLock("tags")}
+            onChange={(next) => {
+              setTags(next)
+              autoLock("tags")
             }}
           />
 

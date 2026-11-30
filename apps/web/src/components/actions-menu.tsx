@@ -5,10 +5,12 @@ import { getRouteApi, useNavigate } from "@tanstack/solid-router"
 import {
   Ellipsis,
   EyeOff,
+  FolderPlus,
   GitMerge,
   Image,
   Info,
   Link2,
+  ListPlus,
   Pencil,
   RefreshCw,
   RotateCcw,
@@ -19,6 +21,7 @@ import {
 import { createMemo, Show } from "solid-js"
 
 import { cardIconButton } from "@/components/card-actions"
+import { AddToCollectionDialog } from "@/components/collections/add-to-collection-dialog"
 import { useDeferredMenu } from "@/components/deferred-menu"
 import {
   DownloadDialog,
@@ -29,6 +32,7 @@ import {
 import { titleActionButton } from "@/components/favorite-button"
 import { IdentifyDialog } from "@/components/identify-dialog"
 import { PartyMenuItem } from "@/components/party/party-menu-item"
+import { AddToPlaylistDialog } from "@/components/playlists/add-to-playlist-dialog"
 import { FileLinkDialog } from "@/components/title/file-link-dialog"
 import {
   ImageEditorDialog,
@@ -278,8 +282,17 @@ type MenuPlan = {
     | null
   /** Whether an admin can merge duplicate titles into this title. */
   merge: boolean
+  /** Whether an admin can add/remove this title from collections. */
+  collection: boolean
+  /** The file or movie that can be appended to a playlist. */
+  playlist:
+    | { kind: "file"; item: MediaItem }
+    | { kind: "movie"; title: TitleSummary }
+    | null
   /** "Not interested", for a recommended title. */
   dismiss: (() => void) | null
+  /** "Hide from Home", for Continue Watching and Next Up cards. */
+  hideFromHome: (() => void) | null
   look: MenuLook
 }
 
@@ -315,6 +328,8 @@ export function ActionsMenu(props: {
   look: MenuLook
   /** "Not interested", for a title the viewer was recommended. */
   dismiss?: () => void
+  /** "Hide from Home", for Continue Watching and Next Up cards. */
+  hideFromHome?: () => void
   /** The menu is on the target's own page, so it doesn't link there. */
   here?: boolean
   /** For the trigger, to place it. */
@@ -330,13 +345,12 @@ export function ActionsMenu(props: {
     const party = role()
     const item = props.target.kind === "item" ? props.target.item : null
     const show = !props.here && item?.title?.kind === "show" ? item.title : null
-    const fileTarget = !admin
-      ? null
-      : file
-        ? ({ kind: "file", item: file } as const)
-        : props.target.kind === "title" && props.target.title.kind === "movie"
-          ? ({ kind: "movie", title: props.target.title } as const)
-          : null
+    const playlistTarget = file
+      ? ({ kind: "file", item: file } as const)
+      : props.target.kind === "title" && props.target.title.kind === "movie"
+        ? ({ kind: "movie", title: props.target.title } as const)
+        : null
+    const fileTarget = admin ? playlistTarget : null
     return {
       scope,
       restart: restartable(props.target),
@@ -348,7 +362,11 @@ export function ActionsMenu(props: {
       segments: fileTarget,
       fileLink: fileTarget,
       merge: admin && props.target.kind === "title" && scope.title !== null,
+      collection:
+        admin && props.target.kind === "title" && scope.title !== null,
+      playlist: playlistTarget,
       dismiss: props.dismiss ?? null,
+      hideFromHome: props.hideFromHome ?? null,
       look: props.look,
     }
   })
@@ -366,7 +384,10 @@ export function ActionsMenu(props: {
       current.segments ||
       current.fileLink ||
       current.merge ||
-      current.dismiss,
+      current.collection ||
+      current.playlist ||
+      current.dismiss ||
+      current.hideFromHome,
     )
   }
   return (
@@ -546,15 +567,37 @@ function MountedActionsMenu(props: {
       loadFailed(target.title, cause)
     }
   }
+  const startAddToPlaylist = async () => {
+    const target = props.plan.playlist
+    if (!target) return
+    if (target.kind === "file") {
+      store.setPlaylistFile(target.item)
+      store.setAddingToPlaylist(true)
+      return
+    }
+    try {
+      const found = (await load(target.title)).next
+      if (!found) {
+        toast.error(tr("playlists.noPlayableFile"))
+        return
+      }
+      store.setPlaylistFile(found)
+      store.setAddingToPlaylist(true)
+    } catch (cause) {
+      loadFailed(target.title, cause)
+    }
+  }
   const adminItems = () =>
     adminProvider() !== null ||
     props.plan.images !== null ||
     props.plan.metadata !== null ||
     props.plan.segments !== null ||
     props.plan.fileLink !== null ||
-    props.plan.merge
+    props.plan.merge ||
+    props.plan.collection
   const playItems = () => Boolean(props.plan.restart || props.plan.party)
   const episodeItems = () => props.plan.episode !== null
+  const listItems = () => Boolean(props.plan.playlist)
   return (
     <>
       <DropdownMenu defaultOpen={props.defaultOpen}>
@@ -598,10 +641,17 @@ function MountedActionsMenu(props: {
           </Show>
           <Show
             when={
-              playItems() && (downloads() || episodeItems() || adminItems())
+              playItems() &&
+              (listItems() || downloads() || episodeItems() || adminItems())
             }
           >
             <DropdownMenuSeparator />
+          </Show>
+          <Show when={props.plan.playlist}>
+            <DropdownMenuItem onSelect={() => void startAddToPlaylist()}>
+              <Icon icon={ListPlus} />
+              {tr("title.menu.addToPlaylist")}
+            </DropdownMenuItem>
           </Show>
           <Show when={downloads()}>
             <DownloadMenuItem onSelect={() => void startDownload()} />
@@ -634,7 +684,11 @@ function MountedActionsMenu(props: {
               </>
             )}
           </Show>
-          <Show when={(downloads() || episodeItems()) && adminItems()}>
+          <Show
+            when={
+              (listItems() || downloads() || episodeItems()) && adminItems()
+            }
+          >
             <DropdownMenuSeparator />
           </Show>
           <Show when={adminProvider() && owner()}>
@@ -687,6 +741,14 @@ function MountedActionsMenu(props: {
               {tr("title.menu.editFileLink")}
             </DropdownMenuItem>
           </Show>
+          <Show when={props.plan.collection && owner()}>
+            <DropdownMenuItem
+              onSelect={() => store.setAddingToCollection(true)}
+            >
+              <Icon icon={FolderPlus} />
+              {tr("title.menu.addToCollection")}
+            </DropdownMenuItem>
+          </Show>
           <Show when={props.plan.merge && owner()}>
             {(title) => (
               <DropdownMenuItem
@@ -699,12 +761,38 @@ function MountedActionsMenu(props: {
               </DropdownMenuItem>
             )}
           </Show>
+          <Show when={props.plan.hideFromHome}>
+            {(hide) => (
+              <>
+                <Show
+                  when={
+                    playItems() ||
+                    listItems() ||
+                    downloads() ||
+                    episodeItems() ||
+                    adminItems()
+                  }
+                >
+                  <DropdownMenuSeparator />
+                </Show>
+                <DropdownMenuItem onSelect={() => hide()()}>
+                  <Icon icon={EyeOff} />
+                  {tr("title.menu.hideFromHome")}
+                </DropdownMenuItem>
+              </>
+            )}
+          </Show>
           <Show when={props.plan.dismiss}>
             {(dismiss) => (
               <>
                 <Show
                   when={
-                    playItems() || downloads() || episodeItems() || adminItems()
+                    playItems() ||
+                    listItems() ||
+                    downloads() ||
+                    episodeItems() ||
+                    adminItems() ||
+                    props.plan.hideFromHome !== null
                   }
                 >
                   <DropdownMenuSeparator />
@@ -825,6 +913,25 @@ function MountedActionsMenu(props: {
             title={title()}
             open={store.mergingVersions()}
             onOpenChange={store.setMergingVersions}
+          />
+        )}
+      </Show>
+      <Show when={props.plan.collection && owner()}>
+        {(title) => (
+          <AddToCollectionDialog
+            title={title()}
+            open={store.addingToCollection()}
+            onOpenChange={store.setAddingToCollection}
+          />
+        )}
+      </Show>
+      <Show when={store.playlistFile()}>
+        {(file) => (
+          <AddToPlaylistDialog
+            item={file()}
+            name={props.plan.scope.name}
+            open={store.addingToPlaylist()}
+            onOpenChange={store.setAddingToPlaylist}
           />
         )}
       </Show>

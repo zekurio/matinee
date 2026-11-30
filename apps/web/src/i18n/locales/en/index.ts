@@ -6,6 +6,7 @@ import auth from "./auth"
 import branding from "./branding"
 import browse from "./browse"
 import catalog from "./catalog"
+import collections from "./collections"
 import common from "./common"
 import connections from "./connections"
 import discover from "./discover"
@@ -25,6 +26,7 @@ import people from "./people"
 import playback from "./playback"
 import playbackRules from "./playbackRules"
 import player from "./player"
+import playlists from "./playlists"
 import profile from "./profile"
 import requests from "./requests"
 import search from "./search"
@@ -38,6 +40,7 @@ import trickplay from "./trickplay"
 import ui from "./ui"
 import users from "./users"
 import validation from "./validation"
+import watchlist from "./watchlist"
 
 /*
  * The source catalog: every message the interface shows, in English, one
@@ -88,4 +91,7 @@ export default {
   ...connections,
   ...party,
   ...network,
+  ...collections,
+  ...playlists,
+  ...watchlist,
 }

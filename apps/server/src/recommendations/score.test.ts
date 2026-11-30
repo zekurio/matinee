@@ -4,7 +4,13 @@ import { test } from "node:test"
 import type { TitleFeaturesRow } from "@matinee/db"
 
 import { keyOf } from "./keys"
-import { diversify, rankCandidates, type Candidate, type Signal } from "./score"
+import {
+  diversify,
+  effectiveSignalScore,
+  rankCandidates,
+  type Candidate,
+  type Signal,
+} from "./score"
 
 /*
  * The scorer against a made-up catalog, small enough to read: a viewer
@@ -279,4 +285,66 @@ void test("a viewer with a very long history is still ranked", () => {
     new Map(),
   )
   assert.equal(ranked.length, candidates.length)
+})
+
+void test("explicit user ratings boost 8-10 and penalize 1-4 in recommendations", () => {
+  // Neutral ratings leave the implicit score untouched.
+  assert.equal(effectiveSignalScore({ score: 0.7, userRating: 6 }), 0.7)
+  // High ratings boost above the implicit score.
+  assert.ok(effectiveSignalScore({ score: 0.7, userRating: 10 }) > 1.5)
+  assert.ok(
+    effectiveSignalScore({ score: 0.7, userRating: 9 }) >
+      effectiveSignalScore({ score: 0.7, userRating: 8 }),
+  )
+  // Low ratings penalize even a completed movie (turning the signal negative).
+  assert.ok(effectiveSignalScore({ score: 1, userRating: 1 }) < -1)
+  assert.ok(
+    effectiveSignalScore({ score: 1, userRating: 2 }) <
+      effectiveSignalScore({ score: 1, userRating: 4 }),
+  )
+  assert.ok(effectiveSignalScore({ score: 1, userRating: 4 }) < 0)
+
+  const { features, add } = catalog()
+  const sciFiSeed = add("movie", {
+    genreIds: [SCIENCE_FICTION],
+    keywordIds: [7001, 7002, 7003],
+  })
+  const crimeSeed = add("movie", {
+    genreIds: [CRIME],
+    keywordIds: [8001, 8002, 8003],
+  })
+  const sciFiCandidate = add("movie", {
+    genreIds: [SCIENCE_FICTION],
+    keywordIds: [7001, 7002, 7003],
+  })
+  const crimeCandidate = add("movie", {
+    genreIds: [CRIME],
+    keywordIds: [8001, 8002, 8003],
+  })
+  const neutralCandidate = add("movie", {
+    genreIds: [35],
+    keywordIds: [9001, 9002, 9003],
+  })
+
+  // Viewer finished both films (equal implicit score 1.0), loved the sci-fi
+  // (10/10) and hated the crime film (1/10).
+  const signals: Signal[] = [
+    { ...sciFiSeed, score: 1, userRating: 10 },
+    { ...crimeSeed, score: 1, userRating: 1 },
+  ]
+  const candidates = [sciFiCandidate, crimeCandidate, neutralCandidate].map(
+    candidate,
+  )
+  const ranked = rankCandidates(
+    candidates,
+    signals,
+    features,
+    new Set(signals.map(keyOf)),
+    new Map(),
+  )
+
+  const order = ranked.map((row) => row.tmdbId)
+  // High-rated genre ranks #1; penalized genre ranks below even an unrelated film.
+  assert.equal(order[0], sciFiCandidate.tmdbId)
+  assert.equal(order[order.length - 1], crimeCandidate.tmdbId)
 })

@@ -99,6 +99,13 @@ export type TitleDetails = {
   externalIds: ExternalIds
   images: ImageUrls
   studios: string[]
+  /** TMDB film collection metadata when a movie belongs to a series. */
+  tmdbCollection?: {
+    id: number
+    name: string
+    poster: string | null
+    backdrop: string | null
+  } | null
   /** Cast in billing order, then crew. */
   credits: CreditDetails[]
   /** Best first, as `rankTrailers` orders them. */

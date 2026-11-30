@@ -1,6 +1,7 @@
 export * from "./access"
 export * from "./activity"
 export * from "./auth"
+export * from "./collections"
 export * from "./jobs"
 export * from "./library"
 export * from "./media"

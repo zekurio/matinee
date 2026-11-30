@@ -27,6 +27,7 @@ Map<String, Object?> _policy({bool downloads = true}) => {
   'requests': 'off',
   'requestLimit': null,
   'apiTokens': false,
+  'parental': null,
   'manages': {
     'requests': 'none',
     'connections': 'none',

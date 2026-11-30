@@ -38,6 +38,7 @@ export const titleListSearch = {
   /** A genre, or a list of them, which titles must all have. */
   genre: names,
   studio: names,
+  tag: names,
   from: number,
   to: number,
   score: number,
@@ -64,6 +65,7 @@ export type TitleListSearch = t.infer<typeof TitleListSearch>
 export const NO_LIST_SEARCH = {
   genre: undefined,
   studio: undefined,
+  tag: undefined,
   from: undefined,
   to: undefined,
   score: undefined,
@@ -85,6 +87,7 @@ export function asksFilters(search: TitleListSearch): boolean {
 const FILTER_PARAMS = [
   "genre",
   "studio",
+  "tag",
   "from",
   "to",
   "score",
@@ -182,6 +185,7 @@ export function filtersFrom(
   return {
     genres: list(search.genre),
     studios: list(search.studio),
+    tags: list(search.tag),
     yearFrom,
     yearTo,
     scoreMin,
@@ -208,6 +212,7 @@ export function filterSearch(filters: TitleFilters) {
   return {
     genre: nameParam(filters.genres),
     studio: nameParam(filters.studios),
+    tag: nameParam(filters.tags),
     from: filters.yearFrom ?? undefined,
     to: filters.yearTo ?? undefined,
     score: filters.scoreMin ?? undefined,
@@ -231,6 +236,7 @@ export function titleFilterCount(filters: TitleFilters): number {
   return (
     filters.genres.length +
     filters.studios.length +
+    filters.tags.length +
     Number(filters.yearFrom !== null || filters.yearTo !== null) +
     Number(filters.scoreMin !== null || filters.scoreMax !== null) +
     Number(filters.movieRating !== null) +

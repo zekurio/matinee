@@ -57,16 +57,24 @@ import { withEpisodeLocks } from "./titles"
  * by a hash of the title and the UTC date picks the same title all day,
  * for everyone, and a different one the next, without storing anything.
  */
-async function libraryBackdrops(ids: string[]): Promise<Map<string, string>> {
+async function libraryBackdrops(
+  viewer: Viewer,
+  ids: string[],
+): Promise<Map<string, string>> {
   const day = new Date().toISOString().slice(0, 10)
-  // ACCESS: Backdrops are keyed by the visible library ids passed by toLibraries.
   const rows = await db
     .selectDistinctOn([title.libraryId], {
       libraryId: title.libraryId,
       backdropId: title.backdropId,
     })
     .from(title)
-    .where(and(inArray(title.libraryId, ids), isNotNull(title.backdropId)))
+    .where(
+      and(
+        visibleTitles(viewer),
+        inArray(title.libraryId, ids),
+        isNotNull(title.backdropId),
+      ),
+    )
     .orderBy(title.libraryId, sql`md5(${title.id}::text || ${day})`)
   const found = new Map<string, string>()
   for (const row of rows) {
@@ -76,13 +84,13 @@ async function libraryBackdrops(ids: string[]): Promise<Map<string, string>> {
 }
 
 async function toLibraries(
+  viewer: Viewer,
   rows: LibraryRow[],
   // Where its folders are is for whoever may change them.
   withPaths: boolean,
 ): Promise<Library[]> {
   if (rows.length === 0) return []
   const ids = rows.map((row) => row.id)
-  // ACCESS: Counts and folders are keyed by the visible libraries passed in rows.
   const [folders, items, titles, backdrops] = await Promise.all([
     db
       .select()
@@ -92,7 +100,7 @@ async function toLibraries(
     db
       .select({ libraryId: mediaItem.libraryId, n: count() })
       .from(mediaItem)
-      .where(inArray(mediaItem.libraryId, ids))
+      .where(and(visibleItems(viewer), inArray(mediaItem.libraryId, ids)))
       .groupBy(mediaItem.libraryId),
     db
       .select({
@@ -104,9 +112,9 @@ async function toLibraries(
           ),
       })
       .from(title)
-      .where(inArray(title.libraryId, ids))
+      .where(and(visibleTitles(viewer), inArray(title.libraryId, ids)))
       .groupBy(title.libraryId),
-    libraryBackdrops(ids),
+    libraryBackdrops(viewer, ids),
   ])
   const art = await placeholders(backdrops.values())
   return rows.map((row) => ({
@@ -131,6 +139,7 @@ async function toLibraries(
 async function loadLibrary(viewer: Viewer, id: string): Promise<Library> {
   const row = await libraryFor(viewer, id)
   const [result] = await toLibraries(
+    viewer,
     row ? [row] : [],
     can(viewer, "library.update"),
   )
@@ -199,6 +208,7 @@ async function writeFolders(libraryId: string, input: LibraryInput) {
 export const libraries = {
   list: authed.libraries.list.handler(async ({ context }) =>
     toLibraries(
+      context.user,
       await db
         .select()
         .from(library)
@@ -212,7 +222,7 @@ export const libraries = {
     loadLibrary(context.user, input.id),
   ),
 
-  create: authed.libraries.create.handler(async ({ input }) => {
+  create: authed.libraries.create.handler(async ({ context, input }) => {
     await loadMetadataSettings()
     await checkFolders(input.paths)
     const [row] = await db
@@ -229,7 +239,7 @@ export const libraries = {
     scanLibrary(row.id, { regroup: true })
     void watchLibraries()
     // Its maker gets it back, whether or not a group of theirs opens it.
-    const [created] = await toLibraries([row], true)
+    const [created] = await toLibraries(context.user, [row], true)
     if (!created) throw new Error("Could not load the library.")
     return created
   }),

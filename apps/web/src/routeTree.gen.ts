@@ -26,8 +26,11 @@ import { Route as AuthedShellRequestsRouteImport } from './routes/_authed/_shell
 import { Route as AuthedShellSearchRouteImport } from './routes/_authed/_shell/search'
 import { Route as AuthedShellShowsRouteImport } from './routes/_authed/_shell/shows'
 import { Route as AuthedShellStatsRouteImport } from './routes/_authed/_shell/stats'
+import { Route as AuthedShellWatchlistRouteImport } from './routes/_authed/_shell/watchlist'
 import { Route as AuthedPartyPartyIdRouteImport } from './routes/_authed/party.$partyId'
 import { Route as AuthedWatchItemIdRouteImport } from './routes/_authed/watch.$itemId'
+import { Route as AuthedShellCollectionsIndexRouteImport } from './routes/_authed/_shell/collections.index'
+import { Route as AuthedShellCollectionsCollectionIdRouteImport } from './routes/_authed/_shell/collections.$collectionId'
 import { Route as AuthedShellDiscoverIndexRouteImport } from './routes/_authed/_shell/discover.index'
 import { Route as AuthedShellDiscoverMoviesRouteImport } from './routes/_authed/_shell/discover.movies'
 import { Route as AuthedShellDiscoverShowsRouteImport } from './routes/_authed/_shell/discover.shows'
@@ -35,6 +38,8 @@ import { Route as AuthedShellEpisodesItemIdRouteImport } from './routes/_authed/
 import { Route as AuthedShellGenresGenreRouteImport } from './routes/_authed/_shell/genres.$genre'
 import { Route as AuthedShellLibrariesLibraryIdRouteImport } from './routes/_authed/_shell/libraries.$libraryId'
 import { Route as AuthedShellPeopleNameRouteImport } from './routes/_authed/_shell/people.$name'
+import { Route as AuthedShellPlaylistsIndexRouteImport } from './routes/_authed/_shell/playlists.index'
+import { Route as AuthedShellPlaylistsPlaylistIdRouteImport } from './routes/_authed/_shell/playlists.$playlistId'
 import { Route as AuthedShellProfilesUsernameRouteImport } from './routes/_authed/_shell/profiles.$username'
 import { Route as AuthedShellSettingsSplatRouteImport } from './routes/_authed/_shell/settings.$'
 import { Route as AuthedShellStudiosStudioRouteImport } from './routes/_authed/_shell/studios.$studio'
@@ -128,6 +133,11 @@ const AuthedShellStatsRoute = AuthedShellStatsRouteImport.update({
   path: '/stats',
   getParentRoute: () => AuthedShellRoute,
 } as any)
+const AuthedShellWatchlistRoute = AuthedShellWatchlistRouteImport.update({
+  id: '/watchlist',
+  path: '/watchlist',
+  getParentRoute: () => AuthedShellRoute,
+} as any)
 const AuthedPartyPartyIdRoute = AuthedPartyPartyIdRouteImport.update({
   id: '/party/$partyId',
   path: '/party/$partyId',
@@ -138,6 +148,18 @@ const AuthedWatchItemIdRoute = AuthedWatchItemIdRouteImport.update({
   path: '/watch/$itemId',
   getParentRoute: () => AuthedRoute,
 } as any)
+const AuthedShellCollectionsIndexRoute =
+  AuthedShellCollectionsIndexRouteImport.update({
+    id: '/collections/',
+    path: '/collections/',
+    getParentRoute: () => AuthedShellRoute,
+  } as any)
+const AuthedShellCollectionsCollectionIdRoute =
+  AuthedShellCollectionsCollectionIdRouteImport.update({
+    id: '/collections/$collectionId',
+    path: '/collections/$collectionId',
+    getParentRoute: () => AuthedShellRoute,
+  } as any)
 const AuthedShellDiscoverIndexRoute =
   AuthedShellDiscoverIndexRouteImport.update({
     id: '/discover/',
@@ -178,6 +200,18 @@ const AuthedShellPeopleNameRoute = AuthedShellPeopleNameRouteImport.update({
   path: '/people/$name',
   getParentRoute: () => AuthedShellRoute,
 } as any)
+const AuthedShellPlaylistsIndexRoute =
+  AuthedShellPlaylistsIndexRouteImport.update({
+    id: '/playlists/',
+    path: '/playlists/',
+    getParentRoute: () => AuthedShellRoute,
+  } as any)
+const AuthedShellPlaylistsPlaylistIdRoute =
+  AuthedShellPlaylistsPlaylistIdRouteImport.update({
+    id: '/playlists/$playlistId',
+    path: '/playlists/$playlistId',
+    getParentRoute: () => AuthedShellRoute,
+  } as any)
 const AuthedShellProfilesUsernameRoute =
   AuthedShellProfilesUsernameRouteImport.update({
     id: '/profiles/$username',
@@ -249,19 +283,24 @@ export interface FileRoutesByFullPath {
   '/search': typeof AuthedShellSearchRoute
   '/shows': typeof AuthedShellShowsRoute
   '/stats': typeof AuthedShellStatsRoute
+  '/watchlist': typeof AuthedShellWatchlistRoute
   '/party/$partyId': typeof AuthedPartyPartyIdRoute
   '/watch/$itemId': typeof AuthedWatchItemIdRoute
+  '/collections/$collectionId': typeof AuthedShellCollectionsCollectionIdRoute
   '/discover/movies': typeof AuthedShellDiscoverMoviesRoute
   '/discover/shows': typeof AuthedShellDiscoverShowsRoute
   '/episodes/$itemId': typeof AuthedShellEpisodesItemIdRoute
   '/genres/$genre': typeof AuthedShellGenresGenreRoute
   '/libraries/$libraryId': typeof AuthedShellLibrariesLibraryIdRoute
   '/people/$name': typeof AuthedShellPeopleNameRoute
+  '/playlists/$playlistId': typeof AuthedShellPlaylistsPlaylistIdRoute
   '/profiles/$username': typeof AuthedShellProfilesUsernameRoute
   '/settings/$': typeof AuthedShellSettingsSplatRoute
   '/studios/$studio': typeof AuthedShellStudiosStudioRoute
   '/titles/$titleId': typeof AuthedShellTitlesTitleIdRoute
+  '/collections/': typeof AuthedShellCollectionsIndexRoute
   '/discover/': typeof AuthedShellDiscoverIndexRoute
+  '/playlists/': typeof AuthedShellPlaylistsIndexRoute
   '/profiles/$username/asked': typeof AuthedShellProfilesUsernameAskedRoute
   '/profiles/$username/favorites': typeof AuthedShellProfilesUsernameFavoritesRoute
   '/profiles/$username/recent': typeof AuthedShellProfilesUsernameRecentRoute
@@ -284,19 +323,24 @@ export interface FileRoutesByTo {
   '/search': typeof AuthedShellSearchRoute
   '/shows': typeof AuthedShellShowsRoute
   '/stats': typeof AuthedShellStatsRoute
+  '/watchlist': typeof AuthedShellWatchlistRoute
   '/party/$partyId': typeof AuthedPartyPartyIdRoute
   '/watch/$itemId': typeof AuthedWatchItemIdRoute
+  '/collections/$collectionId': typeof AuthedShellCollectionsCollectionIdRoute
   '/discover/movies': typeof AuthedShellDiscoverMoviesRoute
   '/discover/shows': typeof AuthedShellDiscoverShowsRoute
   '/episodes/$itemId': typeof AuthedShellEpisodesItemIdRoute
   '/genres/$genre': typeof AuthedShellGenresGenreRoute
   '/libraries/$libraryId': typeof AuthedShellLibrariesLibraryIdRoute
   '/people/$name': typeof AuthedShellPeopleNameRoute
+  '/playlists/$playlistId': typeof AuthedShellPlaylistsPlaylistIdRoute
   '/profiles/$username': typeof AuthedShellProfilesUsernameRoute
   '/settings/$': typeof AuthedShellSettingsSplatRoute
   '/studios/$studio': typeof AuthedShellStudiosStudioRoute
   '/titles/$titleId': typeof AuthedShellTitlesTitleIdRoute
+  '/collections': typeof AuthedShellCollectionsIndexRoute
   '/discover': typeof AuthedShellDiscoverIndexRoute
+  '/playlists': typeof AuthedShellPlaylistsIndexRoute
   '/profiles/$username/asked': typeof AuthedShellProfilesUsernameAskedRoute
   '/profiles/$username/favorites': typeof AuthedShellProfilesUsernameFavoritesRoute
   '/profiles/$username/recent': typeof AuthedShellProfilesUsernameRecentRoute
@@ -321,20 +365,25 @@ export interface FileRoutesById {
   '/_authed/_shell/search': typeof AuthedShellSearchRoute
   '/_authed/_shell/shows': typeof AuthedShellShowsRoute
   '/_authed/_shell/stats': typeof AuthedShellStatsRoute
+  '/_authed/_shell/watchlist': typeof AuthedShellWatchlistRoute
   '/_authed/party/$partyId': typeof AuthedPartyPartyIdRoute
   '/_authed/watch/$itemId': typeof AuthedWatchItemIdRoute
   '/_authed/_shell/': typeof AuthedShellIndexRoute
+  '/_authed/_shell/collections/$collectionId': typeof AuthedShellCollectionsCollectionIdRoute
   '/_authed/_shell/discover/movies': typeof AuthedShellDiscoverMoviesRoute
   '/_authed/_shell/discover/shows': typeof AuthedShellDiscoverShowsRoute
   '/_authed/_shell/episodes/$itemId': typeof AuthedShellEpisodesItemIdRoute
   '/_authed/_shell/genres/$genre': typeof AuthedShellGenresGenreRoute
   '/_authed/_shell/libraries/$libraryId': typeof AuthedShellLibrariesLibraryIdRoute
   '/_authed/_shell/people/$name': typeof AuthedShellPeopleNameRoute
+  '/_authed/_shell/playlists/$playlistId': typeof AuthedShellPlaylistsPlaylistIdRoute
   '/_authed/_shell/profiles/$username': typeof AuthedShellProfilesUsernameRoute
   '/_authed/_shell/settings/$': typeof AuthedShellSettingsSplatRoute
   '/_authed/_shell/studios/$studio': typeof AuthedShellStudiosStudioRoute
   '/_authed/_shell/titles/$titleId': typeof AuthedShellTitlesTitleIdRoute
+  '/_authed/_shell/collections/': typeof AuthedShellCollectionsIndexRoute
   '/_authed/_shell/discover/': typeof AuthedShellDiscoverIndexRoute
+  '/_authed/_shell/playlists/': typeof AuthedShellPlaylistsIndexRoute
   '/_authed/_shell/profiles/$username_/asked': typeof AuthedShellProfilesUsernameAskedRoute
   '/_authed/_shell/profiles/$username_/favorites': typeof AuthedShellProfilesUsernameFavoritesRoute
   '/_authed/_shell/profiles/$username_/recent': typeof AuthedShellProfilesUsernameRecentRoute
@@ -359,19 +408,24 @@ export interface FileRouteTypes {
     | '/search'
     | '/shows'
     | '/stats'
+    | '/watchlist'
     | '/party/$partyId'
     | '/watch/$itemId'
+    | '/collections/$collectionId'
     | '/discover/movies'
     | '/discover/shows'
     | '/episodes/$itemId'
     | '/genres/$genre'
     | '/libraries/$libraryId'
     | '/people/$name'
+    | '/playlists/$playlistId'
     | '/profiles/$username'
     | '/settings/$'
     | '/studios/$studio'
     | '/titles/$titleId'
+    | '/collections/'
     | '/discover/'
+    | '/playlists/'
     | '/profiles/$username/asked'
     | '/profiles/$username/favorites'
     | '/profiles/$username/recent'
@@ -394,19 +448,24 @@ export interface FileRouteTypes {
     | '/search'
     | '/shows'
     | '/stats'
+    | '/watchlist'
     | '/party/$partyId'
     | '/watch/$itemId'
+    | '/collections/$collectionId'
     | '/discover/movies'
     | '/discover/shows'
     | '/episodes/$itemId'
     | '/genres/$genre'
     | '/libraries/$libraryId'
     | '/people/$name'
+    | '/playlists/$playlistId'
     | '/profiles/$username'
     | '/settings/$'
     | '/studios/$studio'
     | '/titles/$titleId'
+    | '/collections'
     | '/discover'
+    | '/playlists'
     | '/profiles/$username/asked'
     | '/profiles/$username/favorites'
     | '/profiles/$username/recent'
@@ -430,20 +489,25 @@ export interface FileRouteTypes {
     | '/_authed/_shell/search'
     | '/_authed/_shell/shows'
     | '/_authed/_shell/stats'
+    | '/_authed/_shell/watchlist'
     | '/_authed/party/$partyId'
     | '/_authed/watch/$itemId'
     | '/_authed/_shell/'
+    | '/_authed/_shell/collections/$collectionId'
     | '/_authed/_shell/discover/movies'
     | '/_authed/_shell/discover/shows'
     | '/_authed/_shell/episodes/$itemId'
     | '/_authed/_shell/genres/$genre'
     | '/_authed/_shell/libraries/$libraryId'
     | '/_authed/_shell/people/$name'
+    | '/_authed/_shell/playlists/$playlistId'
     | '/_authed/_shell/profiles/$username'
     | '/_authed/_shell/settings/$'
     | '/_authed/_shell/studios/$studio'
     | '/_authed/_shell/titles/$titleId'
+    | '/_authed/_shell/collections/'
     | '/_authed/_shell/discover/'
+    | '/_authed/_shell/playlists/'
     | '/_authed/_shell/profiles/$username_/asked'
     | '/_authed/_shell/profiles/$username_/favorites'
     | '/_authed/_shell/profiles/$username_/recent'
@@ -582,6 +646,13 @@ declare module '@tanstack/solid-router' {
       preLoaderRoute: typeof AuthedShellStatsRouteImport
       parentRoute: typeof AuthedShellRoute
     }
+    '/_authed/_shell/watchlist': {
+      id: '/_authed/_shell/watchlist'
+      path: '/watchlist'
+      fullPath: '/watchlist'
+      preLoaderRoute: typeof AuthedShellWatchlistRouteImport
+      parentRoute: typeof AuthedShellRoute
+    }
     '/_authed/party/$partyId': {
       id: '/_authed/party/$partyId'
       path: '/party/$partyId'
@@ -595,6 +666,20 @@ declare module '@tanstack/solid-router' {
       fullPath: '/watch/$itemId'
       preLoaderRoute: typeof AuthedWatchItemIdRouteImport
       parentRoute: typeof AuthedRoute
+    }
+    '/_authed/_shell/collections/': {
+      id: '/_authed/_shell/collections/'
+      path: '/collections'
+      fullPath: '/collections/'
+      preLoaderRoute: typeof AuthedShellCollectionsIndexRouteImport
+      parentRoute: typeof AuthedShellRoute
+    }
+    '/_authed/_shell/collections/$collectionId': {
+      id: '/_authed/_shell/collections/$collectionId'
+      path: '/collections/$collectionId'
+      fullPath: '/collections/$collectionId'
+      preLoaderRoute: typeof AuthedShellCollectionsCollectionIdRouteImport
+      parentRoute: typeof AuthedShellRoute
     }
     '/_authed/_shell/discover/': {
       id: '/_authed/_shell/discover/'
@@ -643,6 +728,20 @@ declare module '@tanstack/solid-router' {
       path: '/people/$name'
       fullPath: '/people/$name'
       preLoaderRoute: typeof AuthedShellPeopleNameRouteImport
+      parentRoute: typeof AuthedShellRoute
+    }
+    '/_authed/_shell/playlists/': {
+      id: '/_authed/_shell/playlists/'
+      path: '/playlists'
+      fullPath: '/playlists/'
+      preLoaderRoute: typeof AuthedShellPlaylistsIndexRouteImport
+      parentRoute: typeof AuthedShellRoute
+    }
+    '/_authed/_shell/playlists/$playlistId': {
+      id: '/_authed/_shell/playlists/$playlistId'
+      path: '/playlists/$playlistId'
+      fullPath: '/playlists/$playlistId'
+      preLoaderRoute: typeof AuthedShellPlaylistsPlaylistIdRouteImport
       parentRoute: typeof AuthedShellRoute
     }
     '/_authed/_shell/profiles/$username': {
@@ -718,18 +817,23 @@ interface AuthedShellRouteChildren {
   AuthedShellSearchRoute: typeof AuthedShellSearchRoute
   AuthedShellShowsRoute: typeof AuthedShellShowsRoute
   AuthedShellStatsRoute: typeof AuthedShellStatsRoute
+  AuthedShellWatchlistRoute: typeof AuthedShellWatchlistRoute
   AuthedShellIndexRoute: typeof AuthedShellIndexRoute
+  AuthedShellCollectionsCollectionIdRoute: typeof AuthedShellCollectionsCollectionIdRoute
   AuthedShellDiscoverMoviesRoute: typeof AuthedShellDiscoverMoviesRoute
   AuthedShellDiscoverShowsRoute: typeof AuthedShellDiscoverShowsRoute
   AuthedShellEpisodesItemIdRoute: typeof AuthedShellEpisodesItemIdRoute
   AuthedShellGenresGenreRoute: typeof AuthedShellGenresGenreRoute
   AuthedShellLibrariesLibraryIdRoute: typeof AuthedShellLibrariesLibraryIdRoute
   AuthedShellPeopleNameRoute: typeof AuthedShellPeopleNameRoute
+  AuthedShellPlaylistsPlaylistIdRoute: typeof AuthedShellPlaylistsPlaylistIdRoute
   AuthedShellProfilesUsernameRoute: typeof AuthedShellProfilesUsernameRoute
   AuthedShellSettingsSplatRoute: typeof AuthedShellSettingsSplatRoute
   AuthedShellStudiosStudioRoute: typeof AuthedShellStudiosStudioRoute
   AuthedShellTitlesTitleIdRoute: typeof AuthedShellTitlesTitleIdRoute
+  AuthedShellCollectionsIndexRoute: typeof AuthedShellCollectionsIndexRoute
   AuthedShellDiscoverIndexRoute: typeof AuthedShellDiscoverIndexRoute
+  AuthedShellPlaylistsIndexRoute: typeof AuthedShellPlaylistsIndexRoute
   AuthedShellProfilesUsernameAskedRoute: typeof AuthedShellProfilesUsernameAskedRoute
   AuthedShellProfilesUsernameFavoritesRoute: typeof AuthedShellProfilesUsernameFavoritesRoute
   AuthedShellProfilesUsernameRecentRoute: typeof AuthedShellProfilesUsernameRecentRoute
@@ -744,18 +848,24 @@ const AuthedShellRouteChildren: AuthedShellRouteChildren = {
   AuthedShellSearchRoute: AuthedShellSearchRoute,
   AuthedShellShowsRoute: AuthedShellShowsRoute,
   AuthedShellStatsRoute: AuthedShellStatsRoute,
+  AuthedShellWatchlistRoute: AuthedShellWatchlistRoute,
   AuthedShellIndexRoute: AuthedShellIndexRoute,
+  AuthedShellCollectionsCollectionIdRoute:
+    AuthedShellCollectionsCollectionIdRoute,
   AuthedShellDiscoverMoviesRoute: AuthedShellDiscoverMoviesRoute,
   AuthedShellDiscoverShowsRoute: AuthedShellDiscoverShowsRoute,
   AuthedShellEpisodesItemIdRoute: AuthedShellEpisodesItemIdRoute,
   AuthedShellGenresGenreRoute: AuthedShellGenresGenreRoute,
   AuthedShellLibrariesLibraryIdRoute: AuthedShellLibrariesLibraryIdRoute,
   AuthedShellPeopleNameRoute: AuthedShellPeopleNameRoute,
+  AuthedShellPlaylistsPlaylistIdRoute: AuthedShellPlaylistsPlaylistIdRoute,
   AuthedShellProfilesUsernameRoute: AuthedShellProfilesUsernameRoute,
   AuthedShellSettingsSplatRoute: AuthedShellSettingsSplatRoute,
   AuthedShellStudiosStudioRoute: AuthedShellStudiosStudioRoute,
   AuthedShellTitlesTitleIdRoute: AuthedShellTitlesTitleIdRoute,
+  AuthedShellCollectionsIndexRoute: AuthedShellCollectionsIndexRoute,
   AuthedShellDiscoverIndexRoute: AuthedShellDiscoverIndexRoute,
+  AuthedShellPlaylistsIndexRoute: AuthedShellPlaylistsIndexRoute,
   AuthedShellProfilesUsernameAskedRoute: AuthedShellProfilesUsernameAskedRoute,
   AuthedShellProfilesUsernameFavoritesRoute:
     AuthedShellProfilesUsernameFavoritesRoute,

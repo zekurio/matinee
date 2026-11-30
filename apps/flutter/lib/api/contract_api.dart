@@ -27,6 +27,9 @@ class ContractApi {
       party = PartyApi._(transport),
       home = HomeApi._(transport),
       favorites = FavoritesApi._(transport),
+      collections = CollectionsApi._(transport),
+      playlists = PlaylistsApi._(transport),
+      watchlist = WatchlistApi._(transport),
       profiles = ProfilesApi._(transport),
       stats = StatsApi._(transport),
       admin = AdminApi._(transport);
@@ -49,6 +52,9 @@ class ContractApi {
   final PartyApi party;
   final HomeApi home;
   final FavoritesApi favorites;
+  final CollectionsApi collections;
+  final PlaylistsApi playlists;
+  final WatchlistApi watchlist;
   final ProfilesApi profiles;
   final StatsApi stats;
   final AdminApi admin;
@@ -1311,6 +1317,7 @@ final class TitlesApi {
     Explicit<String>? tagline,
     List<String>? genres,
     List<String>? studios,
+    List<String>? tags,
     Explicit<String>? contentRating,
     Explicit<double>? rating,
     Explicit<String>? releaseDate,
@@ -1333,6 +1340,7 @@ final class TitlesApi {
       tagline: tagline,
       genres: genres,
       studios: studios,
+      tags: tags,
       contentRating: contentRating,
       rating: rating,
       releaseDate: releaseDate,
@@ -2251,6 +2259,249 @@ final class FavoritesApi {
     final input = FavoritesSetItemInput(favorite: favorite);
     final body = JsonBody(input.toJson());
     return _transport.send('PUT', ['media', itemId, 'favorite'], body: body);
+  }
+}
+
+final class CollectionsApi {
+  CollectionsApi._(this._transport);
+
+  final ApiTransport _transport;
+
+  /// The account needs the `title.read` permission, and so does an API token.
+  /// `GET /collections`
+  Future<List<CollectionSummary>> list({String? titleId}) {
+    return _transport.call(
+      'GET',
+      ['collections'],
+      (value) => readList(value, CollectionSummary.fromJson),
+      query: {'titleId': ?titleId},
+    );
+  }
+
+  /// The account needs the `title.update` permission, and so does an API token.
+  /// `POST /collections`
+  Future<Collection> create(CollectionInput collectionInput) {
+    final body = JsonBody(collectionInput.toJson());
+    return _transport.call(
+      'POST',
+      ['collections'],
+      Collection.fromJson,
+      body: body,
+    );
+  }
+
+  /// The account needs the `title.read` permission, and so does an API token.
+  /// `GET /collections/{id}`
+  Future<Collection> get(String id) {
+    return _transport.call('GET', ['collections', id], Collection.fromJson);
+  }
+
+  /// The account needs the `title.update` permission, and so does an API token.
+  /// `PATCH /collections/{id}`
+  Future<Collection> update(
+    String id, {
+    String? name,
+    Explicit<String>? sortName,
+    Explicit<String>? overview,
+  }) {
+    final input = CollectionsUpdateInput(
+      name: name,
+      sortName: sortName,
+      overview: overview,
+    );
+    final body = JsonBody(input.toJson());
+    return _transport.call(
+      'PATCH',
+      ['collections', id],
+      Collection.fromJson,
+      body: body,
+    );
+  }
+
+  /// The account needs the `title.update` permission, and so does an API token.
+  /// `DELETE /collections/{id}`
+  Future<void> remove(String id) {
+    return _transport.send('DELETE', ['collections', id]);
+  }
+
+  /// The account needs the `title.update` permission, and so does an API token.
+  /// `POST /collections/{id}/items`
+  Future<Collection> addItems(String id, {required List<String> titleIds}) {
+    final input = CollectionsAddItemsInput(titleIds: titleIds);
+    final body = JsonBody(input.toJson());
+    return _transport.call(
+      'POST',
+      ['collections', id, 'items'],
+      Collection.fromJson,
+      body: body,
+    );
+  }
+
+  /// The account needs the `title.update` permission, and so does an API token.
+  /// `DELETE /collections/{id}/items/{titleId}`
+  Future<Collection> removeItem(String id, String titleId) {
+    return _transport.call('DELETE', [
+      'collections',
+      id,
+      'items',
+      titleId,
+    ], Collection.fromJson);
+  }
+
+  /// The account needs the `title.update` permission, and so does an API token.
+  /// `PUT /collections/{id}/order`
+  Future<Collection> reorder(String id, {required List<String> titleIds}) {
+    final input = CollectionsReorderInput(titleIds: titleIds);
+    final body = JsonBody(input.toJson());
+    return _transport.call(
+      'PUT',
+      ['collections', id, 'order'],
+      Collection.fromJson,
+      body: body,
+    );
+  }
+}
+
+final class PlaylistsApi {
+  PlaylistsApi._(this._transport);
+
+  final ApiTransport _transport;
+
+  /// The account needs the `title.read` permission, and so does an API token.
+  /// `GET /playlists`
+  Future<List<PlaylistSummary>> list() {
+    return _transport.call('GET', [
+      'playlists',
+    ], (value) => readList(value, PlaylistSummary.fromJson));
+  }
+
+  /// The account needs the `title.read` permission, and so does an API token.
+  /// `POST /playlists`
+  Future<Playlist> create(PlaylistInput playlistInput) {
+    final body = JsonBody(playlistInput.toJson());
+    return _transport.call(
+      'POST',
+      ['playlists'],
+      Playlist.fromJson,
+      body: body,
+    );
+  }
+
+  /// The account needs the `title.read` permission, and so does an API token.
+  /// `GET /playlists/{id}`
+  Future<Playlist> get(String id) {
+    return _transport.call('GET', ['playlists', id], Playlist.fromJson);
+  }
+
+  /// The account needs the `title.read` permission, and so does an API token.
+  /// `PATCH /playlists/{id}`
+  Future<Playlist> update(
+    String id, {
+    String? name,
+    Explicit<String>? description,
+    bool? isPublic,
+  }) {
+    final input = PlaylistsUpdateInput(
+      name: name,
+      description: description,
+      isPublic: isPublic,
+    );
+    final body = JsonBody(input.toJson());
+    return _transport.call(
+      'PATCH',
+      ['playlists', id],
+      Playlist.fromJson,
+      body: body,
+    );
+  }
+
+  /// The account needs the `title.read` permission, and so does an API token.
+  /// `DELETE /playlists/{id}`
+  Future<void> remove(String id) {
+    return _transport.send('DELETE', ['playlists', id]);
+  }
+
+  /// The account needs the `title.read` permission, and so does an API token.
+  /// `POST /playlists/{id}/items`
+  Future<Playlist> addItems(String id, {required List<String> mediaItemIds}) {
+    final input = PlaylistsAddItemsInput(mediaItemIds: mediaItemIds);
+    final body = JsonBody(input.toJson());
+    return _transport.call(
+      'POST',
+      ['playlists', id, 'items'],
+      Playlist.fromJson,
+      body: body,
+    );
+  }
+
+  /// The account needs the `title.read` permission, and so does an API token.
+  /// `DELETE /playlists/{id}/items/{entryId}`
+  Future<Playlist> removeItem(String id, String entryId) {
+    return _transport.call('DELETE', [
+      'playlists',
+      id,
+      'items',
+      entryId,
+    ], Playlist.fromJson);
+  }
+
+  /// The account needs the `title.read` permission, and so does an API token.
+  /// `PUT /playlists/{id}/order`
+  Future<Playlist> reorder(String id, {required List<String> entryIds}) {
+    final input = PlaylistsReorderInput(entryIds: entryIds);
+    final body = JsonBody(input.toJson());
+    return _transport.call(
+      'PUT',
+      ['playlists', id, 'order'],
+      Playlist.fromJson,
+      body: body,
+    );
+  }
+}
+
+final class WatchlistApi {
+  WatchlistApi._(this._transport);
+
+  final ApiTransport _transport;
+
+  /// The account needs the `title.read` permission, and so does an API token.
+  /// `GET /watchlist`
+  Future<List<WatchlistEntry>> list({String? status}) {
+    return _transport.call(
+      'GET',
+      ['watchlist'],
+      (value) => readList(value, WatchlistEntry.fromJson),
+      query: {'status': ?status},
+    );
+  }
+
+  /// The account needs the `watchState.update` permission, and so does an API token.
+  /// `PUT /watchlist/{titleId}`
+  Future<WatchlistState?> set(
+    String titleId, {
+    Explicit<String>? status,
+    Explicit<int>? score,
+  }) {
+    final input = WatchlistSetInput(status: status, score: score);
+    final body = JsonBody(input.toJson());
+    return _transport.call(
+      'PUT',
+      ['watchlist', titleId],
+      (value) => readNullable(value, WatchlistState.fromJson),
+      body: body,
+    );
+  }
+
+  /// The account needs the `watchState.update` permission, and so does an API token.
+  /// `POST /home/dismiss/{titleId}`
+  Future<void> dismissFromHome(String titleId) {
+    return _transport.send('POST', ['home', 'dismiss', titleId]);
+  }
+
+  /// The account needs the `watchState.update` permission, and so does an API token.
+  /// `DELETE /home/dismiss/{titleId}`
+  Future<void> undismissFromHome(String titleId) {
+    return _transport.send('DELETE', ['home', 'dismiss', titleId]);
   }
 }
 

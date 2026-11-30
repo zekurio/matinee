@@ -12004,5 +12004,45 @@
   "webValidationFileSize25": "Pick a file under 25 MB.",
   "@webValidationFileSize25": {
     "description": "validation.fileSize25"
+  },
+  "webServerCollectionsNotFound": "Collection not found.",
+  "@webServerCollectionsNotFound": {
+    "description": "server.collections.notFound"
+  },
+  "webServerPlaylistsNotFound": "Playlist not found.",
+  "@webServerPlaylistsNotFound": {
+    "description": "server.playlists.notFound"
+  },
+  "webServerPlaylistsOwnerOnly": "Only the playlist owner can change this playlist.",
+  "@webServerPlaylistsOwnerOnly": {
+    "description": "server.playlists.ownerOnly"
+  },
+  "webValidationParentalTag": "Enter a tag.",
+  "@webValidationParentalTag": {
+    "description": "validation.parentalTag"
+  },
+  "webValidationCollectionName": "Give the collection a name.",
+  "@webValidationCollectionName": {
+    "description": "validation.collectionName"
+  },
+  "webValidationCollectionSortName": "Give the collection a sort name.",
+  "@webValidationCollectionSortName": {
+    "description": "validation.collectionSortName"
+  },
+  "webValidationCollectionItems": "Pick at least one title.",
+  "@webValidationCollectionItems": {
+    "description": "validation.collectionItems"
+  },
+  "webValidationPlaylistName": "Give the playlist a name.",
+  "@webValidationPlaylistName": {
+    "description": "validation.playlistName"
+  },
+  "webValidationPlaylistItems": "Pick at least one item.",
+  "@webValidationPlaylistItems": {
+    "description": "validation.playlistItems"
+  },
+  "webValidationWatchlistScore": "Pick a rating from 1 to 10.",
+  "@webValidationWatchlistScore": {
+    "description": "validation.watchlistScore"
   }
 }

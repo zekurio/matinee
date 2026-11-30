@@ -356,6 +356,8 @@ export function EpisodeCard(props: {
   lead?: "show" | "episode"
   /** Other file versions of this episode, when more than one exists. */
   versions?: MediaItem[]
+  /** "Hide from Home", for Continue Watching and Next Up cards. */
+  hideFromHome?: () => void
 }) {
   const [pickedId, setPickedId] = createSignal<string>()
   const versions = () =>
@@ -409,6 +411,7 @@ export function EpisodeCard(props: {
             <ActionsMenu
               target={{ kind: "item", item: active(), name: name() }}
               look="card"
+              hideFromHome={props.hideFromHome}
             />
           }
           touch

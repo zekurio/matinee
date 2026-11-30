@@ -2,6 +2,7 @@ import {
   ACCESS_SOURCES,
   type AccessSource,
   type ManagedAccess,
+  type ParentalPolicy,
   REQUEST_MODES,
   type RequestLimit,
   type RequestMode,
@@ -57,6 +58,8 @@ export const accessGroup = pgTable(
     /** Null for no limit. */
     maxStreams: integer(),
     apiTokens: boolean().notNull().default(false),
+    /** Server-enforced parental controls; null for unrestricted. Readers parse the JSON. */
+    parental: jsonb().$type<ParentalPolicy | null>(),
     /**
      * The level in each part of running the server, as `ManagedAccess`.
      * An area left out is `none`. Readers parse the JSON.

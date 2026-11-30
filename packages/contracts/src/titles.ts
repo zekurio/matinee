@@ -3,6 +3,7 @@ import { MetadataProviderId } from "./library"
 import { LanguageTag } from "./preferences"
 import { t } from "./schema"
 import { DisplayMediaProbe } from "./streams"
+import { WatchlistState } from "./watchlist-state"
 
 export const Images = t.object({
   /** Portrait cover, 2:3. */
@@ -64,6 +65,7 @@ export const TITLE_LOCKABLE_FIELDS = [
   "status",
   "runtimeMinutes",
   "studios",
+  "tags",
   "trailers",
   "credits",
   "externalIds",
@@ -490,6 +492,8 @@ export const TitleFilters = t
     genres: tags,
     /** Titles from every one of these studios, spelled as in `Title.studios`. */
     studios: tags,
+    /** Titles carrying every one of these custom tags, spelled as in `Title.tags`. */
+    tags,
     yearFrom: filterYear,
     yearTo: filterYear,
     /** The provider's community score, out of 10. */
@@ -527,6 +531,7 @@ export type TitleFilters = t.infer<typeof TitleFilters>
 export const NO_TITLE_FILTERS: TitleFilters = {
   genres: [],
   studios: [],
+  tags: [],
   yearFrom: null,
   yearTo: null,
   scoreMin: null,
@@ -611,6 +616,8 @@ export const TitleFilterOptions = t.object({
   genres: t.array(Facet),
   /** Most titles first. */
   studios: t.array(Facet),
+  /** Custom tags on titles in this scope, most titles first. */
+  tags: t.array(Facet),
   /**
    * One system for each kind there are rated titles of, movies first: the
    * country's whose ratings most of them carry. Ratings from elsewhere
@@ -705,6 +712,10 @@ export const Title = TitleSummary.extend({
   refreshedAt: t.date().nullable(),
   /** Production companies, or the studio for anime, in the provider's order. */
   studios: t.array(t.string()),
+  /** Custom user/admin tags assigned to the title. */
+  tags: t.array(t.string()),
+  /** The signed-in user's watchlist status, explicit rating, and home dismissal state. */
+  watchlist: WatchlistState.nullable(),
   /** Cast in billing order, then crew. */
   credits: t.array(Credit),
   /**
@@ -857,6 +868,10 @@ export const TitleMetadataUpdate = t.object({
     .optional(),
   studios: t
     .array(t.string().trim().min(1).max(200, "Use at most 200 characters."))
+    .max(50)
+    .optional(),
+  tags: t
+    .array(t.string().trim().min(1).max(100, "Use at most 100 characters."))
     .max(50)
     .optional(),
   contentRating: t

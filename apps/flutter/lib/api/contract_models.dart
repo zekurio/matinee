@@ -117,6 +117,61 @@ final class ManagedAccess {
   };
 }
 
+final class AgeLimit {
+  const AgeLimit({required this.country, required this.rating});
+
+  factory AgeLimit.fromJson(Object? json) {
+    final fields = json as JsonMap;
+    return AgeLimit(
+      country: fields['country'] as String,
+      rating: fields['rating'] as String,
+    );
+  }
+
+  final String country;
+  final String rating;
+
+  JsonMap toJson() => {'country': country, 'rating': rating};
+}
+
+final class ParentalPolicy {
+  const ParentalPolicy({
+    required this.maxContentRating,
+    required this.blockUnratedMovies,
+    required this.blockUnratedShows,
+    required this.blockedTags,
+    required this.allowedTags,
+  });
+
+  factory ParentalPolicy.fromJson(Object? json) {
+    final fields = json as JsonMap;
+    return ParentalPolicy(
+      maxContentRating: readNullable(
+        fields['maxContentRating'],
+        AgeLimit.fromJson,
+      ),
+      blockUnratedMovies: fields['blockUnratedMovies'] as bool,
+      blockUnratedShows: fields['blockUnratedShows'] as bool,
+      blockedTags: readList(fields['blockedTags'], (value) => value as String),
+      allowedTags: readList(fields['allowedTags'], (value) => value as String),
+    );
+  }
+
+  final AgeLimit? maxContentRating;
+  final bool blockUnratedMovies;
+  final bool blockUnratedShows;
+  final List<String> blockedTags;
+  final List<String> allowedTags;
+
+  JsonMap toJson() => {
+    'maxContentRating': maxContentRating?.toJson(),
+    'blockUnratedMovies': blockUnratedMovies,
+    'blockUnratedShows': blockUnratedShows,
+    'blockedTags': blockedTags,
+    'allowedTags': allowedTags,
+  };
+}
+
 final class AccessPolicy {
   const AccessPolicy({
     required this.libraries,
@@ -127,6 +182,7 @@ final class AccessPolicy {
     required this.requests,
     required this.requestLimit,
     required this.apiTokens,
+    required this.parental,
     required this.manages,
   });
 
@@ -141,6 +197,7 @@ final class AccessPolicy {
       requests: fields['requests'] as String,
       requestLimit: readNullable(fields['requestLimit'], RequestQuota.fromJson),
       apiTokens: fields['apiTokens'] as bool,
+      parental: readNullable(fields['parental'], ParentalPolicy.fromJson),
       manages: ManagedAccess.fromJson(fields['manages']),
     );
   }
@@ -153,6 +210,7 @@ final class AccessPolicy {
   final String requests;
   final RequestQuota? requestLimit;
   final bool apiTokens;
+  final ParentalPolicy? parental;
   final ManagedAccess manages;
 
   JsonMap toJson() => {
@@ -164,6 +222,7 @@ final class AccessPolicy {
     'requests': requests,
     'requestLimit': requestLimit?.toJson(),
     'apiTokens': apiTokens,
+    'parental': parental?.toJson(),
     'manages': manages.toJson(),
   };
 }
@@ -195,6 +254,7 @@ final class AccessOverride {
     this.requests,
     this.requestLimit,
     this.apiTokens,
+    this.parental,
     this.manages,
   });
 
@@ -212,6 +272,7 @@ final class AccessOverride {
       requests: fields['requests'] as String?,
       requestLimit: readExplicit(fields, 'requestLimit', RequestQuota.fromJson),
       apiTokens: fields['apiTokens'] as bool?,
+      parental: readExplicit(fields, 'parental', ParentalPolicy.fromJson),
       manages: readNullable(fields['manages'], AccessOverrideManages.fromJson),
     );
   }
@@ -224,6 +285,7 @@ final class AccessOverride {
   final String? requests;
   final Explicit<RequestQuota>? requestLimit;
   final bool? apiTokens;
+  final Explicit<ParentalPolicy>? parental;
   final AccessOverrideManages? manages;
 
   JsonMap toJson() => {
@@ -235,6 +297,7 @@ final class AccessOverride {
     'requests': ?requests,
     if (requestLimit case final field?) 'requestLimit': field.value?.toJson(),
     'apiTokens': ?apiTokens,
+    if (parental case final field?) 'parental': field.value?.toJson(),
     'manages': ?manages?.toJson(),
   };
 }
@@ -292,6 +355,1358 @@ final class AccessOverrideManages {
     'metadata': ?metadata,
     'users': ?users,
     'server': ?server,
+  };
+}
+
+final class ImagePlaceholder {
+  const ImagePlaceholder({required this.blurhash, required this.aspectRatio});
+
+  factory ImagePlaceholder.fromJson(Object? json) {
+    final fields = json as JsonMap;
+    return ImagePlaceholder(
+      blurhash: fields['blurhash'] as String,
+      aspectRatio: (fields['aspectRatio'] as num).toDouble(),
+    );
+  }
+
+  final String blurhash;
+  final double aspectRatio;
+
+  JsonMap toJson() => {'blurhash': blurhash, 'aspectRatio': aspectRatio};
+}
+
+final class Artwork {
+  const Artwork({required this.id, required this.placeholder});
+
+  factory Artwork.fromJson(Object? json) {
+    final fields = json as JsonMap;
+    return Artwork(
+      id: fields['id'] as String,
+      placeholder: readNullable(
+        fields['placeholder'],
+        ImagePlaceholder.fromJson,
+      ),
+    );
+  }
+
+  final String id;
+  final ImagePlaceholder? placeholder;
+
+  JsonMap toJson() => {'id': id, 'placeholder': placeholder?.toJson()};
+}
+
+final class Images {
+  const Images({
+    required this.poster,
+    required this.backdrop,
+    required this.logo,
+  });
+
+  factory Images.fromJson(Object? json) {
+    final fields = json as JsonMap;
+    return Images(
+      poster: readNullable(fields['poster'], Artwork.fromJson),
+      backdrop: readNullable(fields['backdrop'], Artwork.fromJson),
+      logo: readNullable(fields['logo'], Artwork.fromJson),
+    );
+  }
+
+  final Artwork? poster;
+  final Artwork? backdrop;
+  final Artwork? logo;
+
+  JsonMap toJson() => {
+    'poster': poster?.toJson(),
+    'backdrop': backdrop?.toJson(),
+    'logo': logo?.toJson(),
+  };
+}
+
+final class TitleSummary {
+  const TitleSummary({
+    required this.id,
+    required this.libraryId,
+    required this.kind,
+    required this.name,
+    required this.year,
+    required this.overview,
+    required this.images,
+    required this.genres,
+    required this.rating,
+    required this.contentRating,
+    required this.runtimeMinutes,
+    required this.originalLanguage,
+    required this.favorite,
+    required this.watched,
+  });
+
+  factory TitleSummary.fromJson(Object? json) {
+    final fields = json as JsonMap;
+    return TitleSummary(
+      id: fields['id'] as String,
+      libraryId: fields['libraryId'] as String,
+      kind: fields['kind'] as String,
+      name: fields['name'] as String,
+      year: fields['year'] as int?,
+      overview: fields['overview'] as String?,
+      images: Images.fromJson(fields['images']),
+      genres: readList(fields['genres'], (value) => value as String),
+      rating: (fields['rating'] as num?)?.toDouble(),
+      contentRating: fields['contentRating'] as String?,
+      runtimeMinutes: fields['runtimeMinutes'] as int?,
+      originalLanguage: fields['originalLanguage'] as String?,
+      favorite: fields['favorite'] as bool,
+      watched: fields['watched'] as bool,
+    );
+  }
+
+  final String id;
+  final String libraryId;
+  final String kind;
+  final String name;
+  final int? year;
+  final String? overview;
+  final Images images;
+  final List<String> genres;
+  final double? rating;
+  final String? contentRating;
+  final int? runtimeMinutes;
+  final String? originalLanguage;
+  final bool favorite;
+  final bool watched;
+
+  JsonMap toJson() => {
+    'id': id,
+    'libraryId': libraryId,
+    'kind': kind,
+    'name': name,
+    'year': year,
+    'overview': overview,
+    'images': images.toJson(),
+    'genres': genres,
+    'rating': rating,
+    'contentRating': contentRating,
+    'runtimeMinutes': runtimeMinutes,
+    'originalLanguage': originalLanguage,
+    'favorite': favorite,
+    'watched': watched,
+  };
+}
+
+final class CollectionItem {
+  const CollectionItem({
+    required this.title,
+    required this.position,
+    required this.addedAt,
+  });
+
+  factory CollectionItem.fromJson(Object? json) {
+    final fields = json as JsonMap;
+    return CollectionItem(
+      title: TitleSummary.fromJson(fields['title']),
+      position: fields['position'] as int,
+      addedAt: fields['addedAt'] as String,
+    );
+  }
+
+  final TitleSummary title;
+  final int position;
+  final String addedAt;
+
+  JsonMap toJson() => {
+    'title': title.toJson(),
+    'position': position,
+    'addedAt': addedAt,
+  };
+}
+
+final class Collection {
+  const Collection({
+    required this.id,
+    required this.name,
+    required this.sortName,
+    required this.overview,
+    required this.poster,
+    required this.backdrop,
+    required this.tmdbCollectionId,
+    required this.autoGenerated,
+    required this.itemCount,
+    required this.previewPosters,
+    required this.hasTitle,
+    required this.createdAt,
+    required this.updatedAt,
+    required this.items,
+  });
+
+  factory Collection.fromJson(Object? json) {
+    final fields = json as JsonMap;
+    return Collection(
+      id: fields['id'] as String,
+      name: fields['name'] as String,
+      sortName: fields['sortName'] as String,
+      overview: fields['overview'] as String?,
+      poster: readNullable(fields['poster'], Artwork.fromJson),
+      backdrop: readNullable(fields['backdrop'], Artwork.fromJson),
+      tmdbCollectionId: fields['tmdbCollectionId'] as int?,
+      autoGenerated: fields['autoGenerated'] as bool,
+      itemCount: fields['itemCount'] as int,
+      previewPosters: readList(fields['previewPosters'], Artwork.fromJson),
+      hasTitle: fields['hasTitle'] as bool,
+      createdAt: fields['createdAt'] as String,
+      updatedAt: fields['updatedAt'] as String,
+      items: readList(fields['items'], CollectionItem.fromJson),
+    );
+  }
+
+  final String id;
+  final String name;
+  final String sortName;
+  final String? overview;
+  final Artwork? poster;
+  final Artwork? backdrop;
+  final int? tmdbCollectionId;
+  final bool autoGenerated;
+  final int itemCount;
+  final List<Artwork> previewPosters;
+  final bool hasTitle;
+  final String createdAt;
+  final String updatedAt;
+  final List<CollectionItem> items;
+
+  JsonMap toJson() => {
+    'id': id,
+    'name': name,
+    'sortName': sortName,
+    'overview': overview,
+    'poster': poster?.toJson(),
+    'backdrop': backdrop?.toJson(),
+    'tmdbCollectionId': tmdbCollectionId,
+    'autoGenerated': autoGenerated,
+    'itemCount': itemCount,
+    'previewPosters': previewPosters.map((item) => item.toJson()).toList(),
+    'hasTitle': hasTitle,
+    'createdAt': createdAt,
+    'updatedAt': updatedAt,
+    'items': items.map((item) => item.toJson()).toList(),
+  };
+}
+
+final class CollectionInput {
+  const CollectionInput({
+    required this.name,
+    this.sortName,
+    this.overview,
+    this.titleIds,
+  });
+
+  factory CollectionInput.fromJson(Object? json) {
+    final fields = json as JsonMap;
+    return CollectionInput(
+      name: fields['name'] as String,
+      sortName: readExplicit(fields, 'sortName', (value) => value as String),
+      overview: readExplicit(fields, 'overview', (value) => value as String),
+      titleIds: readNullable(
+        fields['titleIds'],
+        (value) => readList(value, (value) => value as String),
+      ),
+    );
+  }
+
+  final String name;
+  final Explicit<String>? sortName;
+  final Explicit<String>? overview;
+  final List<String>? titleIds;
+
+  JsonMap toJson() => {
+    'name': name,
+    if (sortName case final field?) 'sortName': field.value,
+    if (overview case final field?) 'overview': field.value,
+    'titleIds': ?titleIds,
+  };
+}
+
+final class CollectionSummary {
+  const CollectionSummary({
+    required this.id,
+    required this.name,
+    required this.sortName,
+    required this.overview,
+    required this.poster,
+    required this.backdrop,
+    required this.tmdbCollectionId,
+    required this.autoGenerated,
+    required this.itemCount,
+    required this.previewPosters,
+    required this.hasTitle,
+    required this.createdAt,
+    required this.updatedAt,
+  });
+
+  factory CollectionSummary.fromJson(Object? json) {
+    final fields = json as JsonMap;
+    return CollectionSummary(
+      id: fields['id'] as String,
+      name: fields['name'] as String,
+      sortName: fields['sortName'] as String,
+      overview: fields['overview'] as String?,
+      poster: readNullable(fields['poster'], Artwork.fromJson),
+      backdrop: readNullable(fields['backdrop'], Artwork.fromJson),
+      tmdbCollectionId: fields['tmdbCollectionId'] as int?,
+      autoGenerated: fields['autoGenerated'] as bool,
+      itemCount: fields['itemCount'] as int,
+      previewPosters: readList(fields['previewPosters'], Artwork.fromJson),
+      hasTitle: fields['hasTitle'] as bool,
+      createdAt: fields['createdAt'] as String,
+      updatedAt: fields['updatedAt'] as String,
+    );
+  }
+
+  final String id;
+  final String name;
+  final String sortName;
+  final String? overview;
+  final Artwork? poster;
+  final Artwork? backdrop;
+  final int? tmdbCollectionId;
+  final bool autoGenerated;
+  final int itemCount;
+  final List<Artwork> previewPosters;
+  final bool hasTitle;
+  final String createdAt;
+  final String updatedAt;
+
+  JsonMap toJson() => {
+    'id': id,
+    'name': name,
+    'sortName': sortName,
+    'overview': overview,
+    'poster': poster?.toJson(),
+    'backdrop': backdrop?.toJson(),
+    'tmdbCollectionId': tmdbCollectionId,
+    'autoGenerated': autoGenerated,
+    'itemCount': itemCount,
+    'previewPosters': previewPosters.map((item) => item.toJson()).toList(),
+    'hasTitle': hasTitle,
+    'createdAt': createdAt,
+    'updatedAt': updatedAt,
+  };
+}
+
+final class PlaylistOwner {
+  const PlaylistOwner({
+    required this.id,
+    required this.username,
+    required this.displayName,
+  });
+
+  factory PlaylistOwner.fromJson(Object? json) {
+    final fields = json as JsonMap;
+    return PlaylistOwner(
+      id: fields['id'] as String,
+      username: fields['username'] as String,
+      displayName: fields['displayName'] as String?,
+    );
+  }
+
+  final String id;
+  final String username;
+  final String? displayName;
+
+  JsonMap toJson() => {
+    'id': id,
+    'username': username,
+    'displayName': displayName,
+  };
+}
+
+final class ItemLabelFolder {
+  const ItemLabelFolder({required this.name, required this.seasonNumber});
+
+  factory ItemLabelFolder.fromJson(Object? json) {
+    final fields = json as JsonMap;
+    return ItemLabelFolder(
+      name: fields['name'] as String?,
+      seasonNumber: fields['seasonNumber'] as int?,
+    );
+  }
+
+  final String? name;
+  final int? seasonNumber;
+
+  JsonMap toJson() => {'name': name, 'seasonNumber': seasonNumber};
+}
+
+final class ItemLabel {
+  const ItemLabel({
+    required this.show,
+    required this.showName,
+    required this.year,
+    required this.showKey,
+    required this.title,
+    required this.untitled,
+    required this.episodeNumber,
+    required this.code,
+    required this.shortCode,
+    required this.group,
+    required this.groupLabel,
+  });
+
+  factory ItemLabel.fromJson(Object? json) {
+    final fields = json as JsonMap;
+    return ItemLabel(
+      show: fields['show'] as String,
+      showName: fields['showName'] as String,
+      year: fields['year'] as String?,
+      showKey: fields['showKey'] as String,
+      title: fields['title'] as String?,
+      untitled: fields['untitled'] as bool,
+      episodeNumber: fields['episodeNumber'] as int?,
+      code: fields['code'] as String?,
+      shortCode: fields['shortCode'] as String?,
+      group: fields['group'] as String,
+      groupLabel: readList(fields['groupLabel'], ItemLabelFolder.fromJson),
+    );
+  }
+
+  final String show;
+  final String showName;
+  final String? year;
+  final String showKey;
+  final String? title;
+  final bool untitled;
+  final int? episodeNumber;
+  final String? code;
+  final String? shortCode;
+  final String group;
+  final List<ItemLabelFolder> groupLabel;
+
+  JsonMap toJson() => {
+    'show': show,
+    'showName': showName,
+    'year': year,
+    'showKey': showKey,
+    'title': title,
+    'untitled': untitled,
+    'episodeNumber': episodeNumber,
+    'code': code,
+    'shortCode': shortCode,
+    'group': group,
+    'groupLabel': groupLabel.map((item) => item.toJson()).toList(),
+  };
+}
+
+abstract final class MediaItemRole {
+  static const main = 'main';
+  static const trailer = 'trailer';
+  static const featurette = 'featurette';
+  static const behindTheScenes = 'behind_the_scenes';
+  static const deletedScene = 'deleted_scene';
+  static const interview = 'interview';
+  static const scene = 'scene';
+  static const short = 'short';
+  static const sample = 'sample';
+  static const other = 'other';
+
+  static const all = <String>[
+    main,
+    trailer,
+    featurette,
+    behindTheScenes,
+    deletedScene,
+    interview,
+    scene,
+    short,
+    sample,
+    other,
+  ];
+}
+
+abstract final class EpisodeLockableField {
+  static const still = 'still';
+  static const name = 'name';
+  static const overview = 'overview';
+  static const airDate = 'airDate';
+  static const runtimeMinutes = 'runtimeMinutes';
+  static const rating = 'rating';
+
+  static const all = <String>[
+    still,
+    name,
+    overview,
+    airDate,
+    runtimeMinutes,
+    rating,
+  ];
+}
+
+final class EpisodeInfo {
+  const EpisodeInfo({
+    required this.name,
+    required this.overview,
+    required this.airDate,
+    required this.runtimeMinutes,
+    required this.rating,
+    required this.still,
+    this.lockedFields,
+  });
+
+  factory EpisodeInfo.fromJson(Object? json) {
+    final fields = json as JsonMap;
+    return EpisodeInfo(
+      name: fields['name'] as String?,
+      overview: fields['overview'] as String?,
+      airDate: fields['airDate'] as String?,
+      runtimeMinutes: fields['runtimeMinutes'] as int?,
+      rating: (fields['rating'] as num?)?.toDouble(),
+      still: readNullable(fields['still'], Artwork.fromJson),
+      lockedFields: readNullable(
+        fields['lockedFields'],
+        (value) => readList(value, (value) => value as String),
+      ),
+    );
+  }
+
+  final String? name;
+  final String? overview;
+  final String? airDate;
+  final int? runtimeMinutes;
+  final double? rating;
+  final Artwork? still;
+  final List<String>? lockedFields;
+
+  JsonMap toJson() => {
+    'name': name,
+    'overview': overview,
+    'airDate': airDate,
+    'runtimeMinutes': runtimeMinutes,
+    'rating': rating,
+    'still': still?.toJson(),
+    'lockedFields': ?lockedFields,
+  };
+}
+
+abstract final class HdrFormat {
+  static const hdr10 = 'hdr10';
+  static const hlg = 'hlg';
+  static const dolbyVision = 'dolby-vision';
+
+  static const all = <String>[hdr10, hlg, dolbyVision];
+}
+
+final class DolbyVision {
+  const DolbyVision({
+    required this.profile,
+    required this.level,
+    required this.rpuPresent,
+    required this.elPresent,
+    required this.blPresent,
+    required this.blCompatibilityId,
+  });
+
+  factory DolbyVision.fromJson(Object? json) {
+    final fields = json as JsonMap;
+    return DolbyVision(
+      profile: fields['profile'] as int,
+      level: fields['level'] as int?,
+      rpuPresent: fields['rpuPresent'] as bool,
+      elPresent: fields['elPresent'] as bool,
+      blPresent: fields['blPresent'] as bool,
+      blCompatibilityId: fields['blCompatibilityId'] as int?,
+    );
+  }
+
+  final int profile;
+  final int? level;
+  final bool rpuPresent;
+  final bool elPresent;
+  final bool blPresent;
+  final int? blCompatibilityId;
+
+  JsonMap toJson() => {
+    'profile': profile,
+    'level': level,
+    'rpuPresent': rpuPresent,
+    'elPresent': elPresent,
+    'blPresent': blPresent,
+    'blCompatibilityId': blCompatibilityId,
+  };
+}
+
+final class ContentLightLevel {
+  const ContentLightLevel({required this.maxCll, required this.maxFall});
+
+  factory ContentLightLevel.fromJson(Object? json) {
+    final fields = json as JsonMap;
+    return ContentLightLevel(
+      maxCll: fields['maxCll'] as int,
+      maxFall: fields['maxFall'] as int,
+    );
+  }
+
+  final int maxCll;
+  final int maxFall;
+
+  JsonMap toJson() => {'maxCll': maxCll, 'maxFall': maxFall};
+}
+
+final class DisplayVideoStream {
+  const DisplayVideoStream({
+    required this.index,
+    required this.codec,
+    required this.codecTag,
+    required this.profile,
+    required this.level,
+    required this.width,
+    required this.height,
+    required this.frameRate,
+    required this.bitRate,
+    required this.pixelFormat,
+    required this.bitDepth,
+    required this.colorTransfer,
+    required this.colorPrimaries,
+    required this.colorSpace,
+    required this.colorRange,
+    required this.interlaced,
+    required this.hdr,
+    required this.dolbyVisionProfile,
+    required this.dolbyVision,
+    required this.hdr10Plus,
+    required this.masteringDisplay,
+    required this.contentLightLevel,
+    required this.format,
+    required this.resolution,
+    required this.dynamicRange,
+  });
+
+  factory DisplayVideoStream.fromJson(Object? json) {
+    final fields = json as JsonMap;
+    return DisplayVideoStream(
+      index: fields['index'] as int,
+      codec: fields['codec'] as String,
+      codecTag: fields['codecTag'] as String?,
+      profile: fields['profile'] as String?,
+      level: fields['level'] as int?,
+      width: fields['width'] as int,
+      height: fields['height'] as int,
+      frameRate: (fields['frameRate'] as num?)?.toDouble(),
+      bitRate: fields['bitRate'] as int?,
+      pixelFormat: fields['pixelFormat'] as String?,
+      bitDepth: fields['bitDepth'] as int?,
+      colorTransfer: fields['colorTransfer'] as String?,
+      colorPrimaries: fields['colorPrimaries'] as String?,
+      colorSpace: fields['colorSpace'] as String?,
+      colorRange: fields['colorRange'] as String?,
+      interlaced: fields['interlaced'] as bool,
+      hdr: fields['hdr'] as String?,
+      dolbyVisionProfile: fields['dolbyVisionProfile'] as int?,
+      dolbyVision: readNullable(fields['dolbyVision'], DolbyVision.fromJson),
+      hdr10Plus: fields['hdr10Plus'] as bool,
+      masteringDisplay: fields['masteringDisplay'] as bool,
+      contentLightLevel: readNullable(
+        fields['contentLightLevel'],
+        ContentLightLevel.fromJson,
+      ),
+      format: fields['format'] as String,
+      resolution: fields['resolution'] as String,
+      dynamicRange: fields['dynamicRange'] as String?,
+    );
+  }
+
+  final int index;
+  final String codec;
+  final String? codecTag;
+  final String? profile;
+  final int? level;
+  final int width;
+  final int height;
+  final double? frameRate;
+  final int? bitRate;
+  final String? pixelFormat;
+  final int? bitDepth;
+  final String? colorTransfer;
+  final String? colorPrimaries;
+  final String? colorSpace;
+  final String? colorRange;
+  final bool interlaced;
+  final String? hdr;
+  final int? dolbyVisionProfile;
+  final DolbyVision? dolbyVision;
+  final bool hdr10Plus;
+  final bool masteringDisplay;
+  final ContentLightLevel? contentLightLevel;
+  final String format;
+  final String resolution;
+  final String? dynamicRange;
+
+  JsonMap toJson() => {
+    'index': index,
+    'codec': codec,
+    'codecTag': codecTag,
+    'profile': profile,
+    'level': level,
+    'width': width,
+    'height': height,
+    'frameRate': frameRate,
+    'bitRate': bitRate,
+    'pixelFormat': pixelFormat,
+    'bitDepth': bitDepth,
+    'colorTransfer': colorTransfer,
+    'colorPrimaries': colorPrimaries,
+    'colorSpace': colorSpace,
+    'colorRange': colorRange,
+    'interlaced': interlaced,
+    'hdr': hdr,
+    'dolbyVisionProfile': dolbyVisionProfile,
+    'dolbyVision': dolbyVision?.toJson(),
+    'hdr10Plus': hdr10Plus,
+    'masteringDisplay': masteringDisplay,
+    'contentLightLevel': contentLightLevel?.toJson(),
+    'format': format,
+    'resolution': resolution,
+    'dynamicRange': dynamicRange,
+  };
+}
+
+final class DisplayAudioStream {
+  const DisplayAudioStream({
+    required this.index,
+    required this.codec,
+    required this.profile,
+    required this.channels,
+    required this.channelLayout,
+    required this.language,
+    required this.title,
+    required this.defaultValue,
+    required this.format,
+    required this.layout,
+  });
+
+  factory DisplayAudioStream.fromJson(Object? json) {
+    final fields = json as JsonMap;
+    return DisplayAudioStream(
+      index: fields['index'] as int,
+      codec: fields['codec'] as String,
+      profile: fields['profile'] as String?,
+      channels: fields['channels'] as int?,
+      channelLayout: fields['channelLayout'] as String?,
+      language: fields['language'] as String?,
+      title: fields['title'] as String?,
+      defaultValue: fields['default'] as bool,
+      format: fields['format'] as String,
+      layout: fields['layout'] as String?,
+    );
+  }
+
+  final int index;
+  final String codec;
+  final String? profile;
+  final int? channels;
+  final String? channelLayout;
+  final String? language;
+  final String? title;
+  final bool defaultValue;
+  final String format;
+  final String? layout;
+
+  JsonMap toJson() => {
+    'index': index,
+    'codec': codec,
+    'profile': profile,
+    'channels': channels,
+    'channelLayout': channelLayout,
+    'language': language,
+    'title': title,
+    'default': defaultValue,
+    'format': format,
+    'layout': layout,
+  };
+}
+
+abstract final class SubtitleKind {
+  static const text = 'text';
+  static const bitmap = 'bitmap';
+
+  static const all = <String>[text, bitmap];
+}
+
+final class SubtitleStream {
+  const SubtitleStream({
+    required this.index,
+    required this.codec,
+    required this.kind,
+    required this.language,
+    required this.title,
+    required this.defaultValue,
+    required this.forced,
+    required this.hearingImpaired,
+  });
+
+  factory SubtitleStream.fromJson(Object? json) {
+    final fields = json as JsonMap;
+    return SubtitleStream(
+      index: fields['index'] as int,
+      codec: fields['codec'] as String,
+      kind: fields['kind'] as String?,
+      language: fields['language'] as String?,
+      title: fields['title'] as String?,
+      defaultValue: fields['default'] as bool,
+      forced: fields['forced'] as bool,
+      hearingImpaired: fields['hearingImpaired'] as bool,
+    );
+  }
+
+  final int index;
+  final String codec;
+  final String? kind;
+  final String? language;
+  final String? title;
+  final bool defaultValue;
+  final bool forced;
+  final bool hearingImpaired;
+
+  JsonMap toJson() => {
+    'index': index,
+    'codec': codec,
+    'kind': kind,
+    'language': language,
+    'title': title,
+    'default': defaultValue,
+    'forced': forced,
+    'hearingImpaired': hearingImpaired,
+  };
+}
+
+final class MediaChapter {
+  const MediaChapter({
+    required this.title,
+    required this.startSeconds,
+    required this.endSeconds,
+  });
+
+  factory MediaChapter.fromJson(Object? json) {
+    final fields = json as JsonMap;
+    return MediaChapter(
+      title: fields['title'] as String?,
+      startSeconds: (fields['startSeconds'] as num).toDouble(),
+      endSeconds: (fields['endSeconds'] as num).toDouble(),
+    );
+  }
+
+  final String? title;
+  final double startSeconds;
+  final double endSeconds;
+
+  JsonMap toJson() => {
+    'title': title,
+    'startSeconds': startSeconds,
+    'endSeconds': endSeconds,
+  };
+}
+
+final class MediaTags {
+  const MediaTags({
+    required this.title,
+    required this.overview,
+    required this.year,
+  });
+
+  factory MediaTags.fromJson(Object? json) {
+    final fields = json as JsonMap;
+    return MediaTags(
+      title: fields['title'] as String?,
+      overview: fields['overview'] as String?,
+      year: fields['year'] as int?,
+    );
+  }
+
+  final String? title;
+  final String? overview;
+  final int? year;
+
+  JsonMap toJson() => {'title': title, 'overview': overview, 'year': year};
+}
+
+final class DisplayMediaProbe {
+  const DisplayMediaProbe({
+    required this.format,
+    required this.video,
+    required this.audio,
+    required this.subtitles,
+    this.chapters,
+    this.attachedPicIndex,
+    this.tags,
+  });
+
+  factory DisplayMediaProbe.fromJson(Object? json) {
+    final fields = json as JsonMap;
+    return DisplayMediaProbe(
+      format: DisplayMediaProbeFormat.fromJson(fields['format']),
+      video: readNullable(fields['video'], DisplayVideoStream.fromJson),
+      audio: readList(fields['audio'], DisplayAudioStream.fromJson),
+      subtitles: readList(fields['subtitles'], SubtitleStream.fromJson),
+      chapters: readNullable(
+        fields['chapters'],
+        (value) => readList(value, MediaChapter.fromJson),
+      ),
+      attachedPicIndex: readExplicit(
+        fields,
+        'attachedPicIndex',
+        (value) => value as int,
+      ),
+      tags: readExplicit(fields, 'tags', MediaTags.fromJson),
+    );
+  }
+
+  final DisplayMediaProbeFormat format;
+  final DisplayVideoStream? video;
+  final List<DisplayAudioStream> audio;
+  final List<SubtitleStream> subtitles;
+  final List<MediaChapter>? chapters;
+  final Explicit<int>? attachedPicIndex;
+  final Explicit<MediaTags>? tags;
+
+  JsonMap toJson() => {
+    'format': format.toJson(),
+    'video': video?.toJson(),
+    'audio': audio.map((item) => item.toJson()).toList(),
+    'subtitles': subtitles.map((item) => item.toJson()).toList(),
+    'chapters': ?chapters?.map((item) => item.toJson()).toList(),
+    if (attachedPicIndex case final field?) 'attachedPicIndex': field.value,
+    if (tags case final field?) 'tags': field.value?.toJson(),
+  };
+}
+
+final class DisplayMediaProbeFormat {
+  const DisplayMediaProbeFormat({
+    required this.name,
+    required this.durationSeconds,
+    this.startSeconds,
+    required this.bitRate,
+  });
+
+  factory DisplayMediaProbeFormat.fromJson(Object? json) {
+    final fields = json as JsonMap;
+    return DisplayMediaProbeFormat(
+      name: fields['name'] as String,
+      durationSeconds: (fields['durationSeconds'] as num?)?.toDouble(),
+      startSeconds: readExplicit(
+        fields,
+        'startSeconds',
+        (value) => (value as num).toDouble(),
+      ),
+      bitRate: fields['bitRate'] as int?,
+    );
+  }
+
+  final String name;
+  final double? durationSeconds;
+  final Explicit<double>? startSeconds;
+  final int? bitRate;
+
+  JsonMap toJson() => {
+    'name': name,
+    'durationSeconds': durationSeconds,
+    if (startSeconds case final field?) 'startSeconds': field.value,
+    'bitRate': bitRate,
+  };
+}
+
+final class WatchState {
+  const WatchState({
+    required this.positionSeconds,
+    required this.completed,
+    required this.updatedAt,
+  });
+
+  factory WatchState.fromJson(Object? json) {
+    final fields = json as JsonMap;
+    return WatchState(
+      positionSeconds: (fields['positionSeconds'] as num).toDouble(),
+      completed: fields['completed'] as bool,
+      updatedAt: fields['updatedAt'] as String,
+    );
+  }
+
+  final double positionSeconds;
+  final bool completed;
+  final String updatedAt;
+
+  JsonMap toJson() => {
+    'positionSeconds': positionSeconds,
+    'completed': completed,
+    'updatedAt': updatedAt,
+  };
+}
+
+final class MediaItem {
+  const MediaItem({
+    required this.id,
+    required this.libraryId,
+    required this.fileTitle,
+    required this.label,
+    required this.title,
+    required this.role,
+    required this.edition,
+    required this.seasonNumber,
+    required this.episodeNumber,
+    required this.episodeEndNumber,
+    required this.partNumber,
+    required this.linkLocked,
+    required this.episode,
+    required this.relativePath,
+    required this.container,
+    required this.mimeType,
+    required this.sizeBytes,
+    required this.modifiedAt,
+    required this.durationSeconds,
+    required this.probe,
+    required this.progress,
+    required this.favorite,
+  });
+
+  factory MediaItem.fromJson(Object? json) {
+    final fields = json as JsonMap;
+    return MediaItem(
+      id: fields['id'] as String,
+      libraryId: fields['libraryId'] as String,
+      fileTitle: fields['fileTitle'] as String,
+      label: ItemLabel.fromJson(fields['label']),
+      title: readNullable(fields['title'], TitleSummary.fromJson),
+      role: fields['role'] as String,
+      edition: fields['edition'] as String?,
+      seasonNumber: fields['seasonNumber'] as int?,
+      episodeNumber: fields['episodeNumber'] as int?,
+      episodeEndNumber: fields['episodeEndNumber'] as int?,
+      partNumber: fields['partNumber'] as int?,
+      linkLocked: fields['linkLocked'] as bool,
+      episode: readNullable(fields['episode'], EpisodeInfo.fromJson),
+      relativePath: fields['relativePath'] as String,
+      container: fields['container'] as String,
+      mimeType: fields['mimeType'] as String,
+      sizeBytes: fields['sizeBytes'] as int,
+      modifiedAt: fields['modifiedAt'] as String,
+      durationSeconds: (fields['durationSeconds'] as num?)?.toDouble(),
+      probe: readNullable(fields['probe'], DisplayMediaProbe.fromJson),
+      progress: readNullable(fields['progress'], WatchState.fromJson),
+      favorite: fields['favorite'] as bool,
+    );
+  }
+
+  final String id;
+  final String libraryId;
+  final String fileTitle;
+  final ItemLabel label;
+  final TitleSummary? title;
+  final String role;
+  final String? edition;
+  final int? seasonNumber;
+  final int? episodeNumber;
+  final int? episodeEndNumber;
+  final int? partNumber;
+  final bool linkLocked;
+  final EpisodeInfo? episode;
+  final String relativePath;
+  final String container;
+  final String mimeType;
+  final int sizeBytes;
+  final String modifiedAt;
+  final double? durationSeconds;
+  final DisplayMediaProbe? probe;
+  final WatchState? progress;
+  final bool favorite;
+
+  JsonMap toJson() => {
+    'id': id,
+    'libraryId': libraryId,
+    'fileTitle': fileTitle,
+    'label': label.toJson(),
+    'title': title?.toJson(),
+    'role': role,
+    'edition': edition,
+    'seasonNumber': seasonNumber,
+    'episodeNumber': episodeNumber,
+    'episodeEndNumber': episodeEndNumber,
+    'partNumber': partNumber,
+    'linkLocked': linkLocked,
+    'episode': episode?.toJson(),
+    'relativePath': relativePath,
+    'container': container,
+    'mimeType': mimeType,
+    'sizeBytes': sizeBytes,
+    'modifiedAt': modifiedAt,
+    'durationSeconds': durationSeconds,
+    'probe': probe?.toJson(),
+    'progress': progress?.toJson(),
+    'favorite': favorite,
+  };
+}
+
+final class PlaylistEntry {
+  const PlaylistEntry({
+    required this.id,
+    required this.position,
+    required this.addedAt,
+    required this.item,
+  });
+
+  factory PlaylistEntry.fromJson(Object? json) {
+    final fields = json as JsonMap;
+    return PlaylistEntry(
+      id: fields['id'] as String,
+      position: fields['position'] as int,
+      addedAt: fields['addedAt'] as String,
+      item: MediaItem.fromJson(fields['item']),
+    );
+  }
+
+  final String id;
+  final int position;
+  final String addedAt;
+  final MediaItem item;
+
+  JsonMap toJson() => {
+    'id': id,
+    'position': position,
+    'addedAt': addedAt,
+    'item': item.toJson(),
+  };
+}
+
+final class Playlist {
+  const Playlist({
+    required this.id,
+    required this.name,
+    required this.description,
+    required this.isPublic,
+    required this.isOwner,
+    required this.owner,
+    required this.itemCount,
+    required this.totalDurationSeconds,
+    required this.previewArt,
+    required this.createdAt,
+    required this.updatedAt,
+    required this.items,
+  });
+
+  factory Playlist.fromJson(Object? json) {
+    final fields = json as JsonMap;
+    return Playlist(
+      id: fields['id'] as String,
+      name: fields['name'] as String,
+      description: fields['description'] as String?,
+      isPublic: fields['isPublic'] as bool,
+      isOwner: fields['isOwner'] as bool,
+      owner: PlaylistOwner.fromJson(fields['owner']),
+      itemCount: fields['itemCount'] as int,
+      totalDurationSeconds: (fields['totalDurationSeconds'] as num).toDouble(),
+      previewArt: readList(fields['previewArt'], Artwork.fromJson),
+      createdAt: fields['createdAt'] as String,
+      updatedAt: fields['updatedAt'] as String,
+      items: readList(fields['items'], PlaylistEntry.fromJson),
+    );
+  }
+
+  final String id;
+  final String name;
+  final String? description;
+  final bool isPublic;
+  final bool isOwner;
+  final PlaylistOwner owner;
+  final int itemCount;
+  final double totalDurationSeconds;
+  final List<Artwork> previewArt;
+  final String createdAt;
+  final String updatedAt;
+  final List<PlaylistEntry> items;
+
+  JsonMap toJson() => {
+    'id': id,
+    'name': name,
+    'description': description,
+    'isPublic': isPublic,
+    'isOwner': isOwner,
+    'owner': owner.toJson(),
+    'itemCount': itemCount,
+    'totalDurationSeconds': totalDurationSeconds,
+    'previewArt': previewArt.map((item) => item.toJson()).toList(),
+    'createdAt': createdAt,
+    'updatedAt': updatedAt,
+    'items': items.map((item) => item.toJson()).toList(),
+  };
+}
+
+final class PlaylistInput {
+  const PlaylistInput({
+    required this.name,
+    this.description,
+    this.isPublic,
+    this.mediaItemIds,
+  });
+
+  factory PlaylistInput.fromJson(Object? json) {
+    final fields = json as JsonMap;
+    return PlaylistInput(
+      name: fields['name'] as String,
+      description: readExplicit(
+        fields,
+        'description',
+        (value) => value as String,
+      ),
+      isPublic: fields['isPublic'] as bool?,
+      mediaItemIds: readNullable(
+        fields['mediaItemIds'],
+        (value) => readList(value, (value) => value as String),
+      ),
+    );
+  }
+
+  final String name;
+  final Explicit<String>? description;
+  final bool? isPublic;
+  final List<String>? mediaItemIds;
+
+  JsonMap toJson() => {
+    'name': name,
+    if (description case final field?) 'description': field.value,
+    'isPublic': ?isPublic,
+    'mediaItemIds': ?mediaItemIds,
+  };
+}
+
+final class PlaylistSummary {
+  const PlaylistSummary({
+    required this.id,
+    required this.name,
+    required this.description,
+    required this.isPublic,
+    required this.isOwner,
+    required this.owner,
+    required this.itemCount,
+    required this.totalDurationSeconds,
+    required this.previewArt,
+    required this.createdAt,
+    required this.updatedAt,
+  });
+
+  factory PlaylistSummary.fromJson(Object? json) {
+    final fields = json as JsonMap;
+    return PlaylistSummary(
+      id: fields['id'] as String,
+      name: fields['name'] as String,
+      description: fields['description'] as String?,
+      isPublic: fields['isPublic'] as bool,
+      isOwner: fields['isOwner'] as bool,
+      owner: PlaylistOwner.fromJson(fields['owner']),
+      itemCount: fields['itemCount'] as int,
+      totalDurationSeconds: (fields['totalDurationSeconds'] as num).toDouble(),
+      previewArt: readList(fields['previewArt'], Artwork.fromJson),
+      createdAt: fields['createdAt'] as String,
+      updatedAt: fields['updatedAt'] as String,
+    );
+  }
+
+  final String id;
+  final String name;
+  final String? description;
+  final bool isPublic;
+  final bool isOwner;
+  final PlaylistOwner owner;
+  final int itemCount;
+  final double totalDurationSeconds;
+  final List<Artwork> previewArt;
+  final String createdAt;
+  final String updatedAt;
+
+  JsonMap toJson() => {
+    'id': id,
+    'name': name,
+    'description': description,
+    'isPublic': isPublic,
+    'isOwner': isOwner,
+    'owner': owner.toJson(),
+    'itemCount': itemCount,
+    'totalDurationSeconds': totalDurationSeconds,
+    'previewArt': previewArt.map((item) => item.toJson()).toList(),
+    'createdAt': createdAt,
+    'updatedAt': updatedAt,
+  };
+}
+
+abstract final class WatchlistStatus {
+  static const planned = 'planned';
+  static const watching = 'watching';
+  static const rewatching = 'rewatching';
+  static const completed = 'completed';
+  static const dropped = 'dropped';
+
+  static const all = <String>[
+    planned,
+    watching,
+    rewatching,
+    completed,
+    dropped,
+  ];
+}
+
+final class WatchlistEntry {
+  const WatchlistEntry({
+    required this.title,
+    required this.status,
+    required this.score,
+    required this.updatedAt,
+  });
+
+  factory WatchlistEntry.fromJson(Object? json) {
+    final fields = json as JsonMap;
+    return WatchlistEntry(
+      title: TitleSummary.fromJson(fields['title']),
+      status: fields['status'] as String?,
+      score: fields['score'] as int?,
+      updatedAt: fields['updatedAt'] as String,
+    );
+  }
+
+  final TitleSummary title;
+  final String? status;
+  final int? score;
+  final String updatedAt;
+
+  JsonMap toJson() => {
+    'title': title.toJson(),
+    'status': status,
+    'score': score,
+    'updatedAt': updatedAt,
+  };
+}
+
+final class WatchlistState {
+  const WatchlistState({
+    required this.status,
+    required this.score,
+    required this.dismissedFromHomeAt,
+    required this.updatedAt,
+  });
+
+  factory WatchlistState.fromJson(Object? json) {
+    final fields = json as JsonMap;
+    return WatchlistState(
+      status: fields['status'] as String?,
+      score: fields['score'] as int?,
+      dismissedFromHomeAt: fields['dismissedFromHomeAt'] as String?,
+      updatedAt: fields['updatedAt'] as String,
+    );
+  }
+
+  final String? status;
+  final int? score;
+  final String? dismissedFromHomeAt;
+  final String updatedAt;
+
+  JsonMap toJson() => {
+    'status': status,
+    'score': score,
+    'dismissedFromHomeAt': dismissedFromHomeAt,
+    'updatedAt': updatedAt,
   };
 }
 
@@ -594,43 +2009,6 @@ final class CatalogDestination {
   final bool selected;
 
   JsonMap toJson() => {'id': id, 'name': name, 'selected': selected};
-}
-
-final class ImagePlaceholder {
-  const ImagePlaceholder({required this.blurhash, required this.aspectRatio});
-
-  factory ImagePlaceholder.fromJson(Object? json) {
-    final fields = json as JsonMap;
-    return ImagePlaceholder(
-      blurhash: fields['blurhash'] as String,
-      aspectRatio: (fields['aspectRatio'] as num).toDouble(),
-    );
-  }
-
-  final String blurhash;
-  final double aspectRatio;
-
-  JsonMap toJson() => {'blurhash': blurhash, 'aspectRatio': aspectRatio};
-}
-
-final class Artwork {
-  const Artwork({required this.id, required this.placeholder});
-
-  factory Artwork.fromJson(Object? json) {
-    final fields = json as JsonMap;
-    return Artwork(
-      id: fields['id'] as String,
-      placeholder: readNullable(
-        fields['placeholder'],
-        ImagePlaceholder.fromJson,
-      ),
-    );
-  }
-
-  final String id;
-  final ImagePlaceholder? placeholder;
-
-  JsonMap toJson() => {'id': id, 'placeholder': placeholder?.toJson()};
 }
 
 final class CatalogTitleSummary {
@@ -949,104 +2327,6 @@ final class RelatedRails {
   JsonMap toJson() => {
     'rails': rails.map((item) => item.toJson()).toList(),
     'stale': stale,
-  };
-}
-
-final class Images {
-  const Images({
-    required this.poster,
-    required this.backdrop,
-    required this.logo,
-  });
-
-  factory Images.fromJson(Object? json) {
-    final fields = json as JsonMap;
-    return Images(
-      poster: readNullable(fields['poster'], Artwork.fromJson),
-      backdrop: readNullable(fields['backdrop'], Artwork.fromJson),
-      logo: readNullable(fields['logo'], Artwork.fromJson),
-    );
-  }
-
-  final Artwork? poster;
-  final Artwork? backdrop;
-  final Artwork? logo;
-
-  JsonMap toJson() => {
-    'poster': poster?.toJson(),
-    'backdrop': backdrop?.toJson(),
-    'logo': logo?.toJson(),
-  };
-}
-
-final class TitleSummary {
-  const TitleSummary({
-    required this.id,
-    required this.libraryId,
-    required this.kind,
-    required this.name,
-    required this.year,
-    required this.overview,
-    required this.images,
-    required this.genres,
-    required this.rating,
-    required this.contentRating,
-    required this.runtimeMinutes,
-    required this.originalLanguage,
-    required this.favorite,
-    required this.watched,
-  });
-
-  factory TitleSummary.fromJson(Object? json) {
-    final fields = json as JsonMap;
-    return TitleSummary(
-      id: fields['id'] as String,
-      libraryId: fields['libraryId'] as String,
-      kind: fields['kind'] as String,
-      name: fields['name'] as String,
-      year: fields['year'] as int?,
-      overview: fields['overview'] as String?,
-      images: Images.fromJson(fields['images']),
-      genres: readList(fields['genres'], (value) => value as String),
-      rating: (fields['rating'] as num?)?.toDouble(),
-      contentRating: fields['contentRating'] as String?,
-      runtimeMinutes: fields['runtimeMinutes'] as int?,
-      originalLanguage: fields['originalLanguage'] as String?,
-      favorite: fields['favorite'] as bool,
-      watched: fields['watched'] as bool,
-    );
-  }
-
-  final String id;
-  final String libraryId;
-  final String kind;
-  final String name;
-  final int? year;
-  final String? overview;
-  final Images images;
-  final List<String> genres;
-  final double? rating;
-  final String? contentRating;
-  final int? runtimeMinutes;
-  final String? originalLanguage;
-  final bool favorite;
-  final bool watched;
-
-  JsonMap toJson() => {
-    'id': id,
-    'libraryId': libraryId,
-    'kind': kind,
-    'name': name,
-    'year': year,
-    'overview': overview,
-    'images': images.toJson(),
-    'genres': genres,
-    'rating': rating,
-    'contentRating': contentRating,
-    'runtimeMinutes': runtimeMinutes,
-    'originalLanguage': originalLanguage,
-    'favorite': favorite,
-    'watched': watched,
   };
 }
 
@@ -2746,14 +4026,6 @@ abstract final class PlaybackSubtitleDelivery {
   static const all = <String>[webvtt, pgs, ass];
 }
 
-abstract final class HdrFormat {
-  static const hdr10 = 'hdr10';
-  static const hlg = 'hlg';
-  static const dolbyVision = 'dolby-vision';
-
-  static const all = <String>[hdr10, hlg, dolbyVision];
-}
-
 final class PlaybackDecoder {
   const PlaybackDecoder({
     required this.codec,
@@ -2884,720 +4156,6 @@ final class PlaybackDevice {
     'sidecarSubtitles': sidecarSubtitles,
     'embeddedSubtitles': embeddedSubtitles,
     'language': language,
-  };
-}
-
-final class ItemLabelFolder {
-  const ItemLabelFolder({required this.name, required this.seasonNumber});
-
-  factory ItemLabelFolder.fromJson(Object? json) {
-    final fields = json as JsonMap;
-    return ItemLabelFolder(
-      name: fields['name'] as String?,
-      seasonNumber: fields['seasonNumber'] as int?,
-    );
-  }
-
-  final String? name;
-  final int? seasonNumber;
-
-  JsonMap toJson() => {'name': name, 'seasonNumber': seasonNumber};
-}
-
-final class ItemLabel {
-  const ItemLabel({
-    required this.show,
-    required this.showName,
-    required this.year,
-    required this.showKey,
-    required this.title,
-    required this.untitled,
-    required this.episodeNumber,
-    required this.code,
-    required this.shortCode,
-    required this.group,
-    required this.groupLabel,
-  });
-
-  factory ItemLabel.fromJson(Object? json) {
-    final fields = json as JsonMap;
-    return ItemLabel(
-      show: fields['show'] as String,
-      showName: fields['showName'] as String,
-      year: fields['year'] as String?,
-      showKey: fields['showKey'] as String,
-      title: fields['title'] as String?,
-      untitled: fields['untitled'] as bool,
-      episodeNumber: fields['episodeNumber'] as int?,
-      code: fields['code'] as String?,
-      shortCode: fields['shortCode'] as String?,
-      group: fields['group'] as String,
-      groupLabel: readList(fields['groupLabel'], ItemLabelFolder.fromJson),
-    );
-  }
-
-  final String show;
-  final String showName;
-  final String? year;
-  final String showKey;
-  final String? title;
-  final bool untitled;
-  final int? episodeNumber;
-  final String? code;
-  final String? shortCode;
-  final String group;
-  final List<ItemLabelFolder> groupLabel;
-
-  JsonMap toJson() => {
-    'show': show,
-    'showName': showName,
-    'year': year,
-    'showKey': showKey,
-    'title': title,
-    'untitled': untitled,
-    'episodeNumber': episodeNumber,
-    'code': code,
-    'shortCode': shortCode,
-    'group': group,
-    'groupLabel': groupLabel.map((item) => item.toJson()).toList(),
-  };
-}
-
-abstract final class MediaItemRole {
-  static const main = 'main';
-  static const trailer = 'trailer';
-  static const featurette = 'featurette';
-  static const behindTheScenes = 'behind_the_scenes';
-  static const deletedScene = 'deleted_scene';
-  static const interview = 'interview';
-  static const scene = 'scene';
-  static const short = 'short';
-  static const sample = 'sample';
-  static const other = 'other';
-
-  static const all = <String>[
-    main,
-    trailer,
-    featurette,
-    behindTheScenes,
-    deletedScene,
-    interview,
-    scene,
-    short,
-    sample,
-    other,
-  ];
-}
-
-abstract final class EpisodeLockableField {
-  static const still = 'still';
-  static const name = 'name';
-  static const overview = 'overview';
-  static const airDate = 'airDate';
-  static const runtimeMinutes = 'runtimeMinutes';
-  static const rating = 'rating';
-
-  static const all = <String>[
-    still,
-    name,
-    overview,
-    airDate,
-    runtimeMinutes,
-    rating,
-  ];
-}
-
-final class EpisodeInfo {
-  const EpisodeInfo({
-    required this.name,
-    required this.overview,
-    required this.airDate,
-    required this.runtimeMinutes,
-    required this.rating,
-    required this.still,
-    this.lockedFields,
-  });
-
-  factory EpisodeInfo.fromJson(Object? json) {
-    final fields = json as JsonMap;
-    return EpisodeInfo(
-      name: fields['name'] as String?,
-      overview: fields['overview'] as String?,
-      airDate: fields['airDate'] as String?,
-      runtimeMinutes: fields['runtimeMinutes'] as int?,
-      rating: (fields['rating'] as num?)?.toDouble(),
-      still: readNullable(fields['still'], Artwork.fromJson),
-      lockedFields: readNullable(
-        fields['lockedFields'],
-        (value) => readList(value, (value) => value as String),
-      ),
-    );
-  }
-
-  final String? name;
-  final String? overview;
-  final String? airDate;
-  final int? runtimeMinutes;
-  final double? rating;
-  final Artwork? still;
-  final List<String>? lockedFields;
-
-  JsonMap toJson() => {
-    'name': name,
-    'overview': overview,
-    'airDate': airDate,
-    'runtimeMinutes': runtimeMinutes,
-    'rating': rating,
-    'still': still?.toJson(),
-    'lockedFields': ?lockedFields,
-  };
-}
-
-final class DolbyVision {
-  const DolbyVision({
-    required this.profile,
-    required this.level,
-    required this.rpuPresent,
-    required this.elPresent,
-    required this.blPresent,
-    required this.blCompatibilityId,
-  });
-
-  factory DolbyVision.fromJson(Object? json) {
-    final fields = json as JsonMap;
-    return DolbyVision(
-      profile: fields['profile'] as int,
-      level: fields['level'] as int?,
-      rpuPresent: fields['rpuPresent'] as bool,
-      elPresent: fields['elPresent'] as bool,
-      blPresent: fields['blPresent'] as bool,
-      blCompatibilityId: fields['blCompatibilityId'] as int?,
-    );
-  }
-
-  final int profile;
-  final int? level;
-  final bool rpuPresent;
-  final bool elPresent;
-  final bool blPresent;
-  final int? blCompatibilityId;
-
-  JsonMap toJson() => {
-    'profile': profile,
-    'level': level,
-    'rpuPresent': rpuPresent,
-    'elPresent': elPresent,
-    'blPresent': blPresent,
-    'blCompatibilityId': blCompatibilityId,
-  };
-}
-
-final class ContentLightLevel {
-  const ContentLightLevel({required this.maxCll, required this.maxFall});
-
-  factory ContentLightLevel.fromJson(Object? json) {
-    final fields = json as JsonMap;
-    return ContentLightLevel(
-      maxCll: fields['maxCll'] as int,
-      maxFall: fields['maxFall'] as int,
-    );
-  }
-
-  final int maxCll;
-  final int maxFall;
-
-  JsonMap toJson() => {'maxCll': maxCll, 'maxFall': maxFall};
-}
-
-final class DisplayVideoStream {
-  const DisplayVideoStream({
-    required this.index,
-    required this.codec,
-    required this.codecTag,
-    required this.profile,
-    required this.level,
-    required this.width,
-    required this.height,
-    required this.frameRate,
-    required this.bitRate,
-    required this.pixelFormat,
-    required this.bitDepth,
-    required this.colorTransfer,
-    required this.colorPrimaries,
-    required this.colorSpace,
-    required this.colorRange,
-    required this.interlaced,
-    required this.hdr,
-    required this.dolbyVisionProfile,
-    required this.dolbyVision,
-    required this.hdr10Plus,
-    required this.masteringDisplay,
-    required this.contentLightLevel,
-    required this.format,
-    required this.resolution,
-    required this.dynamicRange,
-  });
-
-  factory DisplayVideoStream.fromJson(Object? json) {
-    final fields = json as JsonMap;
-    return DisplayVideoStream(
-      index: fields['index'] as int,
-      codec: fields['codec'] as String,
-      codecTag: fields['codecTag'] as String?,
-      profile: fields['profile'] as String?,
-      level: fields['level'] as int?,
-      width: fields['width'] as int,
-      height: fields['height'] as int,
-      frameRate: (fields['frameRate'] as num?)?.toDouble(),
-      bitRate: fields['bitRate'] as int?,
-      pixelFormat: fields['pixelFormat'] as String?,
-      bitDepth: fields['bitDepth'] as int?,
-      colorTransfer: fields['colorTransfer'] as String?,
-      colorPrimaries: fields['colorPrimaries'] as String?,
-      colorSpace: fields['colorSpace'] as String?,
-      colorRange: fields['colorRange'] as String?,
-      interlaced: fields['interlaced'] as bool,
-      hdr: fields['hdr'] as String?,
-      dolbyVisionProfile: fields['dolbyVisionProfile'] as int?,
-      dolbyVision: readNullable(fields['dolbyVision'], DolbyVision.fromJson),
-      hdr10Plus: fields['hdr10Plus'] as bool,
-      masteringDisplay: fields['masteringDisplay'] as bool,
-      contentLightLevel: readNullable(
-        fields['contentLightLevel'],
-        ContentLightLevel.fromJson,
-      ),
-      format: fields['format'] as String,
-      resolution: fields['resolution'] as String,
-      dynamicRange: fields['dynamicRange'] as String?,
-    );
-  }
-
-  final int index;
-  final String codec;
-  final String? codecTag;
-  final String? profile;
-  final int? level;
-  final int width;
-  final int height;
-  final double? frameRate;
-  final int? bitRate;
-  final String? pixelFormat;
-  final int? bitDepth;
-  final String? colorTransfer;
-  final String? colorPrimaries;
-  final String? colorSpace;
-  final String? colorRange;
-  final bool interlaced;
-  final String? hdr;
-  final int? dolbyVisionProfile;
-  final DolbyVision? dolbyVision;
-  final bool hdr10Plus;
-  final bool masteringDisplay;
-  final ContentLightLevel? contentLightLevel;
-  final String format;
-  final String resolution;
-  final String? dynamicRange;
-
-  JsonMap toJson() => {
-    'index': index,
-    'codec': codec,
-    'codecTag': codecTag,
-    'profile': profile,
-    'level': level,
-    'width': width,
-    'height': height,
-    'frameRate': frameRate,
-    'bitRate': bitRate,
-    'pixelFormat': pixelFormat,
-    'bitDepth': bitDepth,
-    'colorTransfer': colorTransfer,
-    'colorPrimaries': colorPrimaries,
-    'colorSpace': colorSpace,
-    'colorRange': colorRange,
-    'interlaced': interlaced,
-    'hdr': hdr,
-    'dolbyVisionProfile': dolbyVisionProfile,
-    'dolbyVision': dolbyVision?.toJson(),
-    'hdr10Plus': hdr10Plus,
-    'masteringDisplay': masteringDisplay,
-    'contentLightLevel': contentLightLevel?.toJson(),
-    'format': format,
-    'resolution': resolution,
-    'dynamicRange': dynamicRange,
-  };
-}
-
-final class DisplayAudioStream {
-  const DisplayAudioStream({
-    required this.index,
-    required this.codec,
-    required this.profile,
-    required this.channels,
-    required this.channelLayout,
-    required this.language,
-    required this.title,
-    required this.defaultValue,
-    required this.format,
-    required this.layout,
-  });
-
-  factory DisplayAudioStream.fromJson(Object? json) {
-    final fields = json as JsonMap;
-    return DisplayAudioStream(
-      index: fields['index'] as int,
-      codec: fields['codec'] as String,
-      profile: fields['profile'] as String?,
-      channels: fields['channels'] as int?,
-      channelLayout: fields['channelLayout'] as String?,
-      language: fields['language'] as String?,
-      title: fields['title'] as String?,
-      defaultValue: fields['default'] as bool,
-      format: fields['format'] as String,
-      layout: fields['layout'] as String?,
-    );
-  }
-
-  final int index;
-  final String codec;
-  final String? profile;
-  final int? channels;
-  final String? channelLayout;
-  final String? language;
-  final String? title;
-  final bool defaultValue;
-  final String format;
-  final String? layout;
-
-  JsonMap toJson() => {
-    'index': index,
-    'codec': codec,
-    'profile': profile,
-    'channels': channels,
-    'channelLayout': channelLayout,
-    'language': language,
-    'title': title,
-    'default': defaultValue,
-    'format': format,
-    'layout': layout,
-  };
-}
-
-abstract final class SubtitleKind {
-  static const text = 'text';
-  static const bitmap = 'bitmap';
-
-  static const all = <String>[text, bitmap];
-}
-
-final class SubtitleStream {
-  const SubtitleStream({
-    required this.index,
-    required this.codec,
-    required this.kind,
-    required this.language,
-    required this.title,
-    required this.defaultValue,
-    required this.forced,
-    required this.hearingImpaired,
-  });
-
-  factory SubtitleStream.fromJson(Object? json) {
-    final fields = json as JsonMap;
-    return SubtitleStream(
-      index: fields['index'] as int,
-      codec: fields['codec'] as String,
-      kind: fields['kind'] as String?,
-      language: fields['language'] as String?,
-      title: fields['title'] as String?,
-      defaultValue: fields['default'] as bool,
-      forced: fields['forced'] as bool,
-      hearingImpaired: fields['hearingImpaired'] as bool,
-    );
-  }
-
-  final int index;
-  final String codec;
-  final String? kind;
-  final String? language;
-  final String? title;
-  final bool defaultValue;
-  final bool forced;
-  final bool hearingImpaired;
-
-  JsonMap toJson() => {
-    'index': index,
-    'codec': codec,
-    'kind': kind,
-    'language': language,
-    'title': title,
-    'default': defaultValue,
-    'forced': forced,
-    'hearingImpaired': hearingImpaired,
-  };
-}
-
-final class MediaChapter {
-  const MediaChapter({
-    required this.title,
-    required this.startSeconds,
-    required this.endSeconds,
-  });
-
-  factory MediaChapter.fromJson(Object? json) {
-    final fields = json as JsonMap;
-    return MediaChapter(
-      title: fields['title'] as String?,
-      startSeconds: (fields['startSeconds'] as num).toDouble(),
-      endSeconds: (fields['endSeconds'] as num).toDouble(),
-    );
-  }
-
-  final String? title;
-  final double startSeconds;
-  final double endSeconds;
-
-  JsonMap toJson() => {
-    'title': title,
-    'startSeconds': startSeconds,
-    'endSeconds': endSeconds,
-  };
-}
-
-final class MediaTags {
-  const MediaTags({
-    required this.title,
-    required this.overview,
-    required this.year,
-  });
-
-  factory MediaTags.fromJson(Object? json) {
-    final fields = json as JsonMap;
-    return MediaTags(
-      title: fields['title'] as String?,
-      overview: fields['overview'] as String?,
-      year: fields['year'] as int?,
-    );
-  }
-
-  final String? title;
-  final String? overview;
-  final int? year;
-
-  JsonMap toJson() => {'title': title, 'overview': overview, 'year': year};
-}
-
-final class DisplayMediaProbe {
-  const DisplayMediaProbe({
-    required this.format,
-    required this.video,
-    required this.audio,
-    required this.subtitles,
-    this.chapters,
-    this.attachedPicIndex,
-    this.tags,
-  });
-
-  factory DisplayMediaProbe.fromJson(Object? json) {
-    final fields = json as JsonMap;
-    return DisplayMediaProbe(
-      format: DisplayMediaProbeFormat.fromJson(fields['format']),
-      video: readNullable(fields['video'], DisplayVideoStream.fromJson),
-      audio: readList(fields['audio'], DisplayAudioStream.fromJson),
-      subtitles: readList(fields['subtitles'], SubtitleStream.fromJson),
-      chapters: readNullable(
-        fields['chapters'],
-        (value) => readList(value, MediaChapter.fromJson),
-      ),
-      attachedPicIndex: readExplicit(
-        fields,
-        'attachedPicIndex',
-        (value) => value as int,
-      ),
-      tags: readExplicit(fields, 'tags', MediaTags.fromJson),
-    );
-  }
-
-  final DisplayMediaProbeFormat format;
-  final DisplayVideoStream? video;
-  final List<DisplayAudioStream> audio;
-  final List<SubtitleStream> subtitles;
-  final List<MediaChapter>? chapters;
-  final Explicit<int>? attachedPicIndex;
-  final Explicit<MediaTags>? tags;
-
-  JsonMap toJson() => {
-    'format': format.toJson(),
-    'video': video?.toJson(),
-    'audio': audio.map((item) => item.toJson()).toList(),
-    'subtitles': subtitles.map((item) => item.toJson()).toList(),
-    'chapters': ?chapters?.map((item) => item.toJson()).toList(),
-    if (attachedPicIndex case final field?) 'attachedPicIndex': field.value,
-    if (tags case final field?) 'tags': field.value?.toJson(),
-  };
-}
-
-final class DisplayMediaProbeFormat {
-  const DisplayMediaProbeFormat({
-    required this.name,
-    required this.durationSeconds,
-    this.startSeconds,
-    required this.bitRate,
-  });
-
-  factory DisplayMediaProbeFormat.fromJson(Object? json) {
-    final fields = json as JsonMap;
-    return DisplayMediaProbeFormat(
-      name: fields['name'] as String,
-      durationSeconds: (fields['durationSeconds'] as num?)?.toDouble(),
-      startSeconds: readExplicit(
-        fields,
-        'startSeconds',
-        (value) => (value as num).toDouble(),
-      ),
-      bitRate: fields['bitRate'] as int?,
-    );
-  }
-
-  final String name;
-  final double? durationSeconds;
-  final Explicit<double>? startSeconds;
-  final int? bitRate;
-
-  JsonMap toJson() => {
-    'name': name,
-    'durationSeconds': durationSeconds,
-    if (startSeconds case final field?) 'startSeconds': field.value,
-    'bitRate': bitRate,
-  };
-}
-
-final class WatchState {
-  const WatchState({
-    required this.positionSeconds,
-    required this.completed,
-    required this.updatedAt,
-  });
-
-  factory WatchState.fromJson(Object? json) {
-    final fields = json as JsonMap;
-    return WatchState(
-      positionSeconds: (fields['positionSeconds'] as num).toDouble(),
-      completed: fields['completed'] as bool,
-      updatedAt: fields['updatedAt'] as String,
-    );
-  }
-
-  final double positionSeconds;
-  final bool completed;
-  final String updatedAt;
-
-  JsonMap toJson() => {
-    'positionSeconds': positionSeconds,
-    'completed': completed,
-    'updatedAt': updatedAt,
-  };
-}
-
-final class MediaItem {
-  const MediaItem({
-    required this.id,
-    required this.libraryId,
-    required this.fileTitle,
-    required this.label,
-    required this.title,
-    required this.role,
-    required this.edition,
-    required this.seasonNumber,
-    required this.episodeNumber,
-    required this.episodeEndNumber,
-    required this.partNumber,
-    required this.linkLocked,
-    required this.episode,
-    required this.relativePath,
-    required this.container,
-    required this.mimeType,
-    required this.sizeBytes,
-    required this.modifiedAt,
-    required this.durationSeconds,
-    required this.probe,
-    required this.progress,
-    required this.favorite,
-  });
-
-  factory MediaItem.fromJson(Object? json) {
-    final fields = json as JsonMap;
-    return MediaItem(
-      id: fields['id'] as String,
-      libraryId: fields['libraryId'] as String,
-      fileTitle: fields['fileTitle'] as String,
-      label: ItemLabel.fromJson(fields['label']),
-      title: readNullable(fields['title'], TitleSummary.fromJson),
-      role: fields['role'] as String,
-      edition: fields['edition'] as String?,
-      seasonNumber: fields['seasonNumber'] as int?,
-      episodeNumber: fields['episodeNumber'] as int?,
-      episodeEndNumber: fields['episodeEndNumber'] as int?,
-      partNumber: fields['partNumber'] as int?,
-      linkLocked: fields['linkLocked'] as bool,
-      episode: readNullable(fields['episode'], EpisodeInfo.fromJson),
-      relativePath: fields['relativePath'] as String,
-      container: fields['container'] as String,
-      mimeType: fields['mimeType'] as String,
-      sizeBytes: fields['sizeBytes'] as int,
-      modifiedAt: fields['modifiedAt'] as String,
-      durationSeconds: (fields['durationSeconds'] as num?)?.toDouble(),
-      probe: readNullable(fields['probe'], DisplayMediaProbe.fromJson),
-      progress: readNullable(fields['progress'], WatchState.fromJson),
-      favorite: fields['favorite'] as bool,
-    );
-  }
-
-  final String id;
-  final String libraryId;
-  final String fileTitle;
-  final ItemLabel label;
-  final TitleSummary? title;
-  final String role;
-  final String? edition;
-  final int? seasonNumber;
-  final int? episodeNumber;
-  final int? episodeEndNumber;
-  final int? partNumber;
-  final bool linkLocked;
-  final EpisodeInfo? episode;
-  final String relativePath;
-  final String container;
-  final String mimeType;
-  final int sizeBytes;
-  final String modifiedAt;
-  final double? durationSeconds;
-  final DisplayMediaProbe? probe;
-  final WatchState? progress;
-  final bool favorite;
-
-  JsonMap toJson() => {
-    'id': id,
-    'libraryId': libraryId,
-    'fileTitle': fileTitle,
-    'label': label.toJson(),
-    'title': title?.toJson(),
-    'role': role,
-    'edition': edition,
-    'seasonNumber': seasonNumber,
-    'episodeNumber': episodeNumber,
-    'episodeEndNumber': episodeEndNumber,
-    'partNumber': partNumber,
-    'linkLocked': linkLocked,
-    'episode': episode?.toJson(),
-    'relativePath': relativePath,
-    'container': container,
-    'mimeType': mimeType,
-    'sizeBytes': sizeBytes,
-    'modifiedAt': modifiedAt,
-    'durationSeconds': durationSeconds,
-    'probe': probe?.toJson(),
-    'progress': progress?.toJson(),
-    'favorite': favorite,
   };
 }
 
@@ -11156,6 +11714,7 @@ abstract final class TitleLockableField {
   static const status = 'status';
   static const runtimeMinutes = 'runtimeMinutes';
   static const studios = 'studios';
+  static const tags = 'tags';
   static const trailers = 'trailers';
   static const credits = 'credits';
   static const externalIds = 'externalIds';
@@ -11178,6 +11737,7 @@ abstract final class TitleLockableField {
     status,
     runtimeMinutes,
     studios,
+    tags,
     trailers,
     credits,
     externalIds,
@@ -11214,6 +11774,8 @@ final class Title {
     required this.lockedFields,
     required this.refreshedAt,
     required this.studios,
+    required this.tags,
+    required this.watchlist,
     required this.credits,
     required this.trailers,
     required this.itemCount,
@@ -11256,6 +11818,8 @@ final class Title {
       ),
       refreshedAt: fields['refreshedAt'] as String?,
       studios: readList(fields['studios'], (value) => value as String),
+      tags: readList(fields['tags'], (value) => value as String),
+      watchlist: readNullable(fields['watchlist'], WatchlistState.fromJson),
       credits: readList(fields['credits'], Credit.fromJson),
       trailers: readList(fields['trailers'], Trailer.fromJson),
       itemCount: fields['itemCount'] as int,
@@ -11293,6 +11857,8 @@ final class Title {
   final List<String> lockedFields;
   final String? refreshedAt;
   final List<String> studios;
+  final List<String> tags;
+  final WatchlistState? watchlist;
   final List<Credit> credits;
   final List<Trailer> trailers;
   final int itemCount;
@@ -11329,6 +11895,8 @@ final class Title {
     'lockedFields': lockedFields,
     'refreshedAt': refreshedAt,
     'studios': studios,
+    'tags': tags,
+    'watchlist': watchlist?.toJson(),
     'credits': credits.map((item) => item.toJson()).toList(),
     'trailers': trailers.map((item) => item.toJson()).toList(),
     'itemCount': itemCount,
@@ -11404,6 +11972,7 @@ final class TitleMetadataUpdate {
     this.tagline,
     this.genres,
     this.studios,
+    this.tags,
     this.contentRating,
     this.rating,
     this.releaseDate,
@@ -11442,6 +12011,10 @@ final class TitleMetadataUpdate {
       ),
       studios: readNullable(
         fields['studios'],
+        (value) => readList(value, (value) => value as String),
+      ),
+      tags: readNullable(
+        fields['tags'],
         (value) => readList(value, (value) => value as String),
       ),
       contentRating: readExplicit(
@@ -11500,6 +12073,7 @@ final class TitleMetadataUpdate {
   final Explicit<String>? tagline;
   final List<String>? genres;
   final List<String>? studios;
+  final List<String>? tags;
   final Explicit<String>? contentRating;
   final Explicit<double>? rating;
   final Explicit<String>? releaseDate;
@@ -11523,6 +12097,7 @@ final class TitleMetadataUpdate {
     if (tagline case final field?) 'tagline': field.value,
     'genres': ?genres,
     'studios': ?studios,
+    'tags': ?tags,
     if (contentRating case final field?) 'contentRating': field.value,
     if (rating case final field?) 'rating': field.value,
     if (releaseDate case final field?) 'releaseDate': field.value,
@@ -11588,23 +12163,6 @@ final class TitleFacets {
   };
 }
 
-final class AgeLimit {
-  const AgeLimit({required this.country, required this.rating});
-
-  factory AgeLimit.fromJson(Object? json) {
-    final fields = json as JsonMap;
-    return AgeLimit(
-      country: fields['country'] as String,
-      rating: fields['rating'] as String,
-    );
-  }
-
-  final String country;
-  final String rating;
-
-  JsonMap toJson() => {'country': country, 'rating': rating};
-}
-
 abstract final class WatchFilter {
   static const unwatched = 'unwatched';
   static const inProgress = 'inProgress';
@@ -11617,6 +12175,7 @@ final class TitleFilters {
   const TitleFilters({
     this.genres,
     this.studios,
+    this.tags,
     this.yearFrom,
     this.yearTo,
     this.scoreMin,
@@ -11641,6 +12200,10 @@ final class TitleFilters {
         fields['studios'],
         (value) => readList(value, (value) => value as String),
       ),
+      tags: readNullable(
+        fields['tags'],
+        (value) => readList(value, (value) => value as String),
+      ),
       yearFrom: fields['yearFrom'] as int?,
       yearTo: fields['yearTo'] as int?,
       scoreMin: (fields['scoreMin'] as num?)?.toDouble(),
@@ -11657,6 +12220,7 @@ final class TitleFilters {
 
   final List<String>? genres;
   final List<String>? studios;
+  final List<String>? tags;
   final int? yearFrom;
   final int? yearTo;
   final double? scoreMin;
@@ -11672,6 +12236,7 @@ final class TitleFilters {
   JsonMap toJson() => {
     'genres': ?genres,
     'studios': ?studios,
+    'tags': ?tags,
     'yearFrom': ?yearFrom,
     'yearTo': ?yearTo,
     'scoreMin': ?scoreMin,
@@ -11787,6 +12352,7 @@ final class TitleFilterOptions {
   const TitleFilterOptions({
     required this.genres,
     required this.studios,
+    required this.tags,
     required this.ratings,
     required this.languages,
     required this.years,
@@ -11803,6 +12369,7 @@ final class TitleFilterOptions {
     return TitleFilterOptions(
       genres: readList(fields['genres'], Facet.fromJson),
       studios: readList(fields['studios'], Facet.fromJson),
+      tags: readList(fields['tags'], Facet.fromJson),
       ratings: readList(fields['ratings'], RatingSystem.fromJson),
       languages: readList(fields['languages'], LanguageCount.fromJson),
       years: readNullable(fields['years'], FilterRange.fromJson),
@@ -11817,6 +12384,7 @@ final class TitleFilterOptions {
 
   final List<Facet> genres;
   final List<Facet> studios;
+  final List<Facet> tags;
   final List<RatingSystem> ratings;
   final List<LanguageCount> languages;
   final FilterRange? years;
@@ -11830,6 +12398,7 @@ final class TitleFilterOptions {
   JsonMap toJson() => {
     'genres': genres.map((item) => item.toJson()).toList(),
     'studios': studios.map((item) => item.toJson()).toList(),
+    'tags': tags.map((item) => item.toJson()).toList(),
     'ratings': ratings.map((item) => item.toJson()).toList(),
     'languages': languages.map((item) => item.toJson()).toList(),
     'years': years?.toJson(),
@@ -13416,6 +13985,7 @@ final class TitlesUpdateInput {
     this.tagline,
     this.genres,
     this.studios,
+    this.tags,
     this.contentRating,
     this.rating,
     this.releaseDate,
@@ -13453,6 +14023,10 @@ final class TitlesUpdateInput {
       ),
       studios: readNullable(
         fields['studios'],
+        (value) => readList(value, (value) => value as String),
+      ),
+      tags: readNullable(
+        fields['tags'],
         (value) => readList(value, (value) => value as String),
       ),
       contentRating: readExplicit(
@@ -13510,6 +14084,7 @@ final class TitlesUpdateInput {
   final Explicit<String>? tagline;
   final List<String>? genres;
   final List<String>? studios;
+  final List<String>? tags;
   final Explicit<String>? contentRating;
   final Explicit<double>? rating;
   final Explicit<String>? releaseDate;
@@ -13532,6 +14107,7 @@ final class TitlesUpdateInput {
     if (tagline case final field?) 'tagline': field.value,
     'genres': ?genres,
     'studios': ?studios,
+    'tags': ?tags,
     if (contentRating case final field?) 'contentRating': field.value,
     if (rating case final field?) 'rating': field.value,
     if (releaseDate case final field?) 'releaseDate': field.value,
@@ -14214,6 +14790,139 @@ final class FavoritesSetItemInput {
   final bool favorite;
 
   JsonMap toJson() => {'favorite': favorite};
+}
+
+final class CollectionsUpdateInput {
+  const CollectionsUpdateInput({this.name, this.sortName, this.overview});
+
+  factory CollectionsUpdateInput.fromJson(Object? json) {
+    final fields = json as JsonMap;
+    return CollectionsUpdateInput(
+      name: fields['name'] as String?,
+      sortName: readExplicit(fields, 'sortName', (value) => value as String),
+      overview: readExplicit(fields, 'overview', (value) => value as String),
+    );
+  }
+
+  final String? name;
+  final Explicit<String>? sortName;
+  final Explicit<String>? overview;
+
+  JsonMap toJson() => {
+    'name': ?name,
+    if (sortName case final field?) 'sortName': field.value,
+    if (overview case final field?) 'overview': field.value,
+  };
+}
+
+final class CollectionsAddItemsInput {
+  const CollectionsAddItemsInput({required this.titleIds});
+
+  factory CollectionsAddItemsInput.fromJson(Object? json) {
+    final fields = json as JsonMap;
+    return CollectionsAddItemsInput(
+      titleIds: readList(fields['titleIds'], (value) => value as String),
+    );
+  }
+
+  final List<String> titleIds;
+
+  JsonMap toJson() => {'titleIds': titleIds};
+}
+
+final class CollectionsReorderInput {
+  const CollectionsReorderInput({required this.titleIds});
+
+  factory CollectionsReorderInput.fromJson(Object? json) {
+    final fields = json as JsonMap;
+    return CollectionsReorderInput(
+      titleIds: readList(fields['titleIds'], (value) => value as String),
+    );
+  }
+
+  final List<String> titleIds;
+
+  JsonMap toJson() => {'titleIds': titleIds};
+}
+
+final class PlaylistsUpdateInput {
+  const PlaylistsUpdateInput({this.name, this.description, this.isPublic});
+
+  factory PlaylistsUpdateInput.fromJson(Object? json) {
+    final fields = json as JsonMap;
+    return PlaylistsUpdateInput(
+      name: fields['name'] as String?,
+      description: readExplicit(
+        fields,
+        'description',
+        (value) => value as String,
+      ),
+      isPublic: fields['isPublic'] as bool?,
+    );
+  }
+
+  final String? name;
+  final Explicit<String>? description;
+  final bool? isPublic;
+
+  JsonMap toJson() => {
+    'name': ?name,
+    if (description case final field?) 'description': field.value,
+    'isPublic': ?isPublic,
+  };
+}
+
+final class PlaylistsAddItemsInput {
+  const PlaylistsAddItemsInput({required this.mediaItemIds});
+
+  factory PlaylistsAddItemsInput.fromJson(Object? json) {
+    final fields = json as JsonMap;
+    return PlaylistsAddItemsInput(
+      mediaItemIds: readList(
+        fields['mediaItemIds'],
+        (value) => value as String,
+      ),
+    );
+  }
+
+  final List<String> mediaItemIds;
+
+  JsonMap toJson() => {'mediaItemIds': mediaItemIds};
+}
+
+final class PlaylistsReorderInput {
+  const PlaylistsReorderInput({required this.entryIds});
+
+  factory PlaylistsReorderInput.fromJson(Object? json) {
+    final fields = json as JsonMap;
+    return PlaylistsReorderInput(
+      entryIds: readList(fields['entryIds'], (value) => value as String),
+    );
+  }
+
+  final List<String> entryIds;
+
+  JsonMap toJson() => {'entryIds': entryIds};
+}
+
+final class WatchlistSetInput {
+  const WatchlistSetInput({this.status, this.score});
+
+  factory WatchlistSetInput.fromJson(Object? json) {
+    final fields = json as JsonMap;
+    return WatchlistSetInput(
+      status: readExplicit(fields, 'status', (value) => value as String),
+      score: readExplicit(fields, 'score', (value) => value as int),
+    );
+  }
+
+  final Explicit<String>? status;
+  final Explicit<int>? score;
+
+  JsonMap toJson() => {
+    if (status case final field?) 'status': field.value,
+    if (score case final field?) 'score': field.value,
+  };
 }
 
 final class ProfilesUpdateHistoryEntryInput {

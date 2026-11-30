@@ -193,6 +193,27 @@ export function TitleFilterPanel(props: {
           )}
         </Section>
       </Show>
+      <Show when={props.options.tags.length > 0}>
+        <Section label={tr("filters.tags")}>
+          {(labelId) => (
+            <ToggleChips
+              labelId={labelId}
+              choices={props.options.tags.map((facet) => ({
+                value: facet.name,
+                label: facet.name,
+                count: facet.titleCount,
+              }))}
+              value={props.filters.tags}
+              onChange={(tags) => props.change({ tags })}
+              find={{
+                limit: 10,
+                placeholder: tr("filters.findTag"),
+                empty: tr("filters.noTag"),
+              }}
+            />
+          )}
+        </Section>
+      </Show>
       <Show when={props.options.years}>
         {(range) => (
           <RangeField

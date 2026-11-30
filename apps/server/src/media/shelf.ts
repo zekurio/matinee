@@ -3,7 +3,7 @@ import { mediaItem, type MediaItemRow, title } from "@matinee/db"
 import { and, asc, count, desc, eq, max, sql } from "drizzle-orm"
 
 import type { Viewer } from "../access/viewer"
-import { inLibrariesArg, libraryArgs } from "../access/visible"
+import { inLibrariesArg, libraryArgs, visibleTitles } from "../access/visible"
 import { anyOf, arg, db } from "../db"
 import { episodeOrder, publicItems, shownFilesArg } from "./items"
 import { seasonsByTitle } from "./seasons"
@@ -86,11 +86,20 @@ export async function shelf(
   viewer: Viewer,
 ): Promise<ShelfEntry[]> {
   const userId = viewer.id
-  const titles = await newestTitles.execute({
-    libraryId,
-    limit,
-    ...libraryArgs(viewer),
-  })
+  const titles = viewer.access.parental
+    ? await db
+        .select({ row: title, n: count(mediaItem.id) })
+        .from(title)
+        .innerJoin(mediaItem, eq(mediaItem.titleId, title.id))
+        .where(and(visibleTitles(viewer), eq(title.libraryId, libraryId)))
+        .groupBy(title.id)
+        .orderBy(desc(title.addedAt), asc(title.sortName))
+        .limit(limit)
+    : await newestTitles.execute({
+        libraryId,
+        limit,
+        ...libraryArgs(viewer),
+      })
   if (titles.length === 0) return []
   const totals = new Map(titles.map(({ row, n }) => [row.id, n]))
   const [firsts, latest] = await Promise.all([

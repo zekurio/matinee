@@ -34,6 +34,7 @@ final class _Draft {
     required this.requestLimit,
     required this.maxStreams,
     required this.apiTokens,
+    required this.parental,
     required this.manages,
   });
 
@@ -59,6 +60,7 @@ final class _Draft {
       requestLimit: override.requestLimit,
       maxStreams: override.maxStreams,
       apiTokens: override.apiTokens,
+      parental: override.parental,
       manages: {
         'requests': ?manages?.requests,
         'connections': ?manages?.connections,
@@ -81,6 +83,7 @@ final class _Draft {
   final Explicit<RequestQuota>? requestLimit;
   final Explicit<int>? maxStreams;
   final bool? apiTokens;
+  final Explicit<ParentalPolicy>? parental;
 
   /// The level set for each area that isn't left to the groups.
   final Map<String, String> manages;
@@ -95,6 +98,7 @@ final class _Draft {
     Explicit<RequestQuota>? Function()? requestLimit,
     Explicit<int>? Function()? maxStreams,
     bool? Function()? apiTokens,
+    Explicit<ParentalPolicy>? Function()? parental,
     Map<String, String>? manages,
   }) => _Draft(
     groupIds: groupIds ?? this.groupIds,
@@ -106,6 +110,7 @@ final class _Draft {
     requestLimit: requestLimit == null ? this.requestLimit : requestLimit(),
     maxStreams: maxStreams == null ? this.maxStreams : maxStreams(),
     apiTokens: apiTokens == null ? this.apiTokens : apiTokens(),
+    parental: parental == null ? this.parental : parental(),
     manages: manages ?? this.manages,
   );
 
@@ -125,6 +130,7 @@ final class _Draft {
     requests: requests,
     requestLimit: requestLimit,
     apiTokens: apiTokens,
+    parental: parental,
     manages: manages.isEmpty
         ? null
         : AccessOverrideManages(

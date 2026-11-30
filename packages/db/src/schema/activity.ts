@@ -5,6 +5,8 @@ import {
   type PlaybackQuality,
   TITLE_KINDS,
   type TitleKind,
+  WATCHLIST_STATUSES,
+  type WatchlistStatus,
 } from "@matinee/contracts"
 import { sql } from "drizzle-orm"
 import {
@@ -20,7 +22,7 @@ import {
   uuid,
 } from "drizzle-orm/pg-core"
 
-import { createdAt, inValues, nullableInValues } from "./columns"
+import { createdAt, instant, inValues, nullableInValues } from "./columns"
 import { title } from "./library"
 import { mediaItem } from "./media"
 import { user } from "./users"
@@ -314,5 +316,48 @@ export const detachedWatchState = pgTable(
   ],
 )
 
+/**
+ * A user's personal watchlist status, explicit 1-10 rating, and Continue
+ * Watching / Next Up dismissal timestamp for a title.
+ */
+export const watchlistEntry = pgTable(
+  "watchlist_entry",
+  {
+    userId: uuid()
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    titleId: uuid()
+      .notNull()
+      .references(() => title.id, { onDelete: "cascade" }),
+    status: text().$type<WatchlistStatus>(),
+    /** Explicit user rating from 1 to 10. Null when unrated. */
+    score: integer(),
+    /**
+     * When the user hid this title from Continue Watching and Next Up.
+     * Hides entries whose latest activity is at or before this timestamp.
+     */
+    dismissedFromHomeAt: instant(),
+    updatedAt: createdAt(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.userId, t.titleId] }),
+    index("watchlist_entry_user_status_idx").on(
+      t.userId,
+      t.status,
+      t.updatedAt,
+    ),
+    index("watchlist_entry_title_idx").on(t.titleId),
+    check(
+      "watchlist_entry_status_check",
+      nullableInValues(t.status, WATCHLIST_STATUSES),
+    ),
+    check(
+      "watchlist_entry_score_check",
+      sql`${t.score} is null or (${t.score} >= 1 and ${t.score} <= 10)`,
+    ),
+  ],
+)
+
 export type WatchProgressRow = typeof watchProgress.$inferSelect
 export type PlaybackSessionRow = typeof playbackSession.$inferSelect
+export type WatchlistEntryRow = typeof watchlistEntry.$inferSelect

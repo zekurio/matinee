@@ -45,6 +45,7 @@ export const TITLE_LOCK_COLUMNS = {
   status: "status",
   runtimeMinutes: "runtimeMinutes",
   studios: "studios",
+  tags: "tags",
   trailers: "trailers",
   externalIds: "externalIds",
 } as const satisfies Record<

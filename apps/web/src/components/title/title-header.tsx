@@ -33,6 +33,7 @@ import { Score } from "./score"
 import { releasedOn, TitleDetails } from "./title-details"
 import { MatchNote } from "./title-menu"
 import { TrailerButton } from "./trailer-button"
+import { WatchlistControls } from "./watchlist-controls"
 
 export const headingTop =
   "pt-[max(10rem,30vh)] sm:pt-[max(4rem,calc(min(46vh,420px)-150px))]"
@@ -138,6 +139,9 @@ export function TitleHeader(props: {
           look="page"
         />
       </div>
+      <div class="mt-3">
+        <WatchlistControls title={props.title} />
+      </div>
       <div class={heroBody}>
         <Show when={movie()}>
           {(item) => (
@@ -161,6 +165,7 @@ export function TitleHeader(props: {
             <TitleDetails
               genres={props.title.genres}
               studios={props.title.studios}
+              tags={props.title.tags}
               credits={props.title.credits}
               dates={releasedOn(props.title.releaseDate)}
             />

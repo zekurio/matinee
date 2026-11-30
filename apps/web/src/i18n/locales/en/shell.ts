@@ -17,6 +17,9 @@ export default defineMessages("shell", {
   "shell.home": "Home",
   "shell.movies": "Movies",
   "shell.shows": "Shows",
+  "shell.collections": "Collections",
+  "shell.playlists": "Playlists",
+  "shell.watchlist": "Watchlist",
   // Discover, as the rail and the phone's tabs name it, like the apps.
   "shell.explore": "Explore",
   "shell.admin": "Admin",

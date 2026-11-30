@@ -161,6 +161,17 @@ export async function movieDetails(id: string, language: string) {
       logo: pickLogo(movie.images?.logos, lang),
     },
     studios: uniqueNames(movie.production_companies?.map((c) => c.name) ?? []),
+    tmdbCollection: movie.belongs_to_collection
+      ? {
+          id: movie.belongs_to_collection.id,
+          name: movie.belongs_to_collection.name,
+          poster: image(movie.belongs_to_collection.poster_path, "w780"),
+          backdrop: image(
+            movie.belongs_to_collection.backdrop_path,
+            "original",
+          ),
+        }
+      : null,
     credits: [
       ...billed(movie.credits?.cast)
         .map((member) => credit(member, "actor", member.character))

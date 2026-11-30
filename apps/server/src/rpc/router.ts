@@ -15,6 +15,7 @@ import { adminUsers } from "./admin-users"
 import { auth } from "./auth"
 import { pub } from "./base"
 import { catalog } from "./catalog"
+import { collections } from "./collections"
 import { discover } from "./discover"
 import { downloads } from "./downloads"
 import { titleImages } from "./images"
@@ -23,12 +24,14 @@ import { metadata } from "./metadata"
 import { party } from "./party"
 import { people } from "./people"
 import { home, playback, watched } from "./playback"
+import { playlists } from "./playlists"
 import { favorites, profiles } from "./profiles"
 import { recommendations } from "./recommendations"
 import { requests } from "./requests"
 import { search } from "./search"
 import { stats } from "./stats"
 import { titles } from "./titles"
+import { watchlist } from "./watchlist"
 
 /**
  * The implemented procedures. `router` is what the handlers serve; it tells
@@ -55,6 +58,9 @@ export const procedures = {
   party,
   home,
   favorites,
+  collections,
+  playlists,
+  watchlist,
   profiles,
   stats,
   admin: {

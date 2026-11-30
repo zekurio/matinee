@@ -1,6 +1,7 @@
 import { RequestLimit } from "./catalog"
 import { type Permission, sortPermissions } from "./permissions"
 import { t } from "./schema"
+import { AgeLimit } from "./titles"
 import { PLAYBACK_QUALITIES } from "./transcoding"
 
 /*
@@ -207,6 +208,31 @@ export const MANAGES_EVERYTHING: ManagedAccess = {
   server: "manage",
 }
 
+/** A custom tag used in parental allow/block lists. */
+export const ParentalTag = t
+  .string()
+  .trim()
+  .min(1, "Enter a tag.")
+  .max(100, "Use at most 100 characters.")
+
+/**
+ * Server-enforced parental controls applied to a group or account override.
+ * Null means no parental restrictions.
+ */
+export const ParentalPolicy = t.object({
+  /** Maximum allowed content rating. Null for no rating ceiling. */
+  maxContentRating: AgeLimit.nullable(),
+  /** Hide movies without a content rating (or rated NR/UR). */
+  blockUnratedMovies: t.boolean(),
+  /** Hide shows without a content rating (or rated NR/UR). */
+  blockUnratedShows: t.boolean(),
+  /** Hide any title carrying one of these custom tags (case-insensitive). */
+  blockedTags: t.array(ParentalTag).max(100),
+  /** When non-empty, only titles carrying at least one of these custom tags are visible. */
+  allowedTags: t.array(ParentalTag).max(100),
+})
+export type ParentalPolicy = t.infer<typeof ParentalPolicy>
+
 export const AccessPolicy = t.object({
   libraries: LibraryAccess,
   maxBitrate: BitrateLimit,
@@ -224,6 +250,8 @@ export const AccessPolicy = t.object({
   requestLimit: RequestLimit,
   /** Making API tokens for its own scripts and services. */
   apiTokens: t.boolean(),
+  /** Server-enforced parental controls. Null for unrestricted. */
+  parental: ParentalPolicy.nullable(),
   manages: ManagedAccess,
 })
 export type AccessPolicy = t.infer<typeof AccessPolicy>

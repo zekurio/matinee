@@ -167,6 +167,7 @@ function titleRow(
     episodeOrder: null,
     runtimeMinutes: null,
     studios: [],
+    tags: [],
     trailers: [],
     provider: null,
     providerId: null,

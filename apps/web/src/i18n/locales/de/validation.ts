@@ -41,6 +41,7 @@ export default {
   "validation.streamLimit": "Erlaube mindestens einen Stream.",
   "validation.groupName": "Gib der Gruppe einen Namen.",
   "validation.providerGroupName": "Gib den Namen einer Anbietergruppe ein.",
+  "validation.parentalTag": "Gib einen Tag ein.",
   "validation.max256": "Verwende höchstens 256 Zeichen.",
   "validation.inviteToken": "Dieser Einladungslink ist unvollständig.",
   "validation.recoveryToken":
@@ -89,6 +90,13 @@ export default {
   "validation.episodeEndOrder": "Die Endfolge muss nach der Startfolge liegen.",
   "validation.mergeSourceIds":
     "Wähle mindestens einen Titel zum Zusammenführen.",
+
+  "validation.collectionName": "Gib der Sammlung einen Namen.",
+  "validation.collectionSortName": "Gib der Sammlung einen Sortiernamen.",
+  "validation.collectionItems": "Wähle mindestens einen Titel.",
+  "validation.playlistName": "Gib der Playlist einen Namen.",
+  "validation.playlistItems": "Wähle mindestens einen Eintrag.",
+  "validation.watchlistScore": "Wähle eine Bewertung von 1 bis 10.",
   "validation.browseLanguage":
     "Verwende einen zweibuchstabigen Sprachcode wie de.",
   "validation.browseYears":

@@ -165,6 +165,11 @@ export const title = pgTable(
       .array()
       .notNull()
       .default(sql`'{}'::text[]`),
+    /** Custom user and admin tags, separate from provider genres. */
+    tags: text()
+      .array()
+      .notNull()
+      .default(sql`'{}'::text[]`),
     posterId: artworkRef(),
     backdropId: artworkRef(),
     logoId: artworkRef(),
@@ -201,9 +206,10 @@ export const title = pgTable(
     index("title_external_ids_idx").using("gin", t.externalIds),
     index("title_sort_idx").on(t.libraryId, t.sortName),
     index("title_added_idx").on(t.libraryId, t.addedAt),
-    // Genre and studio pages and filters ask for titles that contain one.
+    // Genre, studio, and custom tag pages and filters ask for titles that contain one.
     index("title_genres_idx").using("gin", t.genres),
     index("title_studios_idx").using("gin", t.studios),
+    index("title_tags_idx").using("gin", t.tags),
     // The year, score, and runtime filters and sorts, in a library or
     // across them.
     index("title_year_idx").on(t.libraryId, t.year),

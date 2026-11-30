@@ -5,8 +5,10 @@ import {
   type AccessPolicy,
   MANAGES_NOTHING,
   MIN_BITRATE_LIMIT,
+  type ParentalPolicy,
 } from "@matinee/contracts"
 
+import { allowsTitleByParental, resolveParental } from "./parental"
 import {
   allowsPermission,
   EVERYTHING,
@@ -26,7 +28,19 @@ function policy(overrides: Partial<AccessPolicy> = {}): AccessPolicy {
     requests: "off",
     requestLimit: null,
     apiTokens: false,
+    parental: null,
     manages: MANAGES_NOTHING,
+    ...overrides,
+  }
+}
+
+function parental(overrides: Partial<ParentalPolicy> = {}): ParentalPolicy {
+  return {
+    maxContentRating: null,
+    blockUnratedMovies: false,
+    blockUnratedShows: false,
+    blockedTags: [],
+    allowedTags: [],
     ...overrides,
   }
 }
@@ -200,6 +214,229 @@ test("allowsPermission caps API tokens to the intersection of account and token 
       { kind: "apiToken", permissions: ["library.scan"] },
       "adminUser.delete",
     ),
+    false,
+  )
+})
+
+test("mostGenerous combines parental policies across library-opening groups", () => {
+  // Opt-in Everyone without libraries must not lift a kid group's parental controls.
+  const everyoneOptIn = policy({
+    libraries: { all: false, ids: [] },
+    parental: null,
+  })
+  const kids = policy({
+    libraries: { all: false, ids: ["lib-movies"] },
+    parental: parental({
+      maxContentRating: { country: "US", rating: "PG" },
+      blockUnratedMovies: true,
+      blockUnratedShows: true,
+      blockedTags: ["Horror", "Gore"],
+      allowedTags: ["Kids"],
+    }),
+  })
+  const combinedOptIn = mostGenerous([everyoneOptIn, kids])
+  assert.deepEqual(combinedOptIn.parental, {
+    maxContentRating: { country: "US", rating: "PG" },
+    blockUnratedMovies: true,
+    blockUnratedShows: true,
+    blockedTags: ["Horror", "Gore"],
+    allowedTags: ["Kids"],
+  })
+
+  // Combining two library-opening groups takes:
+  // - most permissive rating ceiling
+  // - unrated allowed if either allows it
+  // - blocked tags = intersection (case-insensitive)
+  // - allowed tags = union when both restrict
+  const teens = policy({
+    libraries: { all: false, ids: ["lib-shows"] },
+    parental: parental({
+      maxContentRating: { country: "US", rating: "PG-13" },
+      blockUnratedMovies: false,
+      blockUnratedShows: true,
+      blockedTags: ["gore", "Adult"],
+      allowedTags: ["Family", "kids"],
+    }),
+  })
+  const combined = mostGenerous([kids, teens])
+  assert.deepEqual(combined.parental, {
+    maxContentRating: { country: "US", rating: "PG-13" },
+    blockUnratedMovies: false,
+    blockUnratedShows: true,
+    blockedTags: ["Gore"],
+    allowedTags: ["Kids", "Family"],
+  })
+
+  // A library-opening group with no allowlist (allowedTags: []) lifts the allowlist.
+  const openTags = policy({
+    libraries: { all: false, ids: ["lib-shows"] },
+    parental: parental({
+      maxContentRating: { country: "US", rating: "PG-13" },
+      blockUnratedMovies: true,
+      blockUnratedShows: true,
+      blockedTags: ["Horror"],
+      allowedTags: [],
+    }),
+  })
+  assert.deepEqual(mostGenerous([kids, openTags]).parental?.allowedTags, [])
+
+  // An unrestricted library-opening group lifts parental controls altogether.
+  const adult = policy({
+    libraries: { all: true, ids: [] },
+    parental: null,
+  })
+  assert.equal(mostGenerous([kids, adult]).parental, null)
+})
+
+test("withOverride overrides parental policy and admins remain unrestricted", () => {
+  const base = policy({
+    libraries: { all: true, ids: [] },
+    parental: parental({
+      maxContentRating: { country: "US", rating: "PG" },
+      blockUnratedMovies: true,
+    }),
+  })
+
+  // Omitted override inherits from groups.
+  assert.deepEqual(withOverride(base, {}).parental, base.parental)
+
+  // Explicit null override clears group parental restrictions.
+  assert.equal(withOverride(base, { parental: null }).parental, null)
+
+  // Explicit override replaces group parental controls.
+  const custom = parental({
+    maxContentRating: { country: "DE", rating: "12" },
+    blockedTags: ["NSFW"],
+  })
+  assert.deepEqual(withOverride(base, { parental: custom }).parental, custom)
+
+  // Admins are never restricted even if a policy carries parental settings.
+  assert.equal(toAccess(base, true).parental, null)
+  assert.notEqual(toAccess(base, false).parental, null)
+})
+
+test("parental enforcement filters by rating ceiling, unrated flags, and tags", () => {
+  const kidsResolved = resolveParental(
+    parental({
+      maxContentRating: { country: "US", rating: "PG-13" },
+      blockUnratedMovies: true,
+      blockUnratedShows: false,
+      blockedTags: ["Horror"],
+      allowedTags: [],
+    }),
+  )
+  assert.ok(kidsResolved)
+
+  // Movies: G, PG, PG-13 allowed; R, NC-17 blocked.
+  assert.equal(
+    allowsTitleByParental(kidsResolved, {
+      kind: "movie",
+      contentRating: "G",
+      tags: [],
+    }),
+    true,
+  )
+  assert.equal(
+    allowsTitleByParental(kidsResolved, {
+      kind: "movie",
+      contentRating: "PG-13",
+      tags: [],
+    }),
+    true,
+  )
+  assert.equal(
+    allowsTitleByParental(kidsResolved, {
+      kind: "movie",
+      contentRating: "R",
+      tags: [],
+    }),
+    false,
+  )
+
+  // Shows: cross-kind US mapping allows up to TV-14, blocks TV-MA.
+  assert.equal(
+    allowsTitleByParental(kidsResolved, {
+      kind: "show",
+      contentRating: "TV-14",
+      tags: [],
+    }),
+    true,
+  )
+  assert.equal(
+    allowsTitleByParental(kidsResolved, {
+      kind: "show",
+      contentRating: "TV-MA",
+      tags: [],
+    }),
+    false,
+  )
+
+  // Unrated movies blocked (blockUnratedMovies: true), unrated shows allowed (blockUnratedShows: false).
+  assert.equal(
+    allowsTitleByParental(kidsResolved, {
+      kind: "movie",
+      contentRating: null,
+      tags: [],
+    }),
+    false,
+  )
+  assert.equal(
+    allowsTitleByParental(kidsResolved, {
+      kind: "movie",
+      contentRating: "NR",
+      tags: [],
+    }),
+    false,
+  )
+  assert.equal(
+    allowsTitleByParental(kidsResolved, {
+      kind: "show",
+      contentRating: null,
+      tags: [],
+    }),
+    true,
+  )
+
+  // Blocked tag hides even a G-rated title (case-insensitive).
+  assert.equal(
+    allowsTitleByParental(kidsResolved, {
+      kind: "movie",
+      contentRating: "G",
+      tags: ["horror"],
+    }),
+    false,
+  )
+
+  // Allowed tags act as an allowlist when non-empty.
+  const curated = resolveParental(
+    parental({
+      allowedTags: ["Kid-Safe", "Educational"],
+      blockedTags: ["Scary"],
+    }),
+  )
+  assert.equal(
+    allowsTitleByParental(curated, {
+      kind: "movie",
+      contentRating: "PG",
+      tags: ["kid-safe"],
+    }),
+    true,
+  )
+  assert.equal(
+    allowsTitleByParental(curated, {
+      kind: "movie",
+      contentRating: "G",
+      tags: ["documentary"],
+    }),
+    false,
+  )
+  // Blocked tag still wins over an allowed tag.
+  assert.equal(
+    allowsTitleByParental(curated, {
+      kind: "movie",
+      contentRating: "G",
+      tags: ["Kid-Safe", "scary"],
+    }),
     false,
   )
 })

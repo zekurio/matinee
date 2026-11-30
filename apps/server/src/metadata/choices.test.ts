@@ -49,6 +49,7 @@ const freshTitle = {
   status: null,
   runtimeMinutes: 136,
   studios: ["Warner Bros."],
+  tags: [],
   trailers: [{ key: "vKQi3bBA1y8", name: "Official Trailer", language: "en" }],
   externalIds: { imdb: "tt0133093", tmdb: "603" },
   posterId: "provider-poster",

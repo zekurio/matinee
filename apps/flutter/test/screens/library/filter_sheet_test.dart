@@ -32,6 +32,7 @@ Library _library(String id, String name, String kind, int titles) => Library(
 final _options = TitleFilterOptions(
   genres: const [],
   studios: const [],
+  tags: const [],
   ratings: const [],
   languages: const [],
   years: null,

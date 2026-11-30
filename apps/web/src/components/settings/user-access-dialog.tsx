@@ -6,6 +6,7 @@ import {
   MANAGED_AREAS,
   type ManagedAccess,
   type ManagedArea,
+  type ParentalPolicy,
   REQUEST_MODES,
   type RequestMode,
   type UserAccess,
@@ -55,6 +56,7 @@ import {
   formatList,
   levelLabel,
   librariesLabel,
+  parentalFactLabel,
   PolicyFacts,
   requestLimitLabel,
   streamLimitLabel,
@@ -68,6 +70,12 @@ import {
   FormDialogHeader,
   FormSection,
 } from "./form-dialog"
+import {
+  cloneParentalPolicy,
+  emptyParentalPolicy,
+  normalizeParentalPolicy,
+  ParentalControlsFields,
+} from "./parental-controls-fields"
 import {
   SelectField,
   SelectRow,
@@ -94,6 +102,13 @@ const REQUEST_CHOICES: readonly (FromGroups | RequestMode)[] = [
 type QuotaChoice = FromGroups | typeof NO_LIMIT | "some"
 const QUOTA_CHOICES: readonly QuotaChoice[] = [FROM_GROUPS, NO_LIMIT, "some"]
 
+type ParentalChoice = FromGroups | typeof NO_LIMIT | "custom"
+const PARENTAL_CHOICES: readonly ParentalChoice[] = [
+  FROM_GROUPS,
+  NO_LIMIT,
+  "custom",
+]
+
 function quotaChoice(limit: AccessOverride["requestLimit"]): QuotaChoice {
   if (limit === undefined) return FROM_GROUPS
   return limit === null ? NO_LIMIT : "some"
@@ -118,6 +133,8 @@ type AccessValues = {
   requestLimit: AccessOverride["requestLimit"]
   apiTokens: SwitchChoice
   manages: ManagedChoices
+  parentalMode: ParentalChoice
+  parental: ParentalPolicy
 }
 
 function switchChoice(value: boolean | undefined): SwitchChoice {
@@ -165,6 +182,17 @@ function valuesOf(access: UserAccess): AccessValues {
       users: area("users"),
       server: area("server"),
     },
+    parentalMode:
+      override.parental === undefined
+        ? FROM_GROUPS
+        : override.parental === null
+          ? NO_LIMIT
+          : "custom",
+    parental: cloneParentalPolicy(
+      override.parental === undefined
+        ? access.fromGroups.parental
+        : override.parental,
+    ),
   }
 }
 
@@ -198,6 +226,10 @@ function overrideOf(value: AccessValues): AccessOverride {
     }),
     ...(apiTokens !== undefined && { apiTokens }),
     ...(Object.keys(manages).length > 0 && { manages }),
+    ...(value.parentalMode === NO_LIMIT && { parental: null }),
+    ...(value.parentalMode === "custom" && {
+      parental: normalizeParentalPolicy(value.parental),
+    }),
   }
 }
 
@@ -208,6 +240,14 @@ const sameValues = (a: AccessValues, b: AccessValues) => {
       ...value,
       groupIds: value.groupIds.toSorted(),
       libraryIds: value.libraries === "some" ? value.libraryIds.toSorted() : [],
+      parental:
+        value.parentalMode === "custom"
+          ? {
+              ...value.parental,
+              blockedTags: value.parental.blockedTags.toSorted(),
+              allowedTags: value.parental.allowedTags.toSorted(),
+            }
+          : null,
     })
   return key(a) === key(b)
 }
@@ -594,6 +634,44 @@ function AccessEditor(props: { user: AdminUser; oidcName: string | null }) {
                   layout="side"
                   options={SWITCH_CHOICES}
                   labelOf={switchLabel(() => fromGroups().apiTokens)}
+                />
+                <SelectRow
+                  title={tr("access.section.parental")}
+                  layout="side"
+                  options={PARENTAL_CHOICES}
+                  value={values().parentalMode}
+                  labelOf={(choice) => {
+                    if (choice === FROM_GROUPS) {
+                      return inherited(
+                        parentalFactLabel(fromGroups().parental) ??
+                          tr("access.parental.overrideNone"),
+                      )
+                    }
+                    return choice === NO_LIMIT
+                      ? tr("access.parental.overrideNone")
+                      : tr("access.parental.overrideCustom")
+                  }}
+                  onChange={(choice) => {
+                    form.set("parentalMode", choice)
+                    if (choice === "custom") {
+                      form.set(
+                        "parental",
+                        cloneParentalPolicy(
+                          values().parental ?? fromGroups().parental,
+                        ),
+                      )
+                    } else if (choice === NO_LIMIT) {
+                      form.set("parental", emptyParentalPolicy())
+                    }
+                  }}
+                  footer={
+                    <Show when={values().parentalMode === "custom"}>
+                      <ParentalControlsFields
+                        value={values().parental}
+                        onChange={(next) => form.set("parental", next)}
+                      />
+                    </Show>
+                  }
                 />
               </SettingRows>
             </FormSection>

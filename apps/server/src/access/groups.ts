@@ -8,6 +8,7 @@ import {
   type Capabilities,
   ManagedAccess,
   MANAGES_NOTHING,
+  ParentalPolicy,
   type Permission,
   permissionsOf,
   type ProviderGroup,
@@ -31,6 +32,8 @@ import { and, asc, count, desc, eq, inArray, ne, sql } from "drizzle-orm"
 import { activeOidc } from "../auth/oidc-settings"
 import { atIssuer, type Tx } from "../auth/users"
 import { db } from "../db"
+import { normalizeParental } from "./parental"
+import { loadTmdbCertifications } from "./parental-tmdb"
 import {
   type Access,
   EVERYTHING,
@@ -124,6 +127,9 @@ async function read(tx?: Tx): Promise<Snapshot> {
         transcode: row.transcode,
         maxStreams: row.maxStreams,
         requestLimit: RequestLimit.parse(row.requestLimit),
+        parental: normalizeParental(
+          ParentalPolicy.nullable().safeParse(row.parental).data ?? null,
+        ),
         ...capabilitiesOf(row),
       },
     })
@@ -156,18 +162,40 @@ export function overrideOf(account: {
 }
 
 /** What the account's groups give it, before its override. */
-function groupPolicy(account: Account, state: Snapshot): AccessPolicy {
+function groupPolicy(
+  account: Account,
+  state: Snapshot,
+  tmdb?: Awaited<ReturnType<typeof loadTmdbCertifications>>,
+): AccessPolicy {
   if (account.role === "admin") return EVERYTHING
   const own = (state.members.get(account.id) ?? []).flatMap(
     (membership) => state.groups.get(membership.groupId) ?? [],
   )
   const groups = state.everyone ? [state.everyone, ...own] : own
-  return mostGenerous(groups.map((group) => group.policy))
+  return mostGenerous(
+    groups.map((group) => group.policy),
+    tmdb,
+  )
 }
 
-function policyOf(account: Account, state: Snapshot): AccessPolicy {
+function policyOf(
+  account: Account,
+  state: Snapshot,
+  tmdb?: Awaited<ReturnType<typeof loadTmdbCertifications>>,
+): AccessPolicy {
   if (account.role === "admin") return EVERYTHING
-  return withOverride(groupPolicy(account, state), overrideOf(account))
+  return withOverride(groupPolicy(account, state, tmdb), overrideOf(account))
+}
+
+function needsTmdbCerts(account: Account, state: Snapshot): boolean {
+  if (account.role === "admin") return false
+  if (overrideOf(account).parental?.maxContentRating) return true
+  if (state.everyone?.policy.parental?.maxContentRating) return true
+  for (const membership of state.members.get(account.id) ?? []) {
+    if (state.groups.get(membership.groupId)?.policy.parental?.maxContentRating)
+      return true
+  }
+  return false
 }
 
 /**
@@ -177,12 +205,21 @@ function policyOf(account: Account, state: Snapshot): AccessPolicy {
  */
 export async function everyoneAccess(): Promise<Access> {
   const { everyone } = await load()
-  return toAccess(everyone?.policy ?? mostGenerous([]))
+  const policy = everyone?.policy ?? mostGenerous([])
+  const tmdb = policy.parental?.maxContentRating
+    ? await loadTmdbCertifications()
+    : undefined
+  return toAccess(policy, false, tmdb)
 }
 
 /** What the account may open and how the server streams to it. */
 export async function accessOf(account: Account): Promise<Access> {
-  return accessIn(await load(), account)
+  const state = await load()
+  const tmdb = needsTmdbCerts(account, state)
+    ? await loadTmdbCertifications()
+    : undefined
+  const policy = policyOf(account, state, tmdb)
+  return toAccess(policy, account.role === "admin", tmdb)
 }
 
 /**
@@ -422,6 +459,7 @@ function policyColumns(policy: AccessPolicy) {
     requests: policy.requests,
     requestLimit: policy.requestLimit,
     apiTokens: policy.apiTokens,
+    parental: normalizeParental(policy.parental),
     manages: policy.manages,
   }
 }

@@ -29,6 +29,7 @@ export default defineMessages("title", {
   // title-details.tsx: the labels in the table of details. Aired heads a
   // season's first to last air date.
   "title.details.genres": plural({ one: "Genre", other: "Genres" }),
+  "title.details.tags": plural({ one: "Tag", other: "Tags" }),
   "title.details.released": "Released",
   "title.details.aired": "Aired",
   // title-header.tsx: the button beside Play, which opens YouTube.
@@ -63,6 +64,12 @@ export default defineMessages("title", {
   "title.menu.editSegments": "Edit segments",
   "title.menu.editFileLink": "Edit file link",
   "title.menu.mergeVersions": "Merge versions",
+  "title.menu.addToCollection": "Add to collection",
+  "title.menu.addToPlaylist": "Add to playlist",
+  "title.menu.hideFromHome": "Hide from Home",
+  "title.home.hidden": "Hidden {name} from Home",
+  "title.home.undoHide": "Undo",
+  "title.home.restored": "Restored {name} to Home",
   // segment-editor-dialog.tsx
   "title.segments.title": "Edit segments",
   "title.segments.description":
@@ -185,6 +192,8 @@ export default defineMessages("title", {
   "title.editor.genresPlaceholder": "Add a genre, comma-separated",
   "title.editor.studios": "Studios",
   "title.editor.studiosPlaceholder": "Add a studio, comma-separated",
+  "title.editor.tags": "Custom tags",
+  "title.editor.tagsPlaceholder": "Add a tag, comma-separated",
   "title.editor.externalIds": "External IDs",
   "title.editor.externalIdSite": "Provider",
   "title.editor.externalIdValue": "External ID",

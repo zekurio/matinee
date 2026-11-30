@@ -467,6 +467,12 @@ export default defineMessages("server", {
     "No movie or show in the libraries credits this person.",
   "server.people.notFound": "Person not found.",
 
+  // rpc/collections.ts and rpc/playlists.ts.
+  "server.collections.notFound": "Collection not found.",
+  "server.playlists.notFound": "Playlist not found.",
+  "server.playlists.ownerOnly":
+    "Only the playlist owner can change this playlist.",
+
   // rpc/images.ts: editing the images of a title, season, or episode.
   "server.images.needsSeason": "Give the episode's season too.",
   "server.images.noSeasons": "Only shows have seasons and episodes.",

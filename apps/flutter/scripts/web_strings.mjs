@@ -54,6 +54,7 @@ const webOnlyAreas = new Set([
   "account",
   "auth",
   "browse",
+  "collections",
   "downloads",
   "format",
   "library",
@@ -63,10 +64,12 @@ const webOnlyAreas = new Set([
   "playback",
   "playbackRules",
   "player",
+  "playlists",
   "profile",
   "search",
   "shell",
   "ui",
+  "watchlist",
 ])
 
 const sharedAreas = new Set(areas)

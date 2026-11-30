@@ -500,6 +500,11 @@ export default {
     "Kein Film und keine Serie in den Mediatheken führt diese Person auf.",
   "server.people.notFound": "Person nicht gefunden.",
 
+  "server.collections.notFound": "Sammlung nicht gefunden.",
+  "server.playlists.notFound": "Playlist nicht gefunden.",
+  "server.playlists.ownerOnly":
+    "Nur der Eigentümer kann diese Playlist ändern.",
+
   "server.images.needsSeason": "Gib auch die Staffel der Folge an.",
   "server.images.noSeasons": "Nur Serien haben Staffeln und Folgen.",
   "server.images.wrongSlot":

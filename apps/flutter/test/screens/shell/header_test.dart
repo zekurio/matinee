@@ -77,6 +77,7 @@ MatineeApi _libraryApi() {
   final filterOptions = TitleFilterOptions(
     genres: const [],
     studios: const [],
+    tags: const [],
     ratings: const [],
     languages: const [],
     years: null,

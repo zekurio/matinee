@@ -7,6 +7,7 @@ import {
   MANAGED_AREAS,
   type ManagedAccess,
   MANAGES_NOTHING,
+  type ParentalPolicy,
   ProviderGroupList,
   REQUEST_MODES,
   type RequestMode,
@@ -53,8 +54,19 @@ import {
   FormDialogHeader,
   FormSection,
 } from "./form-dialog"
+import {
+  cloneParentalPolicy,
+  emptyParentalPolicy,
+  normalizeParentalPolicy,
+  ParentalControlsFields,
+} from "./parental-controls-fields"
 import { ProviderGroupsPicker } from "./provider-groups-picker"
-import { SelectField, SelectRow, SwitchField } from "./setting-controls"
+import {
+  SelectField,
+  SelectRow,
+  SwitchField,
+  SwitchRow,
+} from "./setting-controls"
 import { SettingRows } from "./settings-panel"
 
 type LibraryChoice = "all" | "some"
@@ -74,6 +86,7 @@ type GroupValues = {
   requestLimit: AccessPolicy["requestLimit"]
   apiTokens: boolean
   manages: ManagedAccess
+  parental: ParentalPolicy | null
 }
 
 /**
@@ -98,6 +111,9 @@ function valuesOf(
     requestLimit: group?.policy.requestLimit ?? null,
     apiTokens: group?.policy.apiTokens ?? false,
     manages: group?.policy.manages ?? MANAGES_NOTHING,
+    parental: group?.policy.parental
+      ? cloneParentalPolicy(group.policy.parental)
+      : null,
   }
 }
 
@@ -113,6 +129,7 @@ function policyOf(value: GroupValues): AccessPolicy {
     requestLimit: value.requestLimit,
     apiTokens: value.apiTokens,
     manages: value.manages,
+    parental: normalizeParentalPolicy(value.parental),
   }
 }
 
@@ -319,6 +336,29 @@ function GroupForm(props: { group?: AccessGroup; onDone: () => void }) {
                   hint={tr("access.downloads.hint")}
                 />
               </SettingRows>
+            </FormSection>
+
+            <FormSection
+              title={tr("access.section.parental")}
+              description={tr("access.section.parentalHint")}
+            >
+              <SettingRows>
+                <SwitchRow
+                  title={tr("access.parental.enable")}
+                  checked={values().parental !== null}
+                  onChange={(checked) =>
+                    form.set("parental", checked ? emptyParentalPolicy() : null)
+                  }
+                />
+              </SettingRows>
+              <Show when={values().parental}>
+                {(parental) => (
+                  <ParentalControlsFields
+                    value={parental()}
+                    onChange={(next) => form.set("parental", next)}
+                  />
+                )}
+              </Show>
             </FormSection>
 
             <FormSection title={tr("access.section.requests")}>

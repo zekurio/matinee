@@ -8,9 +8,10 @@ import {
   mediaItem,
   episode,
   userTitleSignal,
+  watchlistEntry,
   type TitleRow,
 } from "@matinee/db"
-import { and, eq, desc, isNull } from "drizzle-orm"
+import { and, eq, desc, isNotNull, isNull } from "drizzle-orm"
 
 import type { Viewer } from "../access/viewer"
 import { visibleTitles } from "../access/visible"
@@ -18,6 +19,7 @@ import { lookupProvider } from "../catalog/cache"
 import { db } from "../db"
 import { ExternalIds } from "../requests/availability"
 import { keyOf } from "./features"
+import { effectiveSignalScore } from "./score"
 
 /*
  * How much a viewer likes each title they played, from their sessions
@@ -202,6 +204,26 @@ export async function rebuildSignals(viewer: Viewer) {
       const value = await entry(row.title)
       if (value) value.score += weight
     }
+  const ratings = await db
+    .select({ title, score: watchlistEntry.score })
+    .from(watchlistEntry)
+    .innerJoin(title, eq(title.id, watchlistEntry.titleId))
+    .where(
+      and(
+        eq(watchlistEntry.userId, viewer.id),
+        isNotNull(watchlistEntry.score),
+        visibleTitles(viewer),
+      ),
+    )
+  for (const row of ratings) {
+    const value = await entry(row.title)
+    if (value && row.score !== null) {
+      value.score = effectiveSignalScore({
+        score: value.score,
+        userRating: row.score,
+      })
+    }
+  }
   const now = new Date()
   const values = [...signals.values()].map(
     ({ sum: _sum, best: _best, episodes: _episodes, ...value }) => ({

@@ -284,6 +284,7 @@ final class _Draft {
     required this.requests,
     required this.requestLimit,
     required this.apiTokens,
+    required this.parental,
     required this.manages,
   });
 
@@ -306,6 +307,7 @@ final class _Draft {
       requests: policy?.requests ?? RequestMode.off,
       requestLimit: policy?.requestLimit,
       apiTokens: policy?.apiTokens ?? false,
+      parental: policy?.parental,
       manages: {
         for (final area in managedAreas.keys)
           area: manages == null ? AccessLevel.none : levelIn(manages, area),
@@ -326,6 +328,7 @@ final class _Draft {
   final String requests;
   final RequestQuota? requestLimit;
   final bool apiTokens;
+  final ParentalPolicy? parental;
 
   /// Each area's level.
   final Map<String, String> manages;
@@ -342,6 +345,7 @@ final class _Draft {
     String? requests,
     RequestQuota? Function()? requestLimit,
     bool? apiTokens,
+    ParentalPolicy? Function()? parental,
     Map<String, String>? manages,
   }) => _Draft(
     name: name ?? this.name,
@@ -355,6 +359,7 @@ final class _Draft {
     requests: requests ?? this.requests,
     requestLimit: requestLimit == null ? this.requestLimit : requestLimit(),
     apiTokens: apiTokens ?? this.apiTokens,
+    parental: parental == null ? this.parental : parental(),
     manages: manages ?? this.manages,
   );
 
@@ -370,6 +375,7 @@ final class _Draft {
     requests: requests,
     requestLimit: requests == RequestMode.off ? null : requestLimit,
     apiTokens: apiTokens,
+    parental: parental,
     manages: ManagedAccess(
       requests: manages['requests']!,
       connections: manages['connections']!,
