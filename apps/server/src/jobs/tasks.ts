@@ -257,7 +257,9 @@ export const TASKS: TaskDefinition[] = [
     description: "Check active requests through each connection once.",
     queue: "request-progress",
     startupDelayMs: 0,
-    intervalMs: MINUTE_MS,
+    // Reads each connection's queue, which is cheap, so progress moves
+    // about as often as the connection's own page refreshes it.
+    intervalMs: 15_000,
     run: pollProgress,
   },
   {

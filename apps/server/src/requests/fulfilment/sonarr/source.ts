@@ -1,7 +1,7 @@
 import { t } from "@matinee/contracts/schema"
 import { ORPCError } from "@orpc/server"
 
-import { call, list, remember } from "../arr/client"
+import { call, list, remember, search, searching } from "../arr/client"
 import {
   destination,
   field,
@@ -58,6 +58,8 @@ const typeChoices = SERIES_TYPES.map((value) => ({
 }))
 
 const object = t.record(t.string(), t.unknown())
+/** The seasons an earlier send asked for, from the reference `submit` returns. */
+const sentSeasons = t.object({ seasons: t.array(t.number()) })
 const seasonStats = t.object({
   nextAiring: t.string().nullable().optional(),
   previousAiring: t.string().nullable().optional(),
@@ -316,6 +318,16 @@ export const adapter = {
         tags: [...tags],
       })
     }
+    // Each season is searched once, on the send that first asks for it.
+    const searched = new Set(
+      sentSeasons.safeParse(order.sent ?? {}).data?.seasons ?? [],
+    )
+    const toSearch = behaviour.search
+      ? (order.scope?.seasons ?? []).filter((value) => !searched.has(value))
+      : []
+    if (!existing)
+      for (const seasonNumber of toSearch)
+        searching(connection, `series:${externalId}:${seasonNumber}`)
     const payload = {
       ...lookup,
       monitored: true,
@@ -336,7 +348,7 @@ export const adapter = {
       // Sonarr fills a new series' episodes in the refresh after the add,
       // so a search sent now would find none. Let Sonarr search once they
       // exist, as Seerr does, when the connection searches on approval.
-      addOptions: { searchForMissingEpisodes: behaviour.search },
+      addOptions: { searchForMissingEpisodes: toSearch.length > 0 },
     }
     const saved = title.parse(
       await call(
@@ -362,10 +374,8 @@ export const adapter = {
           monitored: true,
         })
       }
-      for (const seasonNumber of behaviour.search
-        ? (order.scope?.seasons ?? [])
-        : []) {
-        await call(connection, "command", object, "POST", {
+      for (const seasonNumber of toSearch) {
+        await search(connection, `series:${externalId}:${seasonNumber}`, {
           name: "SeasonSearch",
           seriesId: saved.id,
           seasonNumber,

@@ -1,7 +1,7 @@
 import { t } from "@matinee/contracts/schema"
 import { ORPCError } from "@orpc/server"
 
-import { call, list, remember } from "../arr/client"
+import { call, list, remember, search, searching } from "../arr/client"
 import {
   destination,
   field,
@@ -32,7 +32,6 @@ const options = t.object({
 /** What a film is sent with: the options themselves, Radarr has no anime fields. */
 const sending = options
 
-const object = t.record(t.string(), t.unknown())
 const title = t.object({
   id: t.number(),
   tmdbId: t.number(),
@@ -222,12 +221,17 @@ export const adapter = {
         tags: [...tags],
       })
     }
+    const searchKey = `movie:${externalId}`
+    if (!existing && behaviour.search && !order.sent)
+      searching(connection, searchKey)
     const payload = {
       ...lookup,
       monitored: true,
       // Radarr searches a new movie after the refresh that follows the add,
       // when the connection searches on approval.
-      addOptions: { searchForMovie: !existing && behaviour.search },
+      addOptions: {
+        searchForMovie: !existing && behaviour.search && !order.sent,
+      },
     }
     const saved = title.parse(
       await call(
@@ -238,8 +242,19 @@ export const adapter = {
         payload,
       ),
     )
-    if (existing && behaviour.search)
-      await call(connection, "command", object, "POST", {
+    // Searched once, on the first send. A film Radarr already has or is
+    // fetching gains nothing from it; an unreadable queue counts as fetching.
+    if (
+      existing &&
+      behaviour.search &&
+      !order.sent &&
+      !saved.hasFile &&
+      !(await queueRecords(connection).then(
+        (records) => records.some((value) => value.movieId === saved.id),
+        () => true,
+      ))
+    )
+      await search(connection, searchKey, {
         name: "MoviesSearch",
         movieIds: [saved.id],
       })
