@@ -23,7 +23,6 @@ class ContractApi {
       media = MediaApi._(transport),
       downloads = DownloadsApi._(transport),
       playback = PlaybackApi._(transport),
-      watched = WatchedApi._(transport),
       party = PartyApi._(transport),
       home = HomeApi._(transport),
       favorites = FavoritesApi._(transport),
@@ -46,7 +45,6 @@ class ContractApi {
   final MediaApi media;
   final DownloadsApi downloads;
   final PlaybackApi playback;
-  final WatchedApi watched;
   final PartyApi party;
   final HomeApi home;
   final FavoritesApi favorites;
@@ -2000,28 +1998,6 @@ final class PlaybackApi {
   }
 }
 
-final class WatchedApi {
-  WatchedApi._(this._transport);
-
-  final ApiTransport _transport;
-
-  /// The account needs the `watchState.update` permission, and so does an API token.
-  /// `POST /watched/rewatch`
-  Future<ItemHistoryEntry> logRewatch({
-    required String mediaItemId,
-    String? at,
-  }) {
-    final input = WatchedLogRewatchInput(mediaItemId: mediaItemId, at: at);
-    final body = JsonBody(input.toJson());
-    return _transport.call(
-      'POST',
-      ['watched', 'rewatch'],
-      ItemHistoryEntry.fromJson,
-      body: body,
-    );
-  }
-}
-
 final class PartyApi {
   PartyApi._(ApiTransport transport)
     : _transport = transport,
@@ -2456,16 +2432,6 @@ final class ProfilesApi {
   /// `DELETE /account/history/{id}`
   Future<void> deleteHistoryEntry(String id) {
     return _transport.send('DELETE', ['account', 'history', id]);
-  }
-
-  /// The account needs the `watchState.read` permission, and so does an API token.
-  /// `GET /media/{mediaItemId}/history`
-  Future<ItemHistory> itemHistory(String mediaItemId) {
-    return _transport.call('GET', [
-      'media',
-      mediaItemId,
-      'history',
-    ], ItemHistory.fromJson);
   }
 
   /// The account needs the `watchState.read` permission, and so does an API token.

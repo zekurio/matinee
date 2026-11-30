@@ -1,11 +1,5 @@
 import type { FeaturedTitle, PlaybackRules } from "@matinee/contracts"
-import {
-  mediaItem,
-  playbackSession,
-  title,
-  type TitleRow,
-  watchProgress,
-} from "@matinee/db"
+import { mediaItem, title, type TitleRow, watchProgress } from "@matinee/db"
 import { ORPCError } from "@orpc/server"
 import {
   and,
@@ -59,7 +53,7 @@ import {
 } from "../media/playback-rules"
 import { getItemSegments, setItemSegments } from "../media/segments"
 import { rememberedTracks, savePick } from "../media/track-picks"
-import { logRewatch, markUnwatched, markWatched } from "../media/watched"
+import { markUnwatched, markWatched } from "../media/watched"
 import { connectionOf } from "../network/connection"
 import { networkRules } from "../network/settings"
 import { events } from "../realtime/events"
@@ -353,16 +347,6 @@ export const playback = {
   ),
 }
 
-export const watched = {
-  logRewatch: authed.watched.logRewatch.handler(async ({ context, input }) => {
-    const item = await itemFor(context.user, input.mediaItemId)
-    if (!item) throw notFound("This title isn't in any library.")
-    const entry = await logRewatch(context.user.id, item.id, input.at)
-    if (!entry) throw notFound("This title isn't in any library.")
-    return entry
-  }),
-}
-
 // Main files after a cursor in episode order, with the viewer's watch state.
 // Paged by `findNextUp` with no upper cap so any number of watched or
 // alternate-version files in between are skipped cleanly.
@@ -374,7 +358,6 @@ const filesAfter = db
     relativePath: mediaItem.relativePath,
     completed: watchProgress.completed,
     positionSeconds: watchProgress.positionSeconds,
-    progressUpdatedAt: watchProgress.updatedAt,
     durationSeconds: sql<number | null>`${fileDuration}`,
   })
   .from(mediaItem)
@@ -550,10 +533,10 @@ export const home = {
 }
 
 /**
- * The shows the viewer is watching, latest first, each with the file id
- * after the last one they finished: the next one they haven't started (or the
- * next episode due on an active rewatch), or null when that one is in
- * progress (Continue Watching owns it) or they've finished every file after it.
+ * The shows the viewer is watching, most recently watched first, each with
+ * the next unstarted file after the furthest episode they finished, or null
+ * when that one is in progress (Continue Watching owns it) or they've
+ * finished every file after it.
  */
 async function* watchedShows(viewer: Viewer): AsyncGenerator<{
   titleId: string
@@ -564,8 +547,9 @@ async function* watchedShows(viewer: Viewer): AsyncGenerator<{
   const libs = libraryArgs(viewer)
   const cutoff = cutoffDate(rules.nextUpCutoffDays)
 
-  // Exclude files actively mid-rewatch so pausing S01E02 mid-rewatch doesn't
-  // treat S01E02 as newly finished and jump Next Up ahead to S01E03.
+  // Anchor each show on its furthest completed episode (matching Jellyfin and
+  // Plex), while sorting shows by their most recent completion timestamp.
+  // Exclude files actively mid-rewatch so Continue Watching owns them.
   const finished = await db
     .selectDistinctOn([mediaItem.titleId], {
       id: mediaItem.id,
@@ -573,7 +557,10 @@ async function* watchedShows(viewer: Viewer): AsyncGenerator<{
       seasonNumber: mediaItem.seasonNumber,
       episodeNumber: mediaItem.episodeNumber,
       relativePath: mediaItem.relativePath,
-      updatedAt: watchProgress.updatedAt,
+      lastWatchedAt:
+        sql<Date>`max(${watchProgress.updatedAt}) over (partition by ${mediaItem.titleId})`.mapWith(
+          (value) => (value instanceof Date ? value : new Date(String(value))),
+        ),
     })
     .from(watchProgress)
     .innerJoin(mediaItem, eq(mediaItem.id, watchProgress.mediaItemId))
@@ -585,67 +572,21 @@ async function* watchedShows(viewer: Viewer): AsyncGenerator<{
         eq(watchProgress.userId, viewer.id),
         eq(watchProgress.completed, true),
         sql`not ${midRewatchSql(rules)}`,
-        cutoff ? gte(watchProgress.updatedAt, cutoff) : undefined,
         ne(title.kind, "movie"),
         isMainFile,
         shownFiles(viewer),
       ),
     )
-    .orderBy(
-      mediaItem.titleId,
-      desc(watchProgress.updatedAt),
-      ...reverseEpisodeOrder,
-      desc(mediaItem.id),
-    )
+    .orderBy(mediaItem.titleId, ...reverseEpisodeOrder, desc(mediaItem.id))
 
-  finished.sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime())
-  const titleIds = finished.flatMap((row) => (row.titleId ? [row.titleId] : []))
+  const recent = cutoff
+    ? finished.filter((row) => row.lastWatchedAt >= cutoff)
+    : finished
+  recent.sort((a, b) => b.lastWatchedAt.getTime() - a.lastWatchedAt.getTime())
 
-  // Completed session counts and latest completion timestamps per episode file,
-  // used to detect rewatches and compare episode completion order.
-  const sessionStats =
-    titleIds.length > 0
-      ? await db
-          .select({
-            mediaItemId: playbackSession.mediaItemId,
-            plays: count(),
-            lastEndedAt:
-              sql<Date>`max(coalesce(${playbackSession.endedAt}, ${playbackSession.updatedAt}))`.mapWith(
-                (value) =>
-                  value instanceof Date ? value : new Date(String(value)),
-              ),
-          })
-          .from(playbackSession)
-          .where(
-            and(
-              eq(playbackSession.userId, viewer.id),
-              inArray(playbackSession.titleId, titleIds),
-              eq(playbackSession.completed, true),
-              isNotNull(playbackSession.mediaItemId),
-            ),
-          )
-          .groupBy(playbackSession.mediaItemId)
-      : []
-
-  const sessionsByItem = new Map(
-    sessionStats.flatMap((row) =>
-      row.mediaItemId
-        ? [
-            [
-              row.mediaItemId,
-              { plays: row.plays, lastEndedAt: row.lastEndedAt },
-            ] as const,
-          ]
-        : [],
-    ),
-  )
-
-  for (const row of finished) {
+  for (const row of recent) {
     if (!row.titleId) continue
     const titleId = row.titleId
-    const lastSession = sessionsByItem.get(row.id)
-    const lastCompletedAt = lastSession?.lastEndedAt ?? row.updatedAt
-    const isRewatch = (lastSession?.plays ?? 0) >= 2
     const next = await findNextUp(
       row,
       async (cursor, limit) => {
@@ -672,11 +613,6 @@ async function* watchedShows(viewer: Viewer): AsyncGenerator<{
               duration,
               rules,
             )
-          const completedAt =
-            file.completed === true
-              ? (sessionsByItem.get(file.id)?.lastEndedAt ??
-                file.progressUpdatedAt)
-              : null
           return {
             id: file.id,
             seasonNumber: file.seasonNumber,
@@ -684,20 +620,17 @@ async function* watchedShows(viewer: Viewer): AsyncGenerator<{
             relativePath: file.relativePath,
             completed: file.completed,
             rewatching,
-            completedAt,
           }
         })
       },
       {
         pageSize: NEXT_UP_PAGE_SIZE,
         showSpecials: viewer.showSpecials,
-        rewatchAfter: isRewatch ? lastCompletedAt : undefined,
-        rewatchFallback: lastCompletedAt,
       },
     )
     yield {
       titleId,
-      lastWatchedAt: row.updatedAt,
+      lastWatchedAt: row.lastWatchedAt,
       nextId: next?.id ?? null,
     }
   }

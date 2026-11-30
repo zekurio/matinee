@@ -1,6 +1,4 @@
 import type {
-  ItemHistory,
-  ItemHistoryEntry,
   PlaybackActivityPage,
   StatsInput,
   UpdateHistoryEntryInput,
@@ -41,7 +39,9 @@ import { isPlayFor } from "./sql"
 // Allow small client clock drift when editing a watch date.
 const FUTURE_SLACK_MS = 60_000
 
-function toItemHistoryEntry(session: PlaybackSessionRow): ItemHistoryEntry {
+function toSessionFields(
+  session: PlaybackSessionRow,
+): Omit<WatchHistoryEntry, "title" | "item"> {
   return {
     id: session.id,
     startedAt: session.startedAt,
@@ -110,7 +110,7 @@ async function hydrateHistory(
       item?.title ??
       (session.titleId ? (titlesById.get(session.titleId) ?? null) : null)
     return {
-      ...toItemHistoryEntry(session),
+      ...toSessionFields(session),
       title: summary,
       item,
     }
@@ -243,34 +243,6 @@ export async function serverPlaybackActivity(
     total: totals?.total ?? 0,
     limit: input.limit,
     offset: input.offset,
-  }
-}
-
-/**
- * The signed-in user's play count and individual play sessions for one item.
- */
-export async function itemHistory(
-  userId: string,
-  mediaItemId: string,
-): Promise<ItemHistory> {
-  const { playMinSeconds } = await playbackRules()
-  const rows = await db
-    .select()
-    .from(playbackSession)
-    .where(
-      and(
-        eq(playbackSession.userId, userId),
-        eq(playbackSession.mediaItemId, mediaItemId),
-        isPlayFor(playMinSeconds),
-      ),
-    )
-    .orderBy(desc(playbackSession.startedAt), desc(playbackSession.id))
-
-  const latest = rows[0]
-  return {
-    playCount: rows.length,
-    lastPlayedAt: latest ? (latest.endedAt ?? latest.startedAt) : null,
-    entries: rows.map(toItemHistoryEntry),
   }
 }
 

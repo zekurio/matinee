@@ -348,14 +348,4 @@ export default {
     one: "{count} Titel in {name} zusammengeführt",
     other: "{count} Titel in {name} zusammengeführt",
   }),
-
-  "title.history.playCount": plural({
-    one: "{count}-mal geschaut",
-    other: "{count}-mal geschaut",
-  }),
-  "title.history.logRewatch": "Erneut gesehen",
-  "title.history.rewatchLogged": "Erneutes Ansehen gespeichert",
-  "title.history.rewatchFailed":
-    "Erneutes Ansehen konnte nicht gespeichert werden",
-  "title.history.dialogTitle": "Wiedergabeverlauf",
 } satisfies TranslationOf<typeof source>

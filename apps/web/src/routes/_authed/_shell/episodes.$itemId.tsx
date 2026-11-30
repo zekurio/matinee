@@ -22,7 +22,6 @@ import {
 } from "@/components/title/episode-groups"
 import { extraRoleLabel } from "@/components/title/extras-rail"
 import { FilePicker } from "@/components/title/file-picker"
-import { ItemHistoryBar } from "@/components/title/item-history"
 import { MediaInfo } from "@/components/title/media-info"
 import { railStart } from "@/components/title/rail-start"
 import { Score } from "@/components/title/score"
@@ -383,7 +382,6 @@ function EpisodeHeader(props: { item: MediaItem }) {
       </div>
 
       <div class={heroBody}>
-        <ItemHistoryBar item={props.item} label={label().title} />
         <MediaInfo item={props.item} />
         <Show when={versions().length > 1}>
           <FilePicker

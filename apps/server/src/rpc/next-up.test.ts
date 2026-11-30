@@ -233,72 +233,20 @@ test("respects showSpecials and unnumbered files", async () => {
   )
 })
 
-test("rewatching an earlier episode of a completed show advances Next Up", async () => {
-  const originalWatch = new Date("2025-01-01T20:00:00Z")
-  const rewatchE1 = new Date("2026-06-10T20:00:00Z")
-  const rewatchE2 = new Date("2026-06-11T20:00:00Z")
+test("never resurfaces already-completed episodes and yields to mid-rewatch in Continue Watching", async () => {
+  const e1 = item("e1", 1, 1, "Show/Season 1/S01E01.mkv", true)
+  const e2 = item("e2", 1, 2, "Show/Season 1/S01E02.mkv", true)
+  const e3 = item("e3", 1, 3, "Show/Season 1/S01E03.mkv", true)
 
-  const ep = (
-    id: string,
-    num: number,
-    completedAt: Date,
-    rewatching = false,
-  ): NextUpCandidate => ({
-    id,
-    seasonNumber: 1,
-    episodeNumber: num,
-    relativePath: `Show/Season 1/S01E0${num}.mkv`,
-    completed: true,
-    completedAt,
-    rewatching,
-  })
+  // Every subsequent episode is completed: Next Up stays empty.
+  assert.equal(await findNextUp(e1, pagedSource([e1, e2, e3]).fetchPage), null)
 
-  const e1 = ep("e1", 1, rewatchE1)
-  const e2 = ep("e2", 2, originalWatch)
-  const e3 = ep("e3", 3, originalWatch)
-
-  // Finishing S01E01 on a rewatch queues S01E02 because S01E02 was completed earlier.
-  const source = pagedSource([e1, e2, e3])
-  const next = await findNextUp(e1, source.fetchPage, {
-    rewatchAfter: rewatchE1,
-  })
-  assert.equal(next?.id, "e2")
-
-  // Fallback mode triggers rewatch scan automatically when every subsequent episode is already completed.
-  const viaFallback = await findNextUp(e1, source.fetchPage, {
-    rewatchFallback: rewatchE1,
-  })
-  assert.equal(viaFallback?.id, "e2")
-
-  // Pausing S01E02 mid-rewatch gives ownership to Continue Watching (returns null, does NOT skip to S01E03).
+  // Pausing S01E02 mid-rewatch gives ownership to Continue Watching (returns
+  // null instead of jumping ahead to an unstarted S01E03).
   const midRewatchSource = pagedSource([
     e1,
-    ep("e2", 2, originalWatch, true),
-    e3,
+    { ...e2, rewatching: true },
+    item("e3", 1, 3, "Show/Season 1/S01E03.mkv", null),
   ])
-  assert.equal(
-    await findNextUp(e1, midRewatchSource.fetchPage, {
-      rewatchAfter: rewatchE1,
-    }),
-    null,
-  )
-
-  // If S01E02 was ALREADY rewatched more recently than S01E01, skip S01E02 and surface S01E03.
-  const e2AlreadyRewatched = pagedSource([e1, ep("e2", 2, rewatchE2), e3])
-  assert.equal(
-    (
-      await findNextUp(e1, e2AlreadyRewatched.fetchPage, {
-        rewatchAfter: rewatchE1,
-      })
-    )?.id,
-    "e3",
-  )
-
-  // Rewatching the final episode of the show returns null.
-  assert.equal(
-    await findNextUp(e3, pagedSource([e1, e2, e3]).fetchPage, {
-      rewatchAfter: rewatchE2,
-    }),
-    null,
-  )
+  assert.equal(await findNextUp(e1, midRewatchSource.fetchPage), null)
 })

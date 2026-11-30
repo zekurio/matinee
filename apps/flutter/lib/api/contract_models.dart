@@ -7821,96 +7821,6 @@ abstract final class ImageSlot {
   static const all = <String>[poster, backdrop, logo, still];
 }
 
-abstract final class PlayPrecision {
-  static const time = 'time';
-  static const day = 'day';
-  static const none = 'none';
-
-  static const all = <String>[time, day, none];
-}
-
-final class ItemHistoryEntry {
-  const ItemHistoryEntry({
-    required this.id,
-    required this.startedAt,
-    required this.endedAt,
-    required this.watchedSeconds,
-    required this.completed,
-    required this.marked,
-    required this.precision,
-    required this.client,
-    required this.method,
-    required this.quality,
-  });
-
-  factory ItemHistoryEntry.fromJson(Object? json) {
-    final fields = json as JsonMap;
-    return ItemHistoryEntry(
-      id: fields['id'] as String,
-      startedAt: fields['startedAt'] as String,
-      endedAt: fields['endedAt'] as String?,
-      watchedSeconds: (fields['watchedSeconds'] as num).toDouble(),
-      completed: fields['completed'] as bool,
-      marked: fields['marked'] as bool,
-      precision: fields['precision'] as String,
-      client: fields['client'] as String?,
-      method: fields['method'] as String,
-      quality: fields['quality'] as String?,
-    );
-  }
-
-  final String id;
-  final String startedAt;
-  final String? endedAt;
-  final double watchedSeconds;
-  final bool completed;
-  final bool marked;
-  final String precision;
-  final String? client;
-  final String method;
-  final String? quality;
-
-  JsonMap toJson() => {
-    'id': id,
-    'startedAt': startedAt,
-    'endedAt': endedAt,
-    'watchedSeconds': watchedSeconds,
-    'completed': completed,
-    'marked': marked,
-    'precision': precision,
-    'client': client,
-    'method': method,
-    'quality': quality,
-  };
-}
-
-final class ItemHistory {
-  const ItemHistory({
-    required this.playCount,
-    required this.lastPlayedAt,
-    required this.entries,
-  });
-
-  factory ItemHistory.fromJson(Object? json) {
-    final fields = json as JsonMap;
-    return ItemHistory(
-      playCount: fields['playCount'] as int,
-      lastPlayedAt: fields['lastPlayedAt'] as String?,
-      entries: readList(fields['entries'], ItemHistoryEntry.fromJson),
-    );
-  }
-
-  final int playCount;
-  final String? lastPlayedAt;
-  final List<ItemHistoryEntry> entries;
-
-  JsonMap toJson() => {
-    'playCount': playCount,
-    'lastPlayedAt': lastPlayedAt,
-    'entries': entries.map((item) => item.toJson()).toList(),
-  };
-}
-
 final class ItemImage {
   const ItemImage({
     required this.slot,
@@ -11041,6 +10951,14 @@ final class PlaybackRules {
     'continueWatchingCutoffDays': continueWatchingCutoffDays,
     'nextUpCutoffDays': nextUpCutoffDays,
   };
+}
+
+abstract final class PlayPrecision {
+  static const time = 'time';
+  static const day = 'day';
+  static const none = 'none';
+
+  static const all = <String>[time, day, none];
 }
 
 final class WatchedEntry {
@@ -15314,23 +15232,6 @@ final class PlaybackSetSegmentsInput {
     'segments': ?segments?.map((item) => item.toJson()).toList(),
     'reset': ?reset,
   };
-}
-
-final class WatchedLogRewatchInput {
-  const WatchedLogRewatchInput({required this.mediaItemId, this.at});
-
-  factory WatchedLogRewatchInput.fromJson(Object? json) {
-    final fields = json as JsonMap;
-    return WatchedLogRewatchInput(
-      mediaItemId: fields['mediaItemId'] as String,
-      at: fields['at'] as String?,
-    );
-  }
-
-  final String mediaItemId;
-  final String? at;
-
-  JsonMap toJson() => {'mediaItemId': mediaItemId, 'at': ?at};
 }
 
 final class PartyCreateInput {

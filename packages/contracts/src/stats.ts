@@ -731,29 +731,6 @@ export const UpdateHistoryEntryInput = t.object({
 })
 export type UpdateHistoryEntryInput = t.infer<typeof UpdateHistoryEntryInput>
 
-/** One playback session of a specific media item. */
-export const ItemHistoryEntry = t.object({
-  id: t.uuid(),
-  startedAt: t.date(),
-  endedAt: t.date().nullable(),
-  watchedSeconds: t.number(),
-  completed: t.boolean(),
-  marked: t.boolean(),
-  precision: PlayPrecision,
-  client: t.string().nullable(),
-  method: PlaybackMethod,
-  quality: PlaybackQuality.nullable(),
-})
-export type ItemHistoryEntry = t.infer<typeof ItemHistoryEntry>
-
-/** The viewer's play count and individual sessions for one media item. */
-export const ItemHistory = t.object({
-  playCount: t.number().int(),
-  lastPlayedAt: t.date().nullable(),
-  entries: t.array(ItemHistoryEntry),
-})
-export type ItemHistory = t.infer<typeof ItemHistory>
-
 /**
  * Server-wide thresholds for marking files watched, saving resume points,
  * counting plays in statistics, and ageing untouched items out of Home rows.

@@ -32,7 +32,6 @@ import { orpc } from "@/lib/rpc"
 
 import { FilePicker } from "./file-picker"
 import { HeaderOverview } from "./header-overview"
-import { ItemHistoryBar } from "./item-history"
 import { MediaInfo } from "./media-info"
 import { Score } from "./score"
 import { type DetailDates, releasedOn, TitleDetails } from "./title-details"
@@ -174,7 +173,6 @@ export function TitleHeader(props: {
         <Show when={movie()}>
           {(item) => (
             <>
-              <ItemHistoryBar item={item()} label={props.title.name} />
               <MediaInfo item={item()} />
               <Show when={movieFiles().length > 1}>
                 <FilePicker
