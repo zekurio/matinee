@@ -632,7 +632,11 @@ class _TitleMarkState extends ConsumerState<_TitleMark> {
               // picture, as the web's does.
               Positioned.fill(
                 child: ImageFiltered(
-                  imageFilter: ui.ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+                  imageFilter: ui.ImageFilter.blur(
+                    sigmaX: 12,
+                    sigmaY: 12,
+                    tileMode: ui.TileMode.decal,
+                  ),
                   child: Transform.translate(
                     offset: const Offset(0, 2),
                     child: ColorFiltered(

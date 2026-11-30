@@ -76,6 +76,9 @@ class KitIcon extends StatelessWidget {
                 outer: ui.ImageFilter.blur(
                   sigmaX: shadow.blurSigma,
                   sigmaY: shadow.blurSigma,
+                  // Decal samples transparent outside the glyph's bounds; the
+                  // default clamp smears edge strokes into a dark box.
+                  tileMode: ui.TileMode.decal,
                 ),
                 inner: ColorFilter.mode(shadow.color, BlendMode.srcIn),
               ),

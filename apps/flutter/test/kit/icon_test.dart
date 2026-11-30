@@ -1,3 +1,6 @@
+import 'dart:ui' as ui;
+
+import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:matinee/kit/icon.dart';
@@ -66,5 +69,58 @@ void main() {
       tester.widget<Opacity>(find.byType(Opacity)).opacity,
       closeTo(0x80 / 0xFF, 1e-3),
     );
+  });
+
+  // ImageFilter.blur defaults to TileMode.clamp, which smears edge strokes
+  // outward into a hard-edged dark box around shadowed icons.
+  testWidgets('icon shadow fades out smoothly without a clamped edge box', (
+    tester,
+  ) async {
+    final key = GlobalKey();
+    await tester.pumpWidget(
+      Directionality(
+        textDirection: TextDirection.ltr,
+        child: Center(
+          child: RepaintBoundary(
+            key: key,
+            child: const SizedBox.square(
+              dimension: 120,
+              child: Center(
+                child: KitIcon(
+                  Lucide.pause,
+                  size: 48,
+                  color: Color(0xFFFFFFFF),
+                  shadows: [
+                    Shadow(
+                      color: Color(0x99000000),
+                      offset: Offset(0, 2),
+                      blurRadius: 10,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.runAsync(() async {
+      final boundary =
+          key.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+      final image = await boundary.toImage();
+      final bytes = (await image.toByteData(
+        format: ui.ImageByteFormat.rawRgba,
+      ))!;
+      image.dispose();
+      int alphaAt(int x, int y) => bytes.getUint8((y * 120 + x) * 4 + 3);
+      // Row y = 60 crosses the vertical middle of the pause bars (left edge ~44).
+      final nearEdge = alphaAt(40, 60);
+      final farEdge = alphaAt(26, 60);
+      expect(nearEdge, greaterThan(40));
+      expect(farEdge, lessThan(15));
+      for (var x = 40; x > 20; x--) {
+        expect(alphaAt(x - 1, 60), lessThanOrEqualTo(alphaAt(x, 60)));
+      }
+    });
   });
 }
