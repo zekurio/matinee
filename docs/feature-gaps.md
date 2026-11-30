@@ -44,7 +44,7 @@ Matinee's OIDC flow handles PKCE, state, nonce, UserInfo fallback, 6-hour token 
 - [x] **P0** **First-class OIDC group-to-admin mapping.** Let admins configure one or more OIDC group names that grant admin, via `MATINEE_OIDC_ADMIN_GROUPS` and Settings, or let an `AccessGroup` grant admin. Right now `claimRole` requires literal `"admin"` or `"user"` and `/setup` requires `identity.role === "admin"`, forcing custom claim mappers on every common IdP.
 - [x] **P0** **Required OIDC group allowlist.** With `MATINEE_OIDC_ALLOW_SIGN_UP=true`, any user authenticated by the IdP creates a `user` row in Matinee. Add an `allowedGroups` / `requiredGroups` gate so only members of approved IdP groups can sign in or provision accounts.
 - [ ] **P0** **Many-to-one OIDC group mapping and optional auto-provisioning.** Done: migrated `access_group.provider_group` to `provider_groups text[]` with multi-group picker in Web and Flutter. Remaining: prefix/pattern matching and auto-creating Matinee groups from unseen OIDC claims.
-- [ ] **P1** **OIDC claim inspector and dry-run tester in Settings.** Saving Settings → Authentication at `admin-auth.ts:288` only validates `.well-known` discovery. Add a test sign-in view that displays raw ID token and UserInfo claims next to the resolved username, role, matched groups, and effective `AccessPolicy`.
+- [x] **P1** **OIDC claim inspector and dry-run tester in Settings.** Added `admin.auth.inspectOidc` with 30-minute sanitized claim caching, dry-run evaluation against draft settings, and a test inspector in Settings → Authentication.
 - [x] **P1** **OIDC auto-redirect.** When local login methods are off and OIDC is enabled, add an auto-redirect toggle on `/login` so users skip clicking a single button, with a `?local=1` escape hatch for recovery.
 - [x] **P1** **Sync profile attributes after account creation.** `username`, `displayName`, and `oidc_account.label` are written once on creation at `oidc-accounts.ts:123-128` and never updated on subsequent logins or refreshes. Make attribute sync configurable and optionally store `email`. (Done: configurable `syncProfile` for `displayName` and `oidc_account.label`; `email` storage still optional.)
 - [ ] **P1** **RP-initiated and back-channel logout, plus API token revocation.** Done: `rpInitiatedLogout` via `end_session_endpoint` and API token revocation on `signOutRefused`. Remaining: OIDC back-channel logout endpoint.
@@ -53,7 +53,7 @@ Matinee's OIDC flow handles PKCE, state, nonce, UserInfo fallback, 6-hour token 
 
 ### 1.3 Access control and parental controls
 
-- [ ] **P1** **Server-enforced parental controls.** `title.contentRating` and TMDB certification ordering exist only as an optional client browse filter in `apps/server/src/rpc/title-filters.ts:57-119`, while `access/visible.ts` scopes visibility strictly by `libraryId`. Add max content rating, per-type block-unrated flags, and tag allow/block lists to `AccessPolicy`, enforced across libraries, search, Discover, and Requests like Jellyfin's `UserPolicy`.
+- [x] **P1** **Server-enforced parental controls.** Added `ParentalPolicy` (`maxContentRating`, `blockUnratedMovies`, `blockUnratedShows`, `blockedTags`, `allowedTags`) to access groups and user overrides, enforced centrally in `visibleTitles`, `visibleItems`, search, collections, playlists, artwork, and shelf queries.
 - [x] **P1** **Disable or suspend users without deleting them.** Added `user.disabledAt` and `user.expiresAt`, enforced across sessions, API tokens, and sign-in, with admin toggle in Web and Flutter.
 - [ ] **P1** **Admin user creation and per-session revocation.** Done: `admin.users.create` with password or recovery link in Settings → Users. Remaining: listing and revoking individual sessions of another user.
 - [ ] **P2** **Per-library enable/disable and user-level hide.** Add `library.enabled` so admins can pause a library without deleting it, and let users hide accessible libraries from their own Home and sidebar views.
@@ -65,13 +65,13 @@ Matinee's OIDC flow handles PKCE, state, nonce, UserInfo fallback, 6-hour token 
 - [x] **P0** **Configure metadata provider API keys in Settings UI.** Added Settings → Metadata on Web and Flutter with live-reloaded `setting` overrides, hot-reloaded `*_FILE` secret reads, env fallback, and live connection tests for TMDB and TVDB.
 - [x] **P0** **Env vars and NixOS options for Network settings.** Added `MATINEE_TRUSTED_PROXIES`, `MATINEE_LOCAL_NETWORKS`, and `MATINEE_UPLOAD_BITRATE` plus typed `services.matinee.network.*` NixOS options with DB override semantics.
 - [ ] **P1** **Multi-origin access and subpath hosting.** `apps/server/src/app.ts:110` pins CSRF to a single exact `PUBLIC_URL`, and server and web routes hardcode `/`. Support additional trusted origins for dual LAN and domain access, as in Jellyfin's `PublishedServerUriBySubnet`, plus optional `BASE_PATH` subpath hosting.
-- [ ] **P1** **Admin stream control and richer live telemetry.** `WatchingNow` via `stats.live` is read-only. Let admins stop an active stream or send an on-screen message to a player like Jellyfin's `SessionController`, and show client IP, LAN/WAN status, live bitrate, and transcode speed/fps.
+- [x] **P1** **Admin stream control and richer live telemetry.** Added `stats.stopStream` (with 15-minute session revocation and HTTP 410 stream rejection), `stats.messageStream` over `playback.presence` on Web and Flutter, and LAN/WAN plus client IP telemetry in `WatchingNow`.
 - [ ] **P1** **Persistent audit log.** Admin actions currently only print plaintext lines to stdout via `apps/server/src/log.ts`. Store queryable security and admin events for sign-ins, failed auth, role or group edits, library changes, and stream stops with configurable retention, like Jellyfin's `ActivityLogController`.
-- [ ] **P1** **Operational visibility and readiness probes.**
+- [x] **P1** **Operational visibility and readiness probes.**
   - [x] Check Postgres connectivity in `/api/health` and expose `/api/ready`.
-  - [ ] Done: `MATINEE_LOG_LEVEL`, `MATINEE_LOG_FORMAT=json`, and NixOS logging options. Remaining: HTTP access logging and Settings → Logs viewer.
-  - [ ] Add a storage overview showing free and used space for data, artwork, transcode cache, and each library mount, like Jellyfin's `GET System/Info/Storage`.
-  - [ ] Expose Prometheus `/metrics` or OpenTelemetry traces as in Kyoo.
+  - [x] Added `MATINEE_LOG_LEVEL`, `MATINEE_LOG_FORMAT=json`, NixOS logging options, a 500-entry ring buffer, and a filterable Settings → System logs viewer.
+  - [x] Added `admin.ops.storage` (`fs.statfs`) reporting free and used disk space for data, artwork, transcode cache, and each library mount in Settings → System.
+  - [x] Added Prometheus `GET /metrics` gated by `MATINEE_METRICS_ENABLED=true` or Bearer token with `serverSettings.read`.
 - [ ] **P2** **Built-in backup and restore.** Selectable archives for Postgres dump, config, uploaded artwork, and metadata locks, like Jellyfin's `BackupController`.
 - [ ] **P2** **Editable schedules for background tasks.** Settings → Jobs can run, cancel, pause, and adjust concurrency, but cannot edit intervals or daily/weekly triggers like Jellyfin's `ScheduledTasksController`.
 
@@ -119,10 +119,10 @@ Matinee already ships `ImageEditorDialog` and `ImagesScreen` backed by `apps/ser
 
 ## 4. Organization, discovery, and browsing
 
-- [ ] **P1** **Collections and box sets.** Matinee only displays a TMDB film-series rail on movie pages, requiring `MATINEE_TMDB_API_KEY` with no standalone collection view or show support. Add local `collection` tables for automatic TMDB/TVDB collections and manual admin or user collections, standalone collection pages, custom sort order, and an option to collapse collection members inside library grids as in Jellyfin and Kyoo.
-- [ ] **P1** **Playlists.** Add user-owned playlists with custom ordering, duplicate entries, and optional sharing or collaborative edit permissions like Jellyfin's `PlaylistsController`.
-- [ ] **P1** **Watchlist and watch states.** Beyond Favorites, add a proper watchlist with Kyoo-style statuses (`planned`, `watching`, `rewatching`, `completed`, `dropped`) and explicit user ratings that also feed into `apps/server/src/recommendations/score.ts`.
-- [ ] **P1** **Custom tags.** Add user and admin tags on titles, separate from provider genres, wired into browse filters, search, and parental access policies.
+- [x] **P1** **Collections and box sets.** Added `collection` and `collection_item` tables, auto-populated TMDB collections on refresh, `collections.*` RPCs, `/collections` routes, and "Add to collection" actions.
+- [x] **P1** **Playlists.** Added `playlist` and `playlist_item` tables (supporting duplicates and public sharing), `playlists.*` RPCs, `/playlists` routes, sequential playlist playback, and "Add to playlist" actions.
+- [x] **P1** **Watchlist and watch states.** Added `watchlist_entry` with `planned`, `watching`, `rewatching`, `completed`, and `dropped` statuses, 1-10 explicit user ratings wired into `recommendations/score.ts`, `/watchlist`, and title controls.
+- [x] **P1** **Custom tags.** Added GIN-indexed `title.tags`, lockable `"tags"` metadata editing, tag browse filtering, and parental tag allow/block rules.
 - [ ] **P2** **Browse and search upgrades.**
   - Add Favorites, Unmatched, and technical quality filters such as 4K, HDR, or codec to library grids.
   - Add Random/Shuffle sort, an A-Z jump bar, and a compact list view.
@@ -154,7 +154,7 @@ Matinee tracks wall-clock watch time in `playback_session` capped at session age
 
 ### 5.3 Continue Watching and Next Up
 
-- [ ] **P1** **Dismiss or hide from Continue Watching and Next Up.** Today the only way to remove an abandoned show or movie from Home is marking it watched or unwatched. Add a non-destructive Hide action that unhides manually or reappears on the next play.
+- [x] **P1** **Dismiss or hide from Continue Watching and Next Up.** Added `watchlist_entry.dismissed_from_home_at`, `watchlist.dismissFromHome`, and "Hide from Home" actions on Continue Watching and Next Up cards that auto-clear on newer playback.
 - [x] **P1** **Staleness cutoff and `filesAfter` limit fix.** Replaced the hardcoded 10-row `filesAfter` cap in `home.nextUp` with uncapped keyset paging and added configurable `continueWatchingCutoffDays` and `nextUpCutoffDays` in Settings → Playback rules.
 
 ---
@@ -170,8 +170,8 @@ Matinee tracks wall-clock watch time in `playback_session` capped at session age
 
 ### 6.2 Subtitles and A/V sync
 
-- [ ] **P1** **Text and ASS subtitle burn-in.** Needed for devices and Cast targets that cannot render ASS/JASSUB or embedded fonts, noted at `apps/server/src/transcode/pipeline.ts:46`. Also add GPU-accelerated overlay for bitmap burn-in where supported instead of CPU `softwareChain` only.
-- [ ] **P1** **Subtitle selection modes and cross-episode track memory.** Add Jellyfin's `SubtitlePlaybackMode` options (`Default`, `Smart`, `Always`, `OnlyForced`, `None`), an `"OriginalLanguage"` audio preference, and series-level track memory so choosing Japanese audio and English subtitles on Episode 1 carries into Episode 2. `track_pick` is currently per-file only.
+- [x] **P1** **Text and ASS subtitle burn-in.** Materialized MKV attached fonts to cached `fontsdir` directories and wired libavfilter `ass=` and `subtitles=` burn-in into the HLS transcode pipeline.
+- [x] **P1** **Subtitle selection modes and cross-episode track memory.** Added `SubtitleSelectionMode` (`default`, `smart`, `always`, `onlyForced`, `none`), `"original"` audio preference, and series-level `track_pick` fallback matching.
 - [ ] **P1** **Remote subtitle search, download, and upload.** Let users search and fetch missing subtitles from OpenSubtitles or SubDL, or upload a sidecar `.srt`/`.ass` file directly in the UI, without switching to Bazarr.
 - [ ] **P2** **Audio offset, persisted subtitle offset, and richer caption styling.** Add audio delay / A/V sync adjustment, trivial in Flutter mpv via `audio-delay`, expose subtitle delay on Flutter TV where `tv_playback_screen.dart:753` omits it, persist offsets per file, and add font family, vertical position, opacity, and live-updating subtitle settings on Web where `video-player.tsx:413` currently reads `subtitleLook` only on mount.
 
@@ -193,9 +193,7 @@ Matinee tracks wall-clock watch time in `playback_session` capped at session age
 
 ### 6.4 Notifications, webhooks, and client parity
 
-- [ ] **P1** **Outbound webhooks and user notifications.** Matinee currently has no webhook system and no notification delivery. Add:
-  - Outbound webhooks for stream start/stop, new media added, request created/approved/declined/arrived, and scan or job failures for Home Assistant, Discord, and automation scripts.
-  - User notification channels via an in-app inbox, email/SMTP, Discord, Ntfy, Gotify, Apprise, and mobile push so users learn when requested titles or new episodes arrive.
+- [ ] **P1** **Outbound webhooks and user notifications.** Done: queued outbound webhooks (`admin.webhooks.*`, Settings → Webhooks) with HMAC-SHA256 signing, SSRF validation, and JSON/Discord/Ntfy/Gotify payloads for stream, media, request, and job failure events. Remaining: in-app user notification inbox, SMTP, and mobile push notifications.
 - [ ] **P1** **Watch Party on Flutter with persistence and chat.** Watch Party is Web-only, lives strictly in server memory so restarts wipe active rooms, and has no text chat or lobby. Port Watch Party to Flutter phone and TV, persist active queues across restarts, and add room chat.
 - [ ] **P2** **Close Flutter TV and Apple platform gaps.**
   - Add Statistics, Playback Stats overlay, Subtitle Delay, and other-user Profiles to Flutter TV where appropriate.
