@@ -1,7 +1,10 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 
-import { isDismissedFromHome } from "./watchlist"
+// watchlist imports db.ts -> env.ts, which validates DATABASE_URL on load.
+process.env.DATABASE_URL ??= "postgres://matinee@localhost/matinee"
+
+const { isDismissedFromHome } = await import("./watchlist")
 
 test("isDismissedFromHome hides titles dismissed at or after latest activity", () => {
   const watchedAt = new Date("2026-05-01T12:00:00Z")

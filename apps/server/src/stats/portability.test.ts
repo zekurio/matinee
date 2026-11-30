@@ -1,18 +1,24 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 
-import {
+import type {
+  ExistingSessionKey,
+  ExportedHistoryRow,
+  LibraryMatchItem,
+  LibraryMatchTitle,
+} from "./portability"
+
+// portability imports db.ts -> env.ts, which validates DATABASE_URL on load.
+process.env.DATABASE_URL ??= "postgres://matinee@localhost/matinee"
+
+const {
   dedupeImportEntries,
-  type ExistingSessionKey,
-  type ExportedHistoryRow,
-  type LibraryMatchItem,
-  type LibraryMatchTitle,
   matchImportEntries,
   normalizeTitleName,
   parseHistoryImport,
   serializeHistoryCsv,
   serializeHistoryJson,
-} from "./portability"
+} = await import("./portability")
 
 const SAMPLE_EXPORT_ROWS: ExportedHistoryRow[] = [
   {

@@ -3,7 +3,10 @@ import test from "node:test"
 
 import { DEFAULT_PLAYBACK_RULES, PlaybackRules } from "@matinee/contracts"
 
-import {
+// playback-rules imports settings-store -> db -> env.ts, which checks DATABASE_URL.
+process.env.DATABASE_URL ??= "postgres://matinee@localhost/matinee"
+
+const {
   capWatchedSeconds,
   cutoffDate,
   isMidRewatch,
@@ -12,7 +15,7 @@ import {
   maxSessionWatchSeconds,
   resumeThreshold,
   watchedRatioOf,
-} from "./playback-rules"
+} = await import("./playback-rules")
 
 test("PlaybackRules schema validates boundaries and rejects invalid thresholds", () => {
   assert.equal(PlaybackRules.safeParse(DEFAULT_PLAYBACK_RULES).success, true)

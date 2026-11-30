@@ -1,9 +1,12 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 
-import { watchedPercentage } from "./library"
-import { normalizeCustomBounds, planBuckets } from "./range"
-import { computeStreaks } from "./streaks"
+// stats modules transitively import db.ts -> env.ts, which validates DATABASE_URL.
+process.env.DATABASE_URL ??= "postgres://matinee@localhost/matinee"
+
+const { watchedPercentage } = await import("./library")
+const { normalizeCustomBounds, planBuckets } = await import("./range")
+const { computeStreaks } = await import("./streaks")
 
 test("computeStreaks tracks active streaks ending today or yesterday and clips longest to window", () => {
   assert.deepEqual(computeStreaks([], "2026-06-15"), {
