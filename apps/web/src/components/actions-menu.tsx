@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/solid-query"
 import { getRouteApi, useNavigate } from "@tanstack/solid-router"
 import {
   Ellipsis,
+  ExternalLink,
   EyeOff,
   FolderPlus,
   GitMerge,
@@ -91,6 +92,8 @@ export type ActionsTarget =
       title: TitleSummary
       /** The file Play starts, when known. */
       file?: MediaItem | null
+      /** External link in a connected app such as Sonarr or Radarr (admins only). */
+      remote?: { url: string; sourceName: string } | null
     }
   | {
       /** One season of a show. */
@@ -289,6 +292,8 @@ type MenuPlan = {
     | { kind: "file"; item: MediaItem }
     | { kind: "movie"; title: TitleSummary }
     | null
+  /** External link in a connected app such as Sonarr or Radarr. */
+  remote: { url: string; sourceName: string } | null
   /** "Not interested", for a recommended title. */
   dismiss: (() => void) | null
   /** "Hide from Home", for Continue Watching and Next Up cards. */
@@ -365,6 +370,8 @@ export function ActionsMenu(props: {
       collection:
         admin && props.target.kind === "title" && scope.title !== null,
       playlist: playlistTarget,
+      remote:
+        props.target.kind === "title" ? (props.target.remote ?? null) : null,
       dismiss: props.dismiss ?? null,
       hideFromHome: props.hideFromHome ?? null,
       look: props.look,
@@ -386,6 +393,7 @@ export function ActionsMenu(props: {
       current.merge ||
       current.collection ||
       current.playlist ||
+      current.remote ||
       current.dismiss ||
       current.hideFromHome,
     )
@@ -594,7 +602,8 @@ function MountedActionsMenu(props: {
     props.plan.segments !== null ||
     props.plan.fileLink !== null ||
     props.plan.merge ||
-    props.plan.collection
+    props.plan.collection ||
+    props.plan.remote !== null
   const playItems = () => Boolean(props.plan.restart || props.plan.party)
   const episodeItems = () => props.plan.episode !== null
   const listItems = () => Boolean(props.plan.playlist)
@@ -758,6 +767,25 @@ function MountedActionsMenu(props: {
               >
                 <Icon icon={GitMerge} />
                 {tr("title.menu.mergeVersions")}
+              </DropdownMenuItem>
+            )}
+          </Show>
+          <Show when={props.plan.remote}>
+            {(remote) => (
+              <DropdownMenuItem
+                render={(item) => (
+                  <a
+                    {...item}
+                    href={remote().url}
+                    target="_blank"
+                    rel="noreferrer"
+                  />
+                )}
+              >
+                <Icon icon={ExternalLink} />
+                {tr("requests.openRemote", {
+                  connection: remote().sourceName,
+                })}
               </DropdownMenuItem>
             )}
           </Show>

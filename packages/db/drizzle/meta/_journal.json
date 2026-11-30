@@ -12,8 +12,15 @@
     {
       "idx": 1,
       "version": "7",
-      "when": 1796034850981,
-      "tag": "0001_media_ergonomics_and_auth",
+      "when": 1795981840551,
+      "tag": "0001_request_release_status",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796035352138,
+      "tag": "0002_media_ergonomics_and_auth",
       "breakpoints": true
     }
   ]

@@ -51,6 +51,7 @@ export function useShowGaps(title: () => Title) {
       libraryId: title().libraryId,
       missing,
       partial,
+      missingEpisodes: found.missingEpisodes,
       /** Nothing of the show is asked for yet, so Undo may take back an ask. */
       first: [...missing, ...partial].every(
         (season) => season.availability.requestId === null,

@@ -13,7 +13,12 @@ import { type useTitleWatched, WatchedButton } from "@/components/watched-menu"
 import { tr } from "@/i18n"
 import { buttonVariants } from "@/kit/button"
 import { Icon } from "@/kit/icon"
-import { formatRuntime } from "@/lib/format"
+import {
+  formatDate,
+  formatPercent,
+  formatRuntime,
+  parseDay,
+} from "@/lib/format"
 import {
   art,
   frame,
@@ -30,19 +35,15 @@ import { HeaderOverview } from "./header-overview"
 import { ItemHistoryBar } from "./item-history"
 import { MediaInfo } from "./media-info"
 import { Score } from "./score"
-import { releasedOn, TitleDetails } from "./title-details"
+import { type DetailDates, releasedOn, TitleDetails } from "./title-details"
 import { MatchNote } from "./title-menu"
 import { TrailerButton } from "./trailer-button"
 import { WatchlistControls } from "./watchlist-controls"
 
-export const headingTop =
-  "pt-[max(10rem,30vh)] sm:pt-[max(4rem,calc(min(46vh,420px)-150px))]"
-export const headingPoster =
-  "hidden w-36 shrink-0 self-start sm:block lg:w-[180px]"
 /**
- * A library title's poster, larger than the catalog's, beside everything
- * else on the page as Jellyfin has it. Its column starts lower, so the
- * name sits at the foot of the backdrop.
+ * A title's poster beside everything else on the page as Jellyfin has
+ * it. Its column starts lower, so the name sits at the foot of the
+ * backdrop.
  */
 export const titlePoster =
   "hidden w-44 shrink-0 self-start sm:block lg:w-60 xl:w-72"
@@ -89,6 +90,36 @@ export function TitleHeader(props: {
     Boolean(
       props.title.next?.progress && !props.title.next.progress.completed,
     ) || props.title.seasons.some((season) => season.watchedCount > 0)
+  const trackingRows = createMemo<DetailDates[]>(() => {
+    const tracking = props.title.tracking
+    if (!tracking) return []
+    const rows: DetailDates[] = []
+    if (tracking.nextAiring) {
+      const date = parseDay(tracking.nextAiring)
+      if (date) {
+        rows.push({
+          label: tr("title.details.nextEpisode"),
+          value: formatDate(date),
+        })
+      }
+    }
+    if (tracking.downloading) {
+      rows.push({
+        label: tr("title.details.downloading"),
+        value:
+          tracking.progress !== null
+            ? formatPercent(tracking.progress)
+            : tr("title.upcoming.downloading"),
+      })
+    }
+    return rows
+  })
+  const remote = () => {
+    const tracking = props.title.tracking
+    return tracking?.remoteUrl
+      ? { url: tracking.remoteUrl, sourceName: tracking.sourceName }
+      : null
+  }
   return (
     <DetailHero
       labelledBy="title-name"
@@ -135,6 +166,7 @@ export function TitleHeader(props: {
             kind: "title",
             title: props.title,
             file: play(),
+            remote: remote(),
           }}
           look="page"
         />
@@ -168,6 +200,7 @@ export function TitleHeader(props: {
               tags={props.title.tags}
               credits={props.title.credits}
               dates={releasedOn(props.title.releaseDate)}
+              extra={trackingRows()}
             />
           }
         />

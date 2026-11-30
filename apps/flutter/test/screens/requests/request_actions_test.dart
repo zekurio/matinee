@@ -87,6 +87,7 @@ Future<void> _pump(WidgetTester tester, List<String> permissions) async {
                 'waiting',
                 'needsAttention',
                 'onTheWay',
+                'upcoming',
                 'declined',
               ])
                 SizedBox(

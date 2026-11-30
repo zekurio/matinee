@@ -39,6 +39,7 @@ import {
 } from "./title-header"
 import { TitleSkeleton } from "./title-page"
 import { useTitle } from "./title-queries"
+import { UpcomingEpisodes } from "./upcoming-episodes"
 
 const route = getRouteApi("/_authed/_shell/titles/$titleId_/seasons/$season")
 
@@ -386,71 +387,80 @@ function SeasonEpisodes(props: {
   const episodes = createMemo(() =>
     props.items ? groupEpisodes(props.items, props.title.next?.id) : undefined,
   )
+  const missingEpisodes = createMemo(() =>
+    props.season === null
+      ? []
+      : (gaps()?.missingEpisodes.filter((ep) => ep.season === props.season) ??
+        []),
+  )
   return (
-    <section aria-labelledby="episodes-heading">
-      <h2
-        id="episodes-heading"
-        class="mb-3 text-xl font-semibold tracking-tight"
-      >
-        {tr("title.episodes")}
-      </h2>
-      <Switch>
-        <Match when={props.error}>
-          {(error) => (
-            <p class="text-muted-foreground text-sm">
-              {tr("title.episodes.error", { error: error() })}
-            </p>
-          )}
-        </Match>
-        <Match when={props.items === undefined}>
-          <ul aria-hidden="true" class={episodeList}>
-            <Repeat count={6}>
-              {() => (
-                <li class="flex items-center gap-3 sm:gap-4">
-                  <Skeleton class="aspect-video w-36 shrink-0 rounded-md sm:w-56" />
-                  <div class="min-w-0 flex-1">
-                    <Skeleton class="h-3.5 w-2/3" />
-                    <Skeleton class="mt-2 h-3 w-1/3" />
-                  </div>
-                </li>
-              )}
-            </Repeat>
-          </ul>
-        </Match>
-        <Match when={episodes()}>
-          {(groups) => (
-            <ul class={episodeList}>
-              <For each={groups()} keyed={(group) => group.key}>
-                {(group) => (
-                  <li>
-                    <EpisodeRow
-                      item={group().primary}
-                      versions={group().versions}
-                    />
+    <div class="flex flex-col gap-6 sm:gap-8">
+      <section aria-labelledby="episodes-heading">
+        <h2
+          id="episodes-heading"
+          class="mb-3 text-xl font-semibold tracking-tight"
+        >
+          {tr("title.episodes")}
+        </h2>
+        <Switch>
+          <Match when={props.error}>
+            {(error) => (
+              <p class="text-muted-foreground text-sm">
+                {tr("title.episodes.error", { error: error() })}
+              </p>
+            )}
+          </Match>
+          <Match when={props.items === undefined}>
+            <ul aria-hidden="true" class={episodeList}>
+              <Repeat count={6}>
+                {() => (
+                  <li class="flex items-center gap-3 sm:gap-4">
+                    <Skeleton class="aspect-video w-36 shrink-0 rounded-md sm:w-56" />
+                    <div class="min-w-0 flex-1">
+                      <Skeleton class="h-3.5 w-2/3" />
+                      <Skeleton class="mt-2 h-3 w-1/3" />
+                    </div>
                   </li>
                 )}
-              </For>
-              <Show when={gaps()}>
-                {(found) => (
-                  <Show when={partial()}>
-                    {(season) => (
-                      <li class="mt-1 xl:col-span-2">
-                        <RestOfSeasonCard
-                          row
-                          title={props.title}
-                          gaps={found()}
-                          season={season()}
-                        />
-                      </li>
-                    )}
-                  </Show>
-                )}
-              </Show>
+              </Repeat>
             </ul>
-          )}
-        </Match>
-      </Switch>
-    </section>
+          </Match>
+          <Match when={episodes()}>
+            {(groups) => (
+              <ul class={episodeList}>
+                <For each={groups()} keyed={(group) => group.key}>
+                  {(group) => (
+                    <li>
+                      <EpisodeRow
+                        item={group().primary}
+                        versions={group().versions}
+                      />
+                    </li>
+                  )}
+                </For>
+                <Show when={gaps()}>
+                  {(found) => (
+                    <Show when={partial()}>
+                      {(season) => (
+                        <li class="mt-1 xl:col-span-2">
+                          <RestOfSeasonCard
+                            row
+                            title={props.title}
+                            gaps={found()}
+                            season={season()}
+                          />
+                        </li>
+                      )}
+                    </Show>
+                  )}
+                </Show>
+              </ul>
+            )}
+          </Match>
+        </Switch>
+      </section>
+      <UpcomingEpisodes toneKey={props.title.id} episodes={missingEpisodes()} />
+    </div>
   )
 }
 

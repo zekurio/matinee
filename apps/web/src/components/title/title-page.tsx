@@ -29,6 +29,7 @@ import {
   titleTop,
 } from "./title-header"
 import { useTitle } from "./title-queries"
+import { UpcomingEpisodes } from "./upcoming-episodes"
 
 export function TitlePage(props: { titleId: string }) {
   return (
@@ -142,31 +143,43 @@ function ShowSections(props: { title: Title }) {
       </Show>
       <Show when={only()}>
         {(season) => (
-          <ShowEpisodes
-            title={props.title}
-            season={season()}
-            rest={
-              <Show when={gaps()}>
-                {(found) => (
-                  <Show
-                    when={found().partial.find(
-                      (entry) => entry.number === season().number,
-                    )}
-                  >
-                    {(partial) => (
-                      <RailItem>
-                        <RestOfSeasonCard
-                          title={props.title}
-                          gaps={found()}
-                          season={partial()}
-                        />
-                      </RailItem>
-                    )}
-                  </Show>
-                )}
-              </Show>
-            }
-          />
+          <>
+            <ShowEpisodes
+              title={props.title}
+              season={season()}
+              rest={
+                <Show when={gaps()}>
+                  {(found) => (
+                    <Show
+                      when={found().partial.find(
+                        (entry) => entry.number === season().number,
+                      )}
+                    >
+                      {(partial) => (
+                        <RailItem>
+                          <RestOfSeasonCard
+                            title={props.title}
+                            gaps={found()}
+                            season={partial()}
+                          />
+                        </RailItem>
+                      )}
+                    </Show>
+                  )}
+                </Show>
+              }
+            />
+            <UpcomingEpisodes
+              toneKey={props.title.id}
+              episodes={
+                season().number === null
+                  ? []
+                  : (gaps()?.missingEpisodes.filter(
+                      (ep) => ep.season === season().number,
+                    ) ?? [])
+              }
+            />
+          </>
         )}
       </Show>
       {/* A show with one season has its card in the episodes' place. */}

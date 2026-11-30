@@ -1,5 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/date_symbol_data_local.dart';
 import 'package:matinee/api/matinee_api.dart';
+import 'package:matinee/l10n/app_localizations_en.dart';
+import 'package:matinee/screens/requests/request_cards.dart';
 import 'package:matinee/screens/requests/request_words.dart';
 
 const _availability = {
@@ -57,11 +60,13 @@ RequestQueue _queue({
   List<AdminRequestItem> waiting = const [],
   List<AdminRequestItem> needsAttention = const [],
   List<AdminRequestItem> onTheWay = const [],
+  List<AdminRequestItem> upcoming = const [],
   List<AdminRequestItem> done = const [],
 }) => RequestQueue(
   waiting: waiting,
   needsAttention: needsAttention,
   onTheWay: onTheWay,
+  upcoming: upcoming,
   done: done,
   doneCount: done.length,
   nextCursor: null,
@@ -81,13 +86,34 @@ void main() {
           _item('d1', state: 'declined'),
           _item('d2', state: 'here'),
         ],
+        upcoming: [_item('u1', state: 'upcoming')],
         onTheWay: [_item('o1', state: 'onTheWay')],
         needsAttention: [_item('n1', state: 'needsAttention')],
         waiting: [_item('w1'), _item('w2')],
       ),
       held: {'w2'},
     );
-    expect(_ids(entries), ['w1', 'n1', 'o1', 'd1', 'd2']);
+    expect(_ids(entries), ['w1', 'n1', 'o1', 'u1', 'd1', 'd2']);
+  });
+
+  test('upcoming state shows the release date while ahead, else Upcoming', () async {
+    await initializeDateFormatting('en');
+    final l = AppLocalizationsEn();
+    final future = DateTime.now().add(const Duration(days: 30));
+    final futureDay =
+        '${future.year.toString().padLeft(4, '0')}-${future.month.toString().padLeft(2, '0')}-${future.day.toString().padLeft(2, '0')}';
+    expect(
+      requestStateText(RequestState.upcoming, l, releaseDate: futureDay),
+      l.webRequestsStateUpcomingDate(formatShortDay(future, l)),
+    );
+    expect(
+      requestStateText(RequestState.upcoming, l, releaseDate: '2020-01-01'),
+      l.webRequestsStateUpcoming,
+    );
+    expect(
+      requestStateText(RequestState.upcoming, l),
+      l.webRequestsStateUpcoming,
+    );
   });
 
   test('Done read past the live queue takes its place', () {

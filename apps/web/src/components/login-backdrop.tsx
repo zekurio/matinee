@@ -10,6 +10,8 @@ import { createMemo, For, Show } from "solid-js"
 import { orpc } from "@/lib/rpc"
 import { reducedMotion } from "@/lib/viewport"
 
+import { Picture } from "./picture"
+
 /*
  * The wall behind the login form, after alloy's: rows of artwork that drift
  * in turns left and right, the whole wall sloped, blurred, and faded into
@@ -99,17 +101,20 @@ function Row(props: {
           {(tile) => (
             <div
               class={cn(
-                "bg-foreground/5 h-full shrink-0 overflow-hidden rounded-lg",
+                "bg-foreground/5 relative h-full shrink-0 overflow-hidden rounded-lg",
                 tile().kind === "poster" ? "aspect-[2/3]" : "aspect-video",
               )}
             >
-              <img
-                src={artworkPath(tile().artwork.id, "small")}
-                alt=""
-                aria-hidden="true"
-                draggable={false}
-                decoding="async"
-                class="size-full object-cover"
+              {/* Public backdrop artwork only serves `thumb` and `small`, so
+                  skip `art()`'s `srcSet` which also advertises `medium`. */}
+              <Picture
+                sources={[
+                  {
+                    src: artworkPath(tile().artwork.id, "small"),
+                    placeholder: tile().artwork.placeholder,
+                  },
+                ]}
+                eager
               />
             </div>
           )}

@@ -24,6 +24,7 @@ import {
   gt,
   desc,
   inArray,
+  isNotNull,
   isNull,
   not,
   or,
@@ -57,6 +58,7 @@ import {
   resolveConnection,
   type Routing,
 } from "./fulfilment/connections"
+import { isoDay, isWaitingForRelease } from "./fulfilment/release"
 import { sources } from "./fulfilment/sources"
 import type { FulfilmentSource } from "./fulfilment/types"
 import { clearProgress, getDiagnostics } from "./progress"
@@ -113,7 +115,16 @@ async function quota(tx: Transaction, viewer: Viewer) {
   )
 }
 
-async function mergeScope(tx: Transaction, row: Row, scope: Scope | null) {
+async function mergeScope(
+  tx: Transaction,
+  row: Row,
+  scope: Scope | null,
+  seasonsMeta?: readonly {
+    number: number
+    airDate: string | null
+    availability: { episodesAired: number }
+  }[],
+) {
   if (!scope) return false
   const existing = await tx
     .select()
@@ -123,9 +134,21 @@ async function mergeScope(tx: Transaction, row: Row, scope: Scope | null) {
     (number) => !existing.some((s) => s.number === number),
   )
   if (numbers.length)
-    await tx
-      .insert(requestSeason)
-      .values(numbers.map((number) => ({ requestId: row.id, number })))
+    await tx.insert(requestSeason).values(
+      numbers.map((number) => {
+        const meta = seasonsMeta?.find((season) => season.number === number)
+        const airDay = isoDay(meta?.airDate)
+        const waitingForRelease = Boolean(
+          meta && meta.availability.episodesAired === 0 && !airDay,
+        )
+        return {
+          requestId: row.id,
+          number,
+          releaseDate: airDay,
+          waitingForRelease,
+        }
+      }),
+    )
   return numbers.length > 0
 }
 
@@ -175,6 +198,12 @@ export async function ask(
         year: detail.year,
         posterId: detail.poster?.id,
         externalIds: metadata.value.externalIds,
+        releaseDate:
+          detail.ref.kind === "movie" ? isoDay(detail.releaseDate) : null,
+        waitingForRelease:
+          detail.ref.kind === "movie" &&
+          !isoDay(detail.releaseDate) &&
+          detail.status === "unreleased",
         // Kept as they were for a request already there, which may have
         // been sent with them.
         connectionId: plan?.connection.id ?? null,
@@ -222,12 +251,14 @@ export async function ask(
       throw new ORPCError("FORBIDDEN", {
         message: "You can't request this title right now.",
       })
-    const changed = await mergeScope(tx, row, scope)
+    const changed = await mergeScope(tx, row, scope, detail.seasons)
     const approved =
       can(viewer, "request.autoApprove") || row.status === "approved"
     const status = approved ? "approved" : "asked"
     // One whose connection was deleted takes the one it would go to now.
     const replanned = !row.connectionId && plan
+    const queued =
+      approved && (inserted || changed || row.status !== "approved")
     await tx
       .update(request)
       .set({
@@ -235,11 +266,11 @@ export async function ask(
         ...(replanned && {
           connectionId: plan.connection.id,
           options: plan.options,
+          // What the deleted connection made of it means nothing to the
+          // new one, which takes it as a first send, search included.
+          ...(queued && { remoteRef: null }),
         }),
-        fulfilmentState:
-          approved && (inserted || changed || row.status !== "approved")
-            ? "queued"
-            : row.fulfilmentState,
+        fulfilmentState: queued ? "queued" : row.fulfilmentState,
         approvedAt: approved ? (row.approvedAt ?? new Date()) : null,
         updatedAt: new Date(),
       })
@@ -453,19 +484,42 @@ function arrivedAt(
 }
 
 /**
+ * Whether an approved request is waiting for its release or air date: a film
+ * waiting on release, or a show whose un-arrived seasons are all waiting on
+ * release.
+ */
+function isUpcoming(
+  row: Row,
+  seasons: readonly {
+    arrivedAt: Date | null
+    waitingForRelease: boolean
+    releaseDate: string | null
+  }[],
+): boolean {
+  if (row.kind === "movie") return isWaitingForRelease(row)
+  const open = seasons.filter((season) => !season.arrivedAt)
+  return open.length > 0 && open.every((season) => isWaitingForRelease(season))
+}
+
+/**
  * Where a request stands, the same for whoever asked for it and for
  * whoever runs the queue: declined, here once it arrived, waiting while
- * nobody answered, needs attention when sending it failed, else on its
- * way.
+ * nobody answered, needs attention when sending it failed, upcoming while
+ * waiting for a release or air date, else on its way.
  */
 function stateOf(
   row: Row,
-  seasons: readonly { arrivedAt: Date | null }[],
+  seasons: readonly {
+    arrivedAt: Date | null
+    waitingForRelease: boolean
+    releaseDate: string | null
+  }[],
 ): RequestState {
   if (row.status === "declined") return "declined"
   if (arrivedAt(row, seasons)) return "here"
   if (row.status === "asked") return "waiting"
-  return row.fulfilmentState === "failed" ? "needsAttention" : "onTheWay"
+  if (row.fulfilmentState === "failed") return "needsAttention"
+  return isUpcoming(row, seasons) ? "upcoming" : "onTheWay"
 }
 
 // How far along a season that isn't here is, for picking the one a
@@ -580,10 +634,65 @@ function inFlight() {
   return and(ne(request.status, "declined"), sql`not (${arrived()})`)
 }
 
+/** UTC day in Postgres, matching `utcDay()` in JS. */
+const sqlToday = sql`to_char(now() at time zone 'UTC', 'YYYY-MM-DD')`
+
+/**
+ * Whether an approved request is waiting for release, matching `isUpcoming`.
+ * Always evaluates to a strict boolean (never NULL) so `not(...)` partitions
+ * `upcoming` and `onTheWay` cleanly.
+ */
+function upcoming() {
+  const open = db
+    .select({ one: sql`1` })
+    .from(requestSeason)
+    .where(
+      and(
+        eq(requestSeason.requestId, request.id),
+        isNull(requestSeason.arrivedAt),
+      ),
+    )
+  const ready = db
+    .select({ one: sql`1` })
+    .from(requestSeason)
+    .where(
+      and(
+        eq(requestSeason.requestId, request.id),
+        isNull(requestSeason.arrivedAt),
+        eq(requestSeason.waitingForRelease, false),
+        or(
+          isNull(requestSeason.releaseDate),
+          sql`${requestSeason.releaseDate} <= ${sqlToday}`,
+        ),
+      ),
+    )
+  return or(
+    and(
+      eq(request.kind, "movie"),
+      or(
+        eq(request.waitingForRelease, true),
+        and(
+          isNotNull(request.releaseDate),
+          sql`${request.releaseDate} > ${sqlToday}`,
+        ),
+      ),
+    ),
+    and(
+      ne(request.kind, "movie"),
+      sql`exists ${open}`,
+      sql`not exists ${ready}`,
+    ),
+  )
+}
+
 /** The requests in `state`, by `stateOf`'s rule, the one each card shows. */
 function inState(state: RequestState) {
   const here = sql`(${arrived()})`
   const approved = eq(request.status, "approved")
+  const notFailed = or(
+    isNull(request.fulfilmentState),
+    ne(request.fulfilmentState, "failed"),
+  )
   switch (state) {
     case "declined":
       return eq(request.status, "declined")
@@ -594,15 +703,9 @@ function inState(state: RequestState) {
     case "needsAttention":
       return and(approved, eq(request.fulfilmentState, "failed"), not(here))
     case "onTheWay":
-      return and(
-        approved,
-        // Not failed, which in SQL a null never is.
-        or(
-          isNull(request.fulfilmentState),
-          ne(request.fulfilmentState, "failed"),
-        ),
-        not(here),
-      )
+      return and(approved, notFailed, not(here), not(sql`(${upcoming()})`))
+    case "upcoming":
+      return and(approved, notFailed, not(here), sql`(${upcoming()})`)
   }
 }
 
@@ -676,9 +779,9 @@ export async function queue(
   )
   // The lists are the states, by the rule a person's own list has, and
   // done is the two that end one. A state the filter leaves out is empty.
-  const open = (["waiting", "needsAttention", "onTheWay"] as const).map(
-    (state) => (keeps(input, state) ? and(visible, inState(state)) : null),
-  )
+  const open = (
+    ["waiting", "needsAttention", "onTheWay", "upcoming"] as const
+  ).map((state) => (keeps(input, state) ? and(visible, inState(state)) : null))
   const ends = (["here", "declined"] as const).filter((state) =>
     keeps(input, state),
   )
@@ -811,6 +914,7 @@ export async function queue(
     waiting: await decorate(lists[0] ?? []),
     needsAttention: await decorate(lists[1] ?? []),
     onTheWay: await decorate(lists[2] ?? []),
+    upcoming: await decorate(lists[3] ?? []),
     done: await decorate(
       finished.slice(0, input.limit).map((row) => row.request),
     ),
@@ -1111,6 +1215,7 @@ export async function moderate(
           ...(replan && {
             connectionId: replan.connection.id,
             options: replan.options,
+            remoteRef: null,
           }),
           approvedAt: row.approvedAt ?? new Date(),
           updatedAt: new Date(),

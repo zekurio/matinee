@@ -82,7 +82,11 @@ export const arrivals = defineQueue({
       if (row.kind === "movie") {
         const updated = await db
           .update(request)
-          .set({ arrivedAt: new Date(), ...takeBack(row) })
+          .set({
+            arrivedAt: new Date(),
+            waitingForRelease: false,
+            ...takeBack(row),
+          })
           .where(and(eq(request.id, row.id), isNull(request.arrivedAt)))
           .returning({ id: request.id })
         if (!updated.length) continue
@@ -125,7 +129,7 @@ export const arrivals = defineQueue({
           if (!fresh) continue
           const updated = await db
             .update(requestSeason)
-            .set({ arrivedAt: new Date() })
+            .set({ arrivedAt: new Date(), waitingForRelease: false })
             .where(
               and(
                 eq(requestSeason.requestId, row.id),

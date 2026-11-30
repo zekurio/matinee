@@ -5,6 +5,7 @@ import { BodyTooLarge, readJsonBody } from "../../../json-body"
 import { log } from "../../../log"
 import { limiter } from "../../../media/process"
 import { type FulfilmentConnection, UNREACHABLE } from "../types"
+import { SEARCH_COOLDOWN_MS, searchCooldown } from "./searches"
 
 const settings = t.object({ baseUrl: t.string().url() })
 // Matinee asks Radarr and Sonarr for single records, lookups, and one
@@ -88,7 +89,7 @@ const limit = limiter(4)
  */
 export function remember<T>(ms: number) {
   const kept = new Map<string, { at: number; value: T }>()
-  return async function read(
+  async function read(
     connection: FulfilmentConnection,
     path: string,
     load: () => Promise<T>,
@@ -102,6 +103,49 @@ export function remember<T>(ms: number) {
       if (now - entry.at >= ms) kept.delete(other)
     if (value !== null) kept.set(key, { at: now, value })
     return value
+  }
+  read.forget = (connectionId: string, path?: string) => {
+    const prefix = path ? `${connectionId}:${path}` : `${connectionId}:`
+    for (const key of kept.keys()) {
+      if (path ? key === prefix : key.startsWith(prefix)) kept.delete(key)
+    }
+  }
+  return read
+}
+
+const searches = searchCooldown(SEARCH_COOLDOWN_MS)
+
+/**
+ * Counts a title as searched without asking, for an add that has the
+ * connection search on its own. Claimed before the add goes out, so an
+ * add that times out but went through doesn't search again on its retry.
+ */
+export function searching(connection: FulfilmentConnection, key: string) {
+  searches.claim(`${connection.id}:${key}`)
+}
+
+/**
+ * Asks the connection to search for a title, unless it was asked within
+ * `SEARCH_COOLDOWN_MS`. The title is saved and monitored by now, so a
+ * search that fails only logs: RSS sync finds a release anyway, while
+ * failing the delivery would send it again, search and all.
+ */
+export async function search(
+  connection: FulfilmentConnection,
+  key: string,
+  command: { name: string } & t.infer<ReturnType<typeof t.record>>,
+) {
+  if (!searches.claim(`${connection.id}:${key}`)) return
+  try {
+    await call(
+      connection,
+      "command",
+      t.record(t.string(), t.unknown()),
+      "POST",
+      command,
+    )
+  } catch (cause) {
+    log.warn(`Couldn't start ${command.name} on ${connection.slug}`, cause)
   }
 }
 

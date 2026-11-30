@@ -359,7 +359,16 @@ Future<void> openTvQueued(
       ].join(' · '),
       _ => [
         [
-          requestStateText(state, l, progress: _progressOf(item)),
+          requestStateText(
+            state,
+            l,
+            progress: _progressOf(item),
+            releaseDate: requestReleaseDate(
+              state,
+              item.availability,
+              item.season,
+            ),
+          ),
           if (state == RequestState.onTheWay) ?queueProgress(item, l),
         ].join(' · '),
         [goes.name, goes.connection ?? l.webRequestsNoConnection].join(' · '),
@@ -383,7 +392,7 @@ Future<void> openTvQueued(
           if (canDecline)
             row(_Pick.giveUp, Lucide.circleSlash, l.webRequestsGiveUp),
         ],
-        RequestState.onTheWay => [
+        RequestState.onTheWay || RequestState.upcoming => [
           if (canDecline)
             row(_Pick.giveUp, Lucide.circleSlash, l.webRequestsGiveUp),
         ],
@@ -503,12 +512,14 @@ class TvRequestBadge extends StatelessWidget {
     super.key,
     required this.state,
     this.progress,
+    this.releaseDate,
     this.urgent = false,
   });
 
   /// A [RequestState].
   final String state;
   final double? progress;
+  final String? releaseDate;
 
   /// For whoever runs the queue: what's theirs to answer stands out.
   final bool urgent;
@@ -523,7 +534,12 @@ class TvRequestBadge extends StatelessWidget {
     );
     final icon = requestStateIcon(state);
     return TvBadge(
-      text: requestStateText(state, l, progress: progress),
+      text: requestStateText(
+        state,
+        l,
+        progress: progress,
+        releaseDate: releaseDate,
+      ),
       icon: icon,
       glyph: icon == null
           ? ProgressRing(progress, size: TvBadge.iconSize + 2)
@@ -591,7 +607,17 @@ class TvRequestCard extends ConsumerWidget {
     final first = askers(item).firstOrNull;
     final heading = cardHeading(title.year, [scopeText(item.scope, l)]);
     final progress = _progressOf(item);
-    final badge = requestStateText(state, l, progress: progress);
+    final releaseDate = requestReleaseDate(
+      state,
+      item.availability,
+      item.season,
+    );
+    final badge = requestStateText(
+      state,
+      l,
+      progress: progress,
+      releaseDate: releaseDate,
+    );
     final onFocus = this.onFocus;
     return _Card(
       title: title,
@@ -614,7 +640,12 @@ class TvRequestCard extends ConsumerWidget {
                 Flexible(child: _CardText(asked)),
               ],
             ),
-      badge: TvRequestBadge(state: state, progress: progress, urgent: true),
+      badge: TvRequestBadge(
+        state: state,
+        progress: progress,
+        releaseDate: releaseDate,
+        urgent: true,
+      ),
       problem: problem,
       problemColor: state == RequestState.needsAttention ? colors.danger : null,
     );
@@ -631,11 +662,17 @@ class TvRequestCard extends ConsumerWidget {
     final progress = state == RequestState.onTheWay
         ? availability.progress
         : null;
+    final releaseDate = requestReleaseDate(state, now, season);
     final heading = cardHeading(title.year, [
       scopeText(item.scope, l),
       if (season != null) seasonName(season.number, l),
     ]);
-    final badge = requestStateText(state, l, progress: progress);
+    final badge = requestStateText(
+      state,
+      l,
+      progress: progress,
+      releaseDate: releaseDate,
+    );
     final problem = mineProblem(item, availability, l);
     final onFocus = this.onFocus;
     return _Card(
@@ -648,7 +685,11 @@ class TvRequestCard extends ConsumerWidget {
           ? null
           : () => onFocus(FocusedItem(name: title.name, facts: [?problem])),
       heading: heading,
-      badge: TvRequestBadge(state: state, progress: progress),
+      badge: TvRequestBadge(
+        state: state,
+        progress: progress,
+        releaseDate: releaseDate,
+      ),
       problem: problem,
     );
   }

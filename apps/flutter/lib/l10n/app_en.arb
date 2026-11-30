@@ -12124,5 +12124,81 @@
   "webValidationMax2048": "Use at most 2048 characters.",
   "@webValidationMax2048": {
     "description": "validation.max2048"
+  },
+  "webRequestsStateUpcoming": "Upcoming",
+  "@webRequestsStateUpcoming": {
+    "description": "requests.state.upcoming"
+  },
+  "webRequestsStateUpcomingDate": "Out {p1}",
+  "@webRequestsStateUpcomingDate": {
+    "description": "requests.state.upcomingDate",
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "webTitleDetailsReleases": "Releases",
+  "@webTitleDetailsReleases": {
+    "description": "title.details.releases"
+  },
+  "webTitleDetailsNextEpisode": "Next episode",
+  "@webTitleDetailsNextEpisode": {
+    "description": "title.details.nextEpisode"
+  },
+  "webTitleDetailsDownloading": "Downloading",
+  "@webTitleDetailsDownloading": {
+    "description": "title.details.downloading"
+  },
+  "webTitleSeasonsNext": "Next {p1}",
+  "@webTitleSeasonsNext": {
+    "description": "title.seasons.next",
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "webTitleUpcomingHeading": "Upcoming episodes",
+  "@webTitleUpcomingHeading": {
+    "description": "title.upcoming.heading"
+  },
+  "webTitleUpcomingMoreHeading": "Missing & upcoming",
+  "@webTitleUpcomingMoreHeading": {
+    "description": "title.upcoming.moreHeading"
+  },
+  "webTitleUpcomingTba": "TBA",
+  "@webTitleUpcomingTba": {
+    "description": "title.upcoming.tba"
+  },
+  "webTitleUpcomingMonitored": "Monitored",
+  "@webTitleUpcomingMonitored": {
+    "description": "title.upcoming.monitored"
+  },
+  "webTitleUpcomingDownloading": "Downloading",
+  "@webTitleUpcomingDownloading": {
+    "description": "title.upcoming.downloading"
+  },
+  "webTitleUpcomingDownloadingPercent": "Downloading · {p1}",
+  "@webTitleUpcomingDownloadingPercent": {
+    "description": "title.upcoming.downloadingPercent",
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "webTitleUpcomingShowMore": "{count, plural, one{Show {count} more} other{Show {count} more}}",
+  "@webTitleUpcomingShowMore": {
+    "description": "title.upcoming.showMore",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "webTitleUpcomingShowLess": "Show fewer",
+  "@webTitleUpcomingShowLess": {
+    "description": "title.upcoming.showLess"
   }
 }

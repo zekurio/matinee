@@ -2332,5 +2332,19 @@
   "webValidationMax80": "Verwende höchstens 80 Zeichen.",
   "webValidationMax500": "Verwende höchstens 500 Zeichen.",
   "webValidationMax512": "Verwende höchstens 512 Zeichen.",
-  "webValidationMax2048": "Verwende höchstens 2048 Zeichen."
+  "webValidationMax2048": "Verwende höchstens 2048 Zeichen.",
+  "webRequestsStateUpcoming": "Demnächst",
+  "webRequestsStateUpcomingDate": "Ab {p1}",
+  "webTitleDetailsReleases": "Erscheint",
+  "webTitleDetailsNextEpisode": "Nächste Folge",
+  "webTitleDetailsDownloading": "Wird geladen",
+  "webTitleSeasonsNext": "Nächste {p1}",
+  "webTitleUpcomingHeading": "Kommende Folgen",
+  "webTitleUpcomingMoreHeading": "Fehlende & kommende",
+  "webTitleUpcomingTba": "Unbekannt",
+  "webTitleUpcomingMonitored": "Überwacht",
+  "webTitleUpcomingDownloading": "Wird geladen",
+  "webTitleUpcomingDownloadingPercent": "Wird geladen · {p1}",
+  "webTitleUpcomingShowMore": "{count, plural, one{{count} weitere zeigen} other{{count} weitere zeigen}}",
+  "webTitleUpcomingShowLess": "Weniger zeigen"
 }

@@ -679,6 +679,29 @@ export const TitleExtent = t.object({
 })
 export type TitleExtent = t.infer<typeof TitleExtent>
 
+/**
+ * What a connected fulfilment source (Sonarr or Radarr) knows about this
+ * library title: whether it's monitored, when the next episode airs,
+ * active transfer progress, and for admins, a link to open it there.
+ */
+export const TitleTracking = t.object({
+  /** What kind of connection tracks it, like "Sonarr" or "Radarr". */
+  sourceName: t.string(),
+  /** Whether the title is monitored in the connection. */
+  monitored: t.boolean(),
+  /** Next episode air date, YYYY-MM-DD, for continuing shows. */
+  nextAiring: t.string().nullable(),
+  /** Whether a transfer for this title is active in the connection's queue. */
+  downloading: t.boolean(),
+  /** Download share 0..1 while downloading. */
+  progress: t.number().min(0).max(1).nullable(),
+  /** Seconds left for the active transfer, if known. */
+  etaSeconds: t.number().int().min(0).nullable(),
+  /** External URL in Sonarr or Radarr. Admins only; null for everyone else. */
+  remoteUrl: t.string().nullable(),
+})
+export type TitleTracking = t.infer<typeof TitleTracking>
+
 export const Title = TitleSummary.extend({
   /**
    * A movie's length, or a show's episodes', in minutes. A movie the
@@ -738,6 +761,8 @@ export const Title = TitleSummary.extend({
   specials: Season.nullable(),
   /** What Play starts: the file in progress, the next one, or the first. */
   next: MediaItem.nullable(),
+  /** What a connected Sonarr or Radarr instance knows about this title. */
+  tracking: TitleTracking.nullable(),
 })
 export type Title = t.infer<typeof Title>
 

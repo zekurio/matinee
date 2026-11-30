@@ -2051,6 +2051,7 @@ final class CatalogSeason {
     required this.number,
     required this.overview,
     required this.poster,
+    required this.rating,
     required this.episodeCount,
     required this.airDate,
     required this.availability,
@@ -2063,6 +2064,7 @@ final class CatalogSeason {
       number: fields['number'] as int,
       overview: fields['overview'] as String?,
       poster: readNullable(fields['poster'], Artwork.fromJson),
+      rating: (fields['rating'] as num?)?.toDouble(),
       episodeCount: fields['episodeCount'] as int?,
       airDate: fields['airDate'] as String?,
       availability: SeasonAvailability.fromJson(fields['availability']),
@@ -2073,6 +2075,7 @@ final class CatalogSeason {
   final int number;
   final String? overview;
   final Artwork? poster;
+  final double? rating;
   final int? episodeCount;
   final String? airDate;
   final SeasonAvailability availability;
@@ -2082,11 +2085,79 @@ final class CatalogSeason {
     'number': number,
     'overview': overview,
     'poster': poster?.toJson(),
+    'rating': rating,
     'episodeCount': episodeCount,
     'airDate': airDate,
     'availability': availability.toJson(),
     'selected': selected,
   };
+}
+
+final class MissingEpisode {
+  const MissingEpisode({
+    required this.season,
+    required this.episode,
+    required this.name,
+    required this.overview,
+    required this.airDate,
+    required this.runtimeMinutes,
+    required this.still,
+    required this.upcoming,
+    required this.monitored,
+    required this.downloading,
+    required this.progress,
+  });
+
+  factory MissingEpisode.fromJson(Object? json) {
+    final fields = json as JsonMap;
+    return MissingEpisode(
+      season: fields['season'] as int,
+      episode: fields['episode'] as int,
+      name: fields['name'] as String?,
+      overview: fields['overview'] as String?,
+      airDate: fields['airDate'] as String?,
+      runtimeMinutes: fields['runtimeMinutes'] as int?,
+      still: readNullable(fields['still'], Artwork.fromJson),
+      upcoming: fields['upcoming'] as bool,
+      monitored: fields['monitored'] as bool,
+      downloading: fields['downloading'] as bool,
+      progress: (fields['progress'] as num?)?.toDouble(),
+    );
+  }
+
+  final int season;
+  final int episode;
+  final String? name;
+  final String? overview;
+  final String? airDate;
+  final int? runtimeMinutes;
+  final Artwork? still;
+  final bool upcoming;
+  final bool monitored;
+  final bool downloading;
+  final double? progress;
+
+  JsonMap toJson() => {
+    'season': season,
+    'episode': episode,
+    'name': name,
+    'overview': overview,
+    'airDate': airDate,
+    'runtimeMinutes': runtimeMinutes,
+    'still': still?.toJson(),
+    'upcoming': upcoming,
+    'monitored': monitored,
+    'downloading': downloading,
+    'progress': progress,
+  };
+}
+
+abstract final class TitleStatus {
+  static const continuing = 'continuing';
+  static const ended = 'ended';
+  static const unreleased = 'unreleased';
+
+  static const all = <String>[continuing, ended, unreleased];
 }
 
 abstract final class CreditKind {
@@ -2164,6 +2235,11 @@ final class CatalogTitleDetail {
     required this.poster,
     required this.availability,
     required this.stale,
+    required this.originalName,
+    required this.tagline,
+    required this.releaseDate,
+    required this.status,
+    required this.runtimeMinutes,
     required this.overview,
     required this.genres,
     required this.rating,
@@ -2175,6 +2251,8 @@ final class CatalogTitleDetail {
     required this.seasons,
     required this.defaultScope,
     required this.destinations,
+    required this.remoteUrl,
+    required this.remoteSourceName,
   });
 
   factory CatalogTitleDetail.fromJson(Object? json) {
@@ -2186,6 +2264,11 @@ final class CatalogTitleDetail {
       poster: readNullable(fields['poster'], Artwork.fromJson),
       availability: Availability.fromJson(fields['availability']),
       stale: fields['stale'] as bool,
+      originalName: fields['originalName'] as String?,
+      tagline: fields['tagline'] as String?,
+      releaseDate: fields['releaseDate'] as String?,
+      status: fields['status'] as String?,
+      runtimeMinutes: fields['runtimeMinutes'] as int?,
       overview: fields['overview'] as String?,
       genres: readList(fields['genres'], (value) => value as String),
       rating: (fields['rating'] as num?)?.toDouble(),
@@ -2200,6 +2283,8 @@ final class CatalogTitleDetail {
         fields['destinations'],
         CatalogDestination.fromJson,
       ),
+      remoteUrl: fields['remoteUrl'] as String?,
+      remoteSourceName: fields['remoteSourceName'] as String?,
     );
   }
 
@@ -2209,6 +2294,11 @@ final class CatalogTitleDetail {
   final Artwork? poster;
   final Availability availability;
   final bool stale;
+  final String? originalName;
+  final String? tagline;
+  final String? releaseDate;
+  final String? status;
+  final int? runtimeMinutes;
   final String? overview;
   final List<String> genres;
   final double? rating;
@@ -2220,6 +2310,8 @@ final class CatalogTitleDetail {
   final List<CatalogSeason> seasons;
   final ShowScope? defaultScope;
   final List<CatalogDestination> destinations;
+  final String? remoteUrl;
+  final String? remoteSourceName;
 
   JsonMap toJson() => {
     'ref': ref.toJson(),
@@ -2228,6 +2320,11 @@ final class CatalogTitleDetail {
     'poster': poster?.toJson(),
     'availability': availability.toJson(),
     'stale': stale,
+    'originalName': originalName,
+    'tagline': tagline,
+    'releaseDate': releaseDate,
+    'status': status,
+    'runtimeMinutes': runtimeMinutes,
     'overview': overview,
     'genres': genres,
     'rating': rating,
@@ -2239,6 +2336,8 @@ final class CatalogTitleDetail {
     'seasons': seasons.map((item) => item.toJson()).toList(),
     'defaultScope': defaultScope?.toJson(),
     'destinations': destinations.map((item) => item.toJson()).toList(),
+    'remoteUrl': remoteUrl,
+    'remoteSourceName': remoteSourceName,
   };
 }
 
@@ -2401,6 +2500,7 @@ abstract final class RequestState {
   static const waiting = 'waiting';
   static const needsAttention = 'needsAttention';
   static const onTheWay = 'onTheWay';
+  static const upcoming = 'upcoming';
   static const here = 'here';
   static const declined = 'declined';
 
@@ -2408,6 +2508,7 @@ abstract final class RequestState {
     waiting,
     needsAttention,
     onTheWay,
+    upcoming,
     here,
     declined,
   ];
@@ -2773,6 +2874,7 @@ final class RequestQueue {
     required this.waiting,
     required this.needsAttention,
     required this.onTheWay,
+    required this.upcoming,
     required this.done,
     required this.doneCount,
     required this.nextCursor,
@@ -2787,6 +2889,7 @@ final class RequestQueue {
         AdminRequestItem.fromJson,
       ),
       onTheWay: readList(fields['onTheWay'], AdminRequestItem.fromJson),
+      upcoming: readList(fields['upcoming'], AdminRequestItem.fromJson),
       done: readList(fields['done'], AdminRequestItem.fromJson),
       doneCount: fields['doneCount'] as int,
       nextCursor: fields['nextCursor'] as String?,
@@ -2796,6 +2899,7 @@ final class RequestQueue {
   final List<AdminRequestItem> waiting;
   final List<AdminRequestItem> needsAttention;
   final List<AdminRequestItem> onTheWay;
+  final List<AdminRequestItem> upcoming;
   final List<AdminRequestItem> done;
   final int doneCount;
   final String? nextCursor;
@@ -2804,6 +2908,7 @@ final class RequestQueue {
     'waiting': waiting.map((item) => item.toJson()).toList(),
     'needsAttention': needsAttention.map((item) => item.toJson()).toList(),
     'onTheWay': onTheWay.map((item) => item.toJson()).toList(),
+    'upcoming': upcoming.map((item) => item.toJson()).toList(),
     'done': done.map((item) => item.toJson()).toList(),
     'doneCount': doneCount,
     'nextCursor': nextCursor,
@@ -12200,14 +12305,6 @@ final class TitleExtent {
   JsonMap toJson() => {'unit': unit, 'count': count};
 }
 
-abstract final class TitleStatus {
-  static const continuing = 'continuing';
-  static const ended = 'ended';
-  static const unreleased = 'unreleased';
-
-  static const all = <String>[continuing, ended, unreleased];
-}
-
 abstract final class TitleLockableField {
   static const poster = 'poster';
   static const backdrop = 'backdrop';
@@ -12256,6 +12353,49 @@ abstract final class TitleLockableField {
   ];
 }
 
+final class TitleTracking {
+  const TitleTracking({
+    required this.sourceName,
+    required this.monitored,
+    required this.nextAiring,
+    required this.downloading,
+    required this.progress,
+    required this.etaSeconds,
+    required this.remoteUrl,
+  });
+
+  factory TitleTracking.fromJson(Object? json) {
+    final fields = json as JsonMap;
+    return TitleTracking(
+      sourceName: fields['sourceName'] as String,
+      monitored: fields['monitored'] as bool,
+      nextAiring: fields['nextAiring'] as String?,
+      downloading: fields['downloading'] as bool,
+      progress: (fields['progress'] as num?)?.toDouble(),
+      etaSeconds: fields['etaSeconds'] as int?,
+      remoteUrl: fields['remoteUrl'] as String?,
+    );
+  }
+
+  final String sourceName;
+  final bool monitored;
+  final String? nextAiring;
+  final bool downloading;
+  final double? progress;
+  final int? etaSeconds;
+  final String? remoteUrl;
+
+  JsonMap toJson() => {
+    'sourceName': sourceName,
+    'monitored': monitored,
+    'nextAiring': nextAiring,
+    'downloading': downloading,
+    'progress': progress,
+    'etaSeconds': etaSeconds,
+    'remoteUrl': remoteUrl,
+  };
+}
+
 final class Title {
   const Title({
     required this.id,
@@ -12294,6 +12434,7 @@ final class Title {
     required this.seasons,
     required this.specials,
     required this.next,
+    required this.tracking,
   });
 
   factory Title.fromJson(Object? json) {
@@ -12338,6 +12479,7 @@ final class Title {
       seasons: readList(fields['seasons'], Season.fromJson),
       specials: readNullable(fields['specials'], Season.fromJson),
       next: readNullable(fields['next'], MediaItem.fromJson),
+      tracking: readNullable(fields['tracking'], TitleTracking.fromJson),
     );
   }
 
@@ -12377,6 +12519,7 @@ final class Title {
   final List<Season> seasons;
   final Season? specials;
   final MediaItem? next;
+  final TitleTracking? tracking;
 
   JsonMap toJson() => {
     'id': id,
@@ -12415,6 +12558,7 @@ final class Title {
     'seasons': seasons.map((item) => item.toJson()).toList(),
     'specials': specials?.toJson(),
     'next': next?.toJson(),
+    'tracking': tracking?.toJson(),
   };
 }
 
@@ -13837,6 +13981,7 @@ final class CatalogMissingSeasonsOutput {
     required this.stale,
     required this.seasons,
     required this.partialSeasons,
+    required this.missingEpisodes,
     required this.defaultScope,
     required this.destinations,
   });
@@ -13851,6 +13996,10 @@ final class CatalogMissingSeasonsOutput {
         fields['partialSeasons'],
         CatalogSeason.fromJson,
       ),
+      missingEpisodes: readList(
+        fields['missingEpisodes'],
+        MissingEpisode.fromJson,
+      ),
       defaultScope: ShowScope.fromJson(fields['defaultScope']),
       destinations: readList(
         fields['destinations'],
@@ -13863,6 +14012,7 @@ final class CatalogMissingSeasonsOutput {
   final bool stale;
   final List<CatalogSeason> seasons;
   final List<CatalogSeason> partialSeasons;
+  final List<MissingEpisode> missingEpisodes;
   final ShowScope defaultScope;
   final List<CatalogDestination> destinations;
 
@@ -13871,6 +14021,7 @@ final class CatalogMissingSeasonsOutput {
     'stale': stale,
     'seasons': seasons.map((item) => item.toJson()).toList(),
     'partialSeasons': partialSeasons.map((item) => item.toJson()).toList(),
+    'missingEpisodes': missingEpisodes.map((item) => item.toJson()).toList(),
     'defaultScope': defaultScope.toJson(),
     'destinations': destinations.map((item) => item.toJson()).toList(),
   };

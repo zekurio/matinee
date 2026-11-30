@@ -19,6 +19,8 @@ import '../../query/failure_view.dart';
 import '../../router.dart';
 import '../requests/catalog_cards.dart' show CatalogSeasonCard;
 import '../requests/request_sheet.dart' show showRequestSheet;
+import '../requests/request_words.dart'
+    show formatPercent, formatShortDay, isDayAhead, parseDay;
 import '../requests/show_gaps.dart';
 import 'title_data.dart';
 
@@ -755,69 +757,6 @@ class _OverviewState extends State<Overview> {
   }
 }
 
-/// Creators, directors, writers, and studios, each a link to their page.
-class CrewLines extends StatelessWidget {
-  const CrewLines({super.key, required this.credits, required this.studios});
-
-  final List<Credit> credits;
-  final List<String> studios;
-
-  @override
-  Widget build(BuildContext context) {
-    final l = AppLocalizations.of(context);
-    final lines = <Widget>[
-      for (final kind in [
-        CreditKind.creator,
-        CreditKind.director,
-        CreditKind.writer,
-      ])
-        if (_people(kind) case final people when people.isNotEmpty)
-          CreditLine(
-            label: switch (kind) {
-              CreditKind.creator => l.peopleCreditCreator(people.length),
-              CreditKind.director => l.peopleCreditDirector(people.length),
-              _ => l.peopleCreditWriter(people.length),
-            },
-            names: [for (final person in people) person.name],
-            onPressed: (name) => context.push(
-              Routes.person(
-                name,
-                tmdbId: people.firstWhere((p) => p.name == name).tmdbId,
-              ),
-            ),
-          ),
-      if (studios.isNotEmpty)
-        CreditLine(
-          label: l.peopleStudio(studios.length),
-          names: studios,
-          onPressed: (name) => context.push(Routes.browse(studio: name)),
-        ),
-    ];
-    if (lines.isEmpty) return const SizedBox.shrink();
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: CardMetrics.gutter),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: 6,
-        children: lines,
-      ),
-    );
-  }
-
-  List<Credit> _people(String kind) {
-    final seen = <String>{};
-    return [
-      for (final credit in credits)
-        if (credit.kind == kind && seen.add(credit.name)) credit,
-    ];
-  }
-
-  /// Whether there's anything to list.
-  static bool any(List<Credit> credits, List<String> studios) =>
-      studios.isNotEmpty ||
-      credits.any((credit) => credit.kind != CreditKind.actor);
-}
-
 /// The cast as round photos, each opening the person's page.
 class CastRail extends StatelessWidget {
   const CastRail({super.key, required this.credits});
@@ -1083,18 +1022,45 @@ class ScoreMark extends StatelessWidget {
 }
 
 /// A title's name, its original name when that differs, and its facts, as
-/// the web's title header. A phone gives the name three lines at most.
+/// the web's title header. Shared by library title pages and catalog pages.
+/// A phone gives the name three lines at most.
 class TitleHeading extends StatelessWidget {
-  const TitleHeading({super.key, required this.title, this.flags = const []});
+  const TitleHeading({super.key, required this.title, this.flags = const []})
+    : name = null,
+      originalName = null,
+      facts = null,
+      contentRating = null,
+      rating = null;
 
-  final Title title;
+  const TitleHeading.custom({
+    super.key,
+    required String this.name,
+    this.originalName,
+    required List<String> this.facts,
+    this.contentRating,
+    this.rating,
+    this.flags = const [],
+  }) : title = null;
+
+  final Title? title;
+  final String? name;
+  final String? originalName;
+  final List<String>? facts;
+  final String? contentRating;
+  final double? rating;
   final List<String> flags;
 
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
     final colors = MatineeTheme.of(context);
-    final original = title.originalName;
+    final displayName = name ?? title!.name;
+    final original = title != null ? title!.originalName : originalName;
+    final shownFacts = facts ?? titleFacts(title!, l);
+    final shownContentRating = title != null
+        ? title!.contentRating
+        : contentRating;
+    final shownRating = title != null ? title!.rating : rating;
     final wide = isWide(context);
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: CardMetrics.gutter),
@@ -1104,13 +1070,13 @@ class TitleHeading extends StatelessWidget {
           Semantics(
             header: true,
             child: Text(
-              title.name,
+              displayName,
               maxLines: wide ? null : 3,
               overflow: wide ? null : TextOverflow.ellipsis,
               style: headlineStyle(colors),
             ),
           ),
-          if (original != null && original != title.name)
+          if (original != null && original != displayName)
             Padding(
               padding: const EdgeInsets.only(top: 4),
               child: Text(
@@ -1124,9 +1090,9 @@ class TitleHeading extends StatelessWidget {
             ),
           const SizedBox(height: 8),
           HeadingFacts(
-            facts: titleFacts(title, l),
-            contentRating: title.contentRating,
-            rating: title.rating,
+            facts: shownFacts,
+            contentRating: shownContentRating,
+            rating: shownRating,
             flags: flags,
           ),
         ],
@@ -1140,26 +1106,40 @@ class TitleHeading extends StatelessWidget {
 /// heading down, starting lower so the name sits at the backdrop's foot.
 /// The scaffold builds them one a frame as it would the page's own.
 class TitleAside extends StatelessWidget {
-  const TitleAside({
+  TitleAside({
     super.key,
-    required this.title,
+    required Title title,
     required this.sources,
     required this.sections,
+    this.posterOverlay,
+  }) : toneKey = title.id,
+       poster = title.images.poster;
+
+  const TitleAside.custom({
+    super.key,
+    required this.toneKey,
+    required this.poster,
+    required this.sources,
+    required this.sections,
+    this.posterOverlay,
   });
 
-  final Title title;
+  final String toneKey;
+  final Artwork? poster;
   final List<PictureSource> sources;
   final List<Widget> sections;
+  final Widget? posterOverlay;
 
   @override
   Widget build(BuildContext context) => SectionGroup(
     sections: sections,
     builder: (context, shown) {
       final aside = titleAside(context);
-      final poster = title.images.poster;
+      final poster = this.poster;
+      final overlay = posterOverlay;
       return Backdrop(
         sources: sources,
-        toneKey: title.id,
+        toneKey: toneKey,
         top: titleTop(context),
         child: Padding(
           // Each section keeps the gutter on both sides, so the row only
@@ -1172,10 +1152,11 @@ class TitleAside extends StatelessWidget {
                 SizedBox(
                   width: aside.poster,
                   child: ArtFrame(
-                    toneKey: title.id,
+                    toneKey: toneKey,
                     aspectRatio: CardMetrics.poster,
                     children: [
                       if (poster != null) Picture([ArtSource(poster)]),
+                      ?overlay,
                     ],
                   ),
                 ),
@@ -1203,9 +1184,24 @@ class TitleAside extends StatelessWidget {
 /// beside it once the column has the room, as the web's from its `xl`
 /// width.
 class OverviewDetails extends StatelessWidget {
-  const OverviewDetails({super.key, required this.title});
+  const OverviewDetails({super.key, required this.title, this.extra = const []})
+    : overview = null,
+      tagline = null,
+      details = null;
 
-  final Title title;
+  const OverviewDetails.custom({
+    super.key,
+    required this.overview,
+    this.tagline,
+    required this.details,
+  }) : title = null,
+       extra = const [];
+
+  final Title? title;
+  final List<(String, String)> extra;
+  final String? overview;
+  final String? tagline;
+  final Widget? details;
 
   /// How wide the column is before the details go beside the overview:
   /// the web's at its `xl` width, the poster at its largest beside it.
@@ -1215,43 +1211,50 @@ class OverviewDetails extends StatelessWidget {
   static const detailsWidth = 320.0;
 
   /// Whether there's either to show.
-  static bool any(Title title) =>
-      title.overview != null || TitleDetails.any(title);
+  static bool any(Title title, {List<(String, String)> extra = const []}) =>
+      title.overview != null || TitleDetails.any(title, extra: extra);
 
   @override
   Widget build(BuildContext context) {
-    final overview = title.overview;
-    final text = overview == null
+    final textValue = title != null ? title!.overview : overview;
+    final taglineValue = title != null ? title!.tagline : tagline;
+    final text = textValue == null
         ? null
         : Overview(
-            text: overview,
-            tagline: title.tagline,
+            text: textValue,
+            tagline: taglineValue,
             lines: 6,
             padding: EdgeInsets.zero,
           );
-    final details = TitleDetails.any(title)
-        ? TitleDetails(title: title, padding: EdgeInsets.zero)
-        : null;
+    final detailsWidget = title != null
+        ? (TitleDetails.any(title!, extra: extra)
+              ? TitleDetails(
+                  title: title!,
+                  extra: extra,
+                  padding: EdgeInsets.zero,
+                )
+              : null)
+        : details;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: CardMetrics.gutter),
       child: LayoutBuilder(
         builder: (context, constraints) {
           if (text != null &&
-              details != null &&
+              detailsWidget != null &&
               constraints.maxWidth >= besideWidth) {
             return Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               spacing: 40,
               children: [
                 Expanded(child: text),
-                SizedBox(width: detailsWidth, child: details),
+                SizedBox(width: detailsWidth, child: detailsWidget),
               ],
             );
           }
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             spacing: 20,
-            children: [?text, ?details],
+            children: [?text, ?detailsWidget],
           );
         },
       ),
@@ -1259,21 +1262,64 @@ class OverviewDetails extends StatelessWidget {
   }
 }
 
+/// Live tracking rows for a local title's [TitleDetails] table.
+List<(String, String)> trackingDetailRows(
+  TitleTracking? tracking,
+  AppLocalizations l,
+) {
+  if (tracking == null) return const [];
+  final rows = <(String, String)>[];
+  if (formatDay(tracking.nextAiring, l) case final next?) {
+    rows.add((l.webTitleDetailsNextEpisode, next));
+  }
+  if (tracking.downloading) {
+    rows.add((
+      l.webTitleDetailsDownloading,
+      tracking.progress != null
+          ? formatPercent(tracking.progress!, l)
+          : l.webTitleUpcomingDownloading,
+    ));
+  }
+  return rows;
+}
+
 /// What the provider knows beyond the overview, a label and its value a
 /// row, as the web's `TitleDetails`: the genres, each opening its page,
 /// the crew, each opening theirs, the studios, and the day it came out.
 /// Rows without a value are left out, and the table when all are.
 class TitleDetails extends StatelessWidget {
-  const TitleDetails({
+  TitleDetails({
     super.key,
-    required this.title,
+    required Title title,
     this.padding = const EdgeInsets.symmetric(horizontal: CardMetrics.gutter),
     this.crew = crewKinds,
     this.aired,
     this.airedOnly = false,
-  });
+    this.extra = const [],
+    this.linkFacets = true,
+  }) : genres = title.genres,
+       studios = title.studios,
+       credits = title.credits,
+       releaseDate = title.releaseDate;
 
-  final Title title;
+  TitleDetails.catalog({
+    super.key,
+    required CatalogTitleDetail detail,
+    this.padding = const EdgeInsets.symmetric(horizontal: CardMetrics.gutter),
+    this.crew = crewKinds,
+    this.extra = const [],
+  }) : genres = detail.genres,
+       studios = detail.studios,
+       credits = detail.credits,
+       releaseDate = detail.releaseDate,
+       aired = null,
+       airedOnly = false,
+       linkFacets = false;
+
+  final List<String> genres;
+  final List<String> studios;
+  final List<Credit> credits;
+  final String? releaseDate;
   final EdgeInsetsGeometry padding;
 
   /// The crew kinds to name: a season's or an episode's page names only
@@ -1287,6 +1333,12 @@ class TitleDetails extends StatelessWidget {
   /// Whether [aired] is the only date to show, so a season without one
   /// shows none rather than its show's release.
   final bool airedOnly;
+
+  /// Extra label/value rows appended after dates, such as live tracking info.
+  final List<(String, String)> extra;
+
+  /// Whether genres and studios link to library browse pages.
+  final bool linkFacets;
 
   /// The crew it names, in the web's order.
   static const crewKinds = [
@@ -1304,32 +1356,48 @@ class TitleDetails extends StatelessWidget {
     List<String> crew = crewKinds,
     String? aired,
     bool airedOnly = false,
+    List<(String, String)> extra = const [],
   }) =>
       title.genres.isNotEmpty ||
       title.studios.isNotEmpty ||
       aired != null ||
       (!airedOnly && title.releaseDate != null) ||
+      extra.isNotEmpty ||
       title.credits.any((credit) => crew.contains(credit.kind));
+
+  /// Whether a catalog title has any row to show.
+  static bool anyCatalog(
+    CatalogTitleDetail detail, {
+    List<String> crew = crewKinds,
+    List<(String, String)> extra = const [],
+  }) =>
+      detail.genres.isNotEmpty ||
+      detail.studios.isNotEmpty ||
+      detail.releaseDate != null ||
+      extra.isNotEmpty ||
+      detail.credits.any((credit) => crew.contains(credit.kind));
 
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
     final colors = MatineeTheme.of(context);
     final value = colors.foreground.withValues(alpha: .9);
-    final released = airedOnly
-        ? aired
-        : aired ?? formatDay(title.releaseDate, l);
+    final valueStyle = KitText.sm.style(color: value, weight: FontWeight.w500);
+    final released = airedOnly ? aired : aired ?? formatDay(releaseDate, l);
     final rows = <(String, Widget)>[
-      if (title.genres.isNotEmpty)
+      if (genres.isNotEmpty)
         (
-          l.webTitleDetailsGenres(title.genres.length),
-          LinkedNames(
-            names: title.genres,
-            color: value,
-            weight: FontWeight.w500,
-            and: false,
-            onPressed: (genre) => context.push(Routes.browse(genre: genre)),
-          ),
+          l.webTitleDetailsGenres(genres.length),
+          linkFacets
+              ? LinkedNames(
+                  names: genres,
+                  color: value,
+                  weight: FontWeight.w500,
+                  and: false,
+                  onPressed: (genre) =>
+                      context.push(Routes.browse(genre: genre)),
+                )
+              : Text(genres.join(', '), style: valueStyle),
         ),
       for (final kind in crew)
         if (_people(kind) case final people when people.isNotEmpty)
@@ -1352,24 +1420,30 @@ class TitleDetails extends StatelessWidget {
               ),
             ),
           ),
-      if (title.studios.isNotEmpty)
+      if (studios.isNotEmpty)
         (
-          l.peopleStudio(title.studios.length),
-          LinkedNames(
-            names: title.studios,
-            color: value,
-            weight: FontWeight.w500,
-            onPressed: (name) => context.push(Routes.browse(studio: name)),
-          ),
+          l.peopleStudio(studios.length),
+          linkFacets
+              ? LinkedNames(
+                  names: studios,
+                  color: value,
+                  weight: FontWeight.w500,
+                  onPressed: (name) =>
+                      context.push(Routes.browse(studio: name)),
+                )
+              : Text(studios.join(', '), style: valueStyle),
         ),
       if (released != null)
         (
-          aired != null ? l.webTitleDetailsAired : l.webTitleDetailsReleased,
-          Text(
-            released,
-            style: KitText.sm.style(color: value, weight: FontWeight.w500),
-          ),
+          aired != null
+              ? l.webTitleDetailsAired
+              : isDayAhead(releaseDate)
+              ? l.webTitleDetailsReleases
+              : l.webTitleDetailsReleased,
+          Text(released, style: valueStyle),
         ),
+      for (final (rowLabel, rowValue) in extra)
+        (rowLabel, Text(rowValue, style: valueStyle)),
     ];
     if (rows.isEmpty) return const SizedBox.shrink();
     final label = KitText.sm.style(color: colors.mutedForeground);
@@ -1403,7 +1477,7 @@ class TitleDetails extends StatelessWidget {
   List<Credit> _people(String kind) {
     final seen = <String>{};
     return [
-      for (final credit in title.credits)
+      for (final credit in credits)
         if (credit.kind == kind && seen.add(credit.name)) credit,
     ];
   }
@@ -1677,11 +1751,13 @@ class SeasonCard extends StatelessWidget {
     required this.title,
     required this.season,
     this.partial,
+    this.nextAirDate,
   });
 
   final TitleSummary title;
   final Season season;
   final CatalogSeason? partial;
+  final String? nextAirDate;
 
   @override
   Widget build(BuildContext context) {
@@ -1690,13 +1766,18 @@ class SeasonCard extends StatelessWidget {
     final name = seasonName(season.number, l);
     final left = season.itemCount - season.watchedCount;
     final art = season.poster ?? title.images.poster;
+    final nextDay = parseDay(nextAirDate);
+    final detail = switch (partial) {
+      final partial? => partialLine(partial, l),
+      null =>
+        nextDay != null
+            ? '${l.mediaEpisodeCount(season.itemCount)} · ${l.webTitleSeasonsNext(formatShortDay(nextDay, l))}'
+            : l.mediaEpisodeCount(season.itemCount),
+    };
     return PosterCard(
       name: name,
       toneKey: title.id,
-      detail: switch (partial) {
-        final partial? => partialLine(partial, l),
-        null => l.mediaEpisodeCount(season.itemCount),
-      },
+      detail: detail,
       art: art == null ? null : Picture([ArtSource(art)]),
       artCovers: art?.placeholder != null,
       watchedLabel: left <= 0 ? l.mediaWatched : null,
@@ -1781,6 +1862,7 @@ class SeasonsRail extends StatelessWidget {
             title: summary,
             season: season,
             partial: gaps?.partialOf(season.number),
+            nextAirDate: gaps?.nextAirDateOf(season.number),
           );
         }
         final season = missing[index - seasons.length];
@@ -2211,6 +2293,198 @@ class _EpisodeRowState extends State<EpisodeRow> {
               onSelected: (picked) => setState(() => _pickedId = picked.id),
             ),
         ],
+      ),
+    );
+  }
+}
+
+/// Upcoming or missing episodes of a local season, shown below playable
+/// episodes with air dates and live Sonarr monitoring/download status.
+class UpcomingEpisodesSection extends StatefulWidget {
+  const UpcomingEpisodesSection({
+    super.key,
+    required this.toneKey,
+    required this.episodes,
+  });
+
+  final String toneKey;
+  final List<MissingEpisode> episodes;
+
+  @override
+  State<UpcomingEpisodesSection> createState() =>
+      _UpcomingEpisodesSectionState();
+}
+
+class _UpcomingEpisodesSectionState extends State<UpcomingEpisodesSection> {
+  static const _initialLimit = 6;
+  var _expanded = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final episodes = widget.episodes;
+    if (episodes.isEmpty) return const SizedBox.shrink();
+    final l = AppLocalizations.of(context);
+    final allUpcoming = episodes.every((ep) => ep.upcoming);
+    final shown = _expanded
+        ? episodes
+        : episodes.take(_initialLimit).toList(growable: false);
+    final remaining = math.max(0, episodes.length - _initialLimit);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 10,
+      children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: CardMetrics.gutter),
+          child: SectionTitle(
+            title: allUpcoming
+                ? l.webTitleUpcomingHeading
+                : l.webTitleUpcomingMoreHeading,
+          ),
+        ),
+        for (final ep in shown)
+          _UpcomingEpisodeRow(toneKey: widget.toneKey, episode: ep),
+        if (remaining > 0)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: CardMetrics.gutter),
+            child: Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: MatineeButton(
+                look: ButtonLook.ghost,
+                size: ButtonSize.sm,
+                onPressed: () => setState(() => _expanded = !_expanded),
+                child: Text(
+                  _expanded
+                      ? l.webTitleUpcomingShowLess
+                      : l.webTitleUpcomingShowMore(remaining),
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+class _UpcomingEpisodeRow extends StatelessWidget {
+  const _UpcomingEpisodeRow({required this.toneKey, required this.episode});
+
+  final String toneKey;
+  final MissingEpisode episode;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context);
+    final colors = MatineeTheme.of(context);
+    final title = episode.name ?? l.mediaEpisode(episode.episode);
+    final status = episode.downloading
+        ? (episode.progress != null
+              ? l.webTitleUpcomingDownloadingPercent(
+                  formatPercent(episode.progress!, l),
+                )
+              : l.webTitleUpcomingDownloading)
+        : (formatDay(episode.airDate, l) ??
+              (episode.upcoming ? l.webTitleUpcomingTba : null));
+    final detail = [
+      l.mediaEpisode(episode.episode),
+      ?formatRuntime(episode.runtimeMinutes, l),
+      ?status,
+      if (!episode.downloading && episode.monitored)
+        l.webTitleUpcomingMonitored,
+    ].join(' · ');
+    final still = episode.still;
+    final overview = episode.overview;
+    return Opacity(
+      opacity: .8,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(
+          horizontal: CardMetrics.gutter,
+          vertical: 4,
+        ),
+        child: Row(
+          spacing: 14,
+          children: [
+            SizedBox(
+              width: 144,
+              child: ArtFrame(
+                toneKey: toneKey,
+                aspectRatio: CardMetrics.wide,
+                children: [
+                  if (still != null)
+                    Picture([ArtSource(still, largest: ArtworkSize.small)])
+                  else
+                    Center(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        spacing: 4,
+                        children: [
+                          if (episode.downloading)
+                            ProgressRing(episode.progress, size: 18)
+                          else
+                            KitIcon(
+                              Lucide.calendar,
+                              size: 18,
+                              color: colors.mutedForeground,
+                            ),
+                          Text(
+                            'S${episode.season}E${episode.episode}',
+                            style: KitText.xs.style(
+                              color: colors.mutedForeground,
+                              weight: FontWeight.w500,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  if (episode.downloading && still != null)
+                    PositionedDirectional(
+                      top: 5,
+                      end: 5,
+                      child: Container(
+                        width: 24,
+                        height: 24,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: colors.background.withValues(alpha: .9),
+                        ),
+                        child: Center(
+                          child: ProgressRing(episode.progress, size: 15),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: KitText.sm.style(
+                      color: colors.foreground,
+                      weight: FontWeight.w500,
+                    ),
+                  ),
+                  Text(
+                    detail,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: KitText.xs.style(color: colors.mutedForeground),
+                  ),
+                  if (overview != null)
+                    Text(
+                      overview,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: KitText.xs.style(color: colors.textFaint),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

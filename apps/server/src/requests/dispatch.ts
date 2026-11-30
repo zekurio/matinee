@@ -18,6 +18,7 @@ import { sources } from "../metadata/sources"
 import { ProviderError } from "../metadata/types"
 import { events } from "../realtime/events"
 import { ExternalIds } from "./availability"
+import { failRequest } from "./fail"
 import {
   connectionById,
   getSource,
@@ -25,6 +26,7 @@ import {
   sendingFor,
 } from "./fulfilment/connections"
 import { UNREACHABLE } from "./fulfilment/types"
+import { progressPolls } from "./poll"
 
 /**
  * How long a request waits after its approval before it is sent. A client
@@ -50,19 +52,6 @@ function unreachable(cause: unknown): boolean {
   )
 }
 
-export async function failRequest(id: string, message: string) {
-  const rows = await db
-    .update(request)
-    .set({
-      fulfilmentState: "failed",
-      fulfilmentError: message,
-      updatedAt: new Date(),
-    })
-    .where(and(eq(request.id, id), eq(request.status, "approved")))
-    .returning({ id: request.id })
-  if (rows.length) events.publish("requests", undefined)
-}
-
 export const dispatch = defineQueue({
   id: "request-dispatch",
   name: "Request delivery",
@@ -85,7 +74,7 @@ export const dispatch = defineQueue({
     // With no connection to send it through, an accepted request waits
     // for its file to turn up in a library scan.
     if (!row.connectionId) {
-      await db
+      const marked = await db
         .update(request)
         .set({
           sentAt: new Date(),
@@ -99,7 +88,8 @@ export const dispatch = defineQueue({
             eq(request.fulfilmentState, "queued"),
           ),
         )
-      events.publish("requests", undefined)
+        .returning({ id: request.id })
+      if (marked.length) events.publish("requests", undefined)
       return
     }
     try {
@@ -139,10 +129,20 @@ export const dispatch = defineQueue({
           )
         ids[site] = resolved
       }
-      await db
+      // The update trigger moves `updatedAt` with this write, so the send
+      // below compares against the version it returns. A request changed
+      // since it was read is left alone: the change queued it again.
+      const [resolved] = await db
         .update(request)
         .set({ externalIds: ids })
-        .where(eq(request.id, id))
+        .where(
+          and(
+            eq(request.id, id),
+            sql`${request.updatedAt} = ${loaded.version}::timestamptz`,
+          ),
+        )
+        .returning({ version: sql<string>`${request.updatedAt}::text` })
+      if (!resolved) return
       const seasons = await db
         .select()
         .from(requestSeason)
@@ -171,10 +171,12 @@ export const dispatch = defineQueue({
                   : null,
               options,
               requester: requester ?? null,
+              sent: row.remoteRef ? RemoteRef.parse(row.remoteRef) : null,
             }),
           )
-          // A scope edit during submission must remain queued for another idempotent send.
-          await db
+          // A scope edit during submission must remain queued for another
+          // idempotent send, which the edit itself queued.
+          const marked = await db
             .update(request)
             .set({
               remoteRef: ref,
@@ -186,11 +188,18 @@ export const dispatch = defineQueue({
             .where(
               and(
                 eq(request.id, id),
-                sql`${request.updatedAt} = ${loaded.version}::timestamptz`,
+                sql`${request.updatedAt} = ${resolved.version}::timestamptz`,
                 eq(request.fulfilmentState, "queued"),
               ),
             )
-          events.publish("requests", undefined)
+            .returning({ id: request.id })
+          // Publishing for a request still queued would send it again at
+          // once, and again, for as long as it stays that way.
+          if (marked.length) {
+            events.publish("requests", undefined)
+            if (source.progress || source.tracked)
+              progressPolls.push(connection.id)
+          }
           break
         } catch (cause) {
           if (signal.aborted) throw cause

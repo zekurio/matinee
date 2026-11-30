@@ -582,14 +582,19 @@ function TitleMark(props: {
   nameSize: number
 }) {
   const [failed, setFailed] = createSignal<string | null>(null)
-  const logo = () => {
-    const image = props.logo
-    if (!image || failed() === image.id) return null
-    return { id: image.id, source: art(image, "medium") }
-  }
+  const logo = createMemo(
+    () => {
+      const image = props.logo
+      if (!image || failed() === image.id) return null
+      const source = art(image, "medium")
+      return source ? { id: image.id, source } : null
+    },
+    { equals: (a, b) => a?.id === b?.id },
+  )
   return (
     <Show
       when={logo()}
+      keyed
       fallback={
         <h2
           class={cn(
@@ -609,20 +614,50 @@ function TitleMark(props: {
       {(image) => (
         <h2 class="flex items-end" style={{ height: `${props.height}px` }}>
           <span class="sr-only">{props.name}</span>
-          {/* `src` last, so the browser picks from `srcset` once. */}
-          <img
-            alt=""
-            draggable={false}
-            sizes={`${LOGO_MAX}px`}
-            srcset={image().source?.srcSet}
-            src={image().source?.src}
-            onError={() => setFailed(image().id)}
-            class="max-h-full object-contain object-left-bottom drop-shadow-[0_2px_12px_rgb(0_0_0/0.6)]"
-            style={{ "max-width": `${props.width}px` }}
+          <LogoImage
+            src={image.source.src}
+            srcSet={image.source.srcSet}
+            width={props.width}
+            onError={() => setFailed(image.id)}
           />
         </h2>
       )}
     </Show>
+  )
+}
+
+/**
+ * A title's logo, kept hidden until loaded so Chrome doesn't paint a
+ * broken-image icon while it arrives.
+ */
+function LogoImage(props: {
+  src: string
+  srcSet?: string
+  width: number
+  onError: () => void
+}) {
+  const [ready, setReady] = createSignal(false)
+  let image: HTMLImageElement | undefined
+  onSettled(() => {
+    if (image?.complete && image.naturalWidth > 0) setReady(true)
+  })
+  return (
+    /* `src` last, so the browser picks from `srcset` once. */
+    <img
+      ref={(element) => (image = element)}
+      alt=""
+      draggable={false}
+      sizes={`${LOGO_MAX}px`}
+      srcset={props.srcSet}
+      src={props.src}
+      onLoad={() => setReady(true)}
+      onError={() => props.onError()}
+      class={[
+        "max-h-full object-contain object-left-bottom drop-shadow-[0_2px_12px_rgb(0_0_0/0.6)] transition-opacity duration-200 motion-reduce:transition-none",
+        ready() ? "opacity-100" : "opacity-0",
+      ]}
+      style={{ "max-width": `${props.width}px` }}
+    />
   )
 }
 

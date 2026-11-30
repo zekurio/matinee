@@ -51,7 +51,7 @@ pkgs.testers.runNixOSTest {
         config = rpc("auth/config")
         assert config["setup"] == {
             "accountRequired": True,
-            "mode": "passkey",
+            "mode": "local",
             "tokenRequired": True,
         }, config
         wrong = rpc("auth/unlockSetup", '{"json":{"token":"nope"}}')

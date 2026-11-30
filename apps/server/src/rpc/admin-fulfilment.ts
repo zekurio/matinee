@@ -37,7 +37,9 @@ import {
   resolveConnection,
 } from "../requests/fulfilment/connections"
 import { sourceList } from "../requests/fulfilment/sources"
+import { clearTracked } from "../requests/fulfilment/tracked"
 import type { FulfilmentSource } from "../requests/fulfilment/types"
+import { progressPolls } from "../requests/poll"
 import { authed } from "./base"
 import { providerFailure } from "./titles"
 
@@ -251,6 +253,7 @@ async function saveConnection(
     })
     .catch(connectionFailure)
   events.publish("fulfilment", undefined)
+  if (source.tracked || source.progress) progressPolls.push(result.id)
   return result
 }
 
@@ -480,7 +483,9 @@ export const adminFulfilment = {
         .delete(fulfilmentConnection)
         .where(eq(fulfilmentConnection.id, input.id))
     })
+    const hadTracked = clearTracked(input.id)
     events.publish("fulfilment", undefined)
+    if (hadTracked) events.publish("requests", undefined)
   }),
   test: authed.admin.fulfilment.test.handler(async ({ input }) => {
     const row = await connectionById(input.id)

@@ -27,6 +27,7 @@ import {
 import { ORPCError } from "@orpc/server"
 import { and, asc, count, eq, inArray, sql } from "drizzle-orm"
 
+import type { Viewer } from "../access/viewer"
 import {
   libraryFor,
   type Seer,
@@ -34,7 +35,6 @@ import {
   visibleItems,
   visibleTitles,
 } from "../access/visible"
-import type { SessionUser } from "../auth/session"
 import { db } from "../db"
 import { localName, remapShowAbsoluteItems } from "../library/titles"
 import { log } from "../log"
@@ -74,6 +74,13 @@ import {
   ProviderError,
 } from "../metadata/types"
 import { libraryChanged } from "../requests/arrival"
+import { ExternalIds } from "../requests/availability"
+import { loadRouting } from "../requests/fulfilment/connections"
+import {
+  findTrackedForViewer,
+  hasTracked,
+  toTitleTracking,
+} from "../requests/fulfilment/tracked"
 import { authed, badRequest, notFound } from "./base"
 import { tagCounts, titleOrder, titleWhere } from "./browse"
 import { filterOptions, ratingLimits } from "./title-filters"
@@ -178,9 +185,9 @@ export async function withEpisodeLocks(
  * What Play should start: the file the user is in the middle of, else the
  * first unwatched one after the last they finished, else the first.
  */
-async function toTitle(row: TitleRow, viewer: SessionUser): Promise<Title> {
+async function toTitle(row: TitleRow, viewer: Viewer): Promise<Title> {
   const userId = viewer.id
-  const [rawSeasons, rawNext, credits, states, art, [watchlistRow]] =
+  const [rawSeasons, rawNext, credits, states, art, [watchlistRow], tracking] =
     await Promise.all([
       row.kind === "show"
         ? seasonsByTitle([row.id], userId).then((by) => by.get(row.id) ?? [])
@@ -199,6 +206,21 @@ async function toTitle(row: TitleRow, viewer: SessionUser): Promise<Title> {
           ),
         )
         .limit(1),
+      hasTracked()
+        ? loadRouting().then((routing) => {
+            const ids: [string, string][] = Object.entries(
+              ExternalIds.parse(row.externalIds),
+            )
+            if (row.provider && row.providerId)
+              ids.push([row.provider, row.providerId])
+            const found = findTrackedForViewer(viewer, routing, {
+              kind: row.kind,
+              externalIds: Object.fromEntries(ids),
+              libraryId: row.libraryId,
+            })
+            return found ? toTitleTracking(viewer, found.tracked) : null
+          })
+        : Promise.resolve(null),
     ])
   const [all, nextList] = await Promise.all([
     row.kind === "show" ? withSeasonLocks(row.id, rawSeasons) : [],
@@ -266,6 +288,7 @@ async function toTitle(row: TitleRow, viewer: SessionUser): Promise<Title> {
     seasons,
     specials: hidden,
     next,
+    tracking,
   }
 }
 

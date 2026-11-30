@@ -50,6 +50,14 @@ export type FulfilmentOrder = {
   options: FulfilmentValues
   /** Who asked for it first, for tagging the request with them. */
   requester: { id: string; username: string } | null
+  /**
+   * What `submit` returned the last time this request went out, or null
+   * if it never has. A title is searched for once, on its first send, and
+   * a show's season on the send that first asks for it. Later sends only
+   * keep the order in place: the connection's RSS sync and its handling
+   * of failed downloads go on looking without Matinee.
+   */
+  sent: RemoteRef | null
 }
 
 /** A sent request to ask about, with the reference `submit` returned for it. */
@@ -79,6 +87,48 @@ export type FulfilmentProgress = {
   problem: string | null
   /** Admin-only troubleshooting values. No adapter may report arrival. */
   diagnostics: { label: string; value: string }[]
+}
+
+/** One season of a show tracked by a connection such as Sonarr. */
+export type TrackedSeason = {
+  number: number
+  monitored: boolean
+  episodeFileCount: number
+  episodeCount: number
+  totalEpisodeCount: number
+  /** Next airing day, YYYY-MM-DD, when known. */
+  nextAiring: string | null
+  waitingForRelease: boolean
+  /** Release or air day, YYYY-MM-DD, while waiting for release. */
+  releaseDate: string | null
+  downloading: boolean
+  progress: number | null
+  etaSeconds: number | null
+  /** Episodes actively transferring in the queue, with their 0..1 share. */
+  downloadingEpisodes: { episode: number; progress: number | null }[]
+}
+
+/** A movie or show present in a connection such as Radarr or Sonarr. */
+export type TrackedTitle = {
+  kind: CatalogRef["kind"]
+  remoteId: number
+  /** Reference `source.link` takes to build its external URL. */
+  remoteRef: RemoteRef
+  externalIds: Record<string, string>
+  /** Root folder path on the connection's server, for mapping to a library. */
+  rootFolderPath: string | null
+  monitored: boolean
+  hasFile: boolean
+  status: string | null
+  waitingForRelease: boolean
+  /** Release or air day, YYYY-MM-DD, while waiting for release. */
+  releaseDate: string | null
+  /** Next airing day, YYYY-MM-DD, for continuing shows. */
+  nextAiring: string | null
+  downloading: boolean
+  progress: number | null
+  etaSeconds: number | null
+  seasons: TrackedSeason[]
 }
 
 export interface FulfilmentSource {
@@ -154,6 +204,12 @@ export interface FulfilmentSource {
     connection: FulfilmentConnection,
     sent: FulfilmentSent[],
   ): Promise<FulfilmentProgress[]>
+  /**
+   * Every title the connection currently holds, with monitoring, release,
+   * and queue progress, so Matinee knows about titles added outside
+   * Matinee and ongoing shows already in the library.
+   */
+  tracked?(connection: FulfilmentConnection): Promise<TrackedTitle[]>
   /** Where a person opens what `submit` made, from the connection's external URL. */
   link?(connection: FulfilmentConnection, ref: RemoteRef): string | null
   cancel?(connection: FulfilmentConnection, ref: RemoteRef): Promise<void>

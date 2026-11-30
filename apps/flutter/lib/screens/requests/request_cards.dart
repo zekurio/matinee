@@ -403,6 +403,7 @@ class RequestStateBadge extends StatelessWidget {
     super.key,
     required this.state,
     this.progress,
+    this.releaseDate,
     this.onPressed,
   });
 
@@ -412,6 +413,9 @@ class RequestStateBadge extends StatelessWidget {
   /// The share that's in, for one on its way.
   final double? progress;
 
+  /// When an upcoming request comes out, YYYY-MM-DD.
+  final String? releaseDate;
+
   /// Opens what the state has to say beyond its word.
   final VoidCallback? onPressed;
 
@@ -419,7 +423,12 @@ class RequestStateBadge extends StatelessWidget {
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
     final look = _stateFill(state, MatineeTheme.of(context));
-    final text = requestStateText(state, l, progress: progress);
+    final text = requestStateText(
+      state,
+      l,
+      progress: progress,
+      releaseDate: releaseDate,
+    );
     final label = '${l.requestsStatusLabel}: $text';
     final ring = state == RequestState.onTheWay;
     final pill = FilledBadge(
@@ -465,6 +474,7 @@ StateFill _stateFill(String state, KitColors colors) {
   final token = switch (state) {
     RequestState.needsAttention || RequestState.declined => colors.danger,
     RequestState.onTheWay => colors.accent,
+    RequestState.upcoming => colors.info,
     RequestState.here => colors.success,
     // Waiting, and a state this app doesn't know yet.
     _ => colors.warning,
@@ -508,6 +518,12 @@ RequestStateLook requestStateLook(
       ink: colors.foreground,
     ),
     RequestState.needsAttention || RequestState.onTheWay => plain,
+    RequestState.upcoming => (
+      fill: colors.info.withValues(alpha: .2),
+      edge: colors.info.withValues(alpha: .55),
+      mark: colors.info,
+      ink: colors.foreground,
+    ),
     RequestState.here || RequestState.declined => (
       fill: null,
       edge: colors.foreground.withValues(alpha: .2),
@@ -526,23 +542,34 @@ RequestStateLook requestStateLook(
 }
 
 /// [state]'s word on its badge, with the share that's in for one on its
-/// way when the server says.
-String requestStateText(String state, AppLocalizations l, {double? progress}) =>
-    switch (state) {
-      RequestState.needsAttention => l.webRequestsStateNeedsAttention,
-      RequestState.onTheWay when progress != null =>
-        l.webRequestsStateOnTheWayPercent(formatPercent(progress, l)),
-      RequestState.onTheWay => l.webRequestsStateOnTheWay,
-      RequestState.here => l.webRequestsStateHere,
-      RequestState.declined => l.webRequestsStateDeclined,
-      _ => l.webRequestsStateWaiting,
-    };
+/// way or the release day for one that's upcoming when the server says.
+String requestStateText(
+  String state,
+  AppLocalizations l, {
+  double? progress,
+  String? releaseDate,
+}) => switch (state) {
+  RequestState.needsAttention => l.webRequestsStateNeedsAttention,
+  RequestState.onTheWay when progress != null =>
+    l.webRequestsStateOnTheWayPercent(formatPercent(progress, l)),
+  RequestState.onTheWay => l.webRequestsStateOnTheWay,
+  RequestState.upcoming => switch (parseDay(releaseDate)) {
+    final day? when isDayAhead(releaseDate) => l.webRequestsStateUpcomingDate(
+      formatShortDay(day, l),
+    ),
+    _ => l.webRequestsStateUpcoming,
+  },
+  RequestState.here => l.webRequestsStateHere,
+  RequestState.declined => l.webRequestsStateDeclined,
+  _ => l.webRequestsStateWaiting,
+};
 
 /// [state]'s mark on its badge, or null for on its way, which shows a
 /// ring of how much is in.
 String? requestStateIcon(String state) => switch (state) {
   RequestState.needsAttention => Lucide.triangleAlert,
   RequestState.onTheWay => null,
+  RequestState.upcoming => Lucide.calendar,
   RequestState.here => Lucide.check,
   RequestState.declined => Lucide.circleSlash,
   _ => Lucide.clock,
@@ -578,8 +605,9 @@ class QueueCard extends ConsumerWidget {
       badge: RequestStateBadge(
         state: state,
         progress: state == RequestState.onTheWay
-            ? item.availability.progress
+            ? (item.season?.progress ?? item.availability.progress)
             : null,
+        releaseDate: requestReleaseDate(state, item.availability, item.season),
         onPressed: showsDetail ? () => _showDetail(context) : null,
       ),
       who: _Askers(item: item),
@@ -904,7 +932,7 @@ Future<void> showRequestMenu(
                     onPressed: giveUp,
                   ),
               ],
-              RequestState.onTheWay => [
+              RequestState.onTheWay || RequestState.upcoming => [
                 if (canDecline)
                   SheetItem(
                     icon: Lucide.circleSlash,
@@ -1000,8 +1028,13 @@ List<_Stop> _stops(AdminRequestItem item, AppLocalizations l) {
               state,
               l,
               progress: state == RequestState.onTheWay
-                  ? item.availability.progress
+                  ? (item.season?.progress ?? item.availability.progress)
                   : null,
+              releaseDate: requestReleaseDate(
+                state,
+                item.availability,
+                item.season,
+              ),
             ),
       details: switch (state) {
         RequestState.needsAttention => [queueError(item, l)],
@@ -1349,6 +1382,7 @@ class OwnRequestCard extends ConsumerWidget {
         progress: item.state == RequestState.onTheWay
             ? availability.progress
             : null,
+        releaseDate: requestReleaseDate(item.state, title, season),
         onPressed: detail,
       ),
       actions: cancels

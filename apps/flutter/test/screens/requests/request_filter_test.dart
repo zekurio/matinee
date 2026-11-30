@@ -101,6 +101,7 @@ Map<String, Object?> _queue(Map<String, Object?> body) {
     'waiting': waiting,
     'needsAttention': <Object>[],
     'onTheWay': <Object>[],
+    'upcoming': <Object>[],
     'done': <Object>[],
     'doneCount': 0,
     'nextCursor': null,

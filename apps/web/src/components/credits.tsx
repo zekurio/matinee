@@ -1,4 +1,4 @@
-import type { Artwork, Credit, CreditKind, Title } from "@matinee/contracts"
+import type { Artwork, Credit, CreditKind } from "@matinee/contracts"
 import { cn } from "@matinee/ui/lib/utils"
 import { Link } from "@tanstack/solid-router"
 import { createMemo, For, Show } from "solid-js"
@@ -37,52 +37,6 @@ function PersonLink(props: { name: string; tmdbId?: string | null }) {
     >
       {props.name}
     </Link>
-  )
-}
-
-export function CrewFacts(props: {
-  title: Pick<Title, "credits" | "studios">
-}) {
-  const groups = createMemo(() =>
-    crewKinds
-      .map((kind) => ({
-        kind,
-        people: props.title.credits
-          .filter((person) => person.kind === kind)
-          .map((person) => ({ name: person.name, tmdbId: person.tmdbId })),
-      }))
-      .filter((group) => group.people.length > 0),
-  )
-  const studios = createMemo(() => props.title.studios.slice(0, 2))
-  return (
-    <Show when={groups().length || studios().length}>
-      <dl class="flex flex-wrap gap-x-6 gap-y-1 text-sm">
-        <For each={groups()} keyed={(group) => group.kind}>
-          {(group) => (
-            <div class="flex min-w-0 gap-2">
-              <dt class="text-muted-foreground shrink-0">
-                {tr(`people.credit.${group().kind}`, {
-                  count: group().people.length,
-                })}
-              </dt>
-              <dd class="text-foreground/85 min-w-0">
-                <CrewNames people={group().people} />
-              </dd>
-            </div>
-          )}
-        </For>
-        <Show when={studios().length}>
-          <div class="flex min-w-0 gap-2">
-            <dt class="text-muted-foreground shrink-0">
-              {tr("people.studio", { count: studios().length })}
-            </dt>
-            <dd class="text-foreground/85">
-              {conjunctionList().format(studios())}
-            </dd>
-          </div>
-        </Show>
-      </dl>
-    </Show>
   )
 }
 
