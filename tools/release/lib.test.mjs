@@ -45,9 +45,9 @@ test("versionCode packs major.minor.patch and rejects invalid versions", () => {
   assert.throws(() => versionCode("v1.0.0"))
 })
 
-test("versionCode matches Gradle and iOS version.sh formulas", () => {
+test("versionCode matches Gradle and Apple version.sh formulas", () => {
   const gradle = readFileSync(
-    join(root, "apps/flutter/android/app/build.gradle.kts"),
+    join(root, "apps/native/settings.gradle.kts"),
     "utf8",
   )
   assert.match(
@@ -55,7 +55,7 @@ test("versionCode matches Gradle and iOS version.sh formulas", () => {
     /major\.toInt\(\) \* 10000 \+ minor\.toInt\(\) \* 100 \+ patch\.toInt\(\)/,
   )
 
-  // Exercise apps/flutter/ios/version.sh against a stub PlistBuddy so the
+  // Exercise apps/native/apple/scripts/version.sh against a stub PlistBuddy so the
   // shell arithmetic is checked on Linux too.
   const dir = mkdtempSync(join(tmpdir(), "matinee-version-test-"))
   try {
@@ -79,7 +79,12 @@ esac
     )
     execFileSync(
       "sh",
-      [join(root, "apps/flutter/ios/version.sh"), "--check", pkg, plist],
+      [
+        join(root, "apps/native/apple/scripts/version.sh"),
+        "--check",
+        pkg,
+        plist,
+      ],
       { env: { ...process.env, PLISTBUDDY: stub } },
     )
   } finally {

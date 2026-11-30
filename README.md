@@ -30,9 +30,9 @@ README with the details.
   transcodes, and serves the web app, so one process is the whole
   install. Hosting it starts there.
 - [The web app](apps/web) is what you get in a browser, built on Solid.
-- [The Flutter app](apps/flutter) runs on Android phones, tablets, and
-  Android TV, iPhone, iPad, and Apple TV, and keeps downloads for watching
-  offline.
+- [The native app](apps/native) runs on Android phones, tablets, and
+  Android TV, iPhone, iPad, and Apple TV, built with Compose Multiplatform,
+  and keeps downloads for watching offline.
 - [Brand](brand) has the logo, the app icons, and the scripts that draw
   them.
 
@@ -40,6 +40,6 @@ To work on Matinee, start with [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 
-MIT, except the Flutter app in `apps/flutter`. It ships GPL builds of
+MIT, except the native app in `apps/native`. It ships GPL builds of
 FFmpeg and mpv, so it's GPL-3.0. See [LICENSE](LICENSE) and
-[apps/flutter/LICENSE](apps/flutter/LICENSE).
+[apps/native/LICENSE](apps/native/LICENSE).

@@ -2,7 +2,7 @@
 
 The wordmark is "matinee" set in Unbounded Bold, lowercase, tracked in a
 little, with its glyphs turned into outlines so nothing needs the font to
-show it. The Flutter app also gets Unbounded Bold's capitals and digits as a
+show it. The native app also gets Unbounded Bold's capitals and digits as a
 font of their own, for the initial on an avatar without a picture. Run it
 through render.sh, which provides fontTools and uharfbuzz, and commit what
 it writes.
@@ -25,7 +25,7 @@ from fontTools.varLib.instancer import instantiateVariableFont
 
 BRAND = Path(__file__).resolve().parent
 WEB = BRAND.parent / "apps" / "web" / "src" / "components"
-FLUTTER = BRAND.parent / "apps" / "flutter"
+NATIVE = BRAND.parent / "apps" / "native"
 
 # Unbounded (SIL OFL 1.1), pinned to a commit of google/fonts. A logo made
 # of its outlines isn't the font software, so the license asks nothing of
@@ -141,7 +141,15 @@ def write_initials() -> None:
     os2.usWinAscent = max(ascent, head.yMax)
     os2.usWinDescent = max(em - ascent, -head.yMin)
 
-    path = FLUTTER / "assets" / "fonts" / "unbounded_initials.ttf"
+    path = (
+        NATIVE
+        / "ui-compose"
+        / "src"
+        / "commonMain"
+        / "composeResources"
+        / "font"
+        / "unbounded_initials.ttf"
+    )
     font.save(path)
     print(f"wrote {path.relative_to(BRAND.parent)}")
 

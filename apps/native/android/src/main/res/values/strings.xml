@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">Matinee</string>
+    <!-- Shown by the background download worker while the UI process may be closed. -->
+    <string name="downloads_channel">Downloads</string>
+    <string name="downloads_state_running">Downloading</string>
+</resources>

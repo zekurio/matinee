@@ -20,8 +20,8 @@ fi
 
 brand="$(cd "$(dirname "$0")" && pwd)"
 web="$brand/../apps/web/public"
-ios="$brand/../apps/flutter/ios/Runner/Assets.xcassets/AppIcon.appiconset"
-tv="$brand/../apps/flutter/tvos/Runner/Assets.xcassets/AppIcon.brandassets"
+ios="$brand/../apps/native/apple/iOS/Assets.xcassets/AppIcon.appiconset"
+tv="$brand/../apps/native/apple/tvOS/Assets.xcassets/AppIcon.brandassets"
 
 python3 "$brand/wordmark.py"
 

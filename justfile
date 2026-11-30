@@ -1,7 +1,7 @@
-# Shortcuts for the repository. `just` lists them. The Flutter app's are
-# under `just flutter`, from apps/flutter/justfile.
+# Shortcuts for the repository. `just` lists them. The native app's are
+# under `just native`, from apps/native/justfile.
 
-mod flutter "apps/flutter"
+mod native "apps/native"
 
 [private]
 default:
@@ -23,13 +23,13 @@ brand:
 check:
     nix flake check
 
-# Generate the Flutter app's API client, themes, icons, logo, and strings again
+# Generate the native app's API client, themes, icons, logo, and strings again
 codegen:
     pnpm codegen
 
 # Check the repository's shell scripts with shellcheck
 lint-sh:
-    shellcheck nix/dev-postgres.sh brand/render.sh apps/flutter/ios/version.sh apps/flutter/tvos/scripts/fetch_engine.sh apps/flutter/tvos/scripts/build.sh
+    shellcheck nix/dev-postgres.sh brand/render.sh apps/native/apple/scripts/version.sh apps/native/apple/scripts/build-framework.sh apps/native/apple/scripts/copy-resources.sh
 
 # Set pnpmDepsHash in nix/package.nix after pnpm-lock.yaml changes
 update-pnpm-hash:

@@ -5,7 +5,7 @@ README.md introduces the project, and CONTRIBUTING.md sets up the dev
 shell. Each app's README has the rest: `apps/server/README.md` for
 hosting, NixOS included, configuration, auth, and how the server behaves,
 `apps/web/README.md` for the web app and its translations, and
-`apps/flutter/README.md` for the app for phones, tablets, and TVs.
+`apps/native/README.md` for the app for phones, tablets, and TVs.
 
 ## Repository map
 
@@ -22,7 +22,7 @@ hosting, NixOS included, configuration, auth, and how the server behaves,
 - `packages/db`: Drizzle schema (`src/schema/`, one file per domain) and migrations.
 - `packages/ui`: `globals.css` with the theme tokens, and the
   framework-free helpers in `src/lib` (themes, colors, `cn`, `uiText`)
-  that the web app and the Flutter generators read.
+  that the web app and the native generators read.
 - `apps/server`: Hono app (`src/app.ts`), RPC procedures (`src/rpc`), auth
   (`src/auth`), scanner and title grouping (`src/library`), metadata
   providers and refresh (`src/metadata`), streaming and artwork (`src/media`),
@@ -37,18 +37,18 @@ hosting, NixOS included, configuration, auth, and how the server behaves,
 - `brand/`: the logo, the wordmark, and the app icons, with the
   scripts that draw the wordmark and render their PNGs, the web app's
   favicon, and `apps/web/src/components/logo.gen.ts`. See `brand/README.md`.
-- `apps/flutter`: the app for phones, tablets, and TVs, one Flutter
-  codebase with each platform's player behind the Flutter view. It ships
-  for Android, Android tablets, and Android TV. Its iPhone and iPad side,
-  `ios/Runner`, compiles in CI and has run on simulators, but not yet on
-  a device. Its Apple TV side, `tvos/`, builds on Plezy's tvOS engine and
-  shares `ios/Runner`'s player. CI compiles it, and nobody has run it
-  yet. Generated files (`lib/api`, theme presets, Lucide icons, logo, and
-  shared strings) regenerate through `pnpm codegen` and verify through
-  `pnpm codegen:check`. Screens build from `lib/kit`, its port of the web
-  app's kit; only the kit and `lib/app.dart` import Material or Cupertino,
-  and `test/kit_boundary_test.dart` holds that. Strings live in ARB files
-  in `lib/l10n`. See `apps/flutter/AGENTS.md` and `apps/flutter/README.md`.
+- `apps/native`: the app for phones, tablets, and TVs, one Kotlin
+  Multiplatform and Compose Multiplatform codebase with each platform's
+  player behind the Compose view. It builds for Android, Android tablets,
+  and Android TV (`android/`), and for iPhone, iPad, and Apple TV (`apple/`,
+  using `dev.sajidali.compose-tvos` on tvOS and `MPVKit` on both).
+  Generated Kotlin files (`shared/.../api/`, theme presets, Lucide icons,
+  logo, and shared strings) regenerate through `pnpm codegen` and verify
+  through `pnpm codegen:check`. Screens build from `ui/kit` and `ui/tv`;
+  nothing in `:ui-compose` imports Material or Material3, and
+  `KitBoundaryTest` holds that. Strings live in `apps/native/shared/i18n/`
+  and generate into `AppStrings.g.kt`. See `apps/native/AGENTS.md` and
+  `apps/native/README.md`.
 - `tools/`: repository tooling, scripts, and custom lint rules. See
   `tools/README.md` for the full command-to-script table:
   - `tools/lib.mjs`: shared zero-dependency Node helpers.
@@ -61,7 +61,7 @@ hosting, NixOS included, configuration, auth, and how the server behaves,
   - `tools/release/`: scripts behind `just tag` and
     `.github/workflows/release.yml`, on Node's own modules only.
 - `nix/`: the flake's package (`package.nix`), dev shells (`dev-shell.nix`,
-  `flutter.nix`, `dev-postgres.sh`), source filter (`source.nix`), and
+  `native.nix`, `dev-postgres.sh`), source filter (`source.nix`), and
   NixOS module (`module.nix`), with tests in `nix/tests`. A server variable
   the module should set for people gets a typed option there; any other
   goes through the module's `settings`, and a secret through `secrets`.
@@ -98,8 +98,8 @@ hosting, NixOS included, configuration, auth, and how the server behaves,
   - Tooling tests live beside the scripts (`tools/**/*.test.mjs`, run by
     `pnpm test:tools`), covering CI path matching, release/version math,
     and the `matinee/*` oxlint plugin.
-  - Flutter tests run via `just flutter check` and Android JVM tests via
-    `just flutter android-test`.
+  - Native shared, Compose UI, and Android JVM tests run via `just native check`
+    (or `just native test` and `just native android-test`).
   - Nix module evaluation and end-to-end VM boot tests live in `nix/tests/`
     and run via `nix flake check`.
   - The web app has no automated tests yet; check changed flows by hand in
@@ -120,13 +120,12 @@ hosting, NixOS included, configuration, auth, and how the server behaves,
 - Keep minor and patch under 100. The Android version code is
   `major * 10000 + minor * 100 + patch`, 9 for 0.0.9 and 10203 for
   1.2.3, and every APK of a release has it, the universal one and each
-  ABI's alike, so they update each other. Flutter's split builds would
-  add 1000, 2000, or 4000 for armeabi-v7a, arm64-v8a, or x86_64;
-  `force-version-code-ignoring-abi` in
-  `apps/flutter/android/gradle.properties` turns that off.
+  ABI's alike, so they update each other. `apps/native/settings.gradle.kts`
+  computes it once from the root `package.json`, and `apps/native/android/build.gradle.kts`
+  keeps the same version code for universal and per-ABI split builds.
 - The tag runs `.github/workflows/release.yml`: it checks the tag against
   `package.json`, runs `nix flake check`, pushes to Cachix, runs the
-  Flutter app's JVM tests, and builds and signs the APKs with
+  native app's tests (`just native check`), and builds and signs the APKs with
   `tools/release/apk.mjs`. That checks each one's application id
   (`io.github.zekurio.matinee`), version code, and signer, and the
   workflow drafts a GitHub release with one APK per ABI (arm64-v8a,
@@ -141,18 +140,18 @@ hosting, NixOS included, configuration, auth, and how the server behaves,
 ## Clients
 
 - There are two clients, and each owns its screens. The web app is for a
-  browser, at desktop and phone width. The Flutter app is for phones,
-  tablets, and TVs. Neither is the other's reference, and a UI change to
-  one doesn't have to be ported to the other.
+  browser, at desktop and phone width. The native app (`apps/native`) is
+  for phones, tablets, and TVs. Neither is the other's reference, and a UI
+  change to one doesn't have to be ported to the other.
 - What they must agree on comes from one place. What the server knows
   comes through the contract (see Boundaries). The theme, icons, logo,
-  and shared words are generated into the Flutter app, and `pnpm verify`
+  and shared words are generated into the native app, and `pnpm verify`
   checks them.
 - When both clients would work the same thing out, like a chart's scale
   or a label, move it to the server so they only draw it.
 - A feature both clients should have lands in both in the same branch, or
   the PR description says which one it left out.
-- The TV UI is the Flutter app's alone. The Samsung TV app, an older
+- The TV UI is the native app's alone. The Samsung TV app, an older
   port of it in Solid, lives in its own repository, `matinee-tizen`, with
   a copy of the contract, and isn't kept in step. The server still
   answers CORS for its `Origin: file://` and knows the `tizen` platform.
@@ -186,8 +185,8 @@ hosting, NixOS included, configuration, auth, and how the server behaves,
   `perLocale` from `@/i18n` for a new `Intl` formatter, never a hardcoded
   locale. When you change a user-facing message in the server or a
   contract schema, change its copy in `locales/en/server.ts` or
-  `validation.ts` too, and its translations. Run `pnpm strings:dart` after
-  editing these catalogs to update the Flutter app.
+  `validation.ts` too, and its translations. Run `pnpm strings:kotlin` after
+  editing these catalogs to update the native app.
 
 ## Background work
 
@@ -239,8 +238,8 @@ hosting, NixOS included, configuration, auth, and how the server behaves,
   `@matinee/contracts` reads the lists it offers, like the qualities and
   the skip steps, from `playback.options` and doesn't retype them. The one
   exception is a download playing offline, which picks its tracks in the
-  Flutter app's `lib/downloads/download_tracks.dart` because there's no
-  server to ask.
+  native app's `apps/native/shared/.../downloads/DownloadTracks.kt` because
+  there's no server to ask.
 - A procedure behind a sign-in names the permission it takes in the
   contract, as the second argument of `get`, `post`, and the rest, from
   `PERMISSIONS` in `packages/contracts/src/permissions.ts`. `authed` in

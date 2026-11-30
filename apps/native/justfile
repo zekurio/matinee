@@ -1,0 +1,56 @@
+# Tasks for the native Compose Multiplatform app (Android, Android TV, iOS,
+# iPadOS, tvOS). Run `just` in this folder for the list, or `just native <recipe>`
+# from the repository root.
+
+set shell := ["bash", "-euo", "pipefail", "-c"]
+
+in_shell := env("MATINEE_NATIVE_SHELL", "")
+gradle := if in_shell != "" { "./gradlew" } else { "nix develop ../..#native -c ./gradlew" }
+adb := `command -v adb >/dev/null && echo adb || echo nix develop ../..#native -c adb`
+
+app := "io.github.zekurio.matinee"
+debug_apk := "android/build/outputs/apk/debug/android-debug.apk"
+
+[private]
+default:
+    @just --list --unsorted
+
+# Build the debug Android APK
+build *args:
+    {{ gradle }} :android:assembleDebug --console=plain {{ args }}
+
+# Build and install the debug APK on the connected Android device or emulator
+install *args: (build args)
+    {{ adb }} install -r {{ debug_apk }}
+
+# Install and launch the debug Android app
+run: install
+    {{ adb }} shell am start -n {{ app }}.debug/{{ app }}.MainActivity
+
+# Run shared core and Compose UI tests on JVM
+test *args:
+    {{ gradle }} :shared:jvmTest :ui-compose:jvmTest --console=plain {{ args }}
+
+# Run the Android JVM unit tests (downloads, Watch Next, MP4 fragment index)
+android-test *args:
+    {{ gradle }} :android:testDebugUnitTest --console=plain {{ args }}
+
+# Run all local checks: shared tests, Compose UI tests, and Android unit tests
+check:
+    {{ gradle }} :shared:jvmTest :ui-compose:jvmTest :android:testDebugUnitTest --console=plain
+
+# Generate the Xcode project for iOS, iPadOS, and tvOS (macOS with xcodegen)
+apple-project:
+    cd apple && xcodegen generate
+
+# Let an Android device or emulator reach the local dev server
+reverse port="5173":
+    {{ adb }} reverse tcp:{{ port }} tcp:{{ port }}
+
+# Follow logcat for the running debug Android app
+logcat:
+    {{ adb }} logcat --pid="$({{ adb }} shell pidof -s {{ app }}.debug)"
+
+# Regenerate the Kotlin API client, theme presets, icons, logo, and strings
+codegen:
+    cd ../.. && pnpm codegen

@@ -1,8 +1,8 @@
 /*
- * Reads the server's OpenAPI document for the Flutter app's generated
+ * Reads the server's OpenAPI document for the native app's generated
  * client: a declaration for each schema that needs a class or constants,
  * and an endpoint for each operation, with the types of its arguments and
- * its output. dart-client.ts writes them as Dart.
+ * its output. kotlin-client.ts writes them as Kotlin.
  *
  * A schema it can't map fails the run instead of turning into untyped
  * JSON, so a new shape in the contract gets a deliberate form.

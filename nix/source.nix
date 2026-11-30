@@ -1,5 +1,5 @@
 # Only what fetching the pnpm dependencies and building @matinee/server and
-# @matinee/web read, so a change to the Flutter app, docs, tests, or CI
+# @matinee/web read, so a change to the native app, docs, tests, or CI
 # scripts doesn't rebuild the package or miss the binary cache.
 {
   lib,
@@ -42,7 +42,7 @@ let
       file: file.hasExt "md" || lib.hasSuffix ".test.ts" file.name || lib.hasSuffix ".test.mjs" file.name
     ) root)
     (fileset.maybeMissing (root + "/packages/db/src/smoke.ts"))
-    # The Dart API generator, run by `pnpm api:dart`, not the build.
+    # The Kotlin API generator, run by `pnpm api:kotlin`, not the build.
     (root + "/apps/server/scripts")
   ];
 in

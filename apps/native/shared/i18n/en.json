@@ -1,0 +1,2861 @@
+{
+  "a11yPlayerCloseMenu": "Close menu",
+  "a11yPlayerHideControls": "Hide controls",
+  "a11yPlayerPosition": "{p1} of {p2}",
+  "@a11yPlayerPosition": {
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      },
+      "p2": {
+        "type": "String"
+      }
+    }
+  },
+  "a11yPlayerSeek": "Playback position",
+  "a11yPlayerShowControls": "Show controls",
+  "a11yPlayerVideo": "Video",
+  "aboutDevice": "Device",
+  "aboutLicenses": "Licenses",
+  "aboutLicensesFailed": "Couldn't load the licenses",
+  "aboutLicensesCount": "{count, plural, one{{count} license} other{{count} licenses}}",
+  "@aboutLicensesCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "aboutLicensesGpl": "GNU General Public License, version 3",
+  "aboutLicensesPackages": "Open source libraries",
+  "aboutLicensesProject": "This app",
+  "aboutTitle": "About",
+  "aboutVersion": "Version",
+  "accountApiTokensAllPermissions": "All permissions",
+  "accountApiTokensAllPermissionsHint": "Everything you can do in Matinee, including changing this account and its tokens.",
+  "accountApiTokensCopied": "Copied",
+  "accountApiTokensCopy": "Copy",
+  "accountApiTokensCreate": "Create token",
+  "accountApiTokensCreateDescription": "Name it after what will use it, and give it only what that needs.",
+  "accountApiTokensCreateTitle": "Create an API token",
+  "accountApiTokensCreated": "Created {p1}",
+  "@accountApiTokensCreated": {
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "accountApiTokensDone": "Done",
+  "accountApiTokensEditDescription": "The token keeps its secret. Changes apply from its next request.",
+  "accountApiTokensEditNamed": "Change {p1}",
+  "@accountApiTokensEditNamed": {
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "accountApiTokensEditTitle": "Change {p1}",
+  "@accountApiTokensEditTitle": {
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "accountApiTokensEmpty": "No API tokens yet.",
+  "accountApiTokensLoadFailed": "Couldn't load your API tokens",
+  "accountApiTokensName": "Name",
+  "accountApiTokensNamePlaceholder": "Home automation",
+  "accountApiTokensNeverUsed": "Never used",
+  "accountApiTokensNoMatch": "No permission matches",
+  "accountApiTokensPermissionCount": "{count, plural, one{{count} permission} other{{count} permissions}}",
+  "@accountApiTokensPermissionCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "accountApiTokensPermissions": "What it may do",
+  "accountApiTokensRevoke": "Revoke",
+  "accountApiTokensRevokeDescription": "The service using it stops working with Matinee until you give it a new token.",
+  "accountApiTokensRevokeFailed": "Couldn't revoke the API token",
+  "accountApiTokensRevokeNamed": "Revoke {p1}",
+  "@accountApiTokensRevokeNamed": {
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "accountApiTokensRevokeTitle": "Revoke {p1}?",
+  "@accountApiTokensRevokeTitle": {
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "accountApiTokensRevoked": "Revoked {p1}",
+  "@accountApiTokensRevoked": {
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "accountApiTokensSave": "Save",
+  "accountApiTokensSearch": "Search permissions",
+  "accountApiTokensSecretDescription": "This is the only time Matinee shows it. Keep it where the service keeps secrets.",
+  "accountApiTokensSecretLabel": "API token",
+  "accountApiTokensSecretTitle": "Copy the token for {p1}",
+  "@accountApiTokensSecretTitle": {
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "accountApiTokensTitle": "API tokens",
+  "accountApiTokensUsed": "Used {p1}",
+  "@accountApiTokensUsed": {
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "accountDeviceApp": "{p1} app",
+  "@accountDeviceApp": {
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "accountDeviceBrowser": "Browser",
+  "accountDisplayNameLabel": "Display name",
+  "accountDisplayNameSave": "Save",
+  "accountDisplayNameSaveFailed": "Couldn't save your name",
+  "accountOidcFailed": "Couldn't load your linked account",
+  "accountOidcLink": "Link {p1}",
+  "@accountOidcLink": {
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "accountOidcLinkInBrowser": "Linking opens Account settings in your browser.",
+  "accountOidcLinked": "Linked {p1}",
+  "@accountOidcLinked": {
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "accountOidcNone": "No {p1} account linked.",
+  "@accountOidcNone": {
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "accountOidcStale": "Linked to an earlier {p1} setup, so it can't sign you in. Link it again.",
+  "@accountOidcStale": {
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "accountOidcUnlink": "Unlink",
+  "accountOidcUnlinkFailed": "Couldn't unlink {p1}",
+  "@accountOidcUnlinkFailed": {
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "accountOidcUnlinked": "Unlinked {p1}",
+  "@accountOidcUnlinked": {
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "accountPasskeysAdd": "Add passkey",
+  "accountPasskeysAddInBrowser": "Adding a passkey opens Account settings in your browser.",
+  "accountPasskeysAdded": "Added {p1}",
+  "@accountPasskeysAdded": {
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "accountPasskeysEmpty": "No passkeys yet.",
+  "accountPasskeysFailed": "Couldn't load your passkeys",
+  "accountPasskeysRemove": "Remove passkey",
+  "accountPasskeysRemoveDescription": "You won't be able to sign in with it again.",
+  "accountPasskeysRemoveFailed": "Couldn't remove passkey",
+  "accountPasskeysRemoveNamed": "Remove {p1}",
+  "@accountPasskeysRemoveNamed": {
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "accountPasskeysRemoveTitle": "Remove {p1}?",
+  "@accountPasskeysRemoveTitle": {
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "accountPasskeysRemoveTitleUnnamed": "Remove this passkey?",
+  "accountPasskeysRemoved": "Removed passkey",
+  "accountPasskeysSynced": "Synced",
+  "accountPasskeysTitle": "Passkeys",
+  "accountPasskeysUnnamed": "Passkey",
+  "accountPasskeysUsed": "Used {p1}",
+  "@accountPasskeysUsed": {
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "accountPictureChange": "Change picture",
+  "accountPictureChangeFailed": "Couldn't change your picture",
+  "accountPictureRemove": "Remove picture",
+  "accountPictureTooBig": "Pick an image under 10 MB.",
+  "accountPictureUnreadable": "Couldn't read that image. Try another file.",
+  "accountPictureUpload": "Upload picture",
+  "accountPictureWrongType": "Pick a JPEG, PNG, or WebP image.",
+  "accountProfileTitle": "Profile",
+  "accountSessionsActive": "Active {p1}",
+  "@accountSessionsActive": {
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "accountSessionsActiveLastHour": "Active in the last hour",
+  "accountSessionsActiveNow": "Active now",
+  "accountSessionsFailed": "Couldn't load your sessions",
+  "accountSessionsLoadFailed": "Couldn't load your sessions. {p1}",
+  "@accountSessionsLoadFailed": {
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "accountSessionsSignOut": "Sign out",
+  "accountSessionsSignOutDescription": "It has to sign in again to use Matinee.",
+  "accountSessionsSignOutFailed": "Couldn't sign out that session",
+  "accountSessionsSignOutNamed": "Sign out {p1}",
+  "@accountSessionsSignOutNamed": {
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "accountSessionsSignOutTitle": "Sign out {p1}?",
+  "@accountSessionsSignOutTitle": {
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "accountSessionsSignedIn": "Signed in {p1}",
+  "@accountSessionsSignedIn": {
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "accountSessionsSignedOut": "Signed out {p1}",
+  "@accountSessionsSignedOut": {
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "accountSessionsThisDevice": "This device",
+  "accountSessionsSignOutOthers": "Sign out other sessions",
+  "accountSessionsSignOutOthersConfirm": "Sign out others",
+  "accountSessionsSignOutOthersDescription": "Every browser and app but this one has to sign in again.",
+  "accountSessionsSignOutOthersFailed": "Couldn't sign out the other sessions",
+  "accountSessionsSignOutOthersTitle": "Sign out every other session?",
+  "accountSessionsSignedOutCount": "{count, plural, one{Signed out {count} session} other{Signed out {count} sessions}}",
+  "@accountSessionsSignedOutCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "accountSessionsTitle": "Sessions",
+  "accountSharingFailed": "Couldn't change what your profile shows",
+  "accountSharingFavorites": "Show my favorites",
+  "accountSharingStats": "Show my statistics",
+  "accountSharingTitle": "Who can see my profile",
+  "actionsEpisodeDetails": "Episode details",
+  "actionsGoToShow": "Go to {p1}",
+  "@actionsGoToShow": {
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "actionsPlayFromStart": "Play from the start",
+  "adminAccessAllowed": "Allowed",
+  "adminAccessBitrate": "Bit rate limit",
+  "adminAccessBitrateNone": "No bit rate limit",
+  "adminAccessBitrateUpTo": "Up to {p1} Mbps",
+  "@adminAccessBitrateUpTo": {
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "adminAccessClaimsNever": "No claims read from {p1} yet. They're read at the next sign-in.",
+  "@adminAccessClaimsNever": {
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "adminAccessClaimsSynced": "Last read groups and claims from {p1} {p2}.",
+  "@adminAccessClaimsSynced": {
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      },
+      "p2": {
+        "type": "String"
+      }
+    }
+  },
+  "adminAccessDownloads": "Downloads",
+  "adminAccessEveryone": "Everyone",
+  "adminAccessEveryoneHint": "Every account is in it.",
+  "adminAccessFromGroups": "From groups",
+  "adminAccessFromGroupsValue": "From groups ({p1})",
+  "@adminAccessFromGroupsValue": {
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "adminAccessGets": "What {p1} gets",
+  "@adminAccessGets": {
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "adminAccessGetsAfterSave": "Save to see what your changes give.",
+  "adminAccessGone": "This account was deleted, or it's an admin now, and an admin has no limits.",
+  "adminAccessGoneTitle": "Account not found",
+  "adminAccessGroupFollows": "Also holds the accounts {p1} lists in {p2}.",
+  "@adminAccessGroupFollows": {
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      },
+      "p2": {
+        "type": "String"
+      }
+    }
+  },
+  "adminAccessGroupFromProvider": "The groups claim from {p1} put this account here. Only {p1} can take it out, at the next sign-in.",
+  "@adminAccessGroupFromProvider": {
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "adminAccessGroups": "Groups",
+  "adminAccessLibraries": "Libraries",
+  "adminAccessLibrariesAll": "All libraries",
+  "adminAccessLibrariesCount": "{count, plural, one{{count} library} other{{count} libraries}}",
+  "@adminAccessLibrariesCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "adminAccessLibrariesNone": "No libraries",
+  "adminAccessLibrariesPicked": "Picked libraries",
+  "adminAccessNoGroups": "There are no other groups yet. Make one in Settings, under Access.",
+  "adminAccessNotAllowed": "Not allowed",
+  "adminAccessOverride": "Set on this account",
+  "adminAccessOverrideFromProvider": "The policy claim from {p1} sets these at each sign-in. A change here lasts only until {p2} signs in again.",
+  "@adminAccessOverrideFromProvider": {
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      },
+      "p2": {
+        "type": "String"
+      }
+    }
+  },
+  "adminAccessPermissionsAll": "Every permission",
+  "adminAccessRequestLimit": "Limit",
+  "adminAccessRequestLimitDaysField": "Days",
+  "adminAccessRequestLimitNone": "No limit",
+  "adminAccessRequestLimitPeriod": "{count, plural, =1{a day} other{every {count} days}}",
+  "@adminAccessRequestLimitPeriod": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "adminAccessRequestLimitRate": "{p1} {p2}",
+  "@adminAccessRequestLimitRate": {
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      },
+      "p2": {
+        "type": "String"
+      }
+    }
+  },
+  "adminAccessRequestLimitSome": "Limited",
+  "adminAccessRequestLimitTitles": "{count, plural, one{{count} title} other{{count} titles}}",
+  "@adminAccessRequestLimitTitles": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "adminAccessRequestLimitTitlesField": "Titles",
+  "adminAccessRequests": "Requests",
+  "adminAccessRequestsAdd": "Add right away",
+  "adminAccessRequestsAsk": "Needs approval",
+  "adminAccessRequestsLimited": "{p1}, {p2}",
+  "@adminAccessRequestsLimited": {
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      },
+      "p2": {
+        "type": "String"
+      }
+    }
+  },
+  "adminAccessRequestsOff": "Off",
+  "adminAccessStreams": "Simultaneous streams",
+  "adminAccessStreamsCount": "{count, plural, one{{count} device at once} other{{count} devices at once}}",
+  "@adminAccessStreamsCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "adminAccessStreamsNone": "Any number of devices",
+  "adminAccessTheProvider": "the sign-in provider",
+  "adminAccessTitle": "Access for {p1}",
+  "@adminAccessTitle": {
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "adminAccessTranscode": "Video encoding",
+  "adminEnterNumber": "Enter a number.",
+  "adminGroupDeleteFailed": "Couldn't delete {p1}",
+  "@adminGroupDeleteFailed": {
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "adminInviteExpiryDays": "{count, plural, one{{count} day} other{{count} days}}",
+  "@adminInviteExpiryDays": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "adminInviteRevokeConfirm": "Revoke",
+  "adminInviteRevokeDescription": "Nobody can sign up with this link any more.",
+  "adminJobsClearDescription": "The jobs that haven't started are dropped. A running one finishes, and a task or a scan queues them again when it next runs.",
+  "adminJobsClearTitle": "Clear the jobs waiting in {p1}?",
+  "@adminJobsClearTitle": {
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "adminLoadFailed": "Couldn't load these settings",
+  "adminLoading": "Loading…",
+  "adminTimeDaysAgo": "{count, plural, =1{yesterday} one{{count} day ago} other{{count} days ago}}",
+  "@adminTimeDaysAgo": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "adminTimeHoursAgo": "{count, plural, one{{count} hour ago} other{{count} hours ago}}",
+  "@adminTimeHoursAgo": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "adminTimeInDays": "{count, plural, =1{tomorrow} one{in {count} day} other{in {count} days}}",
+  "@adminTimeInDays": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "adminTimeInHours": "{count, plural, one{in {count} hour} other{in {count} hours}}",
+  "@adminTimeInHours": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "adminTimeInMinutes": "{count, plural, one{in {count} minute} other{in {count} minutes}}",
+  "@adminTimeInMinutes": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "adminTimeMinutesAgo": "{count, plural, one{{count} minute ago} other{{count} minutes ago}}",
+  "@adminTimeMinutesAgo": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "adminTimeNow": "just now",
+  "adminTimeSoon": "soon",
+  "appName": "Matinee",
+  "appearanceLanguageAuto": "Same as this device ({p1})",
+  "@appearanceLanguageAuto": {
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "appearanceMaterialYou": "Material You",
+  "appearanceMaterialYouHint": "Colors from your wallpaper",
+  "askedLoadFailed": "Couldn't load your requests",
+  "brandingPresets": "Suggested accents",
+  "playbackAudioRemember": "Remember audio picks",
+  "playbackShowsTitle": "Shows",
+  "playbackSubtitlesRememberPicks": "Remember subtitle picks",
+  "profileEdit": "Edit profile",
+  "profileShare": "Share",
+  "profileShareTitle": "{p1} on Matinee",
+  "@profileShareTitle": {
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "saveBarSave": "Save",
+  "browseClearFilters": "Clear filters",
+  "browseCloseFilters": "Close filters",
+  "browseContinueWatching": "Continue watching",
+  "browseEmptyShelf": "Nothing here yet.",
+  "browseFiltersFailed": "Couldn't load the filters",
+  "browseFiltersOn": "{count, plural, one{Filters, {count} on} other{Filters, {count} on}}",
+  "@browseFiltersOn": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "browseFindLanguage": "Find a language",
+  "browseFindGenre": "Find a genre",
+  "browseGenre": "Genre",
+  "browseGenreEmpty": "Nothing in this genre",
+  "browseHomeNoLibraries": "No libraries yet",
+  "browseHomeNoLibrariesAdmin": "Add a folder of videos on this server to start watching.",
+  "browseHomeNothingYet": "Nothing to watch yet",
+  "browseHomeNothingYetDescription": "There's nothing your account can open yet. Ask whoever runs this server to give you access.",
+  "browseHomeScanning": "Scanning…",
+  "browseHomeWelcome": "Welcome, {name}",
+  "@browseHomeWelcome": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "browseKindAll": "All",
+  "browseKindMovie": "Movies",
+  "browseKindShow": "Shows",
+  "browseLibrary": "Library",
+  "browseLibraryAll": "All libraries",
+  "browseNextUp": "Next up",
+  "browseNoFilterMatch": "Nothing here matches these filters",
+  "browseNoGenreMatch": "No genre by that name",
+  "browseRecentlyAdded": "Recently added in {p1}",
+  "@browseRecentlyAdded": {
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "browseSortCurrent": "Sort: {p1}",
+  "@browseSortCurrent": {
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "browseStudio": "Studio",
+  "browseStudioEmpty": "Nothing from this studio",
+  "browseTitleCount": "{count, plural, one{{count} title} other{{count} titles}}",
+  "@browseTitleCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "catalogSearchFailed": "Couldn't search the catalog",
+  "commonAnd": "and",
+  "commonBack": "Back",
+  "commonBackHome": "Back to Home",
+  "commonCancel": "Cancel",
+  "commonRemove": "Remove",
+  "commonRetry": "Try again",
+  "commonSeeAll": "See all",
+  "connectButton": "Connect",
+  "connectChangeServer": "Change server",
+  "connectConnecting": "Connecting to {p1}…",
+  "@connectConnecting": {
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "connectDescription": "Enter the address you open Matinee at in a browser.",
+  "connectEmpty": "Enter the address of your Matinee server.",
+  "connectFailed": "Couldn't reach {p1}.",
+  "@connectFailed": {
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "connectLocalNetwork": "If the server is on your local network, allow Matinee to find and connect to local devices in the app's settings.",
+  "connectNotMatinee": "{p1} doesn't look like a Matinee server.",
+  "@connectNotMatinee": {
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "connectPlaceholder": "media.example.com",
+  "connectTitle": "Connect to your server",
+  "diagnosticsClear": "Clear report",
+  "diagnosticsClose": "Close",
+  "diagnosticsCopied": "Report copied",
+  "diagnosticsCopy": "Copy report",
+  "diagnosticsEmpty": "Nothing played since the app started. Play the video that has trouble, then come back here.",
+  "diagnosticsLatest": "Latest playback",
+  "diagnosticsModeDirect": "file as it is",
+  "diagnosticsModeHls": "encode",
+  "diagnosticsModeLocal": "download",
+  "diagnosticsModeStream": "stream",
+  "diagnosticsShow": "Show report",
+  "diagnosticsStatusClosed": "Closed before playing ({p1})",
+  "@diagnosticsStatusClosed": {
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "diagnosticsStatusFailed": "Failed ({p1})",
+  "@diagnosticsStatusFailed": {
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "diagnosticsStatusLoading": "Loading ({p1})",
+  "@diagnosticsStatusLoading": {
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "diagnosticsStatusPlaying": "Played ({p1})",
+  "@diagnosticsStatusPlaying": {
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "diagnosticsStatusReplaced": "Switched ({p1})",
+  "@diagnosticsStatusReplaced": {
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "diagnosticsTitle": "Playback report",
+  "discoverFailed": "Couldn't load Discover",
+  "downloadsAbout": "About {p1}",
+  "@downloadsAbout": {
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "downloadsAction": "Download",
+  "downloadsAllEmpty": "There are no files to download.",
+  "downloadsAllFailed": "{count, plural, one{Couldn't download {count} file} other{Couldn't download {count} files}}",
+  "@downloadsAllFailed": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "downloadsAllFiles": "{count, plural, one{{count} file} other{{count} files}}",
+  "@downloadsAllFiles": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "downloadsAllHave": "{count, plural, one{{count} already downloaded} other{{count} already downloaded}}",
+  "@downloadsAllHave": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "downloadsAllStarted": "{count, plural, one{Downloading {count} file} other{Downloading {count} files}}",
+  "@downloadsAllStarted": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "downloadsAudioNone": "Pick at least one audio track.",
+  "downloadsAudioTitle": "Audio tracks",
+  "downloadsChoiceDevice": "Full quality",
+  "downloadsChoiceOriginal": "Original",
+  "downloadsChoicePreset": "{p1}p, {p2} Mbps",
+  "@downloadsChoicePreset": {
+    "placeholders": {
+      "p1": {
+        "type": "int"
+      },
+      "p2": {
+        "type": "String"
+      }
+    }
+  },
+  "downloadsChoiceUnavailable": "The server can't make this version",
+  "downloadsCodec": "Codec",
+  "downloadsCodecKept": "{p1}, unchanged",
+  "@downloadsCodecKept": {
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "downloadsCodecNote": "Used when a download's video is converted. Playback has its own codec for transcoding.",
+  "downloadsComing": "Downloading",
+  "downloadsDefaultSubtitles": "Subtitles",
+  "downloadsDefaultTitle": "Quality",
+  "downloadsDefaults": "Defaults",
+  "downloadsDone": "On this device",
+  "downloadsEmpty": "Nothing downloaded yet",
+  "downloadsEmptyHint": "Download a movie or episode from its menu to watch it offline.",
+  "downloadsEpisodesDone": "{done} of {count, plural, one{{count} episode} other{{count} episodes}}",
+  "@downloadsEpisodesDone": {
+    "placeholders": {
+      "done": {
+        "type": "int"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "downloadsErrorBrokeOff": "Connection lost",
+  "downloadsErrorForbidden": "Your account can't download",
+  "downloadsErrorUnreachable": "Server not reachable",
+  "downloadsFailed": "Couldn't get this file's tracks",
+  "downloadsFilesFailed": "Couldn't list the files",
+  "downloadsOf": "{p1} of {p2}",
+  "@downloadsOf": {
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      },
+      "p2": {
+        "type": "String"
+      }
+    }
+  },
+  "downloadsOffDescription": "Your account can't download. Ask whoever runs this server if you need to.",
+  "downloadsOffTitle": "Downloads are off",
+  "downloadsOffline": "Offline",
+  "downloadsOriginalMayNotPlay": "May not play on this device",
+  "downloadsPause": "Pause",
+  "downloadsPauseAll": "Pause all",
+  "downloadsRemove": "Remove download",
+  "downloadsRemoveAll": "Remove all downloads",
+  "downloadsRemoveAllBody": "This deletes {p1} from this device.",
+  "@downloadsRemoveAllBody": {
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "downloadsRemoveAllConfirm": "Remove all downloads?",
+  "downloadsRemoveNamed": "Remove downloads of {p1}",
+  "@downloadsRemoveNamed": {
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "downloadsRemoveNamedConfirm": "Remove the downloads of {p1}?",
+  "@downloadsRemoveNamedConfirm": {
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "downloadsResume": "Resume",
+  "downloadsResumeAll": "Resume all",
+  "downloadsRetry": "Try again now",
+  "downloadsRetryAll": "Try all again",
+  "downloadsSheetTitleNamed": "Download {p1}",
+  "@downloadsSheetTitleNamed": {
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "downloadsSpaceBody": "This needs about {needed}, and {free} is free on this device.",
+  "@downloadsSpaceBody": {
+    "placeholders": {
+      "needed": {
+        "type": "String"
+      },
+      "free": {
+        "type": "String"
+      }
+    }
+  },
+  "downloadsSpaceGo": "Download anyway",
+  "downloadsSpaceTitle": "Not enough space",
+  "downloadsStart": "Download",
+  "downloadsStateFailed": "Stopped · {p1}",
+  "@downloadsStateFailed": {
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "downloadsStatePaused": "Paused",
+  "downloadsStateWaiting": "Waiting",
+  "downloadsStateWaitingUnmetered": "Waiting for Wi-Fi",
+  "downloadsStorage": "Storage",
+  "downloadsStorageValue": "{p1} used · {p2} free",
+  "@downloadsStorageValue": {
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      },
+      "p2": {
+        "type": "String"
+      }
+    }
+  },
+  "downloadsSubtitlesAll": "All",
+  "downloadsSubtitlesNone": "None",
+  "downloadsSubtitlesTitle": "Subtitles",
+  "downloadsSubtitlesUsed": "Languages you use",
+  "downloadsTitle": "Downloads",
+  "downloadsUnmetered": "Download on Wi-Fi only",
+  "downloadsWatchOffline": "Watch downloads",
+  "errorConnectionLost": "The connection dropped.",
+  "errorServer": "The server couldn't do that. Try again in a moment.",
+  "errorUnreachable": "The server isn't answering.",
+  "errorUnreadable": "The app couldn't read the server's answer.",
+  "favoritesEmpty": "No favorites yet",
+  "favoritesEmptyHint": "Tap the heart on a title to save it here.",
+  "favoritesEpisodes": "Episodes",
+  "favoritesLoadFailed": "Couldn't load your favorites",
+  "favoritesMovies": "Movies",
+  "favoritesSeasons": "Seasons",
+  "favoritesShows": "Shows",
+  "favoritesTitle": "Favorites",
+  "foldersLoadFailed": "Couldn't open this folder",
+  "formatHours": "{p1}h",
+  "@formatHours": {
+    "placeholders": {
+      "p1": {
+        "type": "int"
+      }
+    }
+  },
+  "formatHoursMinutes": "{p1}h {p2}m",
+  "@formatHoursMinutes": {
+    "placeholders": {
+      "p1": {
+        "type": "int"
+      },
+      "p2": {
+        "type": "int"
+      }
+    }
+  },
+  "formatHoursMinutesShort": "{p1}h {p2}m",
+  "@formatHoursMinutesShort": {
+    "placeholders": {
+      "p1": {
+        "type": "int"
+      },
+      "p2": {
+        "type": "int"
+      }
+    }
+  },
+  "formatHoursShort": "{p1}h",
+  "@formatHoursShort": {
+    "placeholders": {
+      "p1": {
+        "type": "int"
+      }
+    }
+  },
+  "formatMinutes": "{p1}m",
+  "@formatMinutes": {
+    "placeholders": {
+      "p1": {
+        "type": "int"
+      }
+    }
+  },
+  "formatMinutesShort": "{p1}m",
+  "@formatMinutesShort": {
+    "placeholders": {
+      "p1": {
+        "type": "int"
+      }
+    }
+  },
+  "formatSecondsShort": "{p1}s",
+  "@formatSecondsShort": {
+    "placeholders": {
+      "p1": {
+        "type": "int"
+      }
+    }
+  },
+  "gridLoadFailed": "Couldn't load these titles",
+  "gridMoreFailed": "Couldn't load more titles",
+  "homeContinueFailed": "Couldn't load what you're watching",
+  "homeFailed": "Couldn't load Home",
+  "homeFeaturedPosition": "{p1} of {p2}",
+  "@homeFeaturedPosition": {
+    "placeholders": {
+      "p1": {
+        "type": "int"
+      },
+      "p2": {
+        "type": "int"
+      }
+    }
+  },
+  "homeLoadFailed": "Couldn't load your libraries",
+  "homeNextUpFailed": "Couldn't load what's next",
+  "homeShelfFailed": "Couldn't load what's new here",
+  "libraryAnyGenre": "Any genre",
+  "libraryClearSearch": "Clear search",
+  "libraryGenre": "Genre",
+  "libraryNoFilterMatchMovies": "No movies match these filters",
+  "libraryNoFilterMatchShows": "No shows match these filters",
+  "libraryNoMatchMovies": "No movies match “{p1}”",
+  "@libraryNoMatchMovies": {
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "libraryNoMatchShows": "No shows match “{p1}”",
+  "@libraryNoMatchShows": {
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "libraryNoneMovies": "No movies found",
+  "libraryNoneMedia": "No movies or shows found",
+  "libraryNoVideosHint": "Check that the library folders contain video files the server can read.",
+  "libraryNoneShows": "No shows found",
+  "libraryOffline": "Your shows and movies come back once the server can be reached.",
+  "libraryScanRunning": "The scan is still running.",
+  "librarySearchMovies": "Search movies",
+  "librarySearchShows": "Search shows",
+  "librarySort": "Sort",
+  "librarySortName": "Name",
+  "librarySortRecent": "Recently added",
+  "librarySortYear": "Year",
+  "linkAgain": "Scan again",
+  "linkAgainTyped": "Enter another code",
+  "linkApprove": "Approve",
+  "linkApproveFailed": "Couldn't approve the device. {p1}",
+  "@linkApproveFailed": {
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "linkCameraAllow": "Allow camera",
+  "linkCameraFailed": "Couldn't start the camera.",
+  "linkCameraNeeded": "Allow the camera to scan the code the TV shows.",
+  "linkCodeGone": "That code doesn't work",
+  "linkCodeGoneDescription": "Check the code on the device, or start again there for a new one.",
+  "linkCodeInvalid": "Enter the 8 letters the device shows.",
+  "linkCodePlaceholder": "BCDF-GHJK",
+  "linkCodeShown": "Code {p1}",
+  "@linkCodeShown": {
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "linkContinue": "Continue",
+  "linkDone": "Done",
+  "linkEnterCode": "Enter the code your TV or app shows.",
+  "linkLookupFailed": "Couldn't look up that code",
+  "linkOrEnter": "Or enter the code",
+  "linkOtherServer": "The code came from {p1}, and this app is signed in to {p2}.",
+  "@linkOtherServer": {
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      },
+      "p2": {
+        "type": "String"
+      }
+    }
+  },
+  "linkScanForeign": "That QR code isn't a Matinee sign-in.",
+  "linkScanHint": "Point the camera at the QR code on the TV.",
+  "linkSignedIn": "Signed in",
+  "linkSignedInDescription": "{p1} is signed in as {p2}. It may take a few seconds to notice.",
+  "@linkSignedInDescription": {
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      },
+      "p2": {
+        "type": "String"
+      }
+    }
+  },
+  "linkTitle": "Sign in a device",
+  "linkWants": "This device wants to use Matinee as {p1}.",
+  "@linkWants": {
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "linkWarning": "Only approve a code from a device in front of you. Anyone who sends you a code gets into your account when you approve it.",
+  "listMoreFailed": "Couldn't load more",
+  "loadingInProgress": "Loading",
+  "logsCopied": "Log copied",
+  "logsCopy": "Copy log",
+  "logsShare": "Share log",
+  "logsShow": "Show log",
+  "logsTitle": "App log",
+  "mediaAddFavorite": "Add to favorites",
+  "mediaAudioTracks": "{count, plural, one{{count} audio track} other{{count} audio tracks}}",
+  "@mediaAudioTracks": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "mediaCodeTitle": "{p1}: {p2}",
+  "@mediaCodeTitle": {
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      },
+      "p2": {
+        "type": "String"
+      }
+    }
+  },
+  "mediaEpisode": "Episode {p1}",
+  "@mediaEpisode": {
+    "placeholders": {
+      "p1": {
+        "type": "int"
+      }
+    }
+  },
+  "mediaEpisodeCode": "S{p1}, E{p2}",
+  "@mediaEpisodeCode": {
+    "placeholders": {
+      "p1": {
+        "type": "int"
+      },
+      "p2": {
+        "type": "int"
+      }
+    }
+  },
+  "mediaEpisodeCount": "{count, plural, one{{count} episode} other{{count} episodes}}",
+  "@mediaEpisodeCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "mediaFavoriteFailed": "Couldn't change your favorites",
+  "mediaHeroDetails": "Details",
+  "mediaHeroEpisodes": "Episodes",
+  "mediaHeroRated": "Rated",
+  "mediaInfoAudio": "Audio",
+  "mediaInfoSubtitles": "Subtitles",
+  "mediaInfoVideo": "Video",
+  "mediaMarkAllUnwatched": "Mark all unwatched",
+  "mediaMarkAllWatched": "Mark all watched",
+  "mediaMarkUnwatched": "Mark unwatched",
+  "mediaMarkUnwatchedFailed": "Couldn't mark as unwatched",
+  "mediaMarkWatched": "Mark watched",
+  "mediaMarkWatchedFailed": "Couldn't mark as watched",
+  "mediaNewEpisodes": "{count, plural, one{{count} new episode} other{{count} new episodes}}",
+  "@mediaNewEpisodes": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "mediaNoFiles": "{p1} has no files to play",
+  "@mediaNoFiles": {
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "mediaOtherFiles": "Other files",
+  "mediaPlayFailed": "Couldn't play {p1}",
+  "@mediaPlayFailed": {
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "mediaPlayNamed": "Play {p1}",
+  "@mediaPlayNamed": {
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "mediaRemoveFavorite": "Remove from favorites",
+  "mediaResumeNamed": "Resume {p1}",
+  "@mediaResumeNamed": {
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "mediaSeason": "Season {p1}",
+  "@mediaSeason": {
+    "placeholders": {
+      "p1": {
+        "type": "int"
+      }
+    }
+  },
+  "mediaShowCodeTitle": "{p1}, {p2}: {p3}",
+  "@mediaShowCodeTitle": {
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      },
+      "p2": {
+        "type": "String"
+      },
+      "p3": {
+        "type": "String"
+      }
+    }
+  },
+  "mediaSpecial": "Special {p1}",
+  "@mediaSpecial": {
+    "placeholders": {
+      "p1": {
+        "type": "int"
+      }
+    }
+  },
+  "mediaSpecials": "Specials",
+  "mediaSubtitles": "{count, plural, one{{count} subtitle} other{{count} subtitles}}",
+  "@mediaSubtitles": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "mediaTimeLeft": "{p1} min left",
+  "@mediaTimeLeft": {
+    "placeholders": {
+      "p1": {
+        "type": "int"
+      }
+    }
+  },
+  "mediaWatched": "Watched",
+  "mediaWatchedAtNow": "Just now",
+  "mediaWatchedAtOther": "Other date",
+  "mediaWatchedAtReleased": "Release date",
+  "mediaWatchedAtUnknown": "Don't remember",
+  "mediaWatchedDateTitle": "When did you watch it?",
+  "multiSelectRemove": "Remove {p1}",
+  "@multiSelectRemove": {
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "peopleCreditActor": "{count, plural, one{Actor} other{Cast}}",
+  "@peopleCreditActor": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "peopleCreditCreator": "{count, plural, one{Creator} other{Creators}}",
+  "@peopleCreditCreator": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "peopleCreditDirector": "{count, plural, one{Director} other{Directors}}",
+  "@peopleCreditDirector": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "peopleCreditWriter": "{count, plural, one{Writer} other{Writers}}",
+  "@peopleCreditWriter": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "peopleStudio": "{count, plural, one{Studio} other{Studios}}",
+  "@peopleStudio": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "personBorn": "Born {p1}",
+  "@personBorn": {
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "personDepartmentActing": "Acting",
+  "personDepartmentArt": "Art",
+  "personDepartmentCamera": "Camera",
+  "personDepartmentCostume": "Costume & Make-Up",
+  "personDepartmentCreator": "Creating",
+  "personDepartmentCrew": "Crew",
+  "personDepartmentDirecting": "Directing",
+  "personDepartmentEditing": "Editing",
+  "personDepartmentLighting": "Lighting",
+  "personDepartmentProduction": "Production",
+  "personDepartmentSound": "Sound",
+  "personDepartmentVisualEffects": "Visual Effects",
+  "personDepartmentWriting": "Writing",
+  "personDied": "Died {p1}",
+  "@personDied": {
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "personLoadFailed": "Couldn't load this person",
+  "personSectionActor": "Acting",
+  "personSectionCreator": "Created",
+  "personSectionDirector": "Directing",
+  "personSectionWriter": "Writing",
+  "playbackAudioCodecTitle": "Audio codec",
+  "playbackAudioFileDefault": "The file's default",
+  "playbackAudioOriginal": "Original language",
+  "playbackAudioTitle": "Audio",
+  "playbackAutoplayTitle": "Play the next episode",
+  "playbackButtonsAudio": "Audio",
+  "playbackButtonsLock": "Lock",
+  "playbackButtonsSkip": "Skip back and forward",
+  "playbackButtonsSubtitles": "Subtitles",
+  "playbackButtonsTitle": "Player buttons",
+  "playbackCodecAutomatic": "Automatic ({p1})",
+  "@playbackCodecAutomatic": {
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "playbackDecodersHardware": "Hardware first",
+  "playbackDecodersSoftware": "Software first",
+  "playbackDecodersTitle": "Decoders",
+  "playbackDeviceTitle": "This device",
+  "playbackEngineTitle": "Player",
+  "playbackGesturesHold": "Hold for double speed",
+  "playbackGesturesLevels": "Brightness and volume",
+  "playbackGesturesRememberBrightness": "Remember brightness",
+  "playbackGesturesSeek": "Seeking",
+  "playbackGesturesTitle": "Gestures",
+  "playbackLanguagesTitle": "Languages",
+  "playbackPassthroughTitle": "Audio passthrough",
+  "playbackPipTitle": "Picture in picture",
+  "playbackQualityLimit": "The server limits streaming to {p1} for this account.",
+  "@playbackQualityLimit": {
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "playbackQualityPreset": "{p1}p, {p2}",
+  "@playbackQualityPreset": {
+    "placeholders": {
+      "p1": {
+        "type": "int"
+      },
+      "p2": {
+        "type": "String"
+      }
+    }
+  },
+  "playbackQualityTitle": "Quality",
+  "playbackSkipBack": "Skip back",
+  "playbackSkipForward": "Skip forward",
+  "playbackSkipSeconds": "{count, plural, one{{count} second} other{{count} seconds}}",
+  "@playbackSkipSeconds": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "playbackSkipTitle": "Skipping",
+  "playbackSpecialsFailed": "Couldn't change whether specials show",
+  "playbackSpecialsTitle": "Show specials",
+  "playbackSubtitlesDeviceLanguage": "This device's ({p1})",
+  "@playbackSubtitlesDeviceLanguage": {
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "playbackSubtitlesLanguage": "Subtitle language",
+  "playbackSubtitlesModeAlways": "Always",
+  "playbackSubtitlesModeDefault": "As the file says",
+  "playbackSubtitlesModeForced": "Forced only",
+  "playbackSubtitlesModeForeign": "With foreign audio",
+  "playbackSubtitlesModeOff": "Off",
+  "playbackSubtitlesRemember": "Remember my picks",
+  "playbackSubtitlesTitle": "Subtitles",
+  "playbackTranscodingNoEncodes": "The server doesn't encode video for this account, so a file plays as it is or with its video copied.",
+  "playbackTranscodingNote": "Only used when the server converts a file to play it. Downloads have their own codec under Downloads.",
+  "playbackTranscodingTitle": "Transcoding",
+  "playbackVideoCodecNone": "No video encoding",
+  "playbackVideoCodecTitle": "Video codec",
+  "playerAudioChannels": "{count, plural, one{{count} channel} other{{count} channels}}",
+  "@playerAudioChannels": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "playerAudioNoTracks": "This file has no audio tracks",
+  "playerBack": "Back",
+  "playerBitrateKbps": "{p1} kbps",
+  "@playerBitrateKbps": {
+    "placeholders": {
+      "p1": {
+        "type": "int"
+      }
+    }
+  },
+  "playerBitrateMbps": "{p1} Mbps",
+  "@playerBitrateMbps": {
+    "placeholders": {
+      "p1": {
+        "type": "int"
+      }
+    }
+  },
+  "playerBitrateMbpsExact": "{p1} Mbps",
+  "@playerBitrateMbpsExact": {
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "playerBusy": "Playing on too many devices",
+  "playerBusyDetail": "{count, plural, one{Your account is playing on {count} device, the most it may. Stop one to watch here.} other{Your account is playing on {count} devices, the most it may. Stop one to watch here.}}",
+  "@playerBusyDetail": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "playerBusyGeneric": "Your account is playing on as many devices as it may. Stop one to watch here.",
+  "playerErrorDownload": "This download couldn't play.",
+  "playerErrorLost": "Couldn't play this video",
+  "playerErrorSavePreferences": "Couldn't save your playback preferences",
+  "playerErrorSubtitles": "Couldn't load subtitles. Pick another track or turn them off.",
+  "playerFill": "Fill screen",
+  "playerFit": "Whole picture",
+  "playerLoadFailed": "Couldn't load this title",
+  "playerLock": "Lock controls",
+  "playerLabItemId": "Media item ID",
+  "playerMenuAudio": "Audio",
+  "playerMenuSettings": "Settings",
+  "playerMenuSubtitles": "Subtitles",
+  "playerMore": "More",
+  "playerNextEpisode": "Next episode",
+  "playerNoticeAudio": "{p1} audio to {p2}",
+  "@playerNoticeAudio": {
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      },
+      "p2": {
+        "type": "String"
+      }
+    }
+  },
+  "playerNoticeAudioTitle": "Transcoding {p1} audio to {p2}",
+  "@playerNoticeAudioTitle": {
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      },
+      "p2": {
+        "type": "String"
+      }
+    }
+  },
+  "playerNoticeBurnIn": "Burning in subtitles",
+  "playerNoticeBurnInFailed": "Couldn't burn in those subtitles",
+  "playerNoticeBurnInFailedDetail": "Subtitles are off. Pick another track or try again.",
+  "playerNoticeBurnInVideo": "Transcoding {p1} video to {p2}.",
+  "@playerNoticeBurnInVideo": {
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      },
+      "p2": {
+        "type": "String"
+      }
+    }
+  },
+  "playerNoticeBurnInVideoAudio": "Transcoding {p1} video to {p2} and {p3} audio to {p4}.",
+  "@playerNoticeBurnInVideoAudio": {
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      },
+      "p2": {
+        "type": "String"
+      },
+      "p3": {
+        "type": "String"
+      },
+      "p4": {
+        "type": "String"
+      }
+    }
+  },
+  "playerNoticeBurnInVideoTo": "Transcoding the video to {p1}.",
+  "@playerNoticeBurnInVideoTo": {
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "playerNoticeBurnInVideoToAudio": "Transcoding the video to {p1} and {p2} audio to {p3}.",
+  "@playerNoticeBurnInVideoToAudio": {
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      },
+      "p2": {
+        "type": "String"
+      },
+      "p3": {
+        "type": "String"
+      }
+    }
+  },
+  "playerNoticeOriginalSize": "at original size",
+  "playerNoticeQualityFailedDetail": "Back to the original quality.",
+  "playerNoticeStandIn": "Switched to {p1} audio",
+  "@playerNoticeStandIn": {
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "playerNoticeStandInDetail": "This device can't play {p1}. Pick it in the audio menu to transcode it.",
+  "@playerNoticeStandInDetail": {
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "playerNoticeStereo": "{p1} stereo",
+  "@playerNoticeStereo": {
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "playerNoticeSwitchFailed": "Couldn't play that",
+  "playerNoticeVideo": "Transcoding {p1} video to {p2}",
+  "@playerNoticeVideo": {
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      },
+      "p2": {
+        "type": "String"
+      }
+    }
+  },
+  "playerNoticeVideoTo": "Transcoding the video to {p1}",
+  "@playerNoticeVideoTo": {
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "playerPause": "Pause",
+  "playerPicture": "Picture",
+  "playerPip": "Picture in picture",
+  "playerPlay": "Play",
+  "playerPreviousEpisode": "Previous episode",
+  "playerQuality": "Quality",
+  "playerQualityOriginal": "Original",
+  "playerRestricted": "Your account can't play this",
+  "playerRestrictedBitrate": "This file is over the bit rate your account may stream, and the server can't make a version this device plays under that limit. Try another device or ask whoever runs the server.",
+  "playerRestrictedFailed": "This file is over the bit rate your account may stream, and converting its video failed. Try again or ask whoever runs the server.",
+  "playerRestrictedGeneric": "Your account's access rules out every way to play this file. Ask whoever runs the server.",
+  "playerRestrictedNoTranscode": "This file is over the bit rate your account may stream, and the server may not convert video for your account. Ask whoever runs the server.",
+  "playerRestrictedOriginal": "This file is over the bit rate your account may stream. Pick a lower quality to watch it.",
+  "playerRestrictedTranscode": "This device needs the video converted, but the server may not convert video for your account. Try another device or ask whoever runs the server.",
+  "playerSkipBack": "Back {p1} seconds",
+  "@playerSkipBack": {
+    "placeholders": {
+      "p1": {
+        "type": "int"
+      }
+    }
+  },
+  "playerSkipCredits": "Skip credits",
+  "playerSkipForward": "Forward {p1} seconds",
+  "@playerSkipForward": {
+    "placeholders": {
+      "p1": {
+        "type": "int"
+      }
+    }
+  },
+  "playerSkipIntro": "Skip intro",
+  "playerSkipPreview": "Skip preview",
+  "playerSkipRecap": "Skip recap",
+  "playerSpeed": "Speed",
+  "playerSpeedNormal": "Normal",
+  "playerSpeedRate": "{p1}×",
+  "@playerSpeedRate": {
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "playerStats": "Playback stats",
+  "playerStatsClose": "Close playback stats",
+  "playerStatsEngine": "Player",
+  "playerStatsMethod": "Playback",
+  "playerStatsReason": "Reason",
+  "playerStatsReasonContainer": "This device can't play {container} files",
+  "@playerStatsReasonContainer": {
+    "placeholders": {
+      "container": {
+        "type": "String"
+      }
+    }
+  },
+  "playerStatsReasonVideo": "This device can't play {codec}",
+  "@playerStatsReasonVideo": {
+    "placeholders": {
+      "codec": {
+        "type": "String"
+      }
+    }
+  },
+  "playerStatsReasonAudioCodec": "This device can't play {format} audio",
+  "@playerStatsReasonAudioCodec": {
+    "placeholders": {
+      "format": {
+        "type": "String"
+      }
+    }
+  },
+  "playerStatsReasonAudioTrack": "Not the file's default audio track",
+  "playerStatsReasonQuality": "{quality} picked",
+  "@playerStatsReasonQuality": {
+    "placeholders": {
+      "quality": {
+        "type": "String"
+      }
+    }
+  },
+  "playerStatsReasonBurnIn": "Subtitles burned in",
+  "playerStatsReasonLimit": "Over your account's bit rate limit",
+  "playerStatsReasonDirectFailed": "The original file didn't play",
+  "playerStatsReasonRemuxFailed": "Converting without re-encoding failed",
+  "playerStatsDelivery": "Delivery",
+  "playerStatsDeliveryStream": "MP4 stream",
+  "playerStatsDeliveryHls": "HLS",
+  "playerStatsBitrate": "Stream bitrate",
+  "playerStatsBuffer": "Buffered",
+  "playerStatsSeconds": "{seconds} s",
+  "@playerStatsSeconds": {
+    "placeholders": {
+      "seconds": {
+        "type": "String"
+      }
+    }
+  },
+  "playerStatsVideo": "Video",
+  "playerStatsVideoBitrate": "Video bitrate",
+  "playerStatsRange": "Dynamic range",
+  "playerStatsToneMapped": "{from}, tone mapped to SDR",
+  "@playerStatsToneMapped": {
+    "placeholders": {
+      "from": {
+        "type": "String"
+      }
+    }
+  },
+  "playerStatsOutput": "Video output",
+  "playerStatsDecoder": "Decoder",
+  "playerStatsHardware": "Hardware",
+  "playerStatsSoftware": "Software (CPU)",
+  "playerStatsEncoder": "Encoder",
+  "playerStatsDecoded": "Stream resolution",
+  "playerStatsFps": "{fps} fps",
+  "@playerStatsFps": {
+    "placeholders": {
+      "fps": {
+        "type": "String"
+      }
+    }
+  },
+  "playerStatsAudio": "Audio",
+  "playerStatsAudioOutput": "Audio output",
+  "playerStatsUnchanged": "Unchanged",
+  "playerStatsStereo": "{codec} stereo",
+  "@playerStatsStereo": {
+    "placeholders": {
+      "codec": {
+        "type": "String"
+      }
+    }
+  },
+  "playerStatsContainer": "Container",
+  "playerStatsSize": "Size",
+  "playerStatsOverallBitrate": "Overall bitrate",
+  "playerSubtitlesBurnedIn": "Burned in",
+  "playerSubtitlesForced": "Forced",
+  "playerSubtitlesOff": "Off",
+  "playerSubtitleDelay": "Offset",
+  "playerSubtitleDelayValue": "{seconds} s",
+  "@playerSubtitleDelayValue": {
+    "placeholders": {
+      "seconds": {
+        "type": "String"
+      }
+    }
+  },
+  "playerSubtitlesEarlier": "Show subtitles earlier",
+  "playerSubtitlesLater": "Show subtitles later",
+  "playerSubtitleDelayReset": "Reset",
+  "playerSubtitleDelayNote": "Subtitles {delay}",
+  "@playerSubtitleDelayNote": {
+    "placeholders": {
+      "delay": {
+        "type": "String"
+      }
+    }
+  },
+  "playerSubtitlesBurnedInFixed": "Burned-in subtitles can't move",
+  "playerSubtitlesPlayerFixed": "Media3 can't move these subtitles",
+  "playerTrackUnknownLanguage": "Unknown language",
+  "playerTrackUnnamed": "Track {p1}",
+  "@playerTrackUnnamed": {
+    "placeholders": {
+      "p1": {
+        "type": "int"
+      }
+    }
+  },
+  "playerTrackWithTitle": "{p1} ({p2})",
+  "@playerTrackWithTitle": {
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      },
+      "p2": {
+        "type": "String"
+      }
+    }
+  },
+  "playerUnlock": "Unlock",
+  "playerUnplayable": "This device can't play this file.",
+  "playerUpNext": "Up next",
+  "playerUpNextCancel": "Cancel",
+  "playerUpNextHide": "Hide",
+  "playerUpNextIn": "Playing in {p1}",
+  "@playerUpNextIn": {
+    "placeholders": {
+      "p1": {
+        "type": "int"
+      }
+    }
+  },
+  "playerWaiting": "Waiting for the server…",
+  "profileAdmin": "Admin",
+  "profileFavoritesHidden": "{p1} doesn't share their favorites",
+  "@profileFavoritesHidden": {
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "profileFavoritesOtherEmpty": "{p1} has no favorites yet",
+  "@profileFavoritesOtherEmpty": {
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "profileJoined": "Joined {p1}",
+  "@profileJoined": {
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "profileLoadFailed": "Couldn't load your profile",
+  "profileNothingWatched": "Nothing watched {p1}",
+  "@profileNothingWatched": {
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "profileOffline": "Your favorites, requests, and stats come back once the server can be reached.",
+  "profileOtherEmpty": "{p1} hasn't watched anything yet",
+  "@profileOtherEmpty": {
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "profileOtherEmptyHint": "Their statistics show up here after their first play.",
+  "profileOtherFavoritesLoadFailed": "Couldn't load these favorites",
+  "profileOtherLoadFailed": "Couldn't load this profile",
+  "profileOtherRecentLoadFailed": "Couldn't load what they watched",
+  "profileOtherStatsFailed": "Couldn't load their statistics",
+  "profilePrivate": "{p1} keeps their profile private",
+  "@profilePrivate": {
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "profileRecent": "Recently watched",
+  "profileRecentEmpty": "Nothing watched yet",
+  "profileRecentLoadFailed": "Couldn't load what you watched",
+  "profileSelfEmpty": "Nothing watched yet",
+  "profileSelfEmptyHint": "Your watch time and most watched titles show up here.",
+  "profileShowAllTime": "Show all time",
+  "profileStatistics": "Statistics",
+  "profileStatsFailed": "Couldn't load your statistics",
+  "profileStoppedSharing": "{p1} stopped sharing their statistics",
+  "@profileStoppedSharing": {
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "profileSwitch": "Switch server or account",
+  "requestsLoadFailed": "Couldn't load requests",
+  "requestsRestAsk": "Request the rest",
+  "requestsRestMore": "{count, plural, one{{count} more episode} other{{count} more episodes}}",
+  "@requestsRestMore": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "requestsRestName": "the rest of {p1}",
+  "@requestsRestName": {
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "requestsSeasonCount": "{count, plural, one{{count} season} other{{count} seasons}}",
+  "@requestsSeasonCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "requestsSeasonNotHere": "{p1} isn't here yet",
+  "@requestsSeasonNotHere": {
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "requestsSeasonPartial": "{p1} of {p2} episodes here",
+  "@requestsSeasonPartial": {
+    "placeholders": {
+      "p1": {
+        "type": "int"
+      },
+      "p2": {
+        "type": "int"
+      }
+    }
+  },
+  "requestsSeasonState": "{p1} · {p2}",
+  "@requestsSeasonState": {
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      },
+      "p2": {
+        "type": "String"
+      }
+    }
+  },
+  "requestsAgoNow": "just now",
+  "requestsToastCancelled": "Cancelled {name}",
+  "@requestsToastCancelled": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "requestsAgoMinutes": "{count, plural, one{{count} minute ago} other{{count} minutes ago}}",
+  "@requestsAgoMinutes": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "requestsAgoHours": "{count, plural, one{{count} hour ago} other{{count} hours ago}}",
+  "@requestsAgoHours": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "requestsAgoDays": "{count, plural, one{yesterday} other{{count} days ago}}",
+  "@requestsAgoDays": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "requestsListAnd": "{p1} and {p2}",
+  "@requestsListAnd": {
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      },
+      "p2": {
+        "type": "String"
+      }
+    }
+  },
+  "requestsSpanDays": "{count, plural, one{{count} day} other{{count} days}}",
+  "@requestsSpanDays": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "requestsSpanHours": "{count, plural, one{{count} hour} other{{count} hours}}",
+  "@requestsSpanHours": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "requestsSpanMinutes": "{count, plural, one{{count} minute} other{{count} minutes}}",
+  "@requestsSpanMinutes": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "requestsSpanSeconds": "{count, plural, one{{count} second} other{{count} seconds}}",
+  "@requestsSpanSeconds": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "requestsStatusLabel": "Status",
+  "requestsYearKind": "{p1} · {p2}",
+  "@requestsYearKind": {
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      },
+      "p2": {
+        "type": "String"
+      }
+    }
+  },
+  "searchClear": "Clear search",
+  "searchFailed": "The search didn't go through. Try again in a moment.",
+  "searchFailedTitle": "Couldn't search",
+  "searchField": "Search movies, shows, people, and more",
+  "searchEmptyHint": "Type above to search your library, people, genres, and studios.",
+  "searchNoMatch": "Nothing matches “{p1}”",
+  "@searchNoMatch": {
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "searchNoMatchHint": "Check the spelling, or try part of the name.",
+  "searchOfflineHint": "Type to find a movie or show you downloaded.",
+  "searchOfflineScope": "Searching your downloads",
+  "searchSearching": "Searching…",
+  "searchSectionCast": "Cast & crew",
+  "searchSectionGenres": "Genres",
+  "searchSectionProfiles": "Profiles",
+  "searchSectionStudios": "Studios",
+  "searchTitle": "Search",
+  "searchTitlesHeading": "Titles",
+  "serverUnreachable": "Server not reachable",
+  "serversAdd": "Add server",
+  "serversBackTo": "Back to {p1}",
+  "@serversBackTo": {
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "serversInUse": "In use",
+  "serversRemove": "Remove {p1}",
+  "@serversRemove": {
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "serversRemoveBody": "Matinee signs out there and forgets the server on this device, with its downloads.",
+  "serversRemoveBodyTv": "Matinee signs out there and forgets the server on this TV.",
+  "serversRemoveTitle": "Remove {p1}?",
+  "@serversRemoveTitle": {
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "serversRemoving": "Removing…",
+  "serversSignedInAs": "Signed in as {p1}",
+  "@serversSignedInAs": {
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "serversSignedOut": "Not signed in",
+  "serversTitle": "Servers",
+  "settingsAdmin": "Administration",
+  "settingsAdminAccess": "Access",
+  "settingsAdminAuthentication": "Authentication",
+  "settingsAdminBranding": "Branding",
+  "settingsAdminJobs": "Jobs",
+  "settingsAdminLibraries": "Libraries",
+  "settingsAdminNetwork": "Network",
+  "settingsAdminTranscoding": "Transcoding",
+  "settingsAdminTrickplay": "Trickplay",
+  "settingsAdminUsers": "Users",
+  "settingsTvMode": "TV mode",
+  "settingsOfflineMode": "Offline mode",
+  "settingsPageAccount": "Account",
+  "settingsPageAppearance": "Appearance",
+  "settingsPagePlayback": "Playback",
+  "settingsServer": "Server",
+  "settingsThisComputer": "This computer",
+  "settingsSubtitlesBackground": "Background",
+  "settingsSubtitlesBackgroundBlack": "Black",
+  "settingsSubtitlesBackgroundNone": "None",
+  "settingsSubtitlesBackgroundShaded": "Translucent",
+  "settingsSubtitlesColor": "Text color",
+  "settingsSubtitlesColorCyan": "Cyan",
+  "settingsSubtitlesColorGreen": "Green",
+  "settingsSubtitlesColorWhite": "White",
+  "settingsSubtitlesColorYellow": "Yellow",
+  "settingsSubtitlesEdge": "Edge",
+  "settingsSubtitlesEdgeNone": "None",
+  "settingsSubtitlesEdgeOutline": "Outline",
+  "settingsSubtitlesEdgeShadow": "Drop shadow",
+  "settingsSubtitlesPreview": "This is how subtitles look.",
+  "settingsSubtitlesSize": "Size",
+  "settingsSubtitlesSystem": "Use the system's caption style",
+  "settingsSubtitlesSystemOpen": "Caption preferences",
+  "settingsSubtitlesTitle": "Subtitles",
+  "settingsUnknownValue": "Unknown",
+  "settingsVersion": "Matinee for {system} {version}",
+  "@settingsVersion": {
+    "placeholders": {
+      "system": {
+        "type": "String"
+      },
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "shellHomeLink": "Matinee home",
+  "shellSettings": "Settings",
+  "shellSignOut": "Sign out",
+  "signinBrowser": "Sign in with your browser",
+  "signinCodeApprove": "Approve this device from one that's already signed in to Matinee.",
+  "signinCodeBack": "Sign in with the browser instead",
+  "signinCodeEnterOnly": "Enter this code at {p1}",
+  "@signinCodeEnterOnly": {
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "signinCodeLoading": "Getting a code…",
+  "signinCodeOpen": "Open the link page",
+  "signinCodeQr": "QR code for the code {p1}",
+  "@signinCodeQr": {
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "signinCodeTitleTyped": "Sign in with a code",
+  "signinCodeWaiting": "Waiting for approval…",
+  "signinFailed": "Couldn't sign in.",
+  "signinOidc": "Continue with {p1}",
+  "@signinOidc": {
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "signinServer": "On {p1}",
+  "@signinServer": {
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "signinSetup": "This server isn't set up yet. Finish setup in a browser, then sign in here.",
+  "signinTitle": "Sign in to Matinee",
+  "signinWithCode": "Sign in with a code",
+  "signinWrongState": "That sign-in didn't come from this app. Try again.",
+  "statsBucketWeek": "Week of {p1}",
+  "@statsBucketWeek": {
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "statisticsLoadFailed": "Couldn't load statistics",
+  "statisticsLeaderboardPrivate": "Only you can see your own place while your statistics are private.",
+  "statsDayCount": "{count, plural, one{{count} day} other{{count} days}}",
+  "@statsDayCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "statsEpisodeCount": "{count, plural, one{{count} episode} other{{count} episodes}}",
+  "@statsEpisodeCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "statsEpisodesFinished": "Episodes finished",
+  "statsGenres": "Genres",
+  "statsHeatmapPeak": "Most often on {p1}s around {p2}.",
+  "@statsHeatmapPeak": {
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      },
+      "p2": {
+        "type": "String"
+      }
+    }
+  },
+  "statsHeatmapTitle": "Viewing times",
+  "statsMetricCurrentStreak": "Current streak",
+  "statsMetricEpisodes": "Episodes finished",
+  "statsMetricLongestStreak": "Longest streak",
+  "statsMetricMovies": "Movies finished",
+  "statsMetricPlays": "Plays",
+  "statsMetricWatchTime": "Watch time",
+  "statsMovieCount": "{count, plural, one{{count} movie} other{{count} movies}}",
+  "@statsMovieCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "statsMoviesFinished": "Movies finished",
+  "statsNameYou": "{p1} (you)",
+  "@statsNameYou": {
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "statsPeriod30d": "in the last 30 days",
+  "statsPeriod365d": "in the last year",
+  "statsPeriod7d": "in the last 7 days",
+  "statsPeriod90d": "in the last 90 days",
+  "statsPeriodAll": "so far",
+  "statsPlayCount": "{count, plural, one{{count} play} other{{count} plays}}",
+  "@statsPlayCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "statsPlays": "Plays",
+  "statsRange30d": "30 days",
+  "statsRange365d": "Year",
+  "statsLiveChannels": "{count, plural, one{{count} channel} other{{count} channels}}",
+  "@statsLiveChannels": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "statsRange7d": "7 days",
+  "statsRange90d": "90 days",
+  "statsRangeAll": "All time",
+  "statsShowsWatched": "Shows watched",
+  "statsStandingTitle": "Leaderboard",
+  "statsTop": "Most watched",
+  "statsWatchTime": "Watch time",
+  "tabHome": "Home",
+  "tabExplore": "Explore",
+  "tabMedia": "Media",
+  "tabProfile": "Profile",
+  "titleCast": "Cast",
+  "titleEpisodeLoadError": "Couldn't load this episode",
+  "titleEpisodeMoreFrom": "More from {p1}",
+  "@titleEpisodeMoreFrom": {
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "titleEpisodeNumber": "Episode {p1}",
+  "@titleEpisodeNumber": {
+    "placeholders": {
+      "p1": {
+        "type": "int"
+      }
+    }
+  },
+  "titleEpisodeSeason": "Season {p1}",
+  "@titleEpisodeSeason": {
+    "placeholders": {
+      "p1": {
+        "type": "int"
+      }
+    }
+  },
+  "titleEpisodeSpecials": "Specials",
+  "titleEpisodes": "Episodes",
+  "titleEpisodesCodedName": "{p1}: {p2}",
+  "@titleEpisodesCodedName": {
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      },
+      "p2": {
+        "type": "String"
+      }
+    }
+  },
+  "titleEpisodesError": "Couldn't load the episodes. {p1}",
+  "@titleEpisodesError": {
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "titleEpisodesFailed": "Couldn't load the episodes",
+  "titleFilePick": "Choose a file",
+  "titleIdentifyAnyYear": "Any",
+  "titleIdentifyCurrent": "Current match",
+  "titleIdentifyDescription": "Search {p1} and pick the entry for {p2}.",
+  "@titleIdentifyDescription": {
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      },
+      "p2": {
+        "type": "String"
+      }
+    }
+  },
+  "titleIdentifyEmpty": "{p1} found nothing for “{p2}”. Try the original title, or leave the year empty.",
+  "@titleIdentifyEmpty": {
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      },
+      "p2": {
+        "type": "String"
+      }
+    }
+  },
+  "titleIdentifyFailed": "Couldn't search for matches",
+  "titleIdentifyMatched": "Matched to {p1}",
+  "@titleIdentifyMatched": {
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "titleIdentifyName": "Name",
+  "titleIdentifySearch": "Search",
+  "titleIdentifyTitle": "Fix match",
+  "titleIdentifyYear": "Year",
+  "titleImagesAllLanguages": "All languages",
+  "titleImagesDescription": "Pick images for {p1} from {p2}, or upload your own. What you pick stays when the metadata is fetched again.",
+  "@titleImagesDescription": {
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      },
+      "p2": {
+        "type": "String"
+      }
+    }
+  },
+  "titleImagesDescriptionLocal": "Upload images for {p1}.",
+  "@titleImagesDescriptionLocal": {
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "titleImagesEmpty": "{p1} has none to pick from.",
+  "@titleImagesEmpty": {
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "titleImagesEmptyLanguage": "{p1} has none in the library's language, in English, or without text. Turn on All languages for the rest.",
+  "@titleImagesEmptyLanguage": {
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "titleImagesError": "Couldn't change the image",
+  "titleImagesFailed": "Couldn't load the images",
+  "titleImagesInUse": "In use",
+  "titleImagesNoProvider": "This library has no metadata provider, so there's nothing to pick from. Upload an image instead.",
+  "titleImagesNoText": "No text",
+  "titleImagesRemoteFailed": "Couldn't load the provider's images",
+  "titleImagesRemove": "Remove",
+  "titleImagesReset": "Use {p1}'s",
+  "@titleImagesReset": {
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "titleImagesSize": "{p1} × {p2}",
+  "@titleImagesSize": {
+    "placeholders": {
+      "p1": {
+        "type": "int"
+      },
+      "p2": {
+        "type": "int"
+      }
+    }
+  },
+  "titleImagesSlotBackdrop": "Backdrop",
+  "titleImagesSlotLogo": "Logo",
+  "titleImagesSlotPoster": "Poster",
+  "titleImagesSlotStill": "Still",
+  "titleImagesStateFrom": "From {p1}",
+  "@titleImagesStateFrom": {
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "titleImagesStateNone": "None",
+  "titleImagesStateNoneFrame": "None, so a frame from the file shows",
+  "titleImagesStatePicked": "Picked by hand",
+  "titleImagesStatePickedFrom": "Picked from {p1}",
+  "@titleImagesStatePickedFrom": {
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "titleImagesStateRemoved": "Removed",
+  "titleImagesStateUploaded": "Uploaded",
+  "titleImagesTitle": "Edit images",
+  "titleImagesTooBig": "Pick an image under 25 MB.",
+  "titleImagesUnmatched": "{p1} has no match for this title, so there's nothing to pick from. Fix the match, or upload an image.",
+  "@titleImagesUnmatched": {
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "titleImagesUpload": "Upload",
+  "titleImagesUse": "Use this image",
+  "titleImagesWrongType": "Pick a JPEG, PNG, or WebP image.",
+  "titleLess": "Less",
+  "titleLoadError": "Couldn't load this title",
+  "titleMenuEditImages": "Edit images",
+  "titleMenuFixMatch": "Fix match",
+  "titleMenuRefresh": "Refresh metadata",
+  "titleMore": "More",
+  "titleMoreActions": "More actions",
+  "titleNextUpContinue": "Continue watching",
+  "titleNextUpNext": "Next up",
+  "titlePlay": "Play",
+  "titleRefreshDone": "Updated {p1}",
+  "@titleRefreshDone": {
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "titleRefreshError": "Couldn't fetch metadata",
+  "titleResume": "Resume",
+  "titleSeasonMissing": "{p1} has no such season",
+  "@titleSeasonMissing": {
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "titleSeasonOf": "{p1}: {p2}",
+  "@titleSeasonOf": {
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      },
+      "p2": {
+        "type": "String"
+      }
+    }
+  },
+  "titleSeasonShowError": "Couldn't load this show",
+  "titleSeasonWatchedCount": "{count, plural, one{{count} watched} other{{count} watched}}",
+  "@titleSeasonWatchedCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "titleSeasons": "Seasons",
+  "titleSeasonsMore": "More seasons",
+  "titleTrailer": "Watch the trailer on YouTube",
+  "tvConnectBackToList": "Back to servers found",
+  "tvConnectDescription": "Matinee servers on this network show up here. Pick yours, or type its address.",
+  "tvConnectEnter": "Enter server address",
+  "tvConnectFound": "On this network",
+  "tvConnectLast": "Used before",
+  "tvConnectNone": "No servers found. Is the TV on the same network as the server?",
+  "tvConnectOther": "Somewhere else",
+  "tvConnectSearchAgain": "Search again",
+  "tvConnectSearching": "Searching…",
+  "tvConnectTitle": "Choose your server",
+  "tvDetailLinks": "Genres and studios",
+  "tvDetailPeople": "Cast and crew",
+  "tvFavoritesEmptyHint": "Mark a movie, show, season, or episode as a favorite on its page to keep it here.",
+  "tvGridFailed": "Couldn't load these titles",
+  "tvGridMoreFailed": "Couldn't load more titles",
+  "tvHomeFeatured": "Featured",
+  "tvKindMovie": "Movie",
+  "tvKindShow": "Show",
+  "tvProfileSeeAll": "See all",
+  "tvServersRemove": "Remove a server",
+  "tvServersRemoveDescription": "Pick the server to remove.",
+  "tvSettingsAccount": "Account",
+  "tvSettingsDevices": "Devices",
+  "tvSettingsFrameRate": "Match frame rate",
+  "tvSettingsFrameRateDescription": "Switch the TV to the video's frame rate while it plays, for smooth motion. Some TVs go dark for a moment as they switch.",
+  "tvSettingsLanguagesNote": "These follow your account, on every device you watch on.",
+  "tvSettingsSignOutDevice": "Sign out {p1}?",
+  "@tvSettingsSignOutDevice": {
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "tvSettingsSignOutDeviceDescription": "It has to sign in again to use Matinee.",
+  "tvSignOutTitle": "Sign out of {p1}?",
+  "@tvSignOutTitle": {
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "tvSignOutDescription": "This TV has to sign in again with a code.",
+  "tvRequestsCancelTitle": "Cancel your request for {p1}?",
+  "@tvRequestsCancelTitle": {
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "tvRequestsCancelDescription": "You can request it again afterwards.",
+  "tvRequestsKeep": "Keep request",
+  "mediaUnwatchedShow": "{count, plural, one{Mark the one episode of {show} as unwatched? This also removes where you stopped.} other{Mark all {count} episodes of {show} as unwatched? This also removes where you stopped.}}",
+  "@mediaUnwatchedShow": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "show": {
+        "type": "String"
+      }
+    }
+  },
+  "mediaUnwatchedShowUncounted": "Mark every episode of {show} as unwatched? This also removes where you stopped.",
+  "@mediaUnwatchedShowUncounted": {
+    "placeholders": {
+      "show": {
+        "type": "String"
+      }
+    }
+  },
+  "mediaUnwatchedSeason": "{count, plural, one{Mark the one episode of {season} of {show} as unwatched? This also removes where you stopped.} other{Mark all {count} episodes of {season} of {show} as unwatched? This also removes where you stopped.}}",
+  "@mediaUnwatchedSeason": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "season": {
+        "type": "String"
+      },
+      "show": {
+        "type": "String"
+      }
+    }
+  },
+  "tvSettingsThisTv": "This TV",
+  "tvSettingsTranscodingNote": "Only used when the server converts a file to play it.",
+  "tvSigninScanOrEnter": "Scan the code, or go to {p1} and enter",
+  "@tvSigninScanOrEnter": {
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "tvSigninExpired": "That code expired.",
+  "tvSigninExpiredShort": "Code expired",
+  "tvSigninNewCode": "Get a new code",
+  "tvSigninTitle": "Sign in with your phone",
+  "tvStatsHeatmapCell": "{p1}, {p2} to {p3}",
+  "@tvStatsHeatmapCell": {
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      },
+      "p2": {
+        "type": "String"
+      },
+      "p3": {
+        "type": "String"
+      }
+    }
+  },
+  "tvUnreachableRetrying": "Trying again…",
+  "unreachableCertificate": "The certificate of {p1} isn't valid.",
+  "@unreachableCertificate": {
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "unreachableNotFound": "Couldn't find {p1}.",
+  "@unreachableNotFound": {
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "unreachableOffline": "Connect to a network to use Matinee.",
+  "unreachableOfflineDownloads": "Your downloads still play.",
+  "unreachableOfflineTitle": "You're offline",
+  "unreachableOther": "Couldn't connect to {p1}.",
+  "@unreachableOther": {
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "unreachableRefused": "{p1} isn't answering.",
+  "@unreachableRefused": {
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "unreachableSession": "This device couldn't read your sign-in to {p1}. It's still saved, and Matinee tries again each time it starts.",
+  "@unreachableSession": {
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "unreachableSessionTitle": "Couldn't read your sign-in",
+  "unreachableSignInAgain": "Sign in again",
+  "unreachableTimeout": "{p1} took too long to answer.",
+  "@unreachableTimeout": {
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "unreachableTitle": "Can't reach your server",
+  "webFiltersCardScoreSpoken": "Score {p1}",
+  "@webFiltersCardScoreSpoken": {
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "webRequestsDiagnostics": "What the connection reports",
+  "adminTimeInMonths": "{count, plural, =1{next month} one{in {count} month} other{in {count} months}}",
+  "@adminTimeInMonths": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "adminTimeInWeeks": "{count, plural, =1{next week} one{in {count} week} other{in {count} weeks}}",
+  "@adminTimeInWeeks": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "adminTimeInYears": "{count, plural, =1{next year} one{in {count} year} other{in {count} years}}",
+  "@adminTimeInYears": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "adminTimeMonthsAgo": "{count, plural, =1{last month} one{{count} month ago} other{{count} months ago}}",
+  "@adminTimeMonthsAgo": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "adminTimeWeeksAgo": "{count, plural, =1{last week} one{{count} week ago} other{{count} weeks ago}}",
+  "@adminTimeWeeksAgo": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "adminTimeYearsAgo": "{count, plural, =1{last year} one{{count} year ago} other{{count} years ago}}",
+  "@adminTimeYearsAgo": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "searchCapped": "Showing the first {limit} of each. Add a word or two to narrow it down.",
+  "@searchCapped": {
+    "placeholders": {
+      "limit": {
+        "type": "int"
+      }
+    }
+  },
+  "searchCountCast": "{count, plural, one{{count} person} other{{count} people}}",
+  "@searchCountCast": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "searchCountGenres": "{count, plural, one{{count} genre} other{{count} genres}}",
+  "@searchCountGenres": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "searchCountMovies": "{count, plural, one{{count} movie} other{{count} movies}}",
+  "@searchCountMovies": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "searchCountProfiles": "{count, plural, one{{count} profile} other{{count} profiles}}",
+  "@searchCountProfiles": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "searchCountShows": "{count, plural, one{{count} show} other{{count} shows}}",
+  "@searchCountShows": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "searchCountStudios": "{count, plural, one{{count} studio} other{{count} studios}}",
+  "@searchCountStudios": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "accountPictureUseProvider": "Use {p1} picture",
+  "@accountPictureUseProvider": {
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "playerEndsAt": "Ends at {p1}",
+  "@playerEndsAt": {
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "playerSubtitlesNoTracks": "This file has no subtitles",
+  "playerSubtitlesSdh": "SDH",
+  "accountApiTokensNotAllowed": "Your account may not create API tokens.",
+  "accountApiTokensUsedNow": "Used just now",
+  "settingsPageSubtitlesDescription": "How captions look",
+  "settingsPageDownloadsDescription": "Videos kept on this device",
+  "settingsPageAboutDescription": "Version and licenses"
+}

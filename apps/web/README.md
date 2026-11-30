@@ -1,7 +1,7 @@
 # Matinee web
 
 The browser client: Solid 2, ui-sdk, Vite, and TanStack Router and Query.
-It covers desktop and phone width; the Flutter app has screens of its
+It covers desktop and phone width; the native app has screens of its
 own (see Clients in the root `AGENTS.md`). It talks to the server
 only through `packages/client` and the routes in
 `packages/contracts/src/paths.ts`. The server serves the build, so there's

@@ -1,13 +1,13 @@
 #!/usr/bin/env node
 /*
- * Builds the Flutter app's release APKs, one for each ABI and a universal
- * one, fails unless each is the app at this version signed with a release
- * key, and writes them as matinee-v<version>-<abi>.apk with a
- * checksums.txt into the folder given. Run it in the Flutter shell, which
- * has Flutter, Node, and the SDK's aapt2 and apksigner. MATINEE_KEYSTORE_PROPERTIES
- * names the signing key, see keystore.mjs.
+ * Builds the native Android app's release APKs, one for each ABI and a
+ * universal one, fails unless each is the app at this version signed with a
+ * release key, and writes them as matinee-v<version>-<abi>.apk with a
+ * checksums.txt into the folder given. Run it in the native shell, which
+ * has JDK, Gradle, Node, and the SDK's aapt2 and apksigner.
+ * MATINEE_KEYSTORE_PROPERTIES names the signing key, see keystore.mjs.
  *
- *     nix develop .#flutter -c node tools/release/apk.mjs <folder>
+ *     nix develop .#native -c node tools/release/apk.mjs <folder>
  */
 
 import { createHash } from "node:crypto"
@@ -39,8 +39,8 @@ const folder = process.argv[2]
 // Without it, Gradle signs with the debug key.
 env("MATINEE_KEYSTORE_PROPERTIES")
 
-const app = join(root, "apps/flutter")
-const built = join(app, "build/app/outputs/flutter-apk")
+const app = join(root, "apps/native")
+const built = join(app, "android/build/outputs/apk/release")
 const buildTools = join(env("ANDROID_HOME"), "build-tools")
 const buildToolsVersion = readdirSync(buildTools)
   .toSorted(compareDottedVersion)
@@ -53,22 +53,24 @@ const version = readVersion()
 const code = String(versionCode(version))
 const applicationId = "io.github.zekurio.matinee"
 
-// Flutter names the universal APK app-release.apk and the others
-// app-<abi>-release.apk. Each build replaces the folder's APKs, so each
-// one's are taken before the next.
+// Gradle names the universal APK android-release.apk and the split APKs
+// android-<abi>-release.apk. Copy each build's outputs before the next run.
 mkdirSync(folder, { recursive: true })
 /** @type {string[]} */
 const apks = []
 /** @type {readonly (readonly [readonly string[], readonly string[]])[]} */
 const targets = [
-  [[], ["universal"]],
-  [["--split-per-abi"], ["arm64-v8a", "armeabi-v7a", "x86_64"]],
+  [[":android:assembleRelease", "--console=plain"], ["universal"]],
+  [
+    [":android:assembleRelease", "-Pmatinee.abiSplits=true", "--console=plain"],
+    ["arm64-v8a", "armeabi-v7a", "x86_64"],
+  ],
 ]
 for (const [args, abis] of targets) {
-  run("flutter", ["build", "apk", "--release", ...args], app)
+  run("./gradlew", args, app)
   for (const abi of abis) {
     const file =
-      abi === "universal" ? "app-release.apk" : `app-${abi}-release.apk`
+      abi === "universal" ? "android-release.apk" : `android-${abi}-release.apk`
     const name = `matinee-v${version}-${abi}.apk`
     copyFileSync(join(built, file), join(folder, name))
     apks.push(name)

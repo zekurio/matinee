@@ -1,0 +1,11 @@
+.gradle/
+.idea/
+.kotlin/
+build/
+*/build/
+local.properties
+*.iml
+apple/Matinee.xcodeproj/
+apple/DerivedData/
+apple/.build/
+xcuserdata/

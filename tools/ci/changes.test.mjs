@@ -16,9 +16,14 @@ test("globToRegex distinguishes single-segment *, recursive **, and **/", () => 
   assert.equal(single.test("apps/web/package.json"), true)
   assert.equal(single.test("apps/web/sub/package.json"), false)
 
-  const recursive = globToRegex("apps/flutter/**")
-  assert.equal(recursive.test("apps/flutter/pubspec.yaml"), true)
-  assert.equal(recursive.test("apps/flutter/lib/core/session.dart"), true)
+  const recursive = globToRegex("apps/native/**")
+  assert.equal(recursive.test("apps/native/settings.gradle.kts"), true)
+  assert.equal(
+    recursive.test(
+      "apps/native/shared/src/commonMain/kotlin/io/github/zekurio/matinee/core/SessionController.kt",
+    ),
+    true,
+  )
   assert.equal(recursive.test("apps/server/src/index.ts"), false)
 
   const anyDepth = globToRegex("**/*.md")
@@ -38,15 +43,24 @@ test("globToRegex distinguishes single-segment *, recursive **, and **/", () => 
 test("matchChanges applies ordered include/exclude rules and re-inclusions", () => {
   const patterns = parsePatterns(`
     apps/**
-    !apps/flutter/**
+    !apps/native/**
     !**/*.md
   `)
   assert.equal(matchChanges(["apps/server/src/app.ts"], patterns), true)
-  assert.equal(matchChanges(["apps/flutter/lib/app.dart"], patterns), false)
+  assert.equal(
+    matchChanges(
+      ["apps/native/ui-compose/src/commonMain/kotlin/App.kt"],
+      patterns,
+    ),
+    false,
+  )
   assert.equal(matchChanges(["apps/server/README.md"], patterns), false)
   assert.equal(
     matchChanges(
-      ["apps/flutter/lib/app.dart", "apps/web/src/main.tsx"],
+      [
+        "apps/native/ui-compose/src/commonMain/kotlin/App.kt",
+        "apps/web/src/main.tsx",
+      ],
       patterns,
     ),
     true,
@@ -64,7 +78,7 @@ test("matchChanges applies ordered include/exclude rules and re-inclusions", () 
 })
 
 test("matchChanges fails open when changed file list is null (no base commit)", () => {
-  assert.equal(matchChanges(null, ["apps/flutter/**"]), true)
+  assert.equal(matchChanges(null, ["apps/native/**"]), true)
 })
 
 test("diffRange diffs a pull request's merge commit against its first parent", () => {
@@ -118,10 +132,10 @@ test("ci.yml runs shellcheck for scripts and the justfiles only", () => {
   const shell = ciPatterns("PATHS_SHELL")
   assert.equal(matchChanges(["nix/dev-postgres.sh"], shell), true)
   assert.equal(
-    matchChanges(["apps/flutter/tvos/scripts/build.sh"], shell),
+    matchChanges(["apps/native/apple/scripts/version.sh"], shell),
     true,
   )
-  assert.equal(matchChanges(["apps/flutter/justfile"], shell), true)
+  assert.equal(matchChanges(["apps/native/justfile"], shell), true)
   assert.equal(matchChanges(["apps/server/src/app.ts"], shell), false)
 })
 
@@ -144,37 +158,49 @@ test("ci.yml runs the nix check only for what the package's source holds", () =>
   assert.equal(matchChanges(["packages/db/src/index.ts"], nix), true)
   assert.equal(matchChanges(["flake.lock"], nix), true)
   // Outside nix/source.nix, or filtered out of it.
-  assert.equal(matchChanges(["apps/flutter/lib/app.dart"], nix), false)
+  assert.equal(
+    matchChanges(["apps/native/ui-compose/src/commonMain/kotlin/App.kt"], nix),
+    false,
+  )
   assert.equal(matchChanges(["apps/server/src/app.test.ts"], nix), false)
   assert.equal(matchChanges(["tools/ci/changes.test.mjs"], nix), false)
-  assert.equal(matchChanges(["apps/server/scripts/dart.ts"], nix), false)
+  assert.equal(matchChanges(["apps/server/scripts/kotlin-api.ts"], nix), false)
   assert.equal(matchChanges(["apps/server/README.md"], nix), false)
 })
 
-test("ci.yml runs the flutter checks for the app and the strings it generates", () => {
-  const flutter = ciPatterns("PATHS_FLUTTER")
-  const ios = ciPatterns("PATHS_FLUTTER_IOS")
-  assert.equal(matchChanges(["apps/flutter/lib/app.dart"], flutter), true)
+test("ci.yml runs the native checks for the app and the strings it generates", () => {
+  const native = ciPatterns("PATHS_NATIVE")
+  const apple = ciPatterns("PATHS_NATIVE_APPLE")
   assert.equal(
-    matchChanges(["apps/web/src/i18n/locales/de/player.ts"], flutter),
-    true,
-  )
-  assert.equal(matchChanges(["apps/web/src/routes/index.tsx"], flutter), false)
-  // Android-only and test-only changes skip the macOS builds.
-  assert.equal(
-    matchChanges(["apps/flutter/android/app/build.gradle.kts"], flutter),
+    matchChanges(
+      ["apps/native/ui-compose/src/commonMain/kotlin/App.kt"],
+      native,
+    ),
     true,
   )
   assert.equal(
-    matchChanges(["apps/flutter/android/app/build.gradle.kts"], ios),
+    matchChanges(["apps/web/src/i18n/locales/de/player.ts"], native),
+    true,
+  )
+  assert.equal(matchChanges(["apps/web/src/routes/index.tsx"], native), false)
+  // Android-only and JVM test-only changes skip the macOS builds.
+  assert.equal(
+    matchChanges(["apps/native/android/build.gradle.kts"], native),
+    true,
+  )
+  assert.equal(
+    matchChanges(["apps/native/android/build.gradle.kts"], apple),
     false,
   )
   assert.equal(
-    matchChanges(["apps/flutter/test/kit_boundary_test.dart"], ios),
+    matchChanges(
+      ["apps/native/ui-compose/src/jvmTest/kotlin/KitBoundaryTest.kt"],
+      apple,
+    ),
     false,
   )
   assert.equal(
-    matchChanges(["apps/flutter/ios/Runner/AppDelegate.swift"], ios),
+    matchChanges(["apps/native/apple/iOS/AppDelegate.swift"], apple),
     true,
   )
 })

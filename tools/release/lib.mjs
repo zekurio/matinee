@@ -39,8 +39,8 @@ export function readVersion(file = packageJson) {
 
 /**
  * The Android version code of `version`: major, minor, patch, two digits
- * for each of the last two. apps/flutter/android/app/build.gradle.kts
- * and apps/flutter/ios/version.sh pack it the same way.
+ * for each of the last two. apps/native/settings.gradle.kts
+ * and apps/native/apple/scripts/version.sh pack it the same way.
  *
  * @param {string} version
  * @returns {number}

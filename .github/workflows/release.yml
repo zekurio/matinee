@@ -130,11 +130,11 @@ jobs:
         run: node tools/release/keystore.mjs
 
       # No Gradle cache: a release builds from the tagged sources alone.
-      - name: check flutter and test android
-        run: nix develop .#flutter -c bash -euo pipefail -c 'just flutter check && just flutter android-test'
+      - name: check native tests
+        run: nix develop .#native -c bash -euo pipefail -c 'just native check'
 
       - name: build the apks, check their signatures, and name them
-        run: nix develop .#flutter -c node tools/release/apk.mjs "$RUNNER_TEMP/release"
+        run: nix develop .#native -c node tools/release/apk.mjs "$RUNNER_TEMP/release"
 
       - name: remove the keystore
         if: always()

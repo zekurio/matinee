@@ -25,7 +25,7 @@ changelog:
         - web
     - title: Mobile & TV
       labels:
-        - flutter
+        - native
         - android
         - ios
         - tv
