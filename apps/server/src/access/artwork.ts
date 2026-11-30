@@ -1,4 +1,13 @@
-import { artwork, credit, episode, person, season, title } from "@matinee/db"
+import {
+  artwork,
+  collection,
+  collectionItem,
+  credit,
+  episode,
+  person,
+  season,
+  title,
+} from "@matinee/db"
 import { and, eq, exists, or, type SQL, sql } from "drizzle-orm"
 
 import { db } from "../db"
@@ -23,8 +32,13 @@ export async function seesArtwork(viewer: Seer, id: string): Promise<boolean> {
     .where(eq(artwork.id, id))
     .limit(1)
   if (!row) return false
-  // Someone who opens every library sees every row that uses it.
-  if (row.catalog || viewer.access.libraries === null) return true
+  // Someone who opens every library without parental controls sees every row that uses it.
+  if (
+    row.catalog ||
+    (viewer.access.libraries === null && viewer.access.parental === null)
+  ) {
+    return true
+  }
   const [used] = await db
     .select({ used: sql<boolean>`${usedBySeen(viewer, id)}` })
     .from(artwork)
@@ -63,5 +77,13 @@ function usedBySeen(viewer: Seer, id: string): SQL {
     .innerJoin(credit, eq(credit.personId, person.id))
     .innerJoin(title, eq(title.id, credit.titleId))
     .where(and(eq(person.photoId, id), seen))
-  return sql`(${exists(titles)} or ${exists(seasons)} or ${exists(episodes)} or ${exists(people)})`
+  const collections = db
+    .select({ id: title.id })
+    .from(collection)
+    .innerJoin(collectionItem, eq(collectionItem.collectionId, collection.id))
+    .innerJoin(title, eq(title.id, collectionItem.titleId))
+    .where(
+      and(or(eq(collection.posterId, id), eq(collection.backdropId, id)), seen),
+    )
+  return sql`(${exists(titles)} or ${exists(seasons)} or ${exists(episodes)} or ${exists(people)} or ${exists(collections)})`
 }

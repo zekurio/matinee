@@ -50,8 +50,7 @@ export const railHeadingLink =
  * the latest in every state, waiting first; for anyone else, their own,
  * in progress first. Both come from streams of their own, so they stay
  * when the catalog's rows are down or empty. The heading opens the full
- * list, with a dot while work waits for the admin, and an empty queue
- * keeps the heading rather than hiding the way there.
+ * list, with a dot while work waits for the admin, and hides while empty.
  */
 export function DiscoverRequests(props: { which: "queue" | "mine" }) {
   return (
@@ -76,10 +75,8 @@ function RequestItem(props: { children: JSX.Element }) {
 
 /**
  * The frame both share: the heading, which leads to the full list, the
- * row, its skeletons while `items` load (undefined), and either a note
- * or nothing once none is left. What's held for Undo or just sent is out
- * of the row. The frame stays mounted as long as Discover has requests,
- * so an Undo outlives the last card.
+ * row, its skeletons while `items` load (undefined), and nothing once
+ * none is left. What's held for Undo or just sent is out of the row.
  */
 function RequestsRow<
   Item extends Pick<AdminRequestItem, "id" | "state">,
@@ -89,8 +86,6 @@ function RequestsRow<
   admin?: boolean
   items: readonly Item[] | undefined
   retry?: () => void
-  /** Shown in the row when the list is empty, if it has one. */
-  empty?: JSX.Element
   children: (item: Item) => JSX.Element
 }) {
   const hidden = useHiddenRequests()
@@ -99,13 +94,12 @@ function RequestsRow<
   )
   const title = tr("requests.recent")
   return (
-    <Show when={props.empty !== undefined || shown()?.length !== 0}>
+    <Show when={props.retry !== undefined || shown()?.length !== 0}>
       <Rail title={title} heading={props.heading}>
         <Switch>
           <Match when={props.retry}>
             {(retry) => <RailFailed onRetry={() => retry()()} />}
           </Match>
-          <Match when={shown()?.length === 0}>{props.empty}</Match>
           <Match when={shown()}>
             {(items) => (
               <For
@@ -152,22 +146,6 @@ function RecentHeading(props: { waiting?: () => number }) {
   )
 }
 
-/** An empty queue keeps Discover's way into the requests page. */
-function EmptyQueue() {
-  return (
-    <RequestItem>
-      <div class="bg-foreground/[0.04] flex min-h-28 flex-col justify-center rounded-xl px-4 py-3">
-        <span class="text-foreground text-sm font-medium">
-          {tr("requests.empty.none")}
-        </span>
-        <span class="text-muted-foreground mt-1 text-xs">
-          {tr("requests.empty.noneHint")}
-        </span>
-      </div>
-    </RequestItem>
-  )
-}
-
 /**
  * The queue's latest, from its own stream, in the order of its lists:
  * waiting, needs attention, on the way, then the latest done. A request
@@ -191,7 +169,6 @@ function QueueRequests() {
       }
       items={items()}
       admin
-      empty={<EmptyQueue />}
       retry={
         queue()?.isError && !queue()?.data
           ? () => void queue()?.refetch()

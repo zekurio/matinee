@@ -19,7 +19,7 @@ import {
   uuid,
 } from "drizzle-orm/pg-core"
 
-import { createdAt, inValues } from "./columns"
+import { createdAt, instant, inValues } from "./columns"
 
 export const user = pgTable(
   "user",
@@ -27,7 +27,13 @@ export const user = pgTable(
     id: uuid().primaryKey().defaultRandom(),
     username: text().notNull(),
     displayName: text(),
+    /** PHC-encoded Argon2id hash for local password sign-in. Null if unset. */
+    passwordHash: text(),
     role: text().$type<UserRole>().notNull().default("user"),
+    /** When an admin disabled the account. Null while active. */
+    disabledAt: instant(),
+    /** Optional automatic expiration timestamp. Null never expires. */
+    expiresAt: instant(),
     /** The synced audio and subtitle choices; readers parse it. Null before the first change. */
     playbackPreferences: jsonb().$type<PlaybackPreferences>(),
     /**

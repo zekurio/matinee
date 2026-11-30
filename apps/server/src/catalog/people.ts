@@ -7,8 +7,8 @@ import type {
 import type { t } from "@matinee/contracts/schema"
 
 import type { Viewer } from "../access/viewer"
-import { env } from "../env"
 import { saveArtwork } from "../media/artwork"
+import { hasTmdbApiKey } from "../metadata/settings"
 import type { PersonDetail } from "../metadata/tmdb/people"
 import { uniqueNames } from "../metadata/types"
 import { destinations, lookupLanguage } from "../requests/destinations"
@@ -157,7 +157,7 @@ export async function tmdbPerson(
   viewer: Viewer,
   input: { name: string; tmdbId?: string; titles: CreditedTitle[] },
 ): Promise<TmdbPerson | null> {
-  if (!env.MATINEE_TMDB_API_KEY) return null
+  if (!(await hasTmdbApiKey())) return null
   const [movies, shows] = await Promise.all([
     destinations(viewer, "movie"),
     destinations(viewer, "show"),

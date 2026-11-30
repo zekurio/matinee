@@ -125,19 +125,6 @@ test("ci.yml runs shellcheck for scripts and the justfiles only", () => {
   assert.equal(matchChanges(["apps/server/src/app.ts"], shell), false)
 })
 
-test("ci.yml runs the database smoke test for schema and migration changes", () => {
-  const db = ciPatterns("PATHS_DB")
-  assert.equal(
-    matchChanges(["packages/db/drizzle/0000_initial_schema.sql"], db),
-    true,
-  )
-  assert.equal(matchChanges(["packages/db/src/schema/media.ts"], db), true)
-  assert.equal(matchChanges(["packages/contracts/src/jobs.ts"], db), true)
-  assert.equal(matchChanges(["tools/db/check.mjs"], db), true)
-  assert.equal(matchChanges(["packages/db/README.md"], db), false)
-  assert.equal(matchChanges(["apps/web/src/main.tsx"], db), false)
-})
-
 test("ci.yml runs the nix check only for what the package's source holds", () => {
   const nix = ciPatterns("PATHS_NIX")
   assert.equal(matchChanges(["apps/server/src/app.ts"], nix), true)

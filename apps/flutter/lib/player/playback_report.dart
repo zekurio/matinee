@@ -687,6 +687,7 @@ class DiagnosticsRecorder {
           number: _nextNumber++,
           mode: switch (plan.method) {
             PlaybackMethod.direct => SourceMode.direct,
+            PlaybackMethod.remux when plan.hls => SourceMode.hls,
             PlaybackMethod.transcode when plan.hls => SourceMode.hls,
             PlaybackMethod.transcode => SourceMode.encode,
             _ => SourceMode.stream,

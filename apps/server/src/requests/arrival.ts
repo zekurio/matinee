@@ -3,6 +3,7 @@ import { and, eq, isNull, ne, or, sql } from "drizzle-orm"
 
 import { db } from "../db"
 import { defineQueue } from "../jobs/queue"
+import { emitWebhookEvent } from "../notifications/webhooks"
 import { events } from "../realtime/events"
 import { ExternalIds } from "./availability"
 import { clearProgress } from "./progress"
@@ -91,6 +92,19 @@ export const arrivals = defineQueue({
         if (!updated.length) continue
         clearProgress(row.id)
         events.publish("requests", undefined)
+        const label = row.year ? `${row.name} (${row.year})` : row.name
+        emitWebhookEvent("request.available", () => ({
+          title: `Request available: ${label}`,
+          message: `${label} is now available to watch.`,
+          timestamp: new Date().toISOString(),
+          fields: [{ name: "Title", value: label }],
+          details: {
+            requestId: row.id,
+            title: row.name,
+            year: row.year,
+            kind: row.kind,
+          },
+        }))
       } else {
         const scope = await db
           .select()
@@ -137,6 +151,23 @@ export const arrivals = defineQueue({
           clearProgress(row.id, number)
           clearProgress(row.id, null)
           events.publish("requests", undefined)
+          const label = row.year ? `${row.name} (${row.year})` : row.name
+          emitWebhookEvent("request.available", () => ({
+            title: `Request available: ${label} — Season ${number}`,
+            message: `Season ${number} of ${label} is now available to watch.`,
+            timestamp: new Date().toISOString(),
+            fields: [
+              { name: "Title", value: label },
+              { name: "Season", value: String(number) },
+            ],
+            details: {
+              requestId: row.id,
+              title: row.name,
+              year: row.year,
+              kind: row.kind,
+              season: number,
+            },
+          }))
         }
       }
     }

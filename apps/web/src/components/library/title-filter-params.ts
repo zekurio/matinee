@@ -38,6 +38,7 @@ export const titleListSearch = {
   /** A genre, or a list of them, which titles must all have. */
   genre: names,
   studio: names,
+  tag: names,
   from: number,
   to: number,
   score: number,
@@ -52,6 +53,7 @@ export const titleListSearch = {
   runtime: number,
   runtimeMax: number,
   watched: WatchFilter.optional().catch(undefined),
+  unmatched: t.boolean().optional().catch(undefined),
   sort: UrlSort.optional().catch(undefined),
   /** Left out for the sort's usual way. */
   order: SortOrder.optional().catch(undefined),
@@ -63,6 +65,7 @@ export type TitleListSearch = t.infer<typeof TitleListSearch>
 export const NO_LIST_SEARCH = {
   genre: undefined,
   studio: undefined,
+  tag: undefined,
   from: undefined,
   to: undefined,
   score: undefined,
@@ -73,6 +76,7 @@ export const NO_LIST_SEARCH = {
   runtime: undefined,
   runtimeMax: undefined,
   watched: undefined,
+  unmatched: undefined,
 } satisfies Partial<TitleListSearch>
 
 /** Whether the URL asks for any filter, which waits for what's offered. */
@@ -83,6 +87,7 @@ export function asksFilters(search: TitleListSearch): boolean {
 const FILTER_PARAMS = [
   "genre",
   "studio",
+  "tag",
   "from",
   "to",
   "score",
@@ -93,6 +98,7 @@ const FILTER_PARAMS = [
   "runtime",
   "runtimeMax",
   "watched",
+  "unmatched",
 ] as const satisfies (keyof TitleListSearch)[]
 
 /** A sort and its way, as the API takes them. */
@@ -179,6 +185,7 @@ export function filtersFrom(
   return {
     genres: list(search.genre),
     studios: list(search.studio),
+    tags: list(search.tag),
     yearFrom,
     yearTo,
     scoreMin,
@@ -189,6 +196,7 @@ export function filtersFrom(
     runtimeMin,
     runtimeMax,
     watched: search.watched ?? null,
+    unmatched: search.unmatched === true,
   }
 }
 
@@ -204,6 +212,7 @@ export function filterSearch(filters: TitleFilters) {
   return {
     genre: nameParam(filters.genres),
     studio: nameParam(filters.studios),
+    tag: nameParam(filters.tags),
     from: filters.yearFrom ?? undefined,
     to: filters.yearTo ?? undefined,
     score: filters.scoreMin ?? undefined,
@@ -218,6 +227,7 @@ export function filterSearch(filters: TitleFilters) {
     runtime: filters.runtimeMin ?? undefined,
     runtimeMax: filters.runtimeMax ?? undefined,
     watched: filters.watched ?? undefined,
+    unmatched: filters.unmatched ? true : undefined,
   } satisfies Partial<TitleListSearch>
 }
 
@@ -226,13 +236,15 @@ export function titleFilterCount(filters: TitleFilters): number {
   return (
     filters.genres.length +
     filters.studios.length +
+    filters.tags.length +
     Number(filters.yearFrom !== null || filters.yearTo !== null) +
     Number(filters.scoreMin !== null || filters.scoreMax !== null) +
     Number(filters.movieRating !== null) +
     Number(filters.showRating !== null) +
     Number(filters.language !== null) +
     Number(filters.runtimeMin !== null || filters.runtimeMax !== null) +
-    Number(filters.watched !== null)
+    Number(filters.watched !== null) +
+    Number(filters.unmatched)
   )
 }
 

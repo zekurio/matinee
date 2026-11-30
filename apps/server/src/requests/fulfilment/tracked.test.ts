@@ -62,6 +62,9 @@ function makeViewer(options: {
     showSpecials: true,
     shareFavorites: false,
     shareStats: false,
+    passwordHash: null,
+    disabledAt: null,
+    expiresAt: null,
     createdAt: now,
     updatedAt: now,
     credential: options.tokenPermissions
@@ -79,6 +82,7 @@ function makeViewer(options: {
       requestLimit: null,
       maxStreams: null,
       permissions: options.permissions,
+      parental: null,
     },
   }
 }
@@ -90,6 +94,7 @@ function makeLibrary(id: string, name: string): LibraryRow {
     name,
     kind: "shows",
     metadataLanguage: "en",
+    ratingCountry: null,
     metadataProvider: null,
     lastScannedAt: null,
     createdAt: now,
@@ -126,8 +131,12 @@ describe("tracked cache visibility and matching", () => {
 
   test("never leaks titles tracked in libraries hidden from the viewer", () => {
     setTracked("conn-1", [makeTracked({ rootFolderPath: "/media/private-tv" })])
-    const restricted = { access: { libraries: new Set(["lib-tv"]) } }
-    const allowed = { access: { libraries: new Set(["lib-private"]) } }
+    const restricted = {
+      access: { libraries: new Set(["lib-tv"]), parental: null },
+    }
+    const allowed = {
+      access: { libraries: new Set(["lib-private"]), parental: null },
+    }
     const query = { kind: "show" as const, externalIds: { tvdb: "429754" } }
 
     assert.equal(findTrackedForViewer(restricted, routing, query), null)
@@ -140,7 +149,7 @@ describe("tracked cache visibility and matching", () => {
     setTracked("conn-1", [
       makeTracked({ rootFolderPath: "/unmapped/downloads" }),
     ])
-    const allLibraries = { access: { libraries: null } }
+    const allLibraries = { access: { libraries: null, parental: null } }
     assert.equal(
       findTrackedForViewer(allLibraries, routing, {
         kind: "show",
@@ -169,7 +178,7 @@ describe("tracked cache visibility and matching", () => {
         rootFolderPath: "/media/tv",
       }),
     ])
-    const allLibraries = { access: { libraries: null } }
+    const allLibraries = { access: { libraries: null, parental: null } }
 
     const best = findTrackedForViewer(allLibraries, routing, {
       kind: "show",

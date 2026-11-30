@@ -122,6 +122,9 @@ PlaybackDevice playbackDevice(
       (false, _) => [...audio.where(takes), 'pcm_*'],
     },
     streamAudio: [?firstAudio, ...stream.where((codec) => codec != firstAudio)],
+    // Advertise 5.1 capability when the engine accepts AC-3 or E-AC-3 surround
+    // (mpv decodes or bitstreams it; Media3 lists it when supported).
+    maxAudioChannels: takes('ac3') || takes('eac3') ? 6 : 2,
     // H.264 plays everywhere, so it comes right after the codec settings ask for.
     encodeVideo: {?firstVideo, TranscodeVideoCodec.h264, ...encodable}.toList(),
     hls: true,

@@ -7,6 +7,15 @@ import type {
   VideoStream,
 } from "@matinee/contracts"
 
+/** A text or ASS/SSA subtitle file to draw onto the video via libass. */
+export type TextBurnIn = {
+  path: string
+  /** True for ASS/SSA (`ass=` filter); false for SRT/WebVTT (`subtitles=`). */
+  ass: boolean
+  /** Optional directory containing extracted Matroska font attachments. */
+  fontsDir?: string | null
+}
+
 /** What the engine wants the video to become. */
 export type VideoTarget = {
   codec: TranscodeVideoCodec
@@ -45,6 +54,8 @@ export type VideoTarget = {
    * subtitle file given as a second input.
    */
   burnIn?: string
+  /** A text or ASS/SSA subtitle file to burn in via FFmpeg's `subtitles=` / `ass=` filter. */
+  textBurnIn?: TextBurnIn
 }
 
 /** Where tone mapping runs. */

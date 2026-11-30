@@ -8,6 +8,7 @@ import { apiToken, user } from "@matinee/db"
 import { and, desc, eq } from "drizzle-orm"
 
 import { arg, db } from "../db"
+import { isAccountActive } from "./status"
 import { randomToken, sha256 } from "./tokens"
 import type { Tx } from "./users"
 
@@ -54,7 +55,7 @@ function known(permissions: readonly string[]): Permission[] {
 /** The token and its account, or undefined when it was revoked or never was. */
 export async function findApiToken(token: string) {
   const [found] = await tokenByHash.execute({ hash: sha256(token) })
-  if (!found) return undefined
+  if (!found || !isAccountActive(found.user)) return undefined
   const row = {
     user: found.user,
     apiToken: {

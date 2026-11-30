@@ -1,14 +1,22 @@
-import type {
-  ActivityCell,
-  StatsBucket,
-  StatsRange,
-  StatsUnit,
+import {
+  DEFAULT_PLAYBACK_RULES,
+  type ActivityCell,
+  type StatsBucket,
+  type StatsRange,
+  type StatsUnit,
 } from "@matinee/contracts"
 import { playbackSession } from "@matinee/db"
 import { and, eq, type SQL, type SQLWrapper, sql } from "drizzle-orm"
 
 import { db } from "../db"
-import { playCount, watchedSum } from "./sql"
+import { playCountFor, watchedSum } from "./sql"
+
+/** Fixed range preset, optionally overridden by explicit YYYY-MM-DD bounds. */
+export type DateWindow = {
+  range: StatsRange
+  from?: string
+  to?: string
+}
 
 const RANGE_DAYS = new Map<StatsRange, number>([
   ["7d", 7],
@@ -17,8 +25,8 @@ const RANGE_DAYS = new Map<StatsRange, number>([
   ["365d", 365],
 ])
 
-// "All time" and a year start at the first day with data and switch to
-// longer buckets past these spans, in days. They span at least the shortest.
+// "All time", a year, and custom spans start at the first day with data and
+// switch to longer buckets past these spans, in days.
 const MIN_DAYS = 7
 const DAILY_UP_TO = 92
 const WEEKLY_UP_TO = 731
@@ -39,6 +47,24 @@ export async function knownZone(zone: string): Promise<string> {
   return known ? zone : "UTC"
 }
 
+/** Ordered custom YYYY-MM-DD bounds. */
+export type CustomBounds = {
+  from?: string
+  to?: string
+}
+
+/** Normalize optional custom `from` / `to` bounds so `from <= to`. */
+export function normalizeCustomBounds(window: DateWindow): CustomBounds {
+  const { from, to } = window
+  if (from && to && from > to) return { from: to, to: from }
+  return { from, to }
+}
+
+/** Whether a window uses explicit calendar bounds rather than a preset range. */
+export function hasCustomBounds(window: DateWindow): boolean {
+  return window.from !== undefined || window.to !== undefined
+}
+
 /** When the session started, on the clock of `zone`. */
 function localStart(zone: string): SQL {
   return sql`(${playbackSession.startedAt} at time zone ${zone})`
@@ -51,17 +77,39 @@ export const dated = sql`${playbackSession.precision} <> 'none'`
 const timed = sql`${playbackSession.precision} = 'time'`
 
 /**
- * Sessions in the range, and of one user if given. A play without a day
- * belongs to no range but all time.
+ * `time` falls inside `window`: either custom inclusive `[from, to]` days in
+ * `zone`, or the rolling preset `range` ending now. Undefined for all time.
+ */
+export function timeWindow(
+  time: SQLWrapper,
+  window: DateWindow,
+  zone: string,
+): SQL | undefined {
+  if (hasCustomBounds(window)) {
+    const { from, to } = normalizeCustomBounds(window)
+    const lower = from
+      ? sql`${time} >= ((${from}::date)::timestamp at time zone ${zone})`
+      : undefined
+    const upper = to
+      ? sql`${time} < (((${to}::date + 1)::timestamp) at time zone ${zone})`
+      : undefined
+    return and(lower, upper)
+  }
+  return sinceStart(time, window.range, zone)
+}
+
+/**
+ * Sessions in the window, and of one user if given. A play without a day
+ * belongs to no bounded window, only all time.
  */
 export function scopeOf(
-  range: StatsRange,
+  window: DateWindow,
   zone: string,
   userId: string | undefined,
 ): SQL | undefined {
-  const since = sinceStart(playbackSession.startedAt, range, zone)
+  const bounds = timeWindow(playbackSession.startedAt, window, zone)
   return and(
-    since ? and(since, dated) : undefined,
+    bounds ? and(bounds, dated) : undefined,
     userId === undefined ? undefined : eq(playbackSession.userId, userId),
   )
 }
@@ -86,10 +134,23 @@ function rangeStartDay(days: number, zone: string): SQL {
   return sql`(date_trunc('day', now() at time zone ${zone}) - make_interval(days => ${days - 1}))`
 }
 
-/** The range's first day as a date in `zone`; -infinity for all time. */
-export function rangeFirstDay(range: StatsRange, zone: string): SQL {
-  const days = RANGE_DAYS.get(range)
+/** The window's first day as a date in `zone`; -infinity for unbounded start. */
+export function rangeFirstDay(window: DateWindow, zone: string): SQL {
+  if (hasCustomBounds(window)) {
+    const { from } = normalizeCustomBounds(window)
+    return from ? sql`${from}::date` : sql`'-infinity'::date`
+  }
+  const days = RANGE_DAYS.get(window.range)
   return days ? sql`${rangeStartDay(days, zone)}::date` : sql`'-infinity'::date`
+}
+
+/** The window's last day as a date in `zone`; infinity for unbounded end. */
+export function rangeLastDay(window: DateWindow): SQL {
+  if (hasCustomBounds(window)) {
+    const { to } = normalizeCustomBounds(window)
+    return to ? sql`${to}::date` : sql`'infinity'::date`
+  }
+  return sql`'infinity'::date`
 }
 
 /** A YYYY-MM-DD day as a UTC date, for calendar math. */
@@ -105,6 +166,22 @@ function addDays(day: string, days: number): string {
   const date = dayDate(day)
   date.setUTCDate(date.getUTCDate() + days)
   return dayString(date)
+}
+
+/** Inclusive YYYY-MM-DD day range bounds for streak math. */
+export type DayBounds = {
+  firstDay?: string
+  lastDay?: string
+}
+
+/** Resolve `[firstDay, lastDay]` bounds as `YYYY-MM-DD` strings for streak math. */
+export function dayRangeBounds(window: DateWindow, today: string): DayBounds {
+  if (hasCustomBounds(window)) {
+    const { from, to } = normalizeCustomBounds(window)
+    return { firstDay: from, lastDay: to }
+  }
+  const days = RANGE_DAYS.get(window.range)
+  return days ? { firstDay: addDays(today, -(days - 1)) } : {}
 }
 
 /** The first day of the bucket holding `day`, as Postgres's date_trunc. */
@@ -124,35 +201,52 @@ function nextBucket(start: string, unit: StatsUnit): string {
   return dayString(date)
 }
 
-function unitFor(range: StatsRange, spanDays: number): StatsUnit {
-  if (range !== "all" && range !== "365d") return "day"
+function unitFor(window: DateWindow, spanDays: number): StatsUnit {
+  if (
+    !hasCustomBounds(window) &&
+    window.range !== "all" &&
+    window.range !== "365d"
+  ) {
+    return "day"
+  }
   if (spanDays <= DAILY_UP_TO) return "day"
   return spanDays <= WEEKLY_UP_TO ? "week" : "month"
 }
 
 /**
- * The bucket length and every bucket's first day, from the range's first
- * day through today. `first` is the earliest day with data, where all time
- * and a year start, so a year that began a month ago isn't mostly empty
- * weeks. They show at least a week, so a short history isn't a few wide
- * bars. Days are YYYY-MM-DD.
+ * The bucket length and every bucket's first day, from the window's first day
+ * through its last day. `first` is the earliest day with data, where all time
+ * and a year start. Custom date windows span `[from, to]` directly (defaulting
+ * missing `from` to `first` and missing `to` to `today`). Days are YYYY-MM-DD.
  */
-export function planBuckets(range: StatsRange, today: string, first: string) {
-  const days = RANGE_DAYS.get(range)
-  const weekAgo = addDays(today, -(MIN_DAYS - 1))
-  const rangeStart = days ? addDays(today, -(days - 1)) : undefined
-  const earliest = first < weekAgo ? first : weekAgo
-  const from =
-    rangeStart === undefined
-      ? earliest
-      : range === "365d" && earliest > rangeStart
+export function planBuckets(window: DateWindow, today: string, first: string) {
+  let from: string
+  let end: string
+
+  if (hasCustomBounds(window)) {
+    const custom = normalizeCustomBounds(window)
+    end = custom.to ?? today
+    from = custom.from ?? (first < end ? first : end)
+    if (from > end) [from, end] = [end, from]
+  } else {
+    end = today
+    const days = RANGE_DAYS.get(window.range)
+    const weekAgo = addDays(today, -(MIN_DAYS - 1))
+    const rangeStart = days ? addDays(today, -(days - 1)) : undefined
+    const earliest = first < weekAgo ? first : weekAgo
+    from =
+      rangeStart === undefined
         ? earliest
-        : rangeStart
+        : window.range === "365d" && earliest > rangeStart
+          ? earliest
+          : rangeStart
+  }
+
   const spanDays =
-    (dayDate(today).getTime() - dayDate(from).getTime()) / 86_400_000 + 1
-  const unit = unitFor(range, spanDays)
+    (dayDate(end).getTime() - dayDate(from).getTime()) / 86_400_000 + 1
+  const unit = unitFor(window, spanDays)
   const starts: string[] = []
-  const last = bucketOf(today, unit)
+  const last = bucketOf(end, unit)
   for (
     let start = bucketOf(from, unit);
     start <= last;
@@ -169,14 +263,14 @@ export function todayIn(zone: string): SQL<string> {
 }
 
 /**
- * Watch time per bucket, from the range's first day through today, all
- * time from the first play with a day. Plays without one count in the
- * totals but have no bucket.
+ * Watch time per bucket, from the window's first day through its last day.
+ * Plays without a date count in all-time totals but have no bucket.
  */
 export async function bucketsOf(
-  range: StatsRange,
+  window: DateWindow,
   zone: string,
   where: SQL | undefined,
+  playMinSeconds = DEFAULT_PLAYBACK_RULES.playMinSeconds,
 ): Promise<{ unit: StatsUnit; buckets: StatsBucket[] }> {
   const local = localStart(zone)
   const [span] = await db
@@ -187,13 +281,13 @@ export async function bucketsOf(
     .from(playbackSession)
     .where(and(where, dated))
   const today = span?.today ?? dayString(new Date())
-  const { unit, starts } = planBuckets(range, today, span?.first ?? today)
+  const { unit, starts } = planBuckets(window, today, span?.first ?? today)
 
   const rows = await db
     .select({
       start: sql<string>`to_char(date_trunc(${unit}, ${local}), 'YYYY-MM-DD')`,
       watchSeconds: watchedSum(),
-      plays: playCount(),
+      plays: playCountFor(playMinSeconds),
     })
     .from(playbackSession)
     .where(and(where, dated))

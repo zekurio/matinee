@@ -1,13 +1,18 @@
+import { DEFAULT_PLAYBACK_RULES } from "@matinee/contracts"
 import { mediaItem, playbackSession } from "@matinee/db"
 import { type SQL, sql } from "drizzle-orm"
-
-// A session counts as a play past this, or once it reaches the end.
-const PLAY_MIN_SECONDS = 60
 
 /** A file's length: the player's measure, else ffprobe's. */
 export const fileDuration = sql`coalesce(${mediaItem.durationSeconds}, (${mediaItem.probe} -> 'format' ->> 'durationSeconds')::double precision)`
 
-export const isPlay = sql`(${playbackSession.watchedSeconds} >= ${PLAY_MIN_SECONDS} or ${playbackSession.completed})`
+/** A session counts as a play once it played at least `playMinSeconds` or completed. */
+export function isPlayFor(
+  playMinSeconds = DEFAULT_PLAYBACK_RULES.playMinSeconds,
+): SQL {
+  return sql`(${playbackSession.watchedSeconds} >= ${playMinSeconds} or ${playbackSession.completed})`
+}
+
+export const isPlay = isPlayFor()
 
 export function watchedSum() {
   return sql<number>`coalesce(sum(${playbackSession.watchedSeconds}), 0)`.mapWith(
@@ -15,8 +20,17 @@ export function watchedSum() {
   )
 }
 
-/** Sessions matching `filter` that count as plays. */
-export function playCount(filter?: SQL) {
-  const where = filter ? sql`${isPlay} and ${filter}` : isPlay
+/** Sessions matching `filter` that count as plays under `playMinSeconds`. */
+export function playCountFor(
+  playMinSeconds = DEFAULT_PLAYBACK_RULES.playMinSeconds,
+  filter?: SQL,
+) {
+  const play = isPlayFor(playMinSeconds)
+  const where = filter ? sql`${play} and ${filter}` : play
   return sql<number>`count(*) filter (where ${where})`.mapWith(Number)
+}
+
+/** Sessions matching `filter` that count as plays under the default threshold. */
+export function playCount(filter?: SQL) {
+  return playCountFor(DEFAULT_PLAYBACK_RULES.playMinSeconds, filter)
 }

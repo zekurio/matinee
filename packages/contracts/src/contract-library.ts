@@ -1,13 +1,17 @@
 import { eventIterator, oc } from "@orpc/contract"
 
-import { del, get, post, put } from "./contract-routes"
+import { del, get, patch, post, put } from "./contract-routes"
 import { DownloadResolveInput, DownloadResolution } from "./download-resolve"
 import { Download, DownloadPlan, DownloadSpecInput } from "./downloads"
-import { Person, PersonInput } from "./people"
+import { RemoteImagesInput } from "./images"
+import { Person, PersonInput, PersonPhotoUploadInput } from "./people"
 import { t } from "./schema"
 import {
+  Artwork,
   AudioTrack,
   BrowsedTitles,
+  EpisodeInfo,
+  EpisodeMetadataUpdate,
   IdInput,
   ImageSlot,
   ImageTarget,
@@ -17,12 +21,20 @@ import {
   Library,
   LibraryInput,
   MediaItem,
+  MediaLinkUpdate,
+  MergeVersionsInput,
   MetadataLanguageChoice,
   MetadataMatch,
   MetadataProvider,
+  MetadataProviderTestInput,
+  MetadataProviderTestResult,
+  MetadataSettings,
+  MetadataSettingsUpdate,
   RemoteImage,
   SearchInput,
   SearchResults,
+  Season,
+  SeasonMetadataUpdate,
   ShelfEntry,
   Subtitles,
   Title,
@@ -30,7 +42,9 @@ import {
   TitleFilterOptions,
   TitleKind,
   TitleList,
+  TitleMetadataUpdate,
   TitleQuery,
+  TitleRefreshInput,
   TitleScope,
 } from "./schemas"
 import { TrickplayStatus } from "./trickplay"
@@ -70,6 +84,21 @@ export const metadataContract = oc.tag("Metadata").router({
   languages: get("/metadata/languages", "library.read").output(
     t.array(MetadataLanguageChoice),
   ),
+  /** Configured status and source of metadata provider API keys (secrets are never returned). */
+  settings: get("/metadata/settings", "serverSettings.read").output(
+    MetadataSettings,
+  ),
+  /** Save or clear metadata provider API keys; takes effect immediately without restart. */
+  updateSettings: put("/metadata/settings", "serverSettings.update")
+    .input(MetadataSettingsUpdate)
+    .output(MetadataSettings),
+  /** Test a candidate or configured API key against TMDB or TheTVDB. */
+  testProvider: post(
+    "/metadata/providers/{provider}/test",
+    "serverSettings.update",
+  )
+    .input(MetadataProviderTestInput)
+    .output(MetadataProviderTestResult),
 })
 
 /** One box that looks through everything a user can open. */
@@ -80,6 +109,14 @@ export const searchContract = oc.tag("Search").router({
 export const peopleContract = oc.tag("People").router({
   /** Someone in the cast or crew of a title, and everything they're in. */
   get: get("/people/{name}", "title.read").input(PersonInput).output(Person),
+  /** Upload a custom portrait photo for a person in the library. */
+  uploadPhoto: post("/people/{id}/photo", "title.update")
+    .input(PersonPhotoUploadInput)
+    .output(Artwork),
+  /** Clear a custom portrait photo so the provider's photo or fallback shows again. */
+  resetPhoto: del("/people/{id}/photo", "title.update")
+    .input(IdInput)
+    .output(t.void()),
 })
 
 export const titlesContract = oc.tag("Titles").router({
@@ -117,14 +154,18 @@ export const titlesContract = oc.tag("Titles").router({
   get: get("/titles/{id}", "title.read").input(IdInput).output(Title),
   /**
    * A title's files in episode order. `season` narrows to one season;
-   * null picks the files without a season number. A POST in REST, since a
-   * query string can't carry that null.
+   * null picks the files without a season number. `extras` narrows to
+   * extras (`true`) or main files (`false`); left out, a `season` filter
+   * keeps main files only, while omitting both returns every file of the
+   * title, main first. A POST in REST, since a query string can't carry
+   * that null.
    */
   items: post("/titles/{id}/items", "title.read")
     .input(
       t.object({
         id: t.uuid(),
         season: t.number().int().min(0).nullable().optional(),
+        extras: t.boolean().optional(),
       }),
     )
     .output(t.array(MediaItem)),
@@ -146,8 +187,35 @@ export const titlesContract = oc.tag("Titles").router({
   identify: post("/titles/{id}/identify", "title.update")
     .input(t.object({ id: t.uuid(), providerId: t.string().min(1).max(64) }))
     .output(Title),
-  /** Fetch the title's metadata again now. */
+  /** Clear the provider match and unlocked provider metadata, keeping uploaded images and locked fields. */
+  unmatch: post("/titles/{id}/unmatch", "title.update")
+    .input(IdInput)
+    .output(Title),
+  /** Edit a title's metadata and field locks. */
+  update: patch("/titles/{id}", "title.update")
+    .input(TitleMetadataUpdate)
+    .output(Title),
+  /** Edit a season's metadata and field locks. */
+  updateSeason: patch("/titles/{id}/seasons/{season}", "title.update")
+    .input(SeasonMetadataUpdate)
+    .output(Season),
+  /** Edit an episode's metadata and field locks. */
+  updateEpisode: patch(
+    "/titles/{id}/seasons/{season}/episodes/{episode}",
+    "title.update",
+  )
+    .input(EpisodeMetadataUpdate)
+    .output(EpisodeInfo),
+  /** Fetch the title's metadata again now, optionally scoped or with a specific refresh mode. */
   refresh: post("/titles/{id}/refresh", "title.update")
+    .input(TitleRefreshInput)
+    .output(Title),
+  /** Merge one or more duplicate titles' files into this title as locked versions. */
+  mergeVersions: post("/titles/{id}/merge", "title.update")
+    .input(MergeVersionsInput)
+    .output(Title),
+  /** Split a file out of a multi-file title into its own standalone title with a locked link. */
+  splitVersion: post("/media/{id}/split", "title.update")
     .input(IdInput)
     .output(Title),
   /**
@@ -159,17 +227,12 @@ export const titlesContract = oc.tag("Titles").router({
     .input(ImageTarget)
     .output(t.array(ItemImage)),
   /**
-   * What the library's provider has for one image, best first: in the
-   * library's language, then English, then without text. `allLanguages`
-   * adds the rest. Empty while the title has no match.
+   * What configured metadata providers have for one image, best first: in the
+   * library's language, then English, then without text. Supports provider,
+   * language, minimum width, and parent-series poster filters.
    */
   remoteImages: get("/titles/{id}/images/{slot}/remote", "title.update")
-    .input(
-      ImageTarget.extend({
-        slot: ImageSlot,
-        allLanguages: t.boolean().$default(false),
-      }),
-    )
+    .input(RemoteImagesInput)
     .output(t.array(RemoteImage)),
   /**
    * Use one of `remoteImages`, or no image with null. Fetching the
@@ -219,6 +282,10 @@ export const mediaContract = oc.tag("Media").router({
     )
     .output(t.object({ items: t.array(MediaItem), total: t.number().int() })),
   get: get("/media/{id}", "media.read").input(IdInput).output(MediaItem),
+  /** Manually link or override a file's title, season/episode, part, role, or edition. */
+  updateLink: patch("/media/{id}/link", "title.update")
+    .input(MediaLinkUpdate)
+    .output(MediaItem),
   /**
    * A file's subtitle tracks: files beside it and streams inside it.
    * A file the background probe hasn't reached yet is probed first, so

@@ -1,6 +1,7 @@
 import { RequestLimit } from "./catalog"
 import { type Permission, sortPermissions } from "./permissions"
 import { t } from "./schema"
+import { AgeLimit } from "./titles"
 import { PLAYBACK_QUALITIES } from "./transcoding"
 
 /*
@@ -149,6 +150,7 @@ export const AREA_PERMISSIONS = {
       "authSettings.read",
       "branding.read",
       "networkSettings.read",
+      "serverSettings.read",
       "transcodingSettings.read",
       "trickplaySettings.read",
       "job.read",
@@ -156,6 +158,7 @@ export const AREA_PERMISSIONS = {
     manage: [
       "branding.update",
       "networkSettings.update",
+      "serverSettings.update",
       "transcodingSettings.update",
       "trickplaySettings.update",
       "job.update",
@@ -205,6 +208,31 @@ export const MANAGES_EVERYTHING: ManagedAccess = {
   server: "manage",
 }
 
+/** A custom tag used in parental allow/block lists. */
+export const ParentalTag = t
+  .string()
+  .trim()
+  .min(1, "Enter a tag.")
+  .max(100, "Use at most 100 characters.")
+
+/**
+ * Server-enforced parental controls applied to a group or account override.
+ * Null means no parental restrictions.
+ */
+export const ParentalPolicy = t.object({
+  /** Maximum allowed content rating. Null for no rating ceiling. */
+  maxContentRating: AgeLimit.nullable(),
+  /** Hide movies without a content rating (or rated NR/UR). */
+  blockUnratedMovies: t.boolean(),
+  /** Hide shows without a content rating (or rated NR/UR). */
+  blockUnratedShows: t.boolean(),
+  /** Hide any title carrying one of these custom tags (case-insensitive). */
+  blockedTags: t.array(ParentalTag).max(100),
+  /** When non-empty, only titles carrying at least one of these custom tags are visible. */
+  allowedTags: t.array(ParentalTag).max(100),
+})
+export type ParentalPolicy = t.infer<typeof ParentalPolicy>
+
 export const AccessPolicy = t.object({
   libraries: LibraryAccess,
   maxBitrate: BitrateLimit,
@@ -222,6 +250,8 @@ export const AccessPolicy = t.object({
   requestLimit: RequestLimit,
   /** Making API tokens for its own scripts and services. */
   apiTokens: t.boolean(),
+  /** Server-enforced parental controls. Null for unrestricted. */
+  parental: ParentalPolicy.nullable(),
   manages: ManagedAccess,
 })
 export type AccessPolicy = t.infer<typeof AccessPolicy>
@@ -283,22 +313,39 @@ export const GroupName = t
 export const ProviderGroupName = t
   .string()
   .trim()
+  .min(1, "Enter a provider group name.")
   .max(256, "Use at most 256 characters.")
+
+/** Provider group names, deduplicated without regard to case. */
+export const ProviderGroupList = t
+  .array(ProviderGroupName)
+  .max(100)
+  .transform((groups) => {
+    const seen = new Set<string>()
+    const unique: string[] = []
+    for (const group of groups) {
+      const key = group.toLowerCase()
+      if (seen.has(key)) continue
+      seen.add(key)
+      unique.push(group)
+    }
+    return unique
+  })
 
 export const AccessGroup = t.object({
   id: t.uuid(),
   name: t.string(),
   /**
    * The built-in group that every account is in. It can't be deleted,
-   * renamed, or follow a provider group. A client shows its own word for
+   * renamed, or follow provider groups. A client shows its own word for
    * it instead of `name`.
    */
   everyone: t.boolean(),
   /**
-   * The provider group whose members are in this group, kept in step at
-   * every sign-in. Null for a group only admins and invites fill.
+   * The provider groups whose members are in this group, kept in step at
+   * every sign-in. Empty for a group only admins and invites fill.
    */
-  providerGroup: t.string().nullable(),
+  providerGroups: t.array(t.string()),
   policy: AccessPolicy,
   /** How many accounts are in it. Every account, for `everyone`. */
   members: t.number().int(),
@@ -308,8 +355,8 @@ export type AccessGroup = t.infer<typeof AccessGroup>
 
 export const AccessGroupInput = t.object({
   name: GroupName,
-  /** Empty or null for none. */
-  providerGroup: ProviderGroupName.nullable(),
+  /** Empty for none. */
+  providerGroups: ProviderGroupList,
   policy: AccessPolicy,
 })
 export type AccessGroupInput = t.infer<typeof AccessGroupInput>

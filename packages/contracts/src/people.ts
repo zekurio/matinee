@@ -1,6 +1,6 @@
 import { CatalogTitleSummary } from "./catalog"
 import { t } from "./schema"
-import { PersonCredit, PersonSummary } from "./titles"
+import { ImageUpload, PersonCredit, PersonSummary } from "./titles"
 
 /** TMDB's departments, for what someone is known for. */
 export const PERSON_DEPARTMENTS = [
@@ -50,12 +50,22 @@ export const PersonInput = t.object({
     .optional(),
 })
 
+export const PersonPhotoUploadInput = t.object({
+  id: t.uuid(),
+  file: ImageUpload,
+})
+export type PersonPhotoUploadInput = t.infer<typeof PersonPhotoUploadInput>
+
 /**
  * Someone, and everything they're in. Without a `tmdbId` the server
  * looks them up at TMDB by name, and takes a match only if it shares a
  * title with their credits here.
  */
 export const Person = PersonSummary.extend({
+  /** Database person id when credited in a visible library, null for catalog-only profiles. */
+  id: t.uuid().nullable(),
+  /** Whether the current portrait was manually uploaded by an admin. */
+  photoUploaded: t.boolean(),
   /** In the libraries, newest first. */
   credits: t.array(PersonCredit),
   /**

@@ -3,6 +3,7 @@ import { keepPreviousData, useQuery } from "@tanstack/solid-query"
 import { Link } from "@tanstack/solid-router"
 import {
   Clock,
+  Eye,
   Film,
   FolderPlus,
   HardDrive,
@@ -14,10 +15,15 @@ import { Match, Show, Switch } from "solid-js"
 import { tr } from "@/i18n"
 import { Button } from "@/kit/button"
 import { Icon } from "@/kit/icon"
-import { formatBytes, formatCount, formatWatchTime } from "@/lib/format"
+import {
+  formatBytes,
+  formatCount,
+  formatPercent,
+  formatWatchTime,
+} from "@/lib/format"
 import { errorMessage, orpc } from "@/lib/rpc"
 import { useOpenSettings } from "@/lib/settings"
-import { browserTimeZone } from "@/lib/stats"
+import { browserTimeZone, customRangeLabel, hasCustomRange } from "@/lib/stats"
 
 import { GrowthChart } from "./growth-chart"
 import {
@@ -57,11 +63,21 @@ function QualitySection(props: { title: string; rows: QualityStat[] }) {
 }
 
 /** What the libraries hold, how they grew, and in what quality. */
-export function LibraryView(props: { range: StatsRange; admin: boolean }) {
+export function LibraryView(props: {
+  range: StatsRange
+  from?: string
+  to?: string
+  admin: boolean
+}) {
   const openSettings = useOpenSettings()
   const stats = useQuery(() => ({
     ...orpc.stats.library.queryOptions({
-      input: { range: props.range, timeZone: TIME_ZONE },
+      input: {
+        range: props.range,
+        from: props.from,
+        to: props.to,
+        timeZone: TIME_ZONE,
+      },
     }),
     placeholderData: keepPreviousData,
   }))
@@ -97,7 +113,7 @@ export function LibraryView(props: { range: StatsRange; admin: boolean }) {
               />
             }
           >
-            <LibrarySections stats={data()} />
+            <LibrarySections stats={data()} from={props.from} to={props.to} />
           </Show>
         )}
       </Match>
@@ -106,11 +122,21 @@ export function LibraryView(props: { range: StatsRange; admin: boolean }) {
 }
 
 /** The growth chart's heading; the range only applies to it. */
-function addedTitle(range: StatsRange): string {
+function addedTitle(range: StatsRange, from?: string, to?: string): string {
+  if (hasCustomRange(from, to)) {
+    return tr("stats.library.added.custom", {
+      range: customRangeLabel(from, to),
+    })
+  }
   return tr(`stats.library.added.${range}`)
 }
 
-function LibrarySections(props: { stats: LibraryStats }) {
+function LibrarySections(props: {
+  stats: LibraryStats
+  from?: string
+  to?: string
+}) {
+  const totalTitles = () => props.stats.totals.movies + props.stats.totals.shows
   return (
     <div class="flex flex-col gap-4">
       {/* The growth chart beside the figures, as the activity view has
@@ -118,7 +144,10 @@ function LibrarySections(props: { stats: LibraryStats }) {
           is, the figures come out as tall as it, so no gap is left under
           them. */}
       <div class={statsOverview}>
-        <StatsSection title={addedTitle(props.stats.range)} class={statsWide}>
+        <StatsSection
+          title={addedTitle(props.stats.range, props.from, props.to)}
+          class={statsWide}
+        >
           <GrowthChart
             buckets={props.stats.growth}
             unit={props.stats.unit}
@@ -145,6 +174,15 @@ function LibrarySections(props: { stats: LibraryStats }) {
               label: tr("stats.library.episodes"),
               value: formatCount(props.stats.totals.episodes),
               icon: TvMinimalPlay,
+            },
+            {
+              label: tr("stats.library.watched"),
+              value: formatPercent(props.stats.watchedPercent / 100),
+              detail: tr("stats.library.watchedOf", {
+                watched: formatCount(props.stats.watchedTitles),
+                total: formatCount(totalTitles()),
+              }),
+              icon: Eye,
             },
             {
               label: tr("stats.library.size"),

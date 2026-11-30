@@ -75,8 +75,13 @@ MediaItem item(String id) => MediaItem(
     groupLabel: const [],
   ),
   title: null,
+  role: MediaItemRole.main,
+  edition: null,
   seasonNumber: 1,
   episodeNumber: id == itemId ? 1 : 2,
+  episodeEndNumber: null,
+  partNumber: null,
+  linkLocked: false,
   episode: null,
   relativePath: 'Never displayed.mkv',
   container: 'mkv',
@@ -100,6 +105,8 @@ PlaybackStart plan({
   SubtitleTrack? subtitle,
   String? subtitleMode,
   String? subtitleUrl,
+  List<MediaSegment> segments = const [],
+  List<MediaChapter> chapters = const [],
 }) => PlaybackStart(
   item: item(id),
   method: method,
@@ -132,7 +139,8 @@ PlaybackStart plan({
   previous: null,
   next: null,
   upNextAt: null,
-  segments: const [],
+  segments: segments,
+  chapters: chapters,
 );
 
 class FakePlaybackApi {

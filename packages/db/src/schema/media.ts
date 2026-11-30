@@ -45,6 +45,12 @@ export const mediaItem = pgTable(
     edition: text(),
     seasonNumber: integer(),
     episodeNumber: integer(),
+    /** Ending episode for multi-episode files like `S01E01-E02`. */
+    episodeEndNumber: integer(),
+    /** Part number for multi-part stacked files like `CD1` / `Part 2`. */
+    partNumber: integer(),
+    /** Protects manual file-to-title/episode/role/edition links from scanner overwrites. */
+    linkLocked: boolean().notNull().default(false),
     container: text().notNull(),
     sizeBytes: bigint({ mode: "number" }).notNull(),
     modifiedAt: timestamp({ withTimezone: true }).notNull(),
@@ -113,6 +119,14 @@ export const mediaItem = pgTable(
     check(
       "media_item_episode_check",
       sql`${t.episodeNumber} is null or ${t.episodeNumber} >= 0`,
+    ),
+    check(
+      "media_item_episode_end_check",
+      sql`${t.episodeEndNumber} is null or (${t.episodeNumber} is not null and ${t.episodeEndNumber} > ${t.episodeNumber})`,
+    ),
+    check(
+      "media_item_part_check",
+      sql`${t.partNumber} is null or ${t.partNumber} >= 1`,
     ),
   ],
 )

@@ -1,0 +1,78 @@
+import { plural, type TranslationOf } from "../../catalog"
+import type source from "../en/collections"
+
+export default {
+  "collections.title": "Sammlungen",
+  "collections.create": "Neue Sammlung",
+  "collections.empty": "Noch keine Sammlungen.",
+  "collections.emptyHint":
+    "Fasse Filme und Serien in Box-Sets oder eigenen Reihen zusammen.",
+  "collections.count": plural({
+    one: "{count} Titel",
+    other: "{count} Titel",
+  }),
+  "collections.progress": "{have} von {total} in Mediathek",
+  "collections.watched": "{watched} von {total} gesehen",
+  "collections.allWatched": "Alle gesehen",
+  "collections.askMissing": plural({
+    one: "Fehlenden anfragen",
+    other: "{count} fehlende anfragen",
+  }),
+  "collections.addMissing": plural({
+    one: "Fehlenden hinzufügen",
+    other: "{count} fehlende hinzufügen",
+  }),
+  "collections.requestingMissing": "Wird angefragt…",
+  "collections.addingMissing": "Wird hinzugefügt…",
+  "collections.askedMissing": plural({
+    one: "1 Titel angefragt",
+    other: "{count} Titel angefragt",
+  }),
+  "collections.addedMissing": plural({
+    one: "1 Titel hinzugefügt",
+    other: "{count} Titel hinzugefügt",
+  }),
+  "collections.partialMissing": plural({
+    one: "1 Titel angefragt, dann gestoppt",
+    other: "{count} Titel angefragt, dann gestoppt",
+  }),
+  "collections.loadFailed": "Sammlungen konnten nicht geladen werden.",
+  "collections.notFound": "Sammlung nicht gefunden.",
+  "collections.back": "Alle Sammlungen",
+  "collections.edit": "Bearbeiten",
+  "collections.editDetails": "Details bearbeiten",
+  "collections.done": "Fertig",
+  "collections.delete": "Sammlung löschen",
+  "collections.deleteTitle": "{name} löschen?",
+  "collections.deleteDescription":
+    "Dadurch wird nur die Sammlung entfernt. Die enthaltenen Titel bleiben erhalten.",
+  "collections.deleted": "{name} gelöscht",
+  "collections.newTitle": "Neue Sammlung",
+  "collections.editTitle": "{name} bearbeiten",
+  "collections.name": "Name",
+  "collections.namePlaceholder": "Der Herr der Ringe",
+  "collections.sortName": "Sortiername",
+  "collections.sortNamePlaceholder": "Leer lassen, um aus dem Namen abzuleiten",
+  "collections.overview": "Beschreibung",
+  "collections.overviewPlaceholder": "Optionale Beschreibung dieser Sammlung",
+  "collections.save": "Speichern",
+  "collections.createSubmit": "Sammlung anlegen",
+  "collections.created": "{name} angelegt",
+  "collections.saved": "{name} gespeichert",
+  "collections.addTitles": "Titel hinzufügen",
+  "collections.searchTitles": "Titel in deinen Mediatheken suchen",
+  "collections.noTitleMatches": "Keine passenden Titel gefunden.",
+  "collections.inCollection": "In Sammlung",
+  "collections.add": "Hinzufügen",
+  "collections.added": "Zu {name} hinzugefügt",
+  "collections.removed": "Aus {name} entfernt",
+  "collections.emptyItems": "Diese Sammlung enthält noch keine Titel.",
+  "collections.moveLeft": "Nach links",
+  "collections.moveRight": "Nach rechts",
+  "collections.removeItem": "Aus Sammlung entfernen",
+  "collections.addToTitle": "Zur Sammlung hinzufügen",
+  "collections.addToDescription":
+    "Wähle Sammlungen für {name} oder lege eine neue an.",
+  "collections.quickCreate": "Name der neuen Sammlung",
+  "collections.quickCreateSubmit": "Anlegen & hinzufügen",
+} satisfies TranslationOf<typeof source>

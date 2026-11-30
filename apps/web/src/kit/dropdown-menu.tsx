@@ -54,7 +54,11 @@ export function DropdownMenuContent(props: PopupProps) {
       alignOffset={props.alignOffset ?? 0}
       side={props.side ?? "bottom"}
       sideOffset={props.sideOffset ?? 4}
-      class={cn(MENU_SURFACE, "w-(--anchor-width) min-w-40", props.class)}
+      class={cn(
+        MENU_SURFACE,
+        "w-max max-w-(--available-width) min-w-[max(10rem,var(--anchor-width))]",
+        props.class,
+      )}
     />
   )
 }
@@ -70,14 +74,18 @@ export function DropdownMenuSubContent(props: PopupProps) {
       alignOffset={props.alignOffset ?? -3}
       side={props.side ?? "end"}
       sideOffset={props.sideOffset ?? 0}
-      class={cn(MENU_SURFACE, "w-auto min-w-[96px]", props.class)}
+      class={cn(
+        MENU_SURFACE,
+        "w-max max-w-(--available-width) min-w-[96px]",
+        props.class,
+      )}
     />
   )
 }
 
 type Inset = { class?: string; inset?: boolean }
 const MENU_ITEM =
-  "relative flex cursor-default items-center gap-1.5 rounded-md text-sm outline-hidden select-none data-highlighted:bg-foreground/10 data-inset:pl-7 data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4"
+  "relative flex cursor-default items-center gap-1.5 rounded-md text-sm whitespace-nowrap outline-hidden select-none data-highlighted:bg-foreground/10 data-inset:pl-7 data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4"
 
 export function DropdownMenuLabel(
   props: Omit<ComponentProps<typeof MenuGroupLabel>, "class"> & Inset,

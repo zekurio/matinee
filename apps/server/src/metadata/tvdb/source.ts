@@ -1,6 +1,6 @@
 import type { ExternalIds } from "@matinee/db"
 
-import { env } from "../../env"
+import { isTvdbConfigured } from "../settings"
 import {
   type Candidate,
   type Lookup,
@@ -66,10 +66,12 @@ export const tvdb: MetadataSource = {
   episodes: true,
   setup:
     "Set MATINEE_TVDB_API_KEY, and MATINEE_TVDB_PIN if your key needs a subscriber PIN.",
-  configured: () => Boolean(env.MATINEE_TVDB_API_KEY),
+  configured: () => isTvdbConfigured(),
   search,
   lookup,
-  details: (id, { kind, language }) =>
-    kind === "movie" ? movieDetails(id, language) : seriesDetails(id, language),
+  details: (id, { kind, language, episodeOrder }) =>
+    kind === "movie"
+      ? movieDetails(id, language)
+      : seriesDetails(id, language, episodeOrder),
   images: tvdbImages,
 }

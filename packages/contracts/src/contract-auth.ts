@@ -27,8 +27,13 @@ import {
   PasskeyCreation,
   PasskeyName,
   PasskeyRequest,
+  Password,
+  PasswordAttempt,
   PendingOidcLink,
   ProfileSharing,
+  RecoveryCompleteInput,
+  RecoveryInfo,
+  RecoveryToken,
   RegistrationResponse,
   Session,
   User,
@@ -44,7 +49,14 @@ export const authContract = oc.tag("Auth").router({
    */
   loginBackdrop: get("/auth/login-backdrop").output(LoginBackdropTiles),
   session: get("/auth/session").output(t.object({ user: User.nullable() })),
-  signOut: post("/auth/sign-out").output(t.void()),
+  /**
+   * End the current session. For a browser session linked to an OIDC provider
+   * with RP-initiated logout enabled and an `end_session_endpoint`, `logoutUrl`
+   * gives the provider's sign-out URL to navigate to; otherwise null.
+   */
+  signOut: post("/auth/sign-out").output(
+    t.object({ logoutUrl: t.string().nullable() }),
+  ),
   /** Prove the setup token once; the server remembers it in a cookie. */
   unlockSetup: post("/auth/setup/unlock")
     .input(
@@ -53,6 +65,71 @@ export const authContract = oc.tag("Auth").router({
       }),
     )
     .output(t.void()),
+  setup: {
+    /**
+     * Create the first admin account with a username and password. Works even
+     * over plain HTTP on a LAN IP where WebAuthn is unavailable. Requires
+     * either an unlocked setup cookie from `unlockSetup` or `token`.
+     */
+    password: post("/auth/setup/password")
+      .input(
+        t.object({
+          username: Username,
+          password: Password,
+          token: t.string().min(1).optional(),
+        }),
+      )
+      .output(User),
+  },
+  password: {
+    /** Sign in with a username and password. */
+    signIn: post("/auth/password/sign-in")
+      .input(
+        t.object({
+          username: t.string().trim().min(1, "Enter your username.").max(64),
+          password: PasswordAttempt,
+        }),
+      )
+      .output(User),
+    /** Create an account with a password, via open registration or an invite. */
+    signUp: post("/auth/password/sign-up")
+      .input(
+        t.object({
+          username: Username,
+          password: Password,
+          inviteToken: InviteToken.optional(),
+        }),
+      )
+      .output(User),
+    /**
+     * Verify a local username and password to sign in and link the browser's
+     * pending OIDC identity in one step.
+     */
+    linkOidc: post("/auth/password/link-oidc")
+      .input(
+        t.object({
+          username: t.string().trim().min(1, "Enter your username.").max(64),
+          password: PasswordAttempt,
+        }),
+      )
+      .output(t.object({ user: User, redirect: t.string() })),
+  },
+  /**
+   * One-time account recovery links from `admin.users.createRecoveryLink` or
+   * the CLI. Lets an existing account set a new password or register a new
+   * passkey without wiping watch history.
+   */
+  recovery: {
+    check: post("/auth/recovery/check")
+      .input(t.object({ token: RecoveryToken }))
+      .output(RecoveryInfo),
+    passkeyOptions: post("/auth/recovery/passkey/options")
+      .input(t.object({ token: RecoveryToken }))
+      .output(PasskeyCreation),
+    complete: post("/auth/recovery/complete")
+      .input(RecoveryCompleteInput)
+      .output(User),
+  },
   passkey: {
     /** Every passkey procedure fails while an admin has passkeys off. */
     signInOptions: post("/auth/passkey/sign-in/options").output(PasskeyRequest),
@@ -203,6 +280,22 @@ export const accountContract = oc.tag("Account").router({
     remove: del("/account/passkeys/{id}", "passkey.delete")
       .input(IdInput)
       .output(t.void()),
+  },
+  password: {
+    /**
+     * Set an initial password, or change the existing password (requiring
+     * `currentPassword`). Revokes all other sessions for the account.
+     */
+    set: put("/account/password", "account.update")
+      .input(
+        t.object({
+          currentPassword: PasswordAttempt.optional(),
+          newPassword: Password,
+        }),
+      )
+      .output(User),
+    /** Remove the account's password. Fails if it is the last sign-in method. */
+    remove: del("/account/password", "account.update").output(User),
   },
   oidc: {
     /** The linked account, or null when none is. */

@@ -10,8 +10,8 @@ import { eq, ne, and, gt, sql, or, isNull, lt } from "drizzle-orm"
 
 import { viewerOf } from "../access/viewer"
 import { db } from "../db"
-import { env } from "../env"
 import { defineQueue } from "../jobs/queue"
+import { hasTmdbApiKey, isTmdbConfigured } from "../metadata/settings"
 import { events } from "../realtime/events"
 import { availability } from "../requests/availability"
 import { candidatesFor } from "./candidates"
@@ -54,7 +54,7 @@ export const recommendations = defineQueue({
   label: (userId: string) => userId,
   joinsRunning: () => false,
   run: async (userId: string) => {
-    if (!env.MATINEE_TMDB_API_KEY) return
+    if (!(await hasTmdbApiKey())) return
     const [account] = await db.select().from(user).where(eq(user.id, userId))
     if (!account) return
     const viewer = await viewerOf({
@@ -151,15 +151,14 @@ events.subscribe("recommendations", ({ userId }) =>
 
 /** Works the viewer's recommendations out again, soon but behind other work. */
 export function queueRecommendations(userId: string) {
-  if (env.MATINEE_TMDB_API_KEY)
-    recommendations.push(userId, { priority: "low" })
+  if (isTmdbConfigured()) recommendations.push(userId, { priority: "low" })
 }
 /**
  * Queues everyone without recommendations yet, with a day-old list, or
  * who played something since their list was worked out.
  */
 export async function queueStaleRecommendations() {
-  if (!env.MATINEE_TMDB_API_KEY) return
+  if (!(await hasTmdbApiKey())) return
   const rows = await db
     .select({ id: user.id })
     .from(user)

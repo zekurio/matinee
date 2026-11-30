@@ -18,6 +18,12 @@ import { createPlainStore, type PlainStore } from "./plain-store"
 /** A note over the picture, like the volume after a key press. */
 type Flash = { id: number; icon: IconNode | null; text: string }
 
+/** Sleep timer state for the current player sitting. */
+export type SleepTimer =
+  | { mode: "off" }
+  | { mode: "end" }
+  | { mode: "minutes"; minutes: number; endsAt: number }
+
 /** What a player starts with: the first answer and the saved preferences. */
 export type PlayerStart = {
   itemId: string
@@ -89,6 +95,8 @@ export type PlayerState = PlayerStart & {
   subtitleDelay: number
   /** The playback stats show over the picture. */
   statsOpen: boolean
+  /** Sleep timer that pauses playback once elapsed or at end of video. */
+  sleepTimer: SleepTimer
 
   setPlaying: (playing: boolean) => void
   setEnded: (ended: boolean) => void
@@ -128,6 +136,7 @@ export type PlayerState = PlayerStart & {
   setPickedSubtitle: (trackId: string) => void
   setSubtitleDelay: (ms: number) => void
   setStatsOpen: (open: boolean) => void
+  setSleepTimer: (timer: SleepTimer) => void
   /** What this browser plays, less what failed to draw here. */
   setDevice: (device: PlaybackDevice) => void
 }
@@ -165,6 +174,7 @@ export function createPlayerStore(start: PlayerStart): PlayerStore {
     pickedSubtitle: null,
     subtitleDelay: 0,
     statsOpen: false,
+    sleepTimer: { mode: "off" },
 
     setPlaying: (playing) => set({ playing }),
     setEnded: (ended) => set({ ended }),
@@ -206,6 +216,7 @@ export function createPlayerStore(start: PlayerStart): PlayerStore {
     setPickedSubtitle: (pickedSubtitle) => set({ pickedSubtitle }),
     setSubtitleDelay: (subtitleDelay) => set({ subtitleDelay }),
     setStatsOpen: (statsOpen) => set({ statsOpen }),
+    setSleepTimer: (sleepTimer) => set({ sleepTimer }),
     setDevice: (device) => set({ device }),
   })
   // Each action makes the latest state, as `getState()` reads it.

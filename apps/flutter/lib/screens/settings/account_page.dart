@@ -155,7 +155,12 @@ class _AccountPageState extends ConsumerState<AccountPage> {
           if (user != null &&
               (config?.passkeys ?? false) &&
               can(user, Permission.passkeyRead))
-            AccountPasskeysSection(user: user, oidcEnabled: oidc != null),
+            AccountPasskeysSection(
+              user: user,
+              oidcEnabled: oidc != null,
+              hasActivePassword:
+                  (config?.passwords ?? false) && user.hasPassword,
+            ),
           if (user != null &&
               oidc != null &&
               can(user, Permission.oidcAccountRead))

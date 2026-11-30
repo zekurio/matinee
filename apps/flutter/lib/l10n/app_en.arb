@@ -2666,6 +2666,42 @@
       }
     }
   },
+  "playbackSegmentCredits": "Credits",
+  "@playbackSegmentCredits": {
+    "description": "Segment kind label in skip segment preferences."
+  },
+  "playbackSegmentIntro": "Intro",
+  "@playbackSegmentIntro": {
+    "description": "Segment kind label in skip segment preferences."
+  },
+  "playbackSegmentModeAsk": "Ask",
+  "@playbackSegmentModeAsk": {
+    "description": "Skip segment preference mode: show skip prompt."
+  },
+  "playbackSegmentModeAutoSkip": "Auto-skip",
+  "@playbackSegmentModeAutoSkip": {
+    "description": "Skip segment preference mode: automatically skip segment."
+  },
+  "playbackSegmentModeAutoSkipExceptFirst": "Auto-skip except first",
+  "@playbackSegmentModeAutoSkipExceptFirst": {
+    "description": "Skip segment preference mode: ask on first occurrence, auto-skip on later episodes."
+  },
+  "playbackSegmentModeOff": "Off",
+  "@playbackSegmentModeOff": {
+    "description": "Skip segment preference mode: never skip or prompt."
+  },
+  "playbackSegmentPreview": "Preview",
+  "@playbackSegmentPreview": {
+    "description": "Segment kind label in skip segment preferences."
+  },
+  "playbackSegmentRecap": "Recap",
+  "@playbackSegmentRecap": {
+    "description": "Segment kind label in skip segment preferences."
+  },
+  "playbackSegmentsTitle": "Skip segments",
+  "@playbackSegmentsTitle": {
+    "description": "Settings section heading for per-segment skip preferences."
+  },
   "playbackSkipTitle": "Skipping",
   "@playbackSkipTitle": {
     "description": "strings.xml"
@@ -2836,9 +2872,26 @@
   "@playerLabItemId": {
     "description": "Label for the server media item UUID in the debug player lab."
   },
+  "playerChapterUntitled": "Chapter {number}",
+  "@playerChapterUntitled": {
+    "description": "Fallback title for an unnamed chapter.",
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "playerChaptersEmpty": "This file has no chapters",
+  "@playerChaptersEmpty": {
+    "description": "Empty state in the player's chapters menu."
+  },
   "playerMenuAudio": "Audio",
   "@playerMenuAudio": {
     "description": "strings.xml"
+  },
+  "playerMenuChapters": "Chapters",
+  "@playerMenuChapters": {
+    "description": "Title of the player's chapters menu."
   },
   "playerMenuSettings": "Settings",
   "@playerMenuSettings": {
@@ -2855,6 +2908,10 @@
   "playerNextEpisode": "Next episode",
   "@playerNextEpisode": {
     "description": "strings.xml"
+  },
+  "playerNoticeAdminMessage": "Message from administrator",
+  "@playerNoticeAdminMessage": {
+    "description": "Default heading for an administrator message sent to a live player."
   },
   "playerNoticeAudio": "{p1} audio to {p2}",
   "@playerNoticeAudio": {
@@ -3096,6 +3153,22 @@
   "@playerSkipRecap": {
     "description": "strings.xml"
   },
+  "playerSkippedCredits": "Skipped credits",
+  "@playerSkippedCredits": {
+    "description": "Brief toast note shown after auto-skipping credits."
+  },
+  "playerSkippedIntro": "Skipped intro",
+  "@playerSkippedIntro": {
+    "description": "Brief toast note shown after auto-skipping an intro."
+  },
+  "playerSkippedPreview": "Skipped preview",
+  "@playerSkippedPreview": {
+    "description": "Brief toast note shown after auto-skipping a preview."
+  },
+  "playerSkippedRecap": "Skipped recap",
+  "@playerSkippedRecap": {
+    "description": "Brief toast note shown after auto-skipping a recap."
+  },
   "playerSpeed": "Speed",
   "@playerSpeed": {
     "description": "strings.xml"
@@ -3255,6 +3328,10 @@
   "@playerStatsSoftware": {
     "description": "A stats decoder."
   },
+  "playerStoppedByAdmin": "Playback stopped",
+  "@playerStoppedByAdmin": {
+    "description": "Heading shown when an administrator stops an active stream."
+  },
   "playerStatsEncoder": "Encoder",
   "@playerStatsEncoder": {
     "description": "A stats row: what the server encodes with."
@@ -3287,6 +3364,15 @@
   "playerStatsStereo": "{codec} stereo",
   "@playerStatsStereo": {
     "description": "Converted audio, like AAC stereo.",
+    "placeholders": {
+      "codec": {
+        "type": "String"
+      }
+    }
+  },
+  "playerStatsSurround": "{codec} 5.1",
+  "@playerStatsSurround": {
+    "description": "Converted surround audio, like E-AC-3 5.1.",
     "placeholders": {
       "codec": {
         "type": "String"
@@ -3880,6 +3966,10 @@
   "settingsAdminLibraries": "Libraries",
   "@settingsAdminLibraries": {
     "description": "strings.xml"
+  },
+  "settingsAdminMetadata": "Metadata",
+  "@settingsAdminMetadata": {
+    "description": "Settings -> Administration -> Metadata category title"
   },
   "settingsAdminNetwork": "Network",
   "@settingsAdminNetwork": {
@@ -6518,7 +6608,7 @@
   "@webOidcFieldUsernameClaim": {
     "description": "strings_web_oidc.xml"
   },
-  "webOidcGroupsClaimDescription": "The claim that lists an account's groups at the provider. At each sign-in, an access group holds the accounts in the provider group named in its settings. An account without the claim is in no provider groups.",
+  "webOidcGroupsClaimDescription": "The claim that lists an account's groups at the provider. At each sign-in, an access group holds the accounts in any of the provider groups named in its settings. An account without the claim is in no provider groups.",
   "@webOidcGroupsClaimDescription": {
     "description": "strings_web_oidc.xml"
   },
@@ -6570,7 +6660,7 @@
   "@webOidcSignOutRefused": {
     "description": "strings_web_oidc.xml"
   },
-  "webOidcSignOutRefusedDescription": "Ends every session of an account once the provider refuses to renew its sign-in, as it does for one it disabled or deleted. This reaches only accounts with a refresh token, which takes the offline_access scope.",
+  "webOidcSignOutRefusedDescription": "Ends every session and revokes API tokens of an account once the provider refuses to renew its sign-in or removes it from allowed groups. This reaches only accounts with a refresh token, which takes the offline_access scope.",
   "@webOidcSignOutRefusedDescription": {
     "description": "strings_web_oidc.xml"
   },
@@ -7039,11 +7129,11 @@
   "@webServerAccountCurrentSession": {
     "description": "strings_web_server.xml"
   },
-  "webServerAccountLastLink": "Passkeys are off, so single sign-on is your only way to sign in. Keep it linked.",
+  "webServerAccountLastLink": "Local sign-in is off, so single sign-on is your only way to sign in. Keep it linked.",
   "@webServerAccountLastLink": {
     "description": "strings_web_server.xml"
   },
-  "webServerAccountLastMethod": "Add another passkey or link an account before removing your last way to sign in.",
+  "webServerAccountLastMethod": "Add another sign-in method before removing your last way to sign in.",
   "@webServerAccountLastMethod": {
     "description": "strings_web_server.xml"
   },
@@ -7142,7 +7232,7 @@
   "@webServerAdminAuthIssuerRequired": {
     "description": "strings_web_server.xml"
   },
-  "webServerAdminAuthNoMethod": "Keep passkeys or single sign-on on. Without either, nobody can sign in.",
+  "webServerAdminAuthNoMethod": "Keep passwords, passkeys, or single sign-on on. Without any of them, nobody can sign in.",
   "@webServerAdminAuthNoMethod": {
     "description": "strings_web_server.xml"
   },
@@ -7159,7 +7249,7 @@
   "@webServerAdminAuthPasskeysOffLink": {
     "description": "strings_web_server.xml"
   },
-  "webServerAdminAuthPasskeysOffSaveFirst": "Save single sign-on first and link your account to it under Account in Settings. Then turn passkeys off.",
+  "webServerAdminAuthPasskeysOffSaveFirst": "Set a password or save single sign-on and link your account under Account in Settings before turning passkeys off.",
   "@webServerAdminAuthPasskeysOffSaveFirst": {
     "description": "strings_web_server.xml"
   },
@@ -7171,19 +7261,19 @@
   "@webServerAdminAuthSecretForOldClient": {
     "description": "strings_web_server.xml"
   },
-  "webServerAdminAuthSsoOnlyIssuer": "You sign in only through single sign-on. Add a passkey before changing the issuer.",
+  "webServerAdminAuthSsoOnlyIssuer": "You sign in only through single sign-on. Set a password or add a passkey before changing the issuer.",
   "@webServerAdminAuthSsoOnlyIssuer": {
     "description": "strings_web_server.xml"
   },
-  "webServerAdminAuthSsoOnlyIssuerPasskeysOff": "You sign in only through single sign-on. Turn passkeys on and add one before changing the issuer.",
+  "webServerAdminAuthSsoOnlyIssuerPasskeysOff": "You sign in only through single sign-on. Turn passwords or passkeys on and add one before changing the issuer.",
   "@webServerAdminAuthSsoOnlyIssuerPasskeysOff": {
     "description": "strings_web_server.xml"
   },
-  "webServerAdminAuthSsoOnlyOff": "You sign in only through single sign-on. Add a passkey before turning it off.",
+  "webServerAdminAuthSsoOnlyOff": "You sign in only through single sign-on. Set a password or add a passkey before turning it off.",
   "@webServerAdminAuthSsoOnlyOff": {
     "description": "strings_web_server.xml"
   },
-  "webServerAdminAuthSsoOnlyOffPasskeysOff": "You sign in only through single sign-on. Turn passkeys on and add one before turning it off.",
+  "webServerAdminAuthSsoOnlyOffPasskeysOff": "You sign in only through single sign-on. Turn passwords or passkeys on and add one before turning it off.",
   "@webServerAdminAuthSsoOnlyOffPasskeysOff": {
     "description": "strings_web_server.xml"
   },
@@ -8523,18 +8613,6 @@
   "@webTranscodingFfmpegDetect": {
     "description": "strings_web_transcoding.xml"
   },
-  "webTranscodingFfmpegDetected": "{p1}, detected {p2}.",
-  "@webTranscodingFfmpegDetected": {
-    "description": "strings_web_transcoding.xml",
-    "placeholders": {
-      "p1": {
-        "type": "String"
-      },
-      "p2": {
-        "type": "String"
-      }
-    }
-  },
   "webTranscodingFfmpegDetecting": "Detecting…",
   "@webTranscodingFfmpegDetecting": {
     "description": "strings_web_transcoding.xml"
@@ -8950,10 +9028,6 @@
   },
   "webUsersInvitesNoNote": "No note",
   "@webUsersInvitesNoNote": {
-    "description": "strings_web_users.xml"
-  },
-  "webUsersInvitesPasskeysOff": "An invite link creates an account with a passkey. Turn on passkeys under Authentication in Settings to make one.",
-  "@webUsersInvitesPasskeysOff": {
     "description": "strings_web_users.xml"
   },
   "webUsersInvitesRevoke": "Revoke invite link",
@@ -9810,7 +9884,7 @@
   "@webAccessGroupNamePlaceholder": {
     "description": "access.group.namePlaceholder"
   },
-  "webAccessGroupProviderGroup": "Provider group",
+  "webAccessGroupProviderGroup": "Provider groups",
   "@webAccessGroupProviderGroup": {
     "description": "access.group.providerGroup"
   },
@@ -9818,7 +9892,7 @@
   "@webAccessGroupProviderGroupPlaceholder": {
     "description": "access.group.providerGroupPlaceholder"
   },
-  "webAccessGroupProviderGroupHint": "Accounts in this provider group join at sign-in and leave when removed there.",
+  "webAccessGroupProviderGroupHint": "Accounts in any of these provider groups join at sign-in and leave when removed there.",
   "@webAccessGroupProviderGroupHint": {
     "description": "access.group.providerGroupHint"
   },
@@ -11028,7 +11102,7 @@
       }
     }
   },
-  "webUsersInvitesDialogDescription": "They open the link, pick a username, and create a passkey.",
+  "webUsersInvitesDialogDescription": "They open the link and create an account with any enabled sign-in method.",
   "@webUsersInvitesDialogDescription": {
     "description": "users.invites.dialog.description"
   },
@@ -11108,6 +11182,917 @@
   "@webSettingsSectionBrandingDescription": {
     "description": "settings.section.branding.description"
   },
+  "webStatsServerTranscoding": "Transcoding",
+  "@webStatsServerTranscoding": {
+    "description": "stats.server.transcoding"
+  },
+  "webStatsServerVideoTranscodes": "Video transcodes",
+  "@webStatsServerVideoTranscodes": {
+    "description": "stats.server.videoTranscodes"
+  },
+  "webStatsServerHardwareShare": "{p1} on GPU ({p2})",
+  "@webStatsServerHardwareShare": {
+    "description": "stats.server.hardwareShare",
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      },
+      "p2": {
+        "type": "String"
+      }
+    }
+  },
+  "webStatsServerAudioConversions": "Audio conversions",
+  "@webStatsServerAudioConversions": {
+    "description": "stats.server.audioConversions"
+  },
+  "webStatsServerToneMapped": "HDR tone mapped",
+  "@webStatsServerToneMapped": {
+    "description": "stats.server.toneMapped"
+  },
+  "webStatsServerEncodeTime": "Encode time",
+  "@webStatsServerEncodeTime": {
+    "description": "stats.server.encodeTime"
+  },
+  "webTitleVersions": "{count, plural, one{{count} version} other{{count} versions}}",
+  "@webTitleVersions": {
+    "description": "title.versions",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "webTitleExtras": "Extras",
+  "@webTitleExtras": {
+    "description": "title.extras"
+  },
+  "webTitleExtraTrailer": "Trailer",
+  "@webTitleExtraTrailer": {
+    "description": "title.extra.trailer"
+  },
+  "webTitleExtraFeaturette": "Featurette",
+  "@webTitleExtraFeaturette": {
+    "description": "title.extra.featurette"
+  },
+  "webTitleExtraBehindTheScenes": "Behind the scenes",
+  "@webTitleExtraBehindTheScenes": {
+    "description": "title.extra.behind_the_scenes"
+  },
+  "webTitleExtraDeletedScene": "Deleted scene",
+  "@webTitleExtraDeletedScene": {
+    "description": "title.extra.deleted_scene"
+  },
+  "webTitleExtraInterview": "Interview",
+  "@webTitleExtraInterview": {
+    "description": "title.extra.interview"
+  },
+  "webTitleExtraScene": "Scene",
+  "@webTitleExtraScene": {
+    "description": "title.extra.scene"
+  },
+  "webTitleExtraShort": "Short",
+  "@webTitleExtraShort": {
+    "description": "title.extra.short"
+  },
+  "webTitleExtraSample": "Sample",
+  "@webTitleExtraSample": {
+    "description": "title.extra.sample"
+  },
+  "webTitleExtraOther": "Extra",
+  "@webTitleExtraOther": {
+    "description": "title.extra.other"
+  },
+  "webOidcFieldAdminGroups": "Admin groups",
+  "@webOidcFieldAdminGroups": {
+    "description": "oidc.field.adminGroups"
+  },
+  "webOidcFieldAllowedGroups": "Allowed groups",
+  "@webOidcFieldAllowedGroups": {
+    "description": "oidc.field.allowedGroups"
+  },
+  "webOidcAutoRedirect": "Redirect to provider automatically",
+  "@webOidcAutoRedirect": {
+    "description": "oidc.autoRedirect"
+  },
+  "webOidcAutoRedirectDescription": "Sends visitors on the login page straight to the provider. Add ?local=1 to the login URL to sign in locally instead.",
+  "@webOidcAutoRedirectDescription": {
+    "description": "oidc.autoRedirect.description"
+  },
+  "webOidcSyncProfile": "Sync display name from provider",
+  "@webOidcSyncProfile": {
+    "description": "oidc.syncProfile"
+  },
+  "webOidcSyncProfileDescription": "Updates an account's display name and linked provider label on sign-in and background refresh. Usernames stay unchanged.",
+  "@webOidcSyncProfileDescription": {
+    "description": "oidc.syncProfile.description"
+  },
+  "webOidcRpInitiatedLogout": "Sign out at the provider",
+  "@webOidcRpInitiatedLogout": {
+    "description": "oidc.rpInitiatedLogout"
+  },
+  "webOidcRpInitiatedLogoutDescription": "On browser sign-out, redirects to the provider's end-session endpoint when supported.",
+  "@webOidcRpInitiatedLogoutDescription": {
+    "description": "oidc.rpInitiatedLogout.description"
+  },
+  "webOidcRpInitiatedLogoutNoEndpoint": "The provider's discovery document didn't advertise an end-session endpoint, so sign-out ends only the Matinee session.",
+  "@webOidcRpInitiatedLogoutNoEndpoint": {
+    "description": "oidc.rpInitiatedLogout.noEndpoint"
+  },
+  "webOidcAdminGroupsPlaceholder": "None",
+  "@webOidcAdminGroupsPlaceholder": {
+    "description": "oidc.adminGroups.placeholder"
+  },
+  "webOidcAdminGroupsDescription": "Accounts in any of these provider groups get the admin role on sign-in, refresh, and first-run setup.",
+  "@webOidcAdminGroupsDescription": {
+    "description": "oidc.adminGroups.description"
+  },
+  "webOidcAllowedGroupsPlaceholder": "Any authenticated user",
+  "@webOidcAllowedGroupsPlaceholder": {
+    "description": "oidc.allowedGroups.placeholder"
+  },
+  "webOidcAllowedGroupsDescription": "Only accounts in one of these provider groups can sign in or create accounts. Empty allows anyone. Admin groups are always allowed.",
+  "@webOidcAllowedGroupsDescription": {
+    "description": "oidc.allowedGroups.description"
+  },
+  "webServerOidcSetupNotAdminGroups": "Only an admin at {p1} can set up Matinee. Add your account to {p2} or give it the {p3} claim with the value admin, then sign in again.",
+  "@webServerOidcSetupNotAdminGroups": {
+    "description": "server.oidc.setupNotAdminGroups",
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      },
+      "p2": {
+        "type": "String"
+      },
+      "p3": {
+        "type": "String"
+      }
+    }
+  },
+  "webServerOidcSetupNotAdminGroupsOnly": "Only an admin at {p1} can set up Matinee. Add your account to {p2}, then sign in again.",
+  "@webServerOidcSetupNotAdminGroupsOnly": {
+    "description": "server.oidc.setupNotAdminGroupsOnly",
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      },
+      "p2": {
+        "type": "String"
+      }
+    }
+  },
+  "webServerOidcNotInAllowedGroups": "Your account isn't in a group allowed to sign in to Matinee. Ask an admin for access.",
+  "@webServerOidcNotInAllowedGroups": {
+    "description": "server.oidc.notInAllowedGroups"
+  },
+  "webServerOidcGroupsUnverified": "Couldn't verify your group membership with the sign-in provider. Try again, or ask an admin to check the groups claim.",
+  "@webServerOidcGroupsUnverified": {
+    "description": "server.oidc.groupsUnverified"
+  },
+  "webServerOidcDifferentProvider": "This account is linked to a different sign-in provider.",
+  "@webServerOidcDifferentProvider": {
+    "description": "server.oidc.differentProvider"
+  },
+  "webServerOidcNoRefreshToken": "This account has no refresh token. Include the offline_access scope and have the user sign in again.",
+  "@webServerOidcNoRefreshToken": {
+    "description": "server.oidc.noRefreshToken"
+  },
+  "webServerOidcSyncFailed": "Couldn't refresh claims from the sign-in provider. Check the server log for details.",
+  "@webServerOidcSyncFailed": {
+    "description": "server.oidc.syncFailed"
+  },
+  "webServerOidcSyncRefused": "The sign-in provider refused to refresh this account.",
+  "@webServerOidcSyncRefused": {
+    "description": "server.oidc.syncRefused"
+  },
+  "webServerAdminUsersLastSignInMethod": "Add a password or passkey before unlinking this account's only way to sign in.",
+  "@webServerAdminUsersLastSignInMethod": {
+    "description": "server.adminUsers.lastSignInMethod"
+  },
+  "webServerAdminUsersLastLinkPasskeysOff": "Local sign-in is off, so single sign-on is this account's only way to sign in.",
+  "@webServerAdminUsersLastLinkPasskeysOff": {
+    "description": "server.adminUsers.lastLinkPasskeysOff"
+  },
+  "webServerAdminAuthGroupsClaimRequired": "Set a groups claim to use admin groups or allowed groups.",
+  "@webServerAdminAuthGroupsClaimRequired": {
+    "description": "server.adminAuth.groupsClaimRequired"
+  },
+  "webUsersSyncedOidc": "Synced single sign-on claims for {p1}",
+  "@webUsersSyncedOidc": {
+    "description": "users.syncedOidc",
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "webUsersUnlinkedOidc": "Unlinked single sign-on from {p1}",
+  "@webUsersUnlinkedOidc": {
+    "description": "users.unlinkedOidc",
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "webUsersUnlinkOidcOwnTitle": "Unlink your single sign-on account?",
+  "@webUsersUnlinkOidcOwnTitle": {
+    "description": "users.unlinkOidc.ownTitle"
+  },
+  "webUsersUnlinkOidcTitle": "Unlink {p1}'s single sign-on account?",
+  "@webUsersUnlinkOidcTitle": {
+    "description": "users.unlinkOidc.title",
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "webUsersUnlinkOidcOwnDescription": "Groups and limits set by the provider are removed. Your manual access and passkeys stay.",
+  "@webUsersUnlinkOidcOwnDescription": {
+    "description": "users.unlinkOidc.ownDescription"
+  },
+  "webUsersUnlinkOidcDescription": "Groups and limits set by the provider are removed. Their manual access and passkeys stay.",
+  "@webUsersUnlinkOidcDescription": {
+    "description": "users.unlinkOidc.description"
+  },
+  "webUsersUnlinkOidcConfirm": "Unlink single sign-on",
+  "@webUsersUnlinkOidcConfirm": {
+    "description": "users.unlinkOidc.confirm"
+  },
+  "webUsersMenuSyncOidc": "Sync single sign-on",
+  "@webUsersMenuSyncOidc": {
+    "description": "users.menu.syncOidc"
+  },
+  "webUsersMenuUnlinkOidc": "Unlink single sign-on",
+  "@webUsersMenuUnlinkOidc": {
+    "description": "users.menu.unlinkOidc"
+  },
+  "webValidationProviderGroupName": "Enter a provider group name.",
+  "@webValidationProviderGroupName": {
+    "description": "validation.providerGroupName"
+  },
+  "webServerTitlesInvalidTrailer": "Enter a valid YouTube link or video ID.",
+  "@webServerTitlesInvalidTrailer": {
+    "description": "server.titles.invalidTrailer"
+  },
+  "webServerMetadataTmdbKeyEmpty": "Enter a TMDB API key first.",
+  "@webServerMetadataTmdbKeyEmpty": {
+    "description": "server.metadata.tmdbKeyEmpty"
+  },
+  "webServerMetadataTmdbConnected": "Connected to TMDB.",
+  "@webServerMetadataTmdbConnected": {
+    "description": "server.metadata.tmdbConnected"
+  },
+  "webServerMetadataTmdbRejectedShort": "TMDB rejected the API key.",
+  "@webServerMetadataTmdbRejectedShort": {
+    "description": "server.metadata.tmdbRejectedShort"
+  },
+  "webServerMetadataTvdbKeyEmpty": "Enter a TheTVDB API key first.",
+  "@webServerMetadataTvdbKeyEmpty": {
+    "description": "server.metadata.tvdbKeyEmpty"
+  },
+  "webServerMetadataTvdbConnected": "Connected to TheTVDB.",
+  "@webServerMetadataTvdbConnected": {
+    "description": "server.metadata.tvdbConnected"
+  },
+  "webServerMetadataTvdbRejectedPin": "TheTVDB rejected the API key or PIN.",
+  "@webServerMetadataTvdbRejectedPin": {
+    "description": "server.metadata.tvdbRejectedPin"
+  },
+  "webValidationIsoDate": "Use a date like 2024-01-31.",
+  "@webValidationIsoDate": {
+    "description": "validation.isoDate"
+  },
+  "webValidationCalendarDate": "Enter a valid calendar date.",
+  "@webValidationCalendarDate": {
+    "description": "validation.calendarDate"
+  },
+  "webValidationPersonName": "Enter a person's name.",
+  "@webValidationPersonName": {
+    "description": "validation.personName"
+  },
+  "webValidationTrailerUrl": "Enter a YouTube link or video ID.",
+  "@webValidationTrailerUrl": {
+    "description": "validation.trailerUrl"
+  },
+  "webValidationTitleName": "Give the title a name.",
+  "@webValidationTitleName": {
+    "description": "validation.titleName"
+  },
+  "webValidationTitleSortName": "Give the title a sort name.",
+  "@webValidationTitleSortName": {
+    "description": "validation.titleSortName"
+  },
+  "webMetadataSettingsSourceSaved": "Saved",
+  "@webMetadataSettingsSourceSaved": {
+    "description": "metadata.settings.source.saved"
+  },
+  "webMetadataSettingsSourceEnv": "From environment",
+  "@webMetadataSettingsSourceEnv": {
+    "description": "metadata.settings.source.env"
+  },
+  "webMetadataSettingsSourceNone": "Not configured",
+  "@webMetadataSettingsSourceNone": {
+    "description": "metadata.settings.source.none"
+  },
+  "webMetadataSettingsTest": "Test",
+  "@webMetadataSettingsTest": {
+    "description": "metadata.settings.test"
+  },
+  "webMetadataSettingsKeySaved": "Saved — type to replace",
+  "@webMetadataSettingsKeySaved": {
+    "description": "metadata.settings.key.saved"
+  },
+  "webMetadataSettingsKeyFromEnv": "Set by {p1} — type to override",
+  "@webMetadataSettingsKeyFromEnv": {
+    "description": "metadata.settings.key.fromEnv",
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "webMetadataSettingsKeyKeep": "Keep saved value",
+  "@webMetadataSettingsKeyKeep": {
+    "description": "metadata.settings.key.keep"
+  },
+  "webMetadataSettingsKeyUseEnv": "Use environment value",
+  "@webMetadataSettingsKeyUseEnv": {
+    "description": "metadata.settings.key.useEnv"
+  },
+  "webMetadataSettingsKeyRemove": "Remove saved value",
+  "@webMetadataSettingsKeyRemove": {
+    "description": "metadata.settings.key.remove"
+  },
+  "webMetadataSettingsKeyEnvApplies": "Saving clears the saved value and falls back to {p1}.",
+  "@webMetadataSettingsKeyEnvApplies": {
+    "description": "metadata.settings.key.envApplies",
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "webMetadataSettingsKeyRemoved": "Saving removes the saved value.",
+  "@webMetadataSettingsKeyRemoved": {
+    "description": "metadata.settings.key.removed"
+  },
+  "webMetadataSettingsTmdbNote": "Powers movie and show metadata, Discover, recommendations, and age ratings. Takes a v3 API key or v4 read access token.",
+  "@webMetadataSettingsTmdbNote": {
+    "description": "metadata.settings.tmdb.note"
+  },
+  "webMetadataSettingsTmdbApiKey": "API key or read access token",
+  "@webMetadataSettingsTmdbApiKey": {
+    "description": "metadata.settings.tmdb.apiKey"
+  },
+  "webMetadataSettingsTmdbPlaceholder": "Paste a TMDB API key or token",
+  "@webMetadataSettingsTmdbPlaceholder": {
+    "description": "metadata.settings.tmdb.placeholder"
+  },
+  "webMetadataSettingsTvdbNote": "Provides show metadata in the season order Sonarr uses, plus movies, logos, and episode stills.",
+  "@webMetadataSettingsTvdbNote": {
+    "description": "metadata.settings.tvdb.note"
+  },
+  "webMetadataSettingsTvdbApiKey": "API key",
+  "@webMetadataSettingsTvdbApiKey": {
+    "description": "metadata.settings.tvdb.apiKey"
+  },
+  "webMetadataSettingsTvdbPlaceholder": "Paste a TheTVDB v4 API key",
+  "@webMetadataSettingsTvdbPlaceholder": {
+    "description": "metadata.settings.tvdb.placeholder"
+  },
+  "webMetadataSettingsTvdbPin": "Subscriber PIN (optional)",
+  "@webMetadataSettingsTvdbPin": {
+    "description": "metadata.settings.tvdb.pin"
+  },
+  "webMetadataSettingsTvdbPinPlaceholder": "Only needed if your key requires a subscriber PIN",
+  "@webMetadataSettingsTvdbPinPlaceholder": {
+    "description": "metadata.settings.tvdb.pinPlaceholder"
+  },
+  "webSettingsSectionMetadataDescription": "TMDB and TheTVDB API keys",
+  "@webSettingsSectionMetadataDescription": {
+    "description": "settings.section.metadata.description"
+  },
+  "webOidcPasswordsTitle": "Passwords",
+  "@webOidcPasswordsTitle": {
+    "description": "oidc.passwords.title"
+  },
+  "webOidcPasswordsOnlyUsers": "{count, plural, one{{count} account signs in only with a password. It can't sign in again until passwords are back on.} other{{count} accounts sign in only with a password. They can't sign in again until passwords are back on.}}",
+  "@webOidcPasswordsOnlyUsers": {
+    "description": "oidc.passwords.onlyUsers",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "webOidcPasswordsAllowSignUp": "Create accounts",
+  "@webOidcPasswordsAllowSignUp": {
+    "description": "oidc.passwords.allowSignUp"
+  },
+  "webOidcPasswordsAllowSignUpHint": "Anyone who can reach this server can create an account with a password. While this is off, a new person needs an invite link from Users in Settings.",
+  "@webOidcPasswordsAllowSignUpHint": {
+    "description": "oidc.passwords.allowSignUpHint"
+  },
+  "webOidcPasskeysOnlyUsers": "{count, plural, one{{count} account signs in only with a passkey. It can't sign in again until passkeys are back on.} other{{count} accounts sign in only with a passkey. They can't sign in again until passkeys are back on.}}",
+  "@webOidcPasskeysOnlyUsers": {
+    "description": "oidc.passkeys.onlyUsers",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "webServerRpcPasswordsOff": "Passwords are turned off on this server.",
+  "@webServerRpcPasswordsOff": {
+    "description": "server.rpc.passwordsOff"
+  },
+  "webServerRpcLocalAuthOff": "Local sign-in is turned off on this server.",
+  "@webServerRpcLocalAuthOff": {
+    "description": "server.rpc.localAuthOff"
+  },
+  "webServerAuthBadCredentials": "Wrong username or password.",
+  "@webServerAuthBadCredentials": {
+    "description": "server.auth.badCredentials"
+  },
+  "webServerAuthAccountDisabled": "This account has been disabled. Ask an admin for help.",
+  "@webServerAuthAccountDisabled": {
+    "description": "server.auth.accountDisabled"
+  },
+  "webServerAuthAccountExpired": "This account has expired. Ask an admin for help.",
+  "@webServerAuthAccountExpired": {
+    "description": "server.auth.accountExpired"
+  },
+  "webServerAuthSignUpOff": "Sign-up is turned off on this server.",
+  "@webServerAuthSignUpOff": {
+    "description": "server.auth.signUpOff"
+  },
+  "webServerAuthInviteOidcLinked": "This sign-in is already linked to an account. Sign in instead.",
+  "@webServerAuthInviteOidcLinked": {
+    "description": "server.auth.inviteOidcLinked"
+  },
+  "webServerAuthRecoveryGone": "This recovery link doesn't work. It may have expired, or been used already.",
+  "@webServerAuthRecoveryGone": {
+    "description": "server.auth.recoveryGone"
+  },
+  "webServerAuthRecoveryInvalid": "The recovery request is invalid.",
+  "@webServerAuthRecoveryInvalid": {
+    "description": "server.auth.recoveryInvalid"
+  },
+  "webServerOidcNoLinkedAccountBoth": "No account is linked to this sign-in. Sign in with your password or passkey, then link it in settings.",
+  "@webServerOidcNoLinkedAccountBoth": {
+    "description": "server.oidc.noLinkedAccountBoth"
+  },
+  "webServerOidcNoLinkedAccountPassword": "No account is linked to this sign-in. Sign in with your password, then link it in settings.",
+  "@webServerOidcNoLinkedAccountPassword": {
+    "description": "server.oidc.noLinkedAccountPassword"
+  },
+  "webServerAccountCurrentPasswordRequired": "Enter your current password.",
+  "@webServerAccountCurrentPasswordRequired": {
+    "description": "server.account.currentPasswordRequired"
+  },
+  "webServerAccountCurrentPasswordWrong": "That current password isn't right.",
+  "@webServerAccountCurrentPasswordWrong": {
+    "description": "server.account.currentPasswordWrong"
+  },
+  "webServerAdminUsersExpiresInPast": "Choose an expiration date in the future.",
+  "@webServerAdminUsersExpiresInPast": {
+    "description": "server.adminUsers.expiresInPast"
+  },
+  "webServerAdminUsersRecoveryNoMethod": "Turn on passwords or passkeys before creating a recovery link.",
+  "@webServerAdminUsersRecoveryNoMethod": {
+    "description": "server.adminUsers.recoveryNoMethod"
+  },
+  "webServerAdminUsersRecoveryDisabled": "Enable this account before creating a recovery link.",
+  "@webServerAdminUsersRecoveryDisabled": {
+    "description": "server.adminUsers.recoveryDisabled"
+  },
+  "webServerAdminInvitesNoMethod": "Turn on passwords, passkeys, or single sign-on before creating an invite link.",
+  "@webServerAdminInvitesNoMethod": {
+    "description": "server.adminInvites.noMethod"
+  },
+  "webServerAdminUsersLastAdminDisable": "You're the only admin who can sign in. Make someone who can sign in an admin before you disable your account.",
+  "@webServerAdminUsersLastAdminDisable": {
+    "description": "server.adminUsers.lastAdminDisable"
+  },
+  "webServerAdminAuthPasswordsOffLink": "Add a passkey or link single sign-on under Account in Settings before turning passwords off.",
+  "@webServerAdminAuthPasswordsOffLink": {
+    "description": "server.adminAuth.passwordsOffLink"
+  },
+  "webUsersDisabledToast": "Disabled {p1}",
+  "@webUsersDisabledToast": {
+    "description": "users.disabledToast",
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "webUsersEnabledToast": "Enabled {p1}",
+  "@webUsersEnabledToast": {
+    "description": "users.enabledToast",
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "webUsersDisableOwnTitle": "Disable your account?",
+  "@webUsersDisableOwnTitle": {
+    "description": "users.disable.ownTitle"
+  },
+  "webUsersDisableTitle": "Disable {p1}?",
+  "@webUsersDisableTitle": {
+    "description": "users.disable.title",
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "webUsersDisableOwnDescription": "Your sessions end immediately and your API tokens stop working until another admin enables your account.",
+  "@webUsersDisableOwnDescription": {
+    "description": "users.disable.ownDescription"
+  },
+  "webUsersDisableDescription": "Their sessions end immediately and their API tokens stop working until an admin enables the account.",
+  "@webUsersDisableDescription": {
+    "description": "users.disable.description"
+  },
+  "webUsersDisableOwnConfirm": "Disable my account",
+  "@webUsersDisableOwnConfirm": {
+    "description": "users.disable.ownConfirm"
+  },
+  "webUsersDisableConfirm": "Disable user",
+  "@webUsersDisableConfirm": {
+    "description": "users.disable.confirm"
+  },
+  "webUsersEnableTitle": "Enable {p1}?",
+  "@webUsersEnableTitle": {
+    "description": "users.enable.title",
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "webUsersEnableDescription": "They can sign in again with their existing credentials and access.",
+  "@webUsersEnableDescription": {
+    "description": "users.enable.description"
+  },
+  "webUsersEnableConfirm": "Enable user",
+  "@webUsersEnableConfirm": {
+    "description": "users.enable.confirm"
+  },
+  "webUsersStatusDisabled": "Disabled",
+  "@webUsersStatusDisabled": {
+    "description": "users.status.disabled"
+  },
+  "webUsersStatusExpired": "Expired",
+  "@webUsersStatusExpired": {
+    "description": "users.status.expired"
+  },
+  "webUsersStatusExpiresOn": "Expires {p1}",
+  "@webUsersStatusExpiresOn": {
+    "description": "users.status.expiresOn",
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "webUsersStatusExpiredOn": "Expired {p1}",
+  "@webUsersStatusExpiredOn": {
+    "description": "users.status.expiredOn",
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "webUsersMenuCreateRecoveryLink": "Create recovery link",
+  "@webUsersMenuCreateRecoveryLink": {
+    "description": "users.menu.createRecoveryLink"
+  },
+  "webUsersMenuDisable": "Disable user",
+  "@webUsersMenuDisable": {
+    "description": "users.menu.disable"
+  },
+  "webUsersMenuEnable": "Enable user",
+  "@webUsersMenuEnable": {
+    "description": "users.menu.enable"
+  },
+  "webUsersPassword": "Password",
+  "@webUsersPassword": {
+    "description": "users.password"
+  },
+  "webUsersPasswordOff": "Password (off)",
+  "@webUsersPasswordOff": {
+    "description": "users.passwordOff"
+  },
+  "webUsersInvitesNoMethod": "Turn on passwords, passkeys, or single sign-on under Authentication in Settings to make an invite link.",
+  "@webUsersInvitesNoMethod": {
+    "description": "users.invites.noMethod"
+  },
+  "webUsersRecoveryTitle": "Recovery link for {p1}",
+  "@webUsersRecoveryTitle": {
+    "description": "users.recovery.title",
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "webUsersRecoveryDescription": "Works once, until {p1}. Copy it now, since it can't be shown again.",
+  "@webUsersRecoveryDescription": {
+    "description": "users.recovery.description",
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "webUsersRecoveryLabel": "Recovery link",
+  "@webUsersRecoveryLabel": {
+    "description": "users.recovery.label"
+  },
+  "webUsersRecoveryCopy": "Copy",
+  "@webUsersRecoveryCopy": {
+    "description": "users.recovery.copy"
+  },
+  "webUsersRecoveryCopied": "Copied",
+  "@webUsersRecoveryCopied": {
+    "description": "users.recovery.copied"
+  },
+  "webUsersRecoveryDone": "Done",
+  "@webUsersRecoveryDone": {
+    "description": "users.recovery.done"
+  },
+  "webValidationRecoveryToken": "That recovery link is incomplete.",
+  "@webValidationRecoveryToken": {
+    "description": "validation.recoveryToken"
+  },
+  "webValidationUsernameRequired": "Enter your username.",
+  "@webValidationUsernameRequired": {
+    "description": "validation.usernameRequired"
+  },
+  "webValidationPasswordMin": "Use at least 8 characters.",
+  "@webValidationPasswordMin": {
+    "description": "validation.passwordMin"
+  },
+  "webValidationPasswordMax": "Use at most 128 characters.",
+  "@webValidationPasswordMax": {
+    "description": "validation.passwordMax"
+  },
+  "webValidationPasswordRequired": "Enter your password.",
+  "@webValidationPasswordRequired": {
+    "description": "validation.passwordRequired"
+  },
+  "webServerPlaybackSegmentOrder": "Segment end time must be after its start time.",
+  "@webServerPlaybackSegmentOrder": {
+    "description": "server.playback.segmentOrder"
+  },
+  "webServerPlaybackSegmentDuration": "Segment end time can't exceed the video's duration.",
+  "@webServerPlaybackSegmentDuration": {
+    "description": "server.playback.segmentDuration"
+  },
+  "webServerPeopleNotFound": "Person not found.",
+  "@webServerPeopleNotFound": {
+    "description": "server.people.notFound"
+  },
+  "webTitleImagesFilterAllProviders": "All",
+  "@webTitleImagesFilterAllProviders": {
+    "description": "title.images.filter.allProviders"
+  },
+  "webTitleImagesFilterAllResolutions": "All sizes",
+  "@webTitleImagesFilterAllResolutions": {
+    "description": "title.images.filter.allResolutions"
+  },
+  "webTitleImagesFilterHd720": "720p+",
+  "@webTitleImagesFilterHd720": {
+    "description": "title.images.filter.hd720"
+  },
+  "webTitleImagesFilterHd1080": "1080p+",
+  "@webTitleImagesFilterHd1080": {
+    "description": "title.images.filter.hd1080"
+  },
+  "webTitleImagesFilterShowSeriesPosters": "Show series posters",
+  "@webTitleImagesFilterShowSeriesPosters": {
+    "description": "title.images.filter.showSeriesPosters"
+  },
+  "webTitleImagesEmptyFiltered": "No images match these filters.",
+  "@webTitleImagesEmptyFiltered": {
+    "description": "title.images.emptyFiltered"
+  },
+  "webTitleImagesVotes": "{p1} ({p2})",
+  "@webTitleImagesVotes": {
+    "description": "title.images.votes",
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      },
+      "p2": {
+        "type": "String"
+      }
+    }
+  },
+  "webTitleImagesProviderTmdb": "TMDB",
+  "@webTitleImagesProviderTmdb": {
+    "description": "title.images.provider.tmdb"
+  },
+  "webTitleImagesProviderTvdb": "TheTVDB",
+  "@webTitleImagesProviderTvdb": {
+    "description": "title.images.provider.tvdb"
+  },
+  "webServerTitlesFileNotFound": "This file isn't in any library.",
+  "@webServerTitlesFileNotFound": {
+    "description": "server.titles.fileNotFound"
+  },
+  "webServerTitlesSameLibrary": "Pick a title in the same library.",
+  "@webServerTitlesSameLibrary": {
+    "description": "server.titles.sameLibrary"
+  },
+  "webServerTitlesMergePickOther": "Pick at least one other title to merge.",
+  "@webServerTitlesMergePickOther": {
+    "description": "server.titles.mergePickOther"
+  },
+  "webServerTitlesMergeNotFound": "One of those titles isn't in any library.",
+  "@webServerTitlesMergeNotFound": {
+    "description": "server.titles.mergeNotFound"
+  },
+  "webServerTitlesMergeSameKindAndLibrary": "You can only merge titles of the same type in the same library.",
+  "@webServerTitlesMergeSameKindAndLibrary": {
+    "description": "server.titles.mergeSameKindAndLibrary"
+  },
+  "webServerTitlesSplitNoTitle": "This file doesn't belong to a title yet.",
+  "@webServerTitlesSplitNoTitle": {
+    "description": "server.titles.splitNoTitle"
+  },
+  "webServerTitlesSplitOnlyFile": "This file is already the only file in its title.",
+  "@webServerTitlesSplitOnlyFile": {
+    "description": "server.titles.splitOnlyFile"
+  },
+  "webValidationMax120": "Use at most 120 characters.",
+  "@webValidationMax120": {
+    "description": "validation.max120"
+  },
+  "webValidationEpisodeEndOrder": "The ending episode must be after the starting episode.",
+  "@webValidationEpisodeEndOrder": {
+    "description": "validation.episodeEndOrder"
+  },
+  "webValidationMergeSourceIds": "Pick at least one title to merge.",
+  "@webValidationMergeSourceIds": {
+    "description": "validation.mergeSourceIds"
+  },
+  "webServerProfilesHistoryGone": "This watch history entry no longer exists.",
+  "@webServerProfilesHistoryGone": {
+    "description": "server.profiles.historyGone"
+  },
+  "webServerProfilesHistoryFutureDate": "Choose a date that isn't in the future.",
+  "@webServerProfilesHistoryFutureDate": {
+    "description": "server.profiles.historyFutureDate"
+  },
+  "webServerProfilesImportUnreadable": "Couldn't read that watch history export. Use Matinee JSON/CSV, Jellyfin JSON, or Trakt JSON.",
+  "@webServerProfilesImportUnreadable": {
+    "description": "server.profiles.importUnreadable"
+  },
+  "webStatsServerQualities": "Quality tiers",
+  "@webStatsServerQualities": {
+    "description": "stats.server.qualities"
+  },
+  "webStatsLibraryWatched": "Library watched",
+  "@webStatsLibraryWatched": {
+    "description": "stats.library.watched"
+  },
+  "webStatsLibraryWatchedOf": "{p1} of {p2} titles",
+  "@webStatsLibraryWatchedOf": {
+    "description": "stats.library.watchedOf",
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      },
+      "p2": {
+        "type": "String"
+      }
+    }
+  },
+  "webValidationWatchedPercent": "Use 50 to 99.",
+  "@webValidationWatchedPercent": {
+    "description": "validation.watchedPercent"
+  },
+  "webValidationResumeMinSeconds": "Use 5 to 600.",
+  "@webValidationResumeMinSeconds": {
+    "description": "validation.resumeMinSeconds"
+  },
+  "webValidationPlayMinSeconds": "Use 10 to 600.",
+  "@webValidationPlayMinSeconds": {
+    "description": "validation.playMinSeconds"
+  },
+  "webValidationCutoffDays": "Use 1 to 3650.",
+  "@webValidationCutoffDays": {
+    "description": "validation.cutoffDays"
+  },
+  "webValidationHistoryImportEmpty": "Choose an export file to import.",
+  "@webValidationHistoryImportEmpty": {
+    "description": "validation.historyImportEmpty"
+  },
+  "webValidationFileSize25": "Pick a file under 25 MB.",
+  "@webValidationFileSize25": {
+    "description": "validation.fileSize25"
+  },
+  "webServerCollectionsNotFound": "Collection not found.",
+  "@webServerCollectionsNotFound": {
+    "description": "server.collections.notFound"
+  },
+  "webValidationParentalTag": "Enter a tag.",
+  "@webValidationParentalTag": {
+    "description": "validation.parentalTag"
+  },
+  "webValidationCollectionName": "Give the collection a name.",
+  "@webValidationCollectionName": {
+    "description": "validation.collectionName"
+  },
+  "webValidationCollectionSortName": "Give the collection a sort name.",
+  "@webValidationCollectionSortName": {
+    "description": "validation.collectionSortName"
+  },
+  "webValidationCollectionItems": "Pick at least one title.",
+  "@webValidationCollectionItems": {
+    "description": "validation.collectionItems"
+  },
+  "webServerWebhooksNotFound": "Webhook target not found.",
+  "@webServerWebhooksNotFound": {
+    "description": "server.webhooks.notFound"
+  },
+  "webServerWebhooksInvalidUrl": "Enter a valid http or https webhook URL.",
+  "@webServerWebhooksInvalidUrl": {
+    "description": "server.webhooks.invalidUrl"
+  },
+  "webServerWebhooksSchemeOnly": "Webhook URLs must use http or https.",
+  "@webServerWebhooksSchemeOnly": {
+    "description": "server.webhooks.schemeOnly"
+  },
+  "webServerWebhooksMissingHost": "Webhook URL must include a host name.",
+  "@webServerWebhooksMissingHost": {
+    "description": "server.webhooks.missingHost"
+  },
+  "webServerWebhooksNoCredentials": "Webhook URLs must not include embedded credentials.",
+  "@webServerWebhooksNoCredentials": {
+    "description": "server.webhooks.noCredentials"
+  },
+  "webServerWebhooksHostBlocked": "That webhook host isn't allowed.",
+  "@webServerWebhooksHostBlocked": {
+    "description": "server.webhooks.hostBlocked"
+  },
+  "webServerWebhooksAddressBlocked": "That webhook address isn't allowed.",
+  "@webServerWebhooksAddressBlocked": {
+    "description": "server.webhooks.addressBlocked"
+  },
+  "webServerLiveSessionInactive": "That playback session isn't active.",
+  "@webServerLiveSessionInactive": {
+    "description": "server.live.sessionInactive"
+  },
+  "webServerLiveStoppedByAdmin": "Playback was stopped by an administrator.",
+  "@webServerLiveStoppedByAdmin": {
+    "description": "server.live.stoppedByAdmin"
+  },
+  "webServerOidcInvalidInspectClaims": "Claims must be a JSON object with valid JSON values.",
+  "@webServerOidcInvalidInspectClaims": {
+    "description": "server.oidc.invalidInspectClaims"
+  },
+  "webValidationWebhookUrlRequired": "Enter a webhook URL.",
+  "@webValidationWebhookUrlRequired": {
+    "description": "validation.webhookUrlRequired"
+  },
+  "webValidationWebhookUrlHttp": "Enter an http or https URL.",
+  "@webValidationWebhookUrlHttp": {
+    "description": "validation.webhookUrlHttp"
+  },
+  "webValidationWebhookEventsRequired": "Select at least one event.",
+  "@webValidationWebhookEventsRequired": {
+    "description": "validation.webhookEventsRequired"
+  },
+  "webValidationStreamMessageRequired": "Enter a message.",
+  "@webValidationStreamMessageRequired": {
+    "description": "validation.streamMessageRequired"
+  },
+  "webValidationMax80": "Use at most 80 characters.",
+  "@webValidationMax80": {
+    "description": "validation.max80"
+  },
+  "webValidationMax500": "Use at most 500 characters.",
+  "@webValidationMax500": {
+    "description": "validation.max500"
+  },
+  "webValidationMax512": "Use at most 512 characters.",
+  "@webValidationMax512": {
+    "description": "validation.max512"
+  },
+  "webValidationMax2048": "Use at most 2048 characters.",
+  "@webValidationMax2048": {
+    "description": "validation.max2048"
+  },
   "webRequestsStateUpcoming": "Upcoming",
   "@webRequestsStateUpcoming": {
     "description": "requests.state.upcoming"
@@ -11183,5 +12168,9 @@
   "webTitleUpcomingShowLess": "Show fewer",
   "@webTitleUpcomingShowLess": {
     "description": "title.upcoming.showLess"
+  },
+  "webValidationRatingCountry": "Use a two-letter country code like US or DE.",
+  "@webValidationRatingCountry": {
+    "description": "validation.ratingCountry"
   }
 }

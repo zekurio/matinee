@@ -20,8 +20,10 @@ Library _library(String id, String name, String kind, int titles) => Library(
   paths: const [],
   itemCount: titles,
   titleCount: titles,
+  unmatchedCount: 0,
   metadataProvider: null,
   metadataLanguage: 'en',
+  ratingCountry: null,
   lastScannedAt: null,
   scanning: false,
   refreshing: false,
@@ -31,6 +33,7 @@ Library _library(String id, String name, String kind, int titles) => Library(
 final _options = TitleFilterOptions(
   genres: const [],
   studios: const [],
+  tags: const [],
   ratings: const [],
   languages: const [],
   years: null,
@@ -42,6 +45,7 @@ final _options = TitleFilterOptions(
     watched: 3,
   ),
   total: 6,
+  unmatchedCount: 0,
   sorts: const [TitleSort.name],
 );
 

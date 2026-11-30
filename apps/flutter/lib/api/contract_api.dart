@@ -23,9 +23,11 @@ class ContractApi {
       media = MediaApi._(transport),
       downloads = DownloadsApi._(transport),
       playback = PlaybackApi._(transport),
+      watched = WatchedApi._(transport),
       party = PartyApi._(transport),
       home = HomeApi._(transport),
       favorites = FavoritesApi._(transport),
+      collections = CollectionsApi._(transport),
       profiles = ProfilesApi._(transport),
       stats = StatsApi._(transport),
       admin = AdminApi._(transport);
@@ -44,9 +46,11 @@ class ContractApi {
   final MediaApi media;
   final DownloadsApi downloads;
   final PlaybackApi playback;
+  final WatchedApi watched;
   final PartyApi party;
   final HomeApi home;
   final FavoritesApi favorites;
+  final CollectionsApi collections;
   final ProfilesApi profiles;
   final StatsApi stats;
   final AdminApi admin;
@@ -323,6 +327,9 @@ final class RequestsApi {
 final class AuthApi {
   AuthApi._(ApiTransport transport)
     : _transport = transport,
+      setup = AuthSetupApi._(transport),
+      password = AuthPasswordApi._(transport),
+      recovery = AuthRecoveryApi._(transport),
       invite = AuthInviteApi._(transport),
       passkey = AuthPasskeyApi._(transport),
       oidc = AuthOidcApi._(transport),
@@ -330,6 +337,9 @@ final class AuthApi {
       device = AuthDeviceApi._(transport);
 
   final ApiTransport _transport;
+  final AuthSetupApi setup;
+  final AuthPasswordApi password;
+  final AuthRecoveryApi recovery;
   final AuthInviteApi invite;
   final AuthPasskeyApi passkey;
   final AuthOidcApi oidc;
@@ -358,8 +368,11 @@ final class AuthApi {
   }
 
   /// `POST /auth/sign-out`
-  Future<void> signOut() {
-    return _transport.send('POST', ['auth', 'sign-out']);
+  Future<AuthSignOutOutput> signOut() {
+    return _transport.call('POST', [
+      'auth',
+      'sign-out',
+    ], AuthSignOutOutput.fromJson);
   }
 
   /// `POST /auth/setup/unlock`
@@ -367,6 +380,132 @@ final class AuthApi {
     final input = AuthUnlockSetupInput(token: token);
     final body = JsonBody(input.toJson());
     return _transport.send('POST', ['auth', 'setup', 'unlock'], body: body);
+  }
+}
+
+final class AuthSetupApi {
+  AuthSetupApi._(this._transport);
+
+  final ApiTransport _transport;
+
+  /// `POST /auth/setup/password`
+  Future<User> password({
+    required String username,
+    required String password,
+    String? token,
+  }) {
+    final input = AuthSetupPasswordInput(
+      username: username,
+      password: password,
+      token: token,
+    );
+    final body = JsonBody(input.toJson());
+    return _transport.call(
+      'POST',
+      ['auth', 'setup', 'password'],
+      User.fromJson,
+      body: body,
+    );
+  }
+}
+
+final class AuthPasswordApi {
+  AuthPasswordApi._(this._transport);
+
+  final ApiTransport _transport;
+
+  /// `POST /auth/password/sign-in`
+  Future<User> signIn({required String username, required String password}) {
+    final input = AuthPasswordSignInInput(
+      username: username,
+      password: password,
+    );
+    final body = JsonBody(input.toJson());
+    return _transport.call(
+      'POST',
+      ['auth', 'password', 'sign-in'],
+      User.fromJson,
+      body: body,
+    );
+  }
+
+  /// `POST /auth/password/sign-up`
+  Future<User> signUp({
+    required String username,
+    required String password,
+    String? inviteToken,
+  }) {
+    final input = AuthPasswordSignUpInput(
+      username: username,
+      password: password,
+      inviteToken: inviteToken,
+    );
+    final body = JsonBody(input.toJson());
+    return _transport.call(
+      'POST',
+      ['auth', 'password', 'sign-up'],
+      User.fromJson,
+      body: body,
+    );
+  }
+
+  /// `POST /auth/password/link-oidc`
+  Future<AuthPasswordLinkOidcOutput> linkOidc({
+    required String username,
+    required String password,
+  }) {
+    final input = AuthPasswordLinkOidcInput(
+      username: username,
+      password: password,
+    );
+    final body = JsonBody(input.toJson());
+    return _transport.call(
+      'POST',
+      ['auth', 'password', 'link-oidc'],
+      AuthPasswordLinkOidcOutput.fromJson,
+      body: body,
+    );
+  }
+}
+
+final class AuthRecoveryApi {
+  AuthRecoveryApi._(this._transport);
+
+  final ApiTransport _transport;
+
+  /// `POST /auth/recovery/check`
+  Future<RecoveryInfo> check({required String token}) {
+    final input = AuthRecoveryCheckInput(token: token);
+    final body = JsonBody(input.toJson());
+    return _transport.call(
+      'POST',
+      ['auth', 'recovery', 'check'],
+      RecoveryInfo.fromJson,
+      body: body,
+    );
+  }
+
+  /// `POST /auth/recovery/passkey/options`
+  Future<PasskeyCreation> passkeyOptions({required String token}) {
+    final input = AuthRecoveryPasskeyOptionsInput(token: token);
+    final body = JsonBody(input.toJson());
+    return _transport.call(
+      'POST',
+      ['auth', 'recovery', 'passkey', 'options'],
+      PasskeyCreation.fromJson,
+      body: body,
+    );
+  }
+
+  /// `POST /auth/recovery/complete`
+  Future<User> complete(RecoveryCompleteInput recoveryCompleteInput) {
+    final body = JsonBody(recoveryCompleteInput.toJson());
+    return _transport.call(
+      'POST',
+      ['auth', 'recovery', 'complete'],
+      User.fromJson,
+      body: body,
+    );
   }
 }
 
@@ -579,6 +718,7 @@ final class AccountApi {
       playback = AccountPlaybackApi._(transport),
       library = AccountLibraryApi._(transport),
       passkeys = AccountPasskeysApi._(transport),
+      password = AccountPasswordApi._(transport),
       oidc = AccountOidcApi._(transport),
       apiTokens = AccountApiTokensApi._(transport),
       sessions = AccountSessionsApi._(transport);
@@ -588,6 +728,7 @@ final class AccountApi {
   final AccountPlaybackApi playback;
   final AccountLibraryApi library;
   final AccountPasskeysApi passkeys;
+  final AccountPasswordApi password;
   final AccountOidcApi oidc;
   final AccountApiTokensApi apiTokens;
   final AccountSessionsApi sessions;
@@ -751,6 +892,34 @@ final class AccountPasskeysApi {
   /// `DELETE /account/passkeys/{id}`
   Future<void> remove(String id) {
     return _transport.send('DELETE', ['account', 'passkeys', id]);
+  }
+}
+
+final class AccountPasswordApi {
+  AccountPasswordApi._(this._transport);
+
+  final ApiTransport _transport;
+
+  /// The account needs the `account.update` permission, and so does an API token.
+  /// `PUT /account/password`
+  Future<User> set({String? currentPassword, required String newPassword}) {
+    final input = AccountPasswordSetInput(
+      currentPassword: currentPassword,
+      newPassword: newPassword,
+    );
+    final body = JsonBody(input.toJson());
+    return _transport.call(
+      'PUT',
+      ['account', 'password'],
+      User.fromJson,
+      body: body,
+    );
+  }
+
+  /// The account needs the `account.update` permission, and so does an API token.
+  /// `DELETE /account/password`
+  Future<User> remove() {
+    return _transport.call('DELETE', ['account', 'password'], User.fromJson);
   }
 }
 
@@ -927,6 +1096,7 @@ final class LibrariesApi {
     required List<String> paths,
     required String? metadataProvider,
     required String metadataLanguage,
+    Explicit<String>? ratingCountry,
   }) {
     final input = LibrariesUpdateInput(
       name: name,
@@ -934,6 +1104,7 @@ final class LibrariesApi {
       paths: paths,
       metadataProvider: metadataProvider,
       metadataLanguage: metadataLanguage,
+      ratingCountry: ratingCountry,
     );
     final body = JsonBody(input.toJson());
     return _transport.call(
@@ -984,6 +1155,46 @@ final class MetadataApi {
       'metadata',
       'languages',
     ], (value) => readList(value, MetadataLanguageChoice.fromJson));
+  }
+
+  /// The account needs the `serverSettings.read` permission, and so does an API token.
+  /// `GET /metadata/settings`
+  Future<MetadataSettings> settings() {
+    return _transport.call('GET', [
+      'metadata',
+      'settings',
+    ], MetadataSettings.fromJson);
+  }
+
+  /// The account needs the `serverSettings.update` permission, and so does an API token.
+  /// `PUT /metadata/settings`
+  Future<MetadataSettings> updateSettings(
+    MetadataSettingsUpdate metadataSettingsUpdate,
+  ) {
+    final body = JsonBody(metadataSettingsUpdate.toJson());
+    return _transport.call(
+      'PUT',
+      ['metadata', 'settings'],
+      MetadataSettings.fromJson,
+      body: body,
+    );
+  }
+
+  /// The account needs the `serverSettings.update` permission, and so does an API token.
+  /// `POST /metadata/providers/{provider}/test`
+  Future<MetadataProviderTestResult> testProvider(
+    String provider, {
+    String? apiKey,
+    Explicit<String>? pin,
+  }) {
+    final input = MetadataTestProviderInput(apiKey: apiKey, pin: pin);
+    final body = JsonBody(input.toJson());
+    return _transport.call(
+      'POST',
+      ['metadata', 'providers', provider, 'test'],
+      MetadataProviderTestResult.fromJson,
+      body: body,
+    );
   }
 }
 
@@ -1091,10 +1302,69 @@ final class TitlesApi {
     return _transport.call('GET', ['titles', id], Title.fromJson);
   }
 
+  /// The account needs the `title.update` permission, and so does an API token.
+  /// `PATCH /titles/{id}`
+  Future<Title> update(
+    String id, {
+    String? name,
+    Explicit<String>? sortName,
+    Explicit<String>? originalName,
+    Explicit<String>? originalLanguage,
+    Explicit<int>? year,
+    Explicit<String>? overview,
+    Explicit<String>? tagline,
+    List<String>? genres,
+    List<String>? studios,
+    List<String>? tags,
+    Explicit<String>? contentRating,
+    Explicit<double>? rating,
+    Map<String, String>? contentRatings,
+    Explicit<String>? releaseDate,
+    Explicit<String>? status,
+    Explicit<String>? episodeOrder,
+    Explicit<int>? runtimeMinutes,
+    List<TitleTrailerInput>? trailers,
+    Map<String, String>? externalIds,
+    List<TitleCreditInput>? credits,
+    List<String>? lockedFields,
+    bool? lockAll,
+  }) {
+    final input = TitlesUpdateInput(
+      name: name,
+      sortName: sortName,
+      originalName: originalName,
+      originalLanguage: originalLanguage,
+      year: year,
+      overview: overview,
+      tagline: tagline,
+      genres: genres,
+      studios: studios,
+      tags: tags,
+      contentRating: contentRating,
+      rating: rating,
+      contentRatings: contentRatings,
+      releaseDate: releaseDate,
+      status: status,
+      episodeOrder: episodeOrder,
+      runtimeMinutes: runtimeMinutes,
+      trailers: trailers,
+      externalIds: externalIds,
+      credits: credits,
+      lockedFields: lockedFields,
+      lockAll: lockAll,
+    );
+    final body = JsonBody(input.toJson());
+    return _transport.call('PATCH', ['titles', id], Title.fromJson, body: body);
+  }
+
   /// The account needs the `title.read` permission, and so does an API token.
   /// `POST /titles/{id}/items`
-  Future<List<MediaItem>> items(String id, {Explicit<int>? season}) {
-    final input = TitlesItemsInput(season: season);
+  Future<List<MediaItem>> items(
+    String id, {
+    Explicit<int>? season,
+    bool? extras,
+  }) {
+    final input = TitlesItemsInput(season: season, extras: extras);
     final body = JsonBody(input.toJson());
     return _transport.call(
       'POST',
@@ -1133,9 +1403,105 @@ final class TitlesApi {
   }
 
   /// The account needs the `title.update` permission, and so does an API token.
+  /// `POST /titles/{id}/unmatch`
+  Future<Title> unmatch(String id) {
+    return _transport.call('POST', ['titles', id, 'unmatch'], Title.fromJson);
+  }
+
+  /// The account needs the `title.update` permission, and so does an API token.
+  /// `PATCH /titles/{id}/seasons/{season}`
+  Future<Season> updateSeason(
+    String id,
+    int season, {
+    Explicit<String>? overview,
+    Explicit<double>? rating,
+    List<String>? lockedFields,
+    bool? lockAll,
+  }) {
+    final input = TitlesUpdateSeasonInput(
+      overview: overview,
+      rating: rating,
+      lockedFields: lockedFields,
+      lockAll: lockAll,
+    );
+    final body = JsonBody(input.toJson());
+    return _transport.call(
+      'PATCH',
+      ['titles', id, 'seasons', season.toString()],
+      Season.fromJson,
+      body: body,
+    );
+  }
+
+  /// The account needs the `title.update` permission, and so does an API token.
+  /// `PATCH /titles/{id}/seasons/{season}/episodes/{episode}`
+  Future<EpisodeInfo> updateEpisode(
+    String id,
+    int season,
+    int episode, {
+    Explicit<String>? name,
+    Explicit<String>? overview,
+    Explicit<String>? airDate,
+    Explicit<int>? runtimeMinutes,
+    Explicit<double>? rating,
+    List<String>? lockedFields,
+    bool? lockAll,
+  }) {
+    final input = TitlesUpdateEpisodeInput(
+      name: name,
+      overview: overview,
+      airDate: airDate,
+      runtimeMinutes: runtimeMinutes,
+      rating: rating,
+      lockedFields: lockedFields,
+      lockAll: lockAll,
+    );
+    final body = JsonBody(input.toJson());
+    return _transport.call(
+      'PATCH',
+      ['titles', id, 'seasons', season.toString(), 'episodes', episode.toString()],
+      EpisodeInfo.fromJson,
+      body: body,
+    );
+  }
+
+  /// The account needs the `title.update` permission, and so does an API token.
   /// `POST /titles/{id}/refresh`
-  Future<Title> refresh(String id) {
-    return _transport.call('POST', ['titles', id, 'refresh'], Title.fromJson);
+  Future<Title> refresh(String id, {String? mode, int? season, int? episode}) {
+    final input = TitlesRefreshInput(
+      mode: mode,
+      season: season,
+      episode: episode,
+    );
+    final body = JsonBody(input.toJson());
+    return _transport.call(
+      'POST',
+      ['titles', id, 'refresh'],
+      Title.fromJson,
+      body: body,
+    );
+  }
+
+  /// The account needs the `title.update` permission, and so does an API token.
+  /// `POST /titles/{id}/merge`
+  Future<Title> mergeVersions(
+    String id, {
+    required List<String> sourceTitleIds,
+  }) {
+    final input = TitlesMergeVersionsInput(sourceTitleIds: sourceTitleIds);
+    final body = JsonBody(input.toJson());
+    return _transport.call(
+      'POST',
+      ['titles', id, 'merge'],
+      Title.fromJson,
+      body: body,
+    );
+  }
+
+  /// The account needs the `title.update` permission, and so does an API token.
+  /// `POST /media/{id}/split`
+  Future<Title> splitVersion(String id) {
+    return _transport.call('POST', ['media', id, 'split'], Title.fromJson);
   }
 
   /// The account needs the `title.update` permission, and so does an API token.
@@ -1157,6 +1523,10 @@ final class TitlesApi {
     int? season,
     int? episode,
     bool? allLanguages,
+    String? provider,
+    String? language,
+    int? minWidth,
+    bool? includeParent,
   }) {
     return _transport.call(
       'GET',
@@ -1166,6 +1536,10 @@ final class TitlesApi {
         'season': ?season?.toString(),
         'episode': ?episode?.toString(),
         'allLanguages': ?allLanguages?.toString(),
+        'provider': ?provider,
+        'language': ?language,
+        'minWidth': ?minWidth?.toString(),
+        'includeParent': ?includeParent?.toString(),
       },
     );
   }
@@ -1248,6 +1622,24 @@ final class PeopleApi {
       query: {'tmdbId': ?tmdbId},
     );
   }
+
+  /// The account needs the `title.update` permission, and so does an API token.
+  /// `POST /people/{id}/photo`
+  Future<Artwork> uploadPhoto(String id, {required FilePart file}) {
+    final body = MultipartBody(files: {'file': file});
+    return _transport.call(
+      'POST',
+      ['people', id, 'photo'],
+      Artwork.fromJson,
+      body: body,
+    );
+  }
+
+  /// The account needs the `title.update` permission, and so does an API token.
+  /// `DELETE /people/{id}/photo`
+  Future<void> resetPhoto(String id) {
+    return _transport.send('DELETE', ['people', id, 'photo']);
+  }
 }
 
 final class SearchApi {
@@ -1311,6 +1703,38 @@ final class MediaApi {
   /// `GET /media/{id}`
   Future<MediaItem> get(String id) {
     return _transport.call('GET', ['media', id], MediaItem.fromJson);
+  }
+
+  /// The account needs the `title.update` permission, and so does an API token.
+  /// `PATCH /media/{id}/link`
+  Future<MediaItem> updateLink(
+    String id, {
+    String? titleId,
+    Explicit<int>? seasonNumber,
+    Explicit<int>? episodeNumber,
+    Explicit<int>? episodeEndNumber,
+    Explicit<int>? partNumber,
+    String? role,
+    Explicit<String>? edition,
+    bool? linkLocked,
+  }) {
+    final input = MediaUpdateLinkInput(
+      titleId: titleId,
+      seasonNumber: seasonNumber,
+      episodeNumber: episodeNumber,
+      episodeEndNumber: episodeEndNumber,
+      partNumber: partNumber,
+      role: role,
+      edition: edition,
+      linkLocked: linkLocked,
+    );
+    final body = JsonBody(input.toJson());
+    return _transport.call(
+      'PATCH',
+      ['media', id, 'link'],
+      MediaItem.fromJson,
+      body: body,
+    );
   }
 
   /// The account needs the `media.read` permission, and so does an API token.
@@ -1546,6 +1970,55 @@ final class PlaybackApi {
     );
     final body = JsonBody(input.toJson());
     return _transport.send('PUT', ['titles', titleId, 'watched'], body: body);
+  }
+
+  /// The account needs the `title.update` permission, and so does an API token.
+  /// `GET /media/{mediaItemId}/segments`
+  Future<MediaSegmentsResponse> getSegments(String mediaItemId) {
+    return _transport.call('GET', [
+      'media',
+      mediaItemId,
+      'segments',
+    ], MediaSegmentsResponse.fromJson);
+  }
+
+  /// The account needs the `title.update` permission, and so does an API token.
+  /// `PUT /media/{mediaItemId}/segments`
+  Future<MediaSegmentsResponse> setSegments(
+    String mediaItemId, {
+    List<MediaSegmentInput>? segments,
+    bool? reset,
+  }) {
+    final input = PlaybackSetSegmentsInput(segments: segments, reset: reset);
+    final body = JsonBody(input.toJson());
+    return _transport.call(
+      'PUT',
+      ['media', mediaItemId, 'segments'],
+      MediaSegmentsResponse.fromJson,
+      body: body,
+    );
+  }
+}
+
+final class WatchedApi {
+  WatchedApi._(this._transport);
+
+  final ApiTransport _transport;
+
+  /// The account needs the `watchState.update` permission, and so does an API token.
+  /// `POST /watched/rewatch`
+  Future<ItemHistoryEntry> logRewatch({
+    required String mediaItemId,
+    String? at,
+  }) {
+    final input = WatchedLogRewatchInput(mediaItemId: mediaItemId, at: at);
+    final body = JsonBody(input.toJson());
+    return _transport.call(
+      'POST',
+      ['watched', 'rewatch'],
+      ItemHistoryEntry.fromJson,
+      body: body,
+    );
   }
 }
 
@@ -1789,6 +2262,106 @@ final class FavoritesApi {
   }
 }
 
+final class CollectionsApi {
+  CollectionsApi._(this._transport);
+
+  final ApiTransport _transport;
+
+  /// The account needs the `title.read` permission, and so does an API token.
+  /// `GET /collections`
+  Future<List<CollectionSummary>> list({String? titleId}) {
+    return _transport.call(
+      'GET',
+      ['collections'],
+      (value) => readList(value, CollectionSummary.fromJson),
+      query: {'titleId': ?titleId},
+    );
+  }
+
+  /// The account needs the `title.update` permission, and so does an API token.
+  /// `POST /collections`
+  Future<Collection> create(CollectionInput collectionInput) {
+    final body = JsonBody(collectionInput.toJson());
+    return _transport.call(
+      'POST',
+      ['collections'],
+      Collection.fromJson,
+      body: body,
+    );
+  }
+
+  /// The account needs the `title.read` permission, and so does an API token.
+  /// `GET /collections/{id}`
+  Future<Collection> get(String id) {
+    return _transport.call('GET', ['collections', id], Collection.fromJson);
+  }
+
+  /// The account needs the `title.update` permission, and so does an API token.
+  /// `PATCH /collections/{id}`
+  Future<Collection> update(
+    String id, {
+    String? name,
+    Explicit<String>? sortName,
+    Explicit<String>? overview,
+  }) {
+    final input = CollectionsUpdateInput(
+      name: name,
+      sortName: sortName,
+      overview: overview,
+    );
+    final body = JsonBody(input.toJson());
+    return _transport.call(
+      'PATCH',
+      ['collections', id],
+      Collection.fromJson,
+      body: body,
+    );
+  }
+
+  /// The account needs the `title.update` permission, and so does an API token.
+  /// `DELETE /collections/{id}`
+  Future<void> remove(String id) {
+    return _transport.send('DELETE', ['collections', id]);
+  }
+
+  /// The account needs the `title.update` permission, and so does an API token.
+  /// `POST /collections/{id}/items`
+  Future<Collection> addItems(String id, {required List<String> titleIds}) {
+    final input = CollectionsAddItemsInput(titleIds: titleIds);
+    final body = JsonBody(input.toJson());
+    return _transport.call(
+      'POST',
+      ['collections', id, 'items'],
+      Collection.fromJson,
+      body: body,
+    );
+  }
+
+  /// The account needs the `title.update` permission, and so does an API token.
+  /// `DELETE /collections/{id}/items/{titleId}`
+  Future<Collection> removeItem(String id, String titleId) {
+    return _transport.call('DELETE', [
+      'collections',
+      id,
+      'items',
+      titleId,
+    ], Collection.fromJson);
+  }
+
+  /// The account needs the `title.update` permission, and so does an API token.
+  /// `PUT /collections/{id}/order`
+  Future<Collection> reorder(String id, {required List<String> titleIds}) {
+    final input = CollectionsReorderInput(titleIds: titleIds);
+    final body = JsonBody(input.toJson());
+    return _transport.call(
+      'PUT',
+      ['collections', id, 'order'],
+      Collection.fromJson,
+      body: body,
+    );
+  }
+}
+
 final class ProfilesApi {
   ProfilesApi._(this._transport);
 
@@ -1806,12 +2379,14 @@ final class ProfilesApi {
     String username, {
     String? range,
     String? timeZone,
+    String? from,
+    String? to,
   }) {
     return _transport.call(
       'GET',
       ['profiles', username, 'stats'],
       (value) => readNullable(value, WatchStats.fromJson),
-      query: {'range': ?range, 'timeZone': ?timeZone},
+      query: {'range': ?range, 'timeZone': ?timeZone, 'from': ?from, 'to': ?to},
     );
   }
 
@@ -1836,6 +2411,87 @@ final class ProfilesApi {
       query: {'limit': ?limit?.toString()},
     );
   }
+
+  /// The account needs the `profile.read` permission, and so does an API token.
+  /// `GET /profiles/{username}/history`
+  Future<WatchHistoryPage?> history(
+    String username, {
+    int? limit,
+    int? offset,
+    bool? includeMarked,
+  }) {
+    return _transport.call(
+      'GET',
+      ['profiles', username, 'history'],
+      (value) => readNullable(value, WatchHistoryPage.fromJson),
+      query: {
+        'limit': ?limit?.toString(),
+        'offset': ?offset?.toString(),
+        'includeMarked': ?includeMarked?.toString(),
+      },
+    );
+  }
+
+  /// The account needs the `watchState.update` permission, and so does an API token.
+  /// `PATCH /account/history/{id}`
+  Future<WatchHistoryEntry> updateHistoryEntry(
+    String id, {
+    String? startedAt,
+    String? precision,
+  }) {
+    final input = ProfilesUpdateHistoryEntryInput(
+      startedAt: startedAt,
+      precision: precision,
+    );
+    final body = JsonBody(input.toJson());
+    return _transport.call(
+      'PATCH',
+      ['account', 'history', id],
+      WatchHistoryEntry.fromJson,
+      body: body,
+    );
+  }
+
+  /// The account needs the `watchState.update` permission, and so does an API token.
+  /// `DELETE /account/history/{id}`
+  Future<void> deleteHistoryEntry(String id) {
+    return _transport.send('DELETE', ['account', 'history', id]);
+  }
+
+  /// The account needs the `watchState.read` permission, and so does an API token.
+  /// `GET /media/{mediaItemId}/history`
+  Future<ItemHistory> itemHistory(String mediaItemId) {
+    return _transport.call('GET', [
+      'media',
+      mediaItemId,
+      'history',
+    ], ItemHistory.fromJson);
+  }
+
+  /// The account needs the `watchState.read` permission, and so does an API token.
+  /// `GET /account/history/export`
+  Future<HistoryExportResponse> exportHistory({String? format}) {
+    return _transport.call(
+      'GET',
+      ['account', 'history', 'export'],
+      HistoryExportResponse.fromJson,
+      query: {'format': ?format},
+    );
+  }
+
+  /// The account needs the `watchState.update` permission, and so does an API token.
+  /// `POST /account/history/import`
+  Future<HistoryImportResult> importHistory(
+    HistoryImportInput historyImportInput,
+  ) {
+    final body = JsonBody(historyImportInput.toJson());
+    return _transport.call(
+      'POST',
+      ['account', 'history', 'import'],
+      HistoryImportResult.fromJson,
+      body: body,
+    );
+  }
 }
 
 final class StatsApi {
@@ -1845,12 +2501,59 @@ final class StatsApi {
 
   /// The account needs the `serverStats.read` permission, and so does an API token.
   /// `GET /stats`
-  Future<ServerStats> server({String? range, String? timeZone}) {
+  Future<ServerStats> server({
+    String? range,
+    String? timeZone,
+    String? from,
+    String? to,
+  }) {
     return _transport.call(
       'GET',
       ['stats'],
       ServerStats.fromJson,
-      query: {'range': ?range, 'timeZone': ?timeZone},
+      query: {'range': ?range, 'timeZone': ?timeZone, 'from': ?from, 'to': ?to},
+    );
+  }
+
+  /// The account needs the `serverStats.read` permission, and so does an API token.
+  /// `GET /stats/activity`
+  Future<PlaybackActivityPage> activity({
+    String? range,
+    String? timeZone,
+    String? from,
+    String? to,
+    int? limit,
+    int? offset,
+  }) {
+    return _transport.call(
+      'GET',
+      ['stats', 'activity'],
+      PlaybackActivityPage.fromJson,
+      query: {
+        'range': ?range,
+        'timeZone': ?timeZone,
+        'from': ?from,
+        'to': ?to,
+        'limit': ?limit?.toString(),
+        'offset': ?offset?.toString(),
+      },
+    );
+  }
+
+  /// The account needs the `serverStats.read` permission, and so does an API token.
+  /// `GET /stats/users/{username}`
+  Future<UserPlaybackStats> userPlayback(
+    String username, {
+    String? range,
+    String? timeZone,
+    String? from,
+    String? to,
+  }) {
+    return _transport.call(
+      'GET',
+      ['stats', 'users', username],
+      UserPlaybackStats.fromJson,
+      query: {'range': ?range, 'timeZone': ?timeZone, 'from': ?from, 'to': ?to},
     );
   }
 
@@ -1862,24 +2565,64 @@ final class StatsApi {
 
   /// The account needs the `stats.read` permission, and so does an API token.
   /// `GET /stats/library`
-  Future<LibraryStats> library({String? range, String? timeZone}) {
+  Future<LibraryStats> library({
+    String? range,
+    String? timeZone,
+    String? from,
+    String? to,
+  }) {
     return _transport.call(
       'GET',
       ['stats', 'library'],
       LibraryStats.fromJson,
-      query: {'range': ?range, 'timeZone': ?timeZone},
+      query: {'range': ?range, 'timeZone': ?timeZone, 'from': ?from, 'to': ?to},
     );
   }
 
   /// The account needs the `stats.read` permission, and so does an API token.
   /// `GET /stats/leaderboard`
-  Future<Leaderboard> leaderboard({String? range, String? timeZone}) {
+  Future<Leaderboard> leaderboard({
+    String? range,
+    String? timeZone,
+    String? from,
+    String? to,
+  }) {
     return _transport.call(
       'GET',
       ['stats', 'leaderboard'],
       Leaderboard.fromJson,
-      query: {'range': ?range, 'timeZone': ?timeZone},
+      query: {'range': ?range, 'timeZone': ?timeZone, 'from': ?from, 'to': ?to},
     );
+  }
+
+  /// The account needs the `adminSession.delete` permission, and so does an API token.
+  /// `POST /stats/live/{sessionId}/stop`
+  Future<void> stopStream(String sessionId, {String? reason}) {
+    final input = StatsStopStreamInput(reason: reason);
+    final body = JsonBody(input.toJson());
+    return _transport.send('POST', [
+      'stats',
+      'live',
+      sessionId,
+      'stop',
+    ], body: body);
+  }
+
+  /// The account needs the `serverStats.read` permission, and so does an API token.
+  /// `POST /stats/live/{sessionId}/message`
+  Future<void> messageStream(
+    String sessionId, {
+    String? header,
+    required String text,
+  }) {
+    final input = StatsMessageStreamInput(header: header, text: text);
+    final body = JsonBody(input.toJson());
+    return _transport.send('POST', [
+      'stats',
+      'live',
+      sessionId,
+      'message',
+    ], body: body);
   }
 }
 
@@ -1888,30 +2631,36 @@ final class AdminApi {
     : _transport = transport,
       requests = AdminRequestsApi._(transport),
       fulfilment = AdminFulfilmentApi._(transport),
+      playbackRules = AdminPlaybackRulesApi._(transport),
       auth = AdminAuthApi._(transport),
       branding = AdminBrandingApi._(transport),
       groups = AdminGroupsApi._(transport),
       invites = AdminInvitesApi._(transport),
       jobs = AdminJobsApi._(transport),
       network = AdminNetworkApi._(transport),
+      ops = AdminOpsApi._(transport),
       setup = AdminSetupApi._(transport),
       transcoding = AdminTranscodingApi._(transport),
       trickplay = AdminTrickplayApi._(transport),
-      users = AdminUsersApi._(transport);
+      users = AdminUsersApi._(transport),
+      webhooks = AdminWebhooksApi._(transport);
 
   final ApiTransport _transport;
   final AdminRequestsApi requests;
   final AdminFulfilmentApi fulfilment;
+  final AdminPlaybackRulesApi playbackRules;
   final AdminAuthApi auth;
   final AdminBrandingApi branding;
   final AdminGroupsApi groups;
   final AdminInvitesApi invites;
   final AdminJobsApi jobs;
   final AdminNetworkApi network;
+  final AdminOpsApi ops;
   final AdminSetupApi setup;
   final AdminTranscodingApi transcoding;
   final AdminTrickplayApi trickplay;
   final AdminUsersApi users;
+  final AdminWebhooksApi webhooks;
 
   /// The account needs the `folder.read` permission, and so does an API token.
   /// `GET /admin/browse`
@@ -2298,6 +3047,33 @@ final class AdminFulfilmentApi {
   }
 }
 
+final class AdminPlaybackRulesApi {
+  AdminPlaybackRulesApi._(this._transport);
+
+  final ApiTransport _transport;
+
+  /// The account needs the `serverSettings.read` permission, and so does an API token.
+  /// `GET /admin/playback-rules`
+  Future<PlaybackRules> get() {
+    return _transport.call('GET', [
+      'admin',
+      'playback-rules',
+    ], PlaybackRules.fromJson);
+  }
+
+  /// The account needs the `serverSettings.update` permission, and so does an API token.
+  /// `PUT /admin/playback-rules`
+  Future<PlaybackRules> update(PlaybackRules playbackRules) {
+    final body = JsonBody(playbackRules.toJson());
+    return _transport.call(
+      'PUT',
+      ['admin', 'playback-rules'],
+      PlaybackRules.fromJson,
+      body: body,
+    );
+  }
+}
+
 final class AdminAuthApi {
   AdminAuthApi._(this._transport);
 
@@ -2320,6 +3096,18 @@ final class AdminAuthApi {
       'PUT',
       ['admin', 'auth'],
       AdminAuthSettings.fromJson,
+      body: body,
+    );
+  }
+
+  /// Only an admin calls this, and an API token needs the `all` permission.
+  /// `POST /admin/auth/oidc/inspect`
+  Future<OidcInspectResult> inspectOidc(OidcInspectInput oidcInspectInput) {
+    final body = JsonBody(oidcInspectInput.toJson());
+    return _transport.call(
+      'POST',
+      ['admin', 'auth', 'oidc', 'inspect'],
+      OidcInspectResult.fromJson,
       body: body,
     );
   }
@@ -2378,12 +3166,12 @@ final class AdminGroupsApi {
   /// `POST /admin/groups`
   Future<AdminGroupsCreateOutput> create({
     required String name,
-    required String? providerGroup,
+    required List<String> providerGroups,
     required AccessPolicy policy,
   }) {
     final input = AdminGroupsCreateInput(
       name: name,
-      providerGroup: providerGroup,
+      providerGroups: providerGroups,
       policy: policy,
     );
     final body = JsonBody(input.toJson());
@@ -2400,12 +3188,12 @@ final class AdminGroupsApi {
   Future<AdminGroupsUpdateOutput> update(
     String id, {
     required String name,
-    required String? providerGroup,
+    required List<String> providerGroups,
     required AccessPolicy policy,
   }) {
     final input = AdminGroupsUpdateInput(
       name: name,
-      providerGroup: providerGroup,
+      providerGroups: providerGroups,
       policy: policy,
     );
     final body = JsonBody(input.toJson());
@@ -2598,6 +3386,33 @@ final class AdminNetworkApi {
   }
 }
 
+final class AdminOpsApi {
+  AdminOpsApi._(this._transport);
+
+  final ApiTransport _transport;
+
+  /// The account needs the `serverSettings.read` permission, and so does an API token.
+  /// `GET /admin/ops/storage`
+  Future<StorageOverview> storage() {
+    return _transport.call('GET', [
+      'admin',
+      'ops',
+      'storage',
+    ], StorageOverview.fromJson);
+  }
+
+  /// The account needs the `serverSettings.read` permission, and so does an API token.
+  /// `GET /admin/ops/logs`
+  Future<LogsResponse> logs({String? level, String? query, int? limit}) {
+    return _transport.call(
+      'GET',
+      ['admin', 'ops', 'logs'],
+      LogsResponse.fromJson,
+      query: {'level': ?level, 'query': ?query, 'limit': ?limit?.toString()},
+    );
+  }
+}
+
 final class AdminSetupApi {
   AdminSetupApi._(this._transport);
 
@@ -2690,6 +3505,49 @@ final class AdminUsersApi {
     ], (value) => readList(value, AdminUser.fromJson));
   }
 
+  /// The account needs the `adminUser.update` permission, and so does an API token.
+  /// `POST /admin/users`
+  Future<CreatedAdminUser> create(AdminCreateUserInput adminCreateUserInput) {
+    final body = JsonBody(adminCreateUserInput.toJson());
+    return _transport.call(
+      'POST',
+      ['admin', 'users'],
+      CreatedAdminUser.fromJson,
+      body: body,
+    );
+  }
+
+  /// The account needs the `adminUser.update` permission, and so does an API token.
+  /// `PUT /admin/users/{id}/status`
+  Future<AdminUser> setStatus(
+    String id, {
+    required bool disabled,
+    Explicit<String>? expiresAt,
+  }) {
+    final input = AdminUsersSetStatusInput(
+      disabled: disabled,
+      expiresAt: expiresAt,
+    );
+    final body = JsonBody(input.toJson());
+    return _transport.call(
+      'PUT',
+      ['admin', 'users', id, 'status'],
+      AdminUser.fromJson,
+      body: body,
+    );
+  }
+
+  /// The account needs the `adminUser.update` permission, and so does an API token.
+  /// `POST /admin/users/{id}/recovery-link`
+  Future<CreatedRecoveryLink> createRecoveryLink(String id) {
+    return _transport.call('POST', [
+      'admin',
+      'users',
+      id,
+      'recovery-link',
+    ], CreatedRecoveryLink.fromJson);
+  }
+
   /// Only an admin calls this, and an API token needs the `all` permission.
   /// `PUT /admin/users/{id}/role`
   Future<AdminUser> setRole(String id, {required String role}) {
@@ -2750,5 +3608,101 @@ final class AdminUsersApi {
       'api-tokens',
       'revoke',
     ], AdminUsersRevokeApiTokensOutput.fromJson);
+  }
+
+  /// The account needs the `adminUser.update` permission, and so does an API token.
+  /// `POST /admin/users/{id}/oidc/unlink`
+  Future<AdminUser> unlinkOidc(String id) {
+    return _transport.call('POST', [
+      'admin',
+      'users',
+      id,
+      'oidc',
+      'unlink',
+    ], AdminUser.fromJson);
+  }
+
+  /// The account needs the `adminUser.update` permission, and so does an API token.
+  /// `POST /admin/users/{id}/oidc/sync`
+  Future<AdminUser> syncOidc(String id) {
+    return _transport.call('POST', [
+      'admin',
+      'users',
+      id,
+      'oidc',
+      'sync',
+    ], AdminUser.fromJson);
+  }
+}
+
+final class AdminWebhooksApi {
+  AdminWebhooksApi._(this._transport);
+
+  final ApiTransport _transport;
+
+  /// The account needs the `serverSettings.read` permission, and so does an API token.
+  /// `GET /admin/webhooks`
+  Future<List<WebhookTarget>> list() {
+    return _transport.call('GET', [
+      'admin',
+      'webhooks',
+    ], (value) => readList(value, WebhookTarget.fromJson));
+  }
+
+  /// The account needs the `serverSettings.update` permission, and so does an API token.
+  /// `POST /admin/webhooks`
+  Future<WebhookTarget> create(WebhookTargetInput webhookTargetInput) {
+    final body = JsonBody(webhookTargetInput.toJson());
+    return _transport.call(
+      'POST',
+      ['admin', 'webhooks'],
+      WebhookTarget.fromJson,
+      body: body,
+    );
+  }
+
+  /// The account needs the `serverSettings.update` permission, and so does an API token.
+  /// `PUT /admin/webhooks/{id}`
+  Future<WebhookTarget> update(
+    String id, {
+    required String name,
+    required String url,
+    String? format,
+    required List<String> events,
+    Explicit<String>? secret,
+    bool? enabled,
+  }) {
+    final input = AdminWebhooksUpdateInput(
+      name: name,
+      url: url,
+      format: format,
+      events: events,
+      secret: secret,
+      enabled: enabled,
+    );
+    final body = JsonBody(input.toJson());
+    return _transport.call(
+      'PUT',
+      ['admin', 'webhooks', id],
+      WebhookTarget.fromJson,
+      body: body,
+    );
+  }
+
+  /// The account needs the `serverSettings.update` permission, and so does an API token.
+  /// `DELETE /admin/webhooks/{id}`
+  Future<void> remove(String id) {
+    return _transport.send('DELETE', ['admin', 'webhooks', id]);
+  }
+
+  /// The account needs the `serverSettings.update` permission, and so does an API token.
+  /// `POST /admin/webhooks/{id}/test`
+  Future<WebhookTestResult> test(String id) {
+    return _transport.call('POST', [
+      'admin',
+      'webhooks',
+      id,
+      'test',
+    ], WebhookTestResult.fromJson);
   }
 }

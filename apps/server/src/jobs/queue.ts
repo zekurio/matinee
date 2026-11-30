@@ -156,6 +156,35 @@ export type QueueControl = {
   stop: () => Promise<void>
 }
 
+export type JobFailureEvent = {
+  queueId: JobQueueId
+  queueName: string
+  label: string
+  message: string
+}
+
+const failureListeners = new Set<(event: JobFailureEvent) => void>()
+
+/** Subscribe to non-aborted job failures across queues. */
+export function onJobFailure(
+  listener: (event: JobFailureEvent) => void,
+): () => void {
+  failureListeners.add(listener)
+  return () => {
+    failureListeners.delete(listener)
+  }
+}
+
+function notifyJobFailure(event: JobFailureEvent): void {
+  for (const listener of failureListeners) {
+    try {
+      listener(event)
+    } catch {
+      // Never let a failure listener disrupt queue bookkeeping.
+    }
+  }
+}
+
 const registry = new Map<JobQueueId, QueueControl>()
 
 /** Every queue, in the contract's order. */
@@ -465,10 +494,11 @@ export class Queue<P, R> implements QueueControl {
     this.failed++
     if (this.batch) this.batch.failed++
     const label = this.definition.label(entry.payload)
+    const shown = shownMessage(cause)
     // What the admins see. The log has the cause in full.
     this.failures.unshift({
       label,
-      message: shownMessage(cause),
+      message: shown,
       at: new Date(),
     })
     this.failures.splice(RECENT_FAILURES)
@@ -497,12 +527,24 @@ export class Queue<P, R> implements QueueControl {
           : fatal.message,
         cause,
       )
+      notifyJobFailure({
+        queueId: this.id,
+        queueName: this.definition.name,
+        label,
+        message: fatal.message,
+      })
       return
     }
     const message =
       this.definition.failure?.(entry.payload) ??
       `${this.definition.name} job failed: ${label}`
     log.warn(message, cause)
+    notifyJobFailure({
+      queueId: this.id,
+      queueName: this.definition.name,
+      label,
+      message: shown,
+    })
   }
 
   /** Expired errors must not retain their stacks and causes indefinitely. */

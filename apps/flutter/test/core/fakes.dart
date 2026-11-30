@@ -119,10 +119,13 @@ Map<String, Object?> userJson(String name) => {
   'playback': null,
   'library': {'showSpecials': true},
   'sharing': {'favorites': false, 'stats': false},
+  'hasPassword': false,
 };
 
 final configJson = <String, Object?>{
   'setup': null,
+  'passwords': true,
+  'openRegistration': false,
   'passkeys': true,
   'passkeySignUp': false,
   'oidc': null,
@@ -201,7 +204,7 @@ final class FakeBackend {
         final name = tokens[token];
         return jsonResponse({'user': name == null ? null : userJson(name)});
       case '/api/v1/auth/sign-out':
-        return http.Response('', 200);
+        return jsonResponse({'logoutUrl': null});
       case '/api/v1/account/sessions/current/client'
           when request.method == 'PUT' && !unnamed.contains(host):
         return http.Response('', 204);

@@ -1,40 +1,78 @@
 import {
   AUTH_ERROR_QUERY_KEY,
+  InviteToken,
   OIDC_CALLBACK_PATH,
   type OidcMode,
+  type OidcSettings,
 } from "@matinee/contracts"
 import { t } from "@matinee/contracts/schema"
+import { user } from "@matinee/db"
+import { eq } from "drizzle-orm"
 import { type Context, Hono } from "hono"
 import { deleteCookie, getCookie, setCookie } from "hono/cookie"
 import * as client from "openid-client"
 
+import { db } from "../db"
 import { env } from "../env"
 import { log } from "../log"
 import { LIMITS, takeTry, TOO_MANY_TRIES } from "../rate-limit"
 import { consumeChallenge, createChallenge } from "./challenges"
+import { findInvite, INVITE_GONE } from "./invites"
 import {
   createOidcUser,
   linkedUserId,
   linkOidcAccount,
   noLinkedAccount,
   OidcError,
+  type OidcIdentity,
   syncAccess,
+  syncProfile,
   syncRole,
   takePicture,
 } from "./oidc-accounts"
-import { readOidcIdentity } from "./oidc-claims"
+import {
+  checkAllowedGroups,
+  claimValue,
+  GROUPS_UNVERIFIED,
+  NOT_IN_ALLOWED_GROUPS,
+  readOidcIdentity,
+} from "./oidc-claims"
 import {
   InsecureIssuerError,
   oidcConfig,
   WrongIssuerError,
 } from "./oidc-client"
+import { recordRecentOidcClaims } from "./oidc-inspector"
 import { linkPagePath, savePendingLink } from "./oidc-pending"
 import { passkeysEnabled } from "./passkey-settings"
+import { passwordsEnabled } from "./password-settings"
 import { readSession, signIn } from "./session"
 import { endSetupAccess, markSetupDone, setupRequired } from "./setup"
+import { accountInactiveMessage, accountInactiveReason } from "./status"
 import { findUserByUsernameHint } from "./users"
 
 export { discover, InsecureIssuerError, WrongIssuerError } from "./oidc-client"
+export { GROUPS_UNVERIFIED, NOT_IN_ALLOWED_GROUPS } from "./oidc-claims"
+
+/** Enforce `allowedGroups` on interactive sign-in and account creation. */
+export function assertAllowedGroups(
+  identity: Pick<OidcIdentity, "groups" | "role" | "label" | "subject">,
+  settings: Pick<OidcSettings, "allowedGroups" | "adminGroups">,
+): void {
+  const allowed = checkAllowedGroups(identity, settings)
+  if (allowed === "denied") {
+    log.warn(
+      `OIDC sign-in refused ${identity.label ?? identity.subject}: not in an allowed group`,
+    )
+    throw new OidcError(NOT_IN_ALLOWED_GROUPS)
+  }
+  if (allowed === "unknown") {
+    log.warn(
+      `OIDC sign-in refused ${identity.label ?? identity.subject}: groups claim couldn't be verified`,
+    )
+    throw new OidcError(GROUPS_UNVERIFIED)
+  }
+}
 
 const FLOW_COOKIE = "matinee_oidc"
 const FLOW_TTL_MS = 10 * 60 * 1000
@@ -49,6 +87,7 @@ const OidcFlow = t.object({
   mode: Mode,
   setup: t.boolean(),
   userId: t.string().nullable(),
+  inviteId: t.uuid().nullable().optional(),
   redirect: t.string(),
 })
 type FlowStart = Omit<t.infer<typeof OidcFlow>, "codeVerifier" | "nonce">
@@ -172,32 +211,62 @@ async function startFlow(
   }
 }
 
-export const oidcRoutes = new Hono()
-  .get("/start", async (c) => {
-    const mode = Mode.catch("sign-in").parse(c.req.query("mode"))
-    const errorPage = mode === "link" ? LINK_PAGE : "/login"
-    // Before the provider is called or a challenge stored.
-    if ((await takeTry(c, LIMITS.oidcStart)) > 0) {
-      return errorRedirect(c, errorPage, TOO_MANY_TRIES)
+async function handleStart(
+  c: Context,
+  input: { mode?: string; redirect?: string; invite?: string },
+): Promise<Response> {
+  const mode = Mode.catch("sign-in").parse(input.mode)
+  const errorPage = mode === "link" ? LINK_PAGE : "/login"
+  // Before the provider is called or a challenge stored.
+  if ((await takeTry(c, LIMITS.oidcStart)) > 0) {
+    return errorRedirect(c, errorPage, TOO_MANY_TRIES)
+  }
+  return startFlow(c, errorPage, async () => {
+    // With single sign-on set up, setup needs no token: the provider's
+    // role claim or admin groups say who may become the admin.
+    const setup = mode === "sign-in" && (await setupRequired())
+    const current = mode === "link" ? await readSession(c) : null
+    if (mode === "link" && !current) {
+      return errorRedirect(c, "/login", "Sign in before linking an account.")
     }
-    return startFlow(c, errorPage, async () => {
-      // With single sign-on set up, setup needs no token: the provider's
-      // role claim says who may become the admin.
-      const setup = mode === "sign-in" && (await setupRequired())
-      const current = mode === "link" ? await readSession(c) : null
-      if (mode === "link" && !current) {
-        return errorRedirect(c, "/login", "Sign in before linking an account.")
-      }
-      return {
-        mode,
-        setup,
-        userId: current?.id ?? null,
-        redirect: safeRedirect(
-          c.req.query("redirect"),
-          mode === "link" ? LINK_PAGE : "/",
-        ),
-      }
-    })
+    let inviteId: string | null = null
+    if (mode === "sign-in" && !setup && input.invite) {
+      const parsedInvite = InviteToken.safeParse(input.invite)
+      if (!parsedInvite.success) return errorRedirect(c, "/login", INVITE_GONE)
+      const row = await findInvite(parsedInvite.data)
+      if (!row) return errorRedirect(c, "/login", INVITE_GONE)
+      inviteId = row.id
+    }
+    return {
+      mode,
+      setup,
+      userId: current?.id ?? null,
+      inviteId,
+      redirect: safeRedirect(input.redirect, mode === "link" ? LINK_PAGE : "/"),
+    }
+  })
+}
+
+const StartBody = t.object({
+  mode: t.string().optional(),
+  redirect: t.string().optional(),
+  invite: t.string().optional(),
+})
+
+export const oidcRoutes = new Hono()
+  .get("/start", (c) =>
+    handleStart(c, {
+      mode: c.req.query("mode"),
+      redirect: c.req.query("redirect"),
+      invite: c.req.query("invite"),
+    }),
+  )
+  .post("/start", async (c) => {
+    const raw = await c.req
+      .parseBody()
+      .catch((): Record<string, string | File> => ({}))
+    const body = StartBody.safeParse(raw)
+    return handleStart(c, body.success ? body.data : {})
   })
   .get("/callback", async (c) => {
     const flowId = getCookie(c, FLOW_COOKIE)
@@ -212,6 +281,7 @@ export const oidcRoutes = new Hono()
     }
     const payload = parsed.data
     const { mode, setup, redirect } = payload
+    const inviteId = payload.inviteId ?? null
     const errorPage = mode === "link" ? LINK_PAGE : setup ? "/setup" : "/login"
 
     try {
@@ -243,30 +313,63 @@ export const oidcRoutes = new Hono()
         if (!current || current.id !== payload.userId) {
           throw new OidcError("Sign in again before linking an account.")
         }
-        await linkOidcAccount(current.id, identity)
+        await linkOidcAccount(current.id, identity, {
+          syncProfile: provider.settings.syncProfile,
+        })
+        recordRecentOidcClaims(current.id, claims)
         return c.redirect(redirect)
       }
 
       const linked = await linkedUserId(identity)
       if (linked) {
+        if (inviteId) {
+          throw new OidcError(
+            "This sign-in is already linked to an account. Sign in instead.",
+          )
+        }
+        const [account] = await db
+          .select({ disabledAt: user.disabledAt, expiresAt: user.expiresAt })
+          .from(user)
+          .where(eq(user.id, linked))
+          .limit(1)
+        const inactive = account ? accountInactiveReason(account) : null
+        if (inactive) throw new OidcError(accountInactiveMessage(inactive))
+        assertAllowedGroups(identity, provider.settings)
         await syncRole(linked, identity)
         await syncAccess(linked, identity)
+        if (provider.settings.syncProfile) {
+          await syncProfile(linked, identity)
+        }
         await takePicture(linked, identity)
+        recordRecentOidcClaims(linked, claims)
         await signIn(c, linked)
         return c.redirect(redirect)
       }
 
       const isSetup = setup && (await setupRequired())
       if (isSetup && identity.role !== "admin") {
-        const held = claims[roleClaim]
+        const held = roleClaim ? claimValue(claims, roleClaim) : undefined
         log.warn(
-          `OIDC setup refused ${identity.label ?? identity.subject}: the ${roleClaim} claim held ${held === undefined ? "nothing" : JSON.stringify(held)}`,
+          roleClaim
+            ? `OIDC setup refused ${identity.label ?? identity.subject}: the ${roleClaim} claim held ${held === undefined ? "nothing" : JSON.stringify(held)}`
+            : `OIDC setup refused ${identity.label ?? identity.subject}: admin groups did not match`,
         )
+        if (provider.settings.adminGroups.length > 0 && !roleClaim) {
+          throw new OidcError(
+            `Only an admin at ${provider.settings.displayName} can set up Matinee. Add your account to ${provider.settings.adminGroups.join(", ")}, then sign in again.`,
+          )
+        }
+        if (provider.settings.adminGroups.length > 0) {
+          throw new OidcError(
+            `Only an admin at ${provider.settings.displayName} can set up Matinee. Add your account to ${provider.settings.adminGroups.join(", ")} or give it the ${roleClaim} claim with the value admin, then sign in again.`,
+          )
+        }
         throw new OidcError(
           `Only an admin at ${provider.settings.displayName} can set up Matinee. Give your account the ${roleClaim} claim with the value admin, then sign in again.`,
         )
       }
-      if (!isSetup) {
+      assertAllowedGroups(identity, provider.settings)
+      if (!isSetup && !inviteId) {
         // Linking on the claim alone would hand the account to whoever
         // controls that claim at the provider, so its owner signs in first.
         // Linking is offered only to a caller who holds a valid provider
@@ -274,10 +377,12 @@ export const oidcRoutes = new Hono()
         // in to the account before it links; the username match itself is
         // accepted, since the offer is the point of the branch.
         const match = await findUserByUsernameHint(identity.label)
-        // Signed out, linking needs a passkey, so with passkeys off the
-        // page could only offer a new account.
+        // Signed out, linking needs a passkey or password, so with both off
+        // the page could only offer a new account.
         const canLink =
-          (await passkeysEnabled()) || (await readSession(c)) !== null
+          (await passkeysEnabled()) ||
+          (await passwordsEnabled()) ||
+          (await readSession(c)) !== null
         if (match && (canLink || provider.settings.allowSignUp)) {
           log.info(
             `OIDC sign-in matched the username of user ${match}; asking to link`,
@@ -290,11 +395,12 @@ export const oidcRoutes = new Hono()
         }
       }
 
-      const created = await createOidcUser(identity, isSetup)
+      const created = await createOidcUser(identity, isSetup, inviteId)
       if (created.role === "admin") {
         markSetupDone()
         endSetupAccess(c)
       }
+      recordRecentOidcClaims(created.id, claims)
       await signIn(c, created.id)
       return c.redirect(redirect)
     } catch (cause) {

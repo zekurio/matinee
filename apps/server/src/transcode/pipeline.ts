@@ -21,7 +21,14 @@ import {
   usableHardware,
 } from "./video/encoders"
 import { encoderArgs } from "./video/encoding"
-import { outputSize, subtitleFitFilters } from "./video/filters"
+import {
+  escapeFilterPath,
+  outputSize,
+  subtitleFitFilters,
+  textSubtitleFilter,
+} from "./video/filters"
+
+export { escapeFilterPath, textSubtitleFilter }
 import {
   boundaryOffset,
   GOP_ONLY_ENCODERS,
@@ -43,14 +50,14 @@ import type {
  * GetVideoQualityParam, GetHlsVideoKeyFrameArguments). Pure: the settings
  * and the detected capabilities say everything it needs.
  *
- * Left out from Jellyfin: text subtitle burn-in, rotation, 3D, AMF,
- * Rockchip, Windows (D3D11, QSV over D3D11), and the AMD Vulkan path, which
- * falls back to the limited VAAPI chain. Changed from Jellyfin, each marked
- * "Jellyfin" below: GPU paths that can't tone map fall back to tonemapx,
- * capabilities are what ran rather than what the build lists, odd sizes
- * become even, `keepHdr` encodes 10-bit HDR, which Jellyfin never does, and
- * picture subtitles burn in on the CPU, where Jellyfin overlays them on the
- * GPU.
+ * Left out from Jellyfin: rotation, 3D, AMF, Rockchip, Windows (D3D11, QSV
+ * over D3D11), and the AMD Vulkan path, which falls back to the limited
+ * VAAPI chain. Changed from Jellyfin, each marked "Jellyfin" below: GPU
+ * paths that can't tone map fall back to tonemapx, capabilities are what
+ * ran rather than what the build lists, odd sizes become even, `keepHdr`
+ * encodes 10-bit HDR, which Jellyfin never does, and both picture and
+ * text/ASS subtitles burn in on the CPU, where Jellyfin overlays picture
+ * subtitles on the GPU.
  */
 
 /**
@@ -107,10 +114,19 @@ export function buildVideoPipeline(
   const { range, type } = videoColorRange(source)
   const isHdr = range === "HDR"
   // Only a base layer of HDR10 or HLG survives an encode; Dolby Vision 5
-  // has neither.
+  // has neither. Keep HDR only when a 10-bit encoder is available.
   const base = isHdr ? baseLayerRange(source, type) : null
+  const hasTenBitEncoder =
+    capabilities.encoders.includes(softwareEncoderName(target.codec)) ||
+    (hardware !== null &&
+      settings.enableHardwareEncoding &&
+      encoderWorks(hardware, target.codec, true))
   const keepHdr =
-    target.keepHdr && base !== null && target.codec !== "h264" && bitDepth >= 10
+    target.keepHdr &&
+    base !== null &&
+    target.codec !== "h264" &&
+    bitDepth >= 10 &&
+    hasTenBitEncoder
   const plan: Plan = {
     source,
     target,
@@ -280,9 +296,9 @@ export function videoBitDepth(source: VideoStream): number {
 
 function filterChain(plan: Plan): Chain {
   const decodes = hardwareDecodes(plan)
-  // The overlay works on frames in memory. The GPU still decodes and
-  // encodes when it can.
-  if (plan.target.burnIn) {
+  // Both picture overlays and libass text/ASS burn-in run on frames in
+  // memory. The GPU still decodes and encodes when it can.
+  if (plan.target.burnIn || plan.target.textBurnIn) {
     return softwareChain(plan, decodes ? hardwareDecoder(plan, false) : null)
   }
   switch (plan.accel) {

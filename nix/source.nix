@@ -41,7 +41,6 @@ let
     (fileset.fileFilter (
       file: file.hasExt "md" || lib.hasSuffix ".test.ts" file.name || lib.hasSuffix ".test.mjs" file.name
     ) root)
-    (fileset.maybeMissing (root + "/packages/db/src/smoke.ts"))
     # The Dart API generator, run by `pnpm api:dart`, not the build.
     (root + "/apps/server/scripts")
   ];

@@ -106,13 +106,13 @@ class _SignInScreenState extends ConsumerState<_ServerSignIn> {
         onPressed: _busy ? null : () => unawaited(_browser()),
         leading: _busy
             ? null
-            : config.passkeys
+            : (config.passkeys || config.passwords)
             ? Lucide.keyRound
             : Lucide.logIn,
         child: BusyLabel(
           busy: _busy,
           color: colors.accentForeground,
-          label: !config.passkeys && oidc != null
+          label: !config.passkeys && !config.passwords && oidc != null
               ? words.signinOidc(oidc.displayName)
               : words.signinBrowser,
         ),

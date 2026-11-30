@@ -20,6 +20,7 @@ import { anyOf, arg, db } from "../db"
 import { placeholders, type Placeholders, toArtwork } from "./artwork"
 import { displayProbe } from "./display-probe"
 import { mimeType } from "./mime"
+import { isMidRewatch, playbackRules } from "./playback-rules"
 import { itemLabel } from "./title"
 
 // How many folders deep a file sits in its library.
@@ -27,6 +28,9 @@ const depth = sql`length(${mediaItem.relativePath}) - length(replace(${mediaItem
 
 /** A title's feature or episode, not an extra beside it. */
 export const isMainFile = sql`${mediaItem.role} = 'main'`
+
+/** An extra beside a title's feature or episodes. */
+export const isExtraFile = sql`${mediaItem.role} <> 'main'`
 
 const extrasLast = sql`case when ${isMainFile} then 0 else 1 end`
 
@@ -39,6 +43,20 @@ export const episodeOrder = [
   sql`${extrasLast} asc`,
   sql`${mediaItem.seasonNumber} asc nulls last`,
   sql`${mediaItem.episodeNumber} asc nulls last`,
+  sql`${depth} asc`,
+  asc(mediaItem.relativePath),
+]
+
+/**
+ * Files in display order for a title: features/episodes before extras, then
+ * season, episode, stacked part number, folder depth, then path.
+ * Keep `episodeOrder` unchanged for keyset pagination in `playback.ts`.
+ */
+export const fileDisplayOrder = [
+  sql`${extrasLast} asc`,
+  sql`${mediaItem.seasonNumber} asc nulls last`,
+  sql`${mediaItem.episodeNumber} asc nulls last`,
+  sql`${mediaItem.partNumber} asc nulls first`,
   sql`${depth} asc`,
   asc(mediaItem.relativePath),
 ]
@@ -120,9 +138,10 @@ const hidesSpecials = sql`exists (select 1 from ${user} where ${user.id} = ${arg
  */
 const watchedAs = sql`case
   when not ${isMainFile} then ${mediaItem.id}::text
-  when ${title.kind} = 'movie' then ''
+  when ${title.kind} = 'movie'
+    then coalesce('p' || ${mediaItem.partNumber}::text, '')
   when ${mediaItem.episodeNumber} is not null
-    then ${mediaItem.seasonNumber} || 'x' || ${mediaItem.episodeNumber}
+    then ${mediaItem.seasonNumber} || 'x' || ${mediaItem.episodeNumber} || coalesce(':p' || ${mediaItem.partNumber}::text, '')
   else ${mediaItem.id}::text
 end`
 
@@ -274,7 +293,7 @@ export async function toSummaries(
 }
 
 /** What {@link toItem} looks a file's details up in. */
-type ItemDetails = {
+export type ItemDetails = {
   progress: ReadonlyMap<string, WatchProgressRow>
   favorites: ReadonlySet<string>
   titles: ReadonlyMap<string, TitleRow>
@@ -283,7 +302,7 @@ type ItemDetails = {
   states: ViewerStates
 }
 
-function toItem(row: MediaItemRow, details: ItemDetails): MediaItem {
+export function toItem(row: MediaItemRow, details: ItemDetails): MediaItem {
   const owner = row.titleId ? details.titles.get(row.titleId) : undefined
   const info =
     row.titleId && row.seasonNumber !== null && row.episodeNumber !== null
@@ -297,8 +316,13 @@ function toItem(row: MediaItemRow, details: ItemDetails): MediaItem {
     libraryId: row.libraryId,
     fileTitle: row.title,
     title: owner ? toSummary(owner, details.art, details.states) : null,
+    role: row.role,
+    edition: row.edition,
     seasonNumber: row.seasonNumber,
     episodeNumber: row.episodeNumber,
+    episodeEndNumber: row.episodeEndNumber,
+    partNumber: row.partNumber,
+    linkLocked: row.linkLocked,
     episode: info
       ? {
           name: info.name,
@@ -388,7 +412,7 @@ const titleFiles = db
   .select()
   .from(mediaItem)
   .where(eq(mediaItem.titleId, arg("titleId")))
-  .orderBy(...episodeOrder)
+  .orderBy(...fileDisplayOrder)
   .prepare("title_files")
 
 /**
@@ -422,11 +446,16 @@ export function playedFiles(
  * numbers, or the file itself without them.
  */
 export function episodeOf(file: MediaItemRow): string {
-  return file.role === "main" &&
+  if (
+    file.role === "main" &&
     file.seasonNumber !== null &&
     file.episodeNumber !== null
-    ? `${file.seasonNumber}x${file.episodeNumber}`
-    : `file:${file.id}`
+  ) {
+    return file.partNumber !== null
+      ? `${file.seasonNumber}x${file.episodeNumber}:p${file.partNumber}`
+      : `${file.seasonNumber}x${file.episodeNumber}`
+  }
+  return `file:${file.id}`
 }
 
 /**
@@ -479,6 +508,7 @@ const titleProgress = db
   .select({
     id: watchProgress.mediaItemId,
     completed: watchProgress.completed,
+    positionSeconds: watchProgress.positionSeconds,
   })
   .from(watchProgress)
   .innerJoin(mediaItem, eq(mediaItem.id, watchProgress.mediaItemId))
@@ -492,15 +522,18 @@ const titleProgress = db
   .prepare("title_progress")
 
 /**
- * What Play starts in a title: the file in progress, the one after the
- * last watched, or the first. Versions of one episode, or a movie's
- * versions, count as one: watching either finishes it.
+ * What Play starts in a title: the file in progress (including an active
+ * mid-rewatch), the one after the last watched, or the first. Versions of one
+ * episode, or a movie's versions, count as one: watching either finishes it.
  */
 export async function nextItem(
   row: TitleRow,
   viewer: { id: string; showSpecials: boolean },
 ): Promise<MediaItem | null> {
-  const all = await titleFiles.execute({ titleId: row.id })
+  const [all, rules] = await Promise.all([
+    titleFiles.execute({ titleId: row.id }),
+    playbackRules(),
+  ])
   // Extras and hidden specials don't come next, unless they're all the
   // title has.
   const main = all.filter((file) => file.role === "main")
@@ -517,11 +550,27 @@ export async function nextItem(
   ).filter((p) => ids.has(p.id))
   const latest = progress[0]
   const partOf = (file: MediaItemRow) =>
-    row.kind === "movie" && file.role === "main" ? "movie" : episodeOf(file)
+    row.kind === "movie" && file.role === "main"
+      ? file.partNumber !== null
+        ? `movie:p${file.partNumber}`
+        : "movie"
+      : episodeOf(file)
   let pick = files[0]
   if (latest) {
     const index = files.findIndex((file) => file.id === latest.id)
-    if (latest.completed) {
+    const latestFile = files[index]
+    const latestDuration =
+      latestFile?.durationSeconds ??
+      latestFile?.probe?.format.durationSeconds ??
+      null
+    const midRewatch =
+      latest.completed &&
+      isMidRewatch(
+        { positionSeconds: latest.positionSeconds, completed: true },
+        latestDuration,
+        rules,
+      )
+    if (latest.completed && !midRewatch) {
       // Files marked watched by hand can sit ahead of the latest one, and
       // unwatched ones behind it.
       const completed = new Set(

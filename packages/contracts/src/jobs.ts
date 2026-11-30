@@ -27,6 +27,7 @@ export const JOB_QUEUE_IDS = [
   "catalog",
   "title-features",
   "recommendations",
+  "webhooks",
 ] as const
 export const JobQueueId = t.enum(JOB_QUEUE_IDS)
 export type JobQueueId = t.infer<typeof JobQueueId>

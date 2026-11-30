@@ -35,6 +35,7 @@ import '../settings/playback_page.dart'
         audioFormatName,
         playbackQualityChoices,
         playbackQualityLimitText,
+        segmentSkipModeChoices,
         shownQuality,
         videoCodecName;
 import '../settings/playback_report_section.dart' show diagnosticsStatus;
@@ -526,6 +527,40 @@ class _PlaybackRows extends ConsumerWidget {
           withPlayback(playback, skipForward: seconds),
         ),
       ),
+      _groupGap,
+      TvListHeading(l.playbackSegmentsTitle),
+      for (final (title, current, apply) in [
+        (
+          l.playbackSegmentIntro,
+          prefs.skipIntro,
+          (SegmentSkipMode mode) =>
+              change((prefs) => prefs.copyWith(skipIntro: mode)),
+        ),
+        (
+          l.playbackSegmentRecap,
+          prefs.skipRecap,
+          (SegmentSkipMode mode) =>
+              change((prefs) => prefs.copyWith(skipRecap: mode)),
+        ),
+        (
+          l.playbackSegmentCredits,
+          prefs.skipCredits,
+          (SegmentSkipMode mode) =>
+              change((prefs) => prefs.copyWith(skipCredits: mode)),
+        ),
+        (
+          l.playbackSegmentPreview,
+          prefs.skipPreview,
+          (SegmentSkipMode mode) =>
+              change((prefs) => prefs.copyWith(skipPreview: mode)),
+        ),
+      ])
+        _PickRow<SegmentSkipMode>(
+          title: title,
+          options: segmentSkipModeChoices(l),
+          current: current,
+          onPick: apply,
+        ),
       if (video.length > 1 || audio.length > 1) ...[
         _groupGap,
         TvListHeading(l.playbackTranscodingTitle),

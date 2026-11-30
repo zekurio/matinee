@@ -31,7 +31,7 @@ import { can } from "@/lib/permissions"
 import { client, errorMessage, orpc } from "@/lib/rpc"
 import { createSettingsAccessStore } from "@/stores/settings-access"
 
-import { Fact, groupName, PolicyFacts } from "./access-facts"
+import { Fact, formatList, groupName, PolicyFacts } from "./access-facts"
 import { GroupDialog } from "./group-dialog"
 import {
   RowIcon,
@@ -197,14 +197,14 @@ function GroupRow(props: {
               : tr("access.group.members", { count: props.group.members })}
           </span>
         </p>
-        <Show when={props.group.providerGroup}>
-          {(providerGroup) => (
-            <p class="text-muted-foreground text-13px mt-0.5 flex leading-5">
-              <Fact icon={<Icon icon={LogIn} />}>
-                {tr("access.group.follows", { group: providerGroup() })}
-              </Fact>
-            </p>
-          )}
+        <Show when={props.group.providerGroups.length > 0}>
+          <p class="text-muted-foreground text-13px mt-0.5 flex leading-5">
+            <Fact icon={<Icon icon={LogIn} />}>
+              {tr("access.group.follows", {
+                group: formatList(props.group.providerGroups),
+              })}
+            </Fact>
+          </p>
         </Show>
         <PolicyFacts
           policy={props.group.policy}

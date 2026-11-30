@@ -6,7 +6,16 @@ import {
   ProviderGroup,
   UserAccessInput,
 } from "./access"
-import { AdminAuthSettings, AdminUser, AuthSettingsInput } from "./admin"
+import {
+  AdminAuthSettings,
+  AdminCreateUserInput,
+  AdminUser,
+  AdminUserStatusInput,
+  AuthSettingsInput,
+  CreatedAdminUser,
+  OidcInspectInput,
+  OidcInspectResult,
+} from "./admin"
 import { Branding, LoginBackdropArtwork, LoginBackdropTiles } from "./branding"
 import { del, get, post, put } from "./contract-routes"
 import {
@@ -18,9 +27,11 @@ import {
   TaskInput,
 } from "./jobs"
 import { AdminNetworkSettings, NetworkSettings } from "./network"
+import { LogsQueryInput, LogsResponse, StorageOverview } from "./ops"
 import { t } from "./schema"
 import {
   CreatedInvite,
+  CreatedRecoveryLink,
   DirectoryListing,
   IdInput,
   Invite,
@@ -30,6 +41,12 @@ import {
 } from "./schemas"
 import { AdminTranscodingSettings, TranscodingSettings } from "./transcoding"
 import { AdminTrickplaySettings, TrickplaySettings } from "./trickplay"
+import {
+  WebhookTarget,
+  WebhookTargetInput,
+  WebhookTargetUpdateInput,
+  WebhookTestResult,
+} from "./webhooks"
 
 export const adminContract = oc.tag("Admin").router({
   /** List directories on the server, for picking library folders. */
@@ -71,6 +88,13 @@ export const adminContract = oc.tag("Admin").router({
     update: put("/admin/auth", "all")
       .input(AuthSettingsInput)
       .output(AdminAuthSettings),
+    /**
+     * Inspect the calling admin's most recent OIDC sign-in claims (or a
+     * supplied claims payload) against current or draft OIDC settings.
+     */
+    inspectOidc: post("/admin/auth/oidc/inspect", "all")
+      .input(OidcInspectInput)
+      .output(OidcInspectResult),
   },
   /**
    * Background work: the job queues and the scheduled tasks that fill
@@ -167,10 +191,31 @@ export const adminContract = oc.tag("Admin").router({
   users: {
     /** Everyone, oldest account first. */
     list: get("/admin/users", "adminUser.read").output(t.array(AdminUser)),
+    /** Pre-create a local account with optional password, recovery link, and groups. */
+    create: post("/admin/users", "adminUser.update")
+      .input(AdminCreateUserInput)
+      .output(CreatedAdminUser),
     /** Takes effect on the user's next request. */
     setRole: put("/admin/users/{id}/role", "all")
       .input(t.object({ id: t.uuid(), role: UserRole }))
       .output(AdminUser),
+    /**
+     * Disable or re-enable an account and optionally change its expiration date.
+     * Revokes all active sessions when disabled.
+     */
+    setStatus: put("/admin/users/{id}/status", "adminUser.update")
+      .input(AdminUserStatusInput)
+      .output(AdminUser),
+    /**
+     * Issue a one-time 24-hour recovery link for an existing account so its
+     * owner can set a new password or register a new passkey.
+     */
+    createRecoveryLink: post(
+      "/admin/users/{id}/recovery-link",
+      "adminUser.update",
+    )
+      .input(IdInput)
+      .output(CreatedRecoveryLink),
     /**
      * Put the account in groups and set its override. Takes effect on the
      * user's next request. An override the provider's policy claim set
@@ -194,6 +239,20 @@ export const adminContract = oc.tag("Admin").router({
     )
       .input(IdInput)
       .output(t.object({ revoked: t.number().int() })),
+    /**
+     * Unlink the user's single sign-on account and remove provider-assigned
+     * access. Fails when single sign-on is their only way to sign in.
+     */
+    unlinkOidc: post("/admin/users/{id}/oidc/unlink", "adminUser.update")
+      .input(IdInput)
+      .output(AdminUser),
+    /**
+     * Refresh the user's claims from the single sign-on provider now, using
+     * their stored refresh token.
+     */
+    syncOidc: post("/admin/users/{id}/oidc/sync", "adminUser.update")
+      .input(IdInput)
+      .output(AdminUser),
   },
   /**
    * Access groups: which libraries an account opens and how the server
@@ -242,5 +301,35 @@ export const adminContract = oc.tag("Admin").router({
     revoke: del("/admin/invites/{id}", "invite.delete")
       .input(IdInput)
       .output(t.void()),
+  },
+  /**
+   * Outbound webhook targets for streams, library additions, requests, and job
+   * failures. Secrets are write-only and never returned to clients.
+   */
+  webhooks: {
+    list: get("/admin/webhooks", "serverSettings.read").output(
+      t.array(WebhookTarget),
+    ),
+    create: post("/admin/webhooks", "serverSettings.update")
+      .input(WebhookTargetInput)
+      .output(WebhookTarget),
+    update: put("/admin/webhooks/{id}", "serverSettings.update")
+      .input(WebhookTargetUpdateInput)
+      .output(WebhookTarget),
+    remove: del("/admin/webhooks/{id}", "serverSettings.update")
+      .input(IdInput)
+      .output(t.void()),
+    test: post("/admin/webhooks/{id}/test", "serverSettings.update")
+      .input(IdInput)
+      .output(WebhookTestResult),
+  },
+  /** Operational diagnostics: storage usage and recent structured logs. */
+  ops: {
+    storage: get("/admin/ops/storage", "serverSettings.read").output(
+      StorageOverview,
+    ),
+    logs: get("/admin/ops/logs", "serverSettings.read")
+      .input(LogsQueryInput)
+      .output(LogsResponse),
   },
 })

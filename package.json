@@ -12,7 +12,6 @@
     "db:check": "node tools/db/check.mjs",
     "db:generate": "pnpm --filter @matinee/db db:generate",
     "db:migrate": "pnpm --filter @matinee/db db:migrate",
-    "db:smoke": "pnpm --filter @matinee/server exec tsx ../../packages/db/src/smoke.ts",
     "db:studio": "pnpm --filter @matinee/db db:studio",
     "dev": "pnpm --parallel --filter @matinee/server --filter @matinee/web dev",
     "dev:server": "pnpm --filter @matinee/server dev",

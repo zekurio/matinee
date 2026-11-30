@@ -305,6 +305,8 @@ export function CatalogCard(props: {
   availability?: Availability
   /** The second line in place of the year and kind, while there's no state. */
   detail?: string
+  /** Dim the poster inside a dashed frame when shown alongside local library titles. */
+  absent?: boolean
   /** "Not interested", for a title the viewer was recommended. */
   dismiss?: () => void
 }) {
@@ -322,6 +324,7 @@ export function CatalogCard(props: {
           title={props.title}
           availability={availability()}
           detail={props.detail}
+          absent={props.absent}
           dismiss={props.dismiss}
         />
       }
@@ -342,6 +345,7 @@ function CatalogPoster(props: {
   availability: Availability
   leaving?: boolean
   detail?: string
+  absent?: boolean
   dismiss?: () => void
 }) {
   const ask = useAsk()
@@ -358,6 +362,7 @@ function CatalogPoster(props: {
           name={props.title.name}
           toneKey={refKey(props.title.ref)}
           poster={art(props.title.poster)}
+          absent={props.absent && !props.leaving}
         >
           <Show when={acts() || props.dismiss}>
             <CardScrim />

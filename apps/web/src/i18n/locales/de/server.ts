@@ -141,10 +141,20 @@ export default {
   "server.rpc.ownPermissions":
     "Du kannst nur Berechtigungen vergeben oder entziehen, die du selbst hast. Dir fehlt {permissions}.",
   "server.rpc.passkeysOff": "Passkeys sind auf diesem Server ausgeschaltet.",
+  "server.rpc.passwordsOff": "Passwörter sind auf diesem Server ausgeschaltet.",
+  "server.rpc.localAuthOff":
+    "Die lokale Anmeldung ist auf diesem Server ausgeschaltet.",
   "server.rpc.checkInput": "Prüfe deine Eingabe und versuche es erneut.",
 
+  "server.auth.badCredentials": "Falscher Benutzername oder falsches Passwort.",
+  "server.auth.accountDisabled":
+    "Dieses Konto wurde deaktiviert. Bitte einen Admin um Hilfe.",
+  "server.auth.accountExpired":
+    "Dieses Konto ist abgelaufen. Bitte einen Admin um Hilfe.",
   "server.auth.signUpClosed":
     "Auf diesem Server ist die Registrierung geschlossen.",
+  "server.auth.signUpOff":
+    "Auf diesem Server ist die Registrierung ausgeschaltet.",
   "server.auth.pendingGone":
     "Diese Anmeldung ist abgelaufen. Fahre noch einmal mit Single Sign-on fort.",
   "server.auth.accountGone": "Dieses Konto gibt es nicht mehr.",
@@ -173,9 +183,18 @@ export default {
     "Warte {seconds} Sekunden zwischen den Abfragen.",
   "server.auth.inviteGone":
     "Dieser Einladungslink funktioniert nicht. Vielleicht ist er abgelaufen oder wurde schon benutzt.",
+  "server.auth.inviteOidcLinked":
+    "Diese Anmeldung ist bereits mit einem Konto verknüpft. Melde dich stattdessen an.",
+  "server.auth.recoveryGone":
+    "Dieser Wiederherstellungslink funktioniert nicht. Vielleicht ist er abgelaufen oder wurde schon benutzt.",
+  "server.auth.recoveryInvalid": "Die Wiederherstellungsanfrage ist ungültig.",
   "server.auth.appRequestInvalid":
     "Diese Anmeldeanfrage ist ungültig. Starte die Anmeldung in der App neu.",
 
+  "server.oidc.noLinkedAccountBoth":
+    "Mit dieser Anmeldung ist kein Konto verknüpft. Melde dich mit deinem Passwort oder Passkey an und verknüpfe sie dann in den Einstellungen.",
+  "server.oidc.noLinkedAccountPassword":
+    "Mit dieser Anmeldung ist kein Konto verknüpft. Melde dich mit deinem Passwort an und verknüpfe sie dann in den Einstellungen.",
   "server.oidc.noLinkedAccount":
     "Mit dieser Anmeldung ist kein Konto verknüpft. Melde dich mit einem Passkey an und verknüpfe sie dann in den Einstellungen.",
   "server.oidc.noLinkedAccountSso":
@@ -186,8 +205,24 @@ export default {
     "Dein Konto ist bereits mit einer anderen Anmeldung bei diesem Anbieter verknüpft. Trenne sie zuerst in den Einstellungen.",
   "server.oidc.setupFirst":
     "Erstelle zuerst das Admin-Konto auf der Einrichtungsseite.",
+  "server.oidc.setupNotAdminGroups":
+    "Nur wer bei {provider} Admin ist, kann Matinee einrichten. Füge dein Konto dort zu {groups} hinzu oder gib ihm den Claim {claim} mit dem Wert admin und melde dich noch einmal an.",
+  "server.oidc.setupNotAdminGroupsOnly":
+    "Nur wer bei {provider} Admin ist, kann Matinee einrichten. Füge dein Konto dort zu {groups} hinzu und melde dich noch einmal an.",
   "server.oidc.setupNotAdmin":
     "Nur wer bei {provider} Admin ist, kann Matinee einrichten. Gib deinem Konto dort den Claim {claim} mit dem Wert admin und melde dich noch einmal an.",
+  "server.oidc.notInAllowedGroups":
+    "Dein Konto gehört zu keiner Gruppe, die sich bei Matinee anmelden darf. Bitte einen Admin um Zugang.",
+  "server.oidc.groupsUnverified":
+    "Deine Gruppenzugehörigkeit konnte beim Anmeldeanbieter nicht geprüft werden. Versuch es noch einmal oder frag einen Admin, den Gruppen-Claim zu prüfen.",
+  "server.oidc.differentProvider":
+    "Dieses Konto ist mit einem anderen Anmeldeanbieter verknüpft.",
+  "server.oidc.noRefreshToken":
+    "Dieses Konto hat kein Refresh-Token. Nimm den Scope offline_access auf und lass die Person sich neu anmelden.",
+  "server.oidc.syncFailed":
+    "Die Claims konnten beim Anmeldeanbieter nicht aktualisiert werden. Details stehen im Server-Log.",
+  "server.oidc.syncRefused":
+    "Der Anmeldeanbieter hat das Aktualisieren dieses Kontos abgelehnt.",
   "server.oidc.unreachable": "Der Anmeldeanbieter war nicht erreichbar.",
   "server.oidc.misconfigured":
     "Single Sign-on ist nicht richtig eingerichtet. Frag einen Admin, im Server-Log nachzusehen.",
@@ -230,9 +265,11 @@ export default {
   "server.avatars.uploadLabel": "ein Upload",
 
   "server.account.lastMethod":
-    "Füge einen weiteren Passkey hinzu oder verknüpfe ein Konto, bevor du deine letzte Anmeldemöglichkeit entfernst.",
+    "Füge eine weitere Anmeldemethode hinzu, bevor du deine letzte Anmeldemöglichkeit entfernst.",
   "server.account.lastLink":
-    "Passkeys sind aus, also kannst du dich nur über Single Sign-on anmelden. Lass es verknüpft.",
+    "Lokale Anmeldung ist aus, also kannst du dich nur über Single Sign-on anmelden. Lass es verknüpft.",
+  "server.account.currentPasswordRequired": "Gib dein aktuelles Passwort ein.",
+  "server.account.currentPasswordWrong": "Das aktuelle Passwort stimmt nicht.",
   "server.account.notFound": "Konto nicht gefunden.",
   "server.account.passkeyOtherAccount":
     "Diese Passkey-Anfrage gehört zu einem anderen Konto.",
@@ -252,8 +289,19 @@ export default {
     "Diesen Benutzer gibt es nicht mehr. Lade die Liste neu.",
   "server.adminUsers.above":
     "{name} ist Admin, und das Konto eines Admins ändert nur ein Admin.",
+  "server.adminUsers.lastSignInMethod":
+    "Füge ein Passwort oder einen Passkey hinzu, bevor du die einzige Anmeldemöglichkeit dieses Kontos trennst.",
+  "server.adminUsers.lastLinkPasskeysOff":
+    "Lokale Anmeldung ist aus, also ist Single Sign-on die einzige Anmeldemöglichkeit dieses Kontos.",
+  "server.adminUsers.expiresInPast": "Wähle ein Ablaufdatum in der Zukunft.",
+  "server.adminUsers.recoveryNoMethod":
+    "Schalte Passwörter oder Passkeys ein, bevor du einen Wiederherstellungslink erstellst.",
+  "server.adminUsers.recoveryDisabled":
+    "Aktiviere dieses Konto, bevor du einen Wiederherstellungslink erstellst.",
   "server.adminInvites.gone":
     "Diese Einladung gibt es nicht mehr. Lade die Liste neu.",
+  "server.adminInvites.noMethod":
+    "Schalte Passwörter, Passkeys oder Single Sign-on ein, bevor du einen Einladungslink erstellst.",
   // access/media.ts and rpc/playback-start.ts: an account's limits.
   "server.access.downloadVideoOff":
     "Der Server darf für dein Konto kein Video umwandeln. Lade die Datei unverändert herunter oder behalte ihr Video bei.",
@@ -280,6 +328,8 @@ export default {
     "{name} ist der einzige Admin, der sich anmelden kann. Mach zuerst jemanden zum Admin, der sich anmelden kann.",
   "server.adminUsers.lastAdminDemote":
     "Du bist der einzige Admin, der sich anmelden kann. Mach jemanden zum Admin, der sich anmelden kann, bevor du deine Admin-Rechte abgibst.",
+  "server.adminUsers.lastAdminDisable":
+    "Du bist der einzige Admin, der sich anmelden kann. Mach jemanden zum Admin, der sich anmelden kann, bevor du dein Konto deaktivierst.",
   "server.adminUsers.lastAdminDelete":
     "Du bist der einzige Admin, der sich anmelden kann. Mach jemanden zum Admin, der sich anmelden kann, bevor du dein Konto löschst.",
 
@@ -287,24 +337,28 @@ export default {
     "Gib eine Issuer-URL ein, um Single Sign-on einzuschalten.",
   "server.adminAuth.clientIdRequired":
     "Gib eine Client-ID ein, um Single Sign-on einzuschalten.",
+  "server.adminAuth.groupsClaimRequired":
+    "Setze einen Gruppen-Claim, um Admin-Gruppen oder erlaubte Gruppen zu verwenden.",
   "server.adminAuth.plainHttp":
     "Verwende eine https-Issuer-URL. Einfaches http geht nur für einen Anbieter auf localhost, außer der Server setzt MATINEE_OIDC_ALLOW_HTTP=true.",
   "server.adminAuth.secretForOldClient":
     "Das gespeicherte Client-Secret gehört zum vorherigen Issuer und zur vorherigen Client-ID. Gib das Secret des neuen Clients ein oder entferne das gespeicherte.",
   "server.adminAuth.noMethod":
-    "Lass Passkeys oder Single Sign-on an. Ohne beides kann sich niemand anmelden.",
+    "Lass Passwörter, Passkeys oder Single Sign-on an. Ohne eine davon kann sich niemand anmelden.",
+  "server.adminAuth.passwordsOffLink":
+    "Füge einen Passkey hinzu oder verknüpfe Single Sign-on unter Einstellungen → Konto, bevor du Passwörter ausschaltest.",
   "server.adminAuth.passkeysOffLink":
     "Verknüpfe dein Konto unter Einstellungen → Konto mit Single Sign-on, bevor du Passkeys ausschaltest.",
   "server.adminAuth.passkeysOffSaveFirst":
-    "Speichere zuerst Single Sign-on und verknüpfe dein Konto unter Einstellungen → Konto damit. Schalte dann Passkeys aus.",
+    "Lege ein Passwort fest oder speichere Single Sign-on und verknüpfe dein Konto unter Einstellungen → Konto, bevor du Passkeys ausschaltest.",
   "server.adminAuth.ssoOnlyIssuer":
-    "Du meldest dich nur über Single Sign-on an. Füge einen Passkey hinzu, bevor du den Issuer änderst.",
+    "Du meldest dich nur über Single Sign-on an. Lege ein Passwort fest oder füge einen Passkey hinzu, bevor du den Issuer änderst.",
   "server.adminAuth.ssoOnlyOff":
-    "Du meldest dich nur über Single Sign-on an. Füge einen Passkey hinzu, bevor du es ausschaltest.",
+    "Du meldest dich nur über Single Sign-on an. Lege ein Passwort fest oder füge einen Passkey hinzu, bevor du es ausschaltest.",
   "server.adminAuth.ssoOnlyIssuerPasskeysOff":
-    "Du meldest dich nur über Single Sign-on an. Schalte Passkeys ein und füge einen hinzu, bevor du den Issuer änderst.",
+    "Du meldest dich nur über Single Sign-on an. Schalte Passwörter oder Passkeys ein und richte eine Methode ein, bevor du den Issuer änderst.",
   "server.adminAuth.ssoOnlyOffPasskeysOff":
-    "Du meldest dich nur über Single Sign-on an. Schalte Passkeys ein und füge einen hinzu, bevor du es ausschaltest.",
+    "Du meldest dich nur über Single Sign-on an. Schalte Passwörter oder Passkeys ein und richte eine Methode ein, bevor du es ausschaltest.",
   "server.adminAuth.discoveryTimeout":
     "{url} hat nicht innerhalb von 10 Sekunden geantwortet.",
   "server.adminAuth.issuerMismatch":
@@ -385,11 +439,27 @@ export default {
     "Dieser Titel ist in keiner Mediathek. Lade die Seite neu.",
   "server.titles.fileGone":
     "Diese Datei ist in keiner Mediathek. Lade die Seite neu.",
+  "server.titles.fileNotFound": "Diese Datei ist in keiner Mediathek.",
+  "server.titles.sameLibrary": "Wähle einen Titel aus derselben Mediathek.",
+  "server.titles.mergePickOther":
+    "Wähle mindestens einen anderen Titel zum Zusammenführen.",
+  "server.titles.mergeNotFound": "Einer dieser Titel ist in keiner Mediathek.",
+  "server.titles.mergeSameKindAndLibrary":
+    "Du kannst nur Titel desselben Typs in derselben Mediathek zusammenführen.",
+  "server.titles.splitNoTitle": "Diese Datei gehört noch zu keinem Titel.",
+  "server.titles.splitOnlyFile":
+    "Diese Datei ist bereits die einzige Datei dieses Titels.",
+  "server.titles.invalidTrailer":
+    "Gib einen gültigen YouTube-Link oder eine Video-ID ein.",
   "server.favorites.notShow": "Nur Serien haben Staffeln.",
   "server.favorites.seasonGone":
     "Diese Staffel hat keine Dateien mehr. Lade die Seite neu.",
   "server.playback.unplayable":
     "Dieses Gerät kann diese Datei nicht abspielen.",
+  "server.playback.segmentOrder":
+    "Das Ende eines Abschnitts muss nach dem Anfang liegen.",
+  "server.playback.segmentDuration":
+    "Das Ende eines Abschnitts darf die Videolänge nicht überschreiten.",
   "server.downloads.unreadable":
     "Diese Datei lässt sich nicht lesen. Versuche es erneut, sobald der Server sie gescannt hat.",
   "server.downloads.notVideo": "Nur Videos lassen sich so herunterladen.",
@@ -420,8 +490,17 @@ export default {
     "Der Server kann dieses Video mit seinen Transkodierungseinstellungen nicht kodieren.",
   "server.profiles.notFound":
     "Niemand auf diesem Server hat diesen Benutzernamen.",
+  "server.profiles.historyGone":
+    "Dieser Eintrag im Wiedergabeverlauf existiert nicht mehr.",
+  "server.profiles.historyFutureDate":
+    "Wähle ein Datum, das nicht in der Zukunft liegt.",
+  "server.profiles.importUnreadable":
+    "Dieser Wiedergabeverlauf konnte nicht gelesen werden. Verwende Matinee-JSON/CSV, Jellyfin-JSON oder Trakt-JSON.",
   "server.people.noCredits":
     "Kein Film und keine Serie in den Mediatheken führt diese Person auf.",
+  "server.people.notFound": "Person nicht gefunden.",
+
+  "server.collections.notFound": "Sammlung nicht gefunden.",
 
   "server.images.needsSeason": "Gib auch die Staffel der Folge an.",
   "server.images.noSeasons": "Nur Serien haben Staffeln und Folgen.",
@@ -438,6 +517,9 @@ export default {
   "server.metadata.tmdbRejectedKey":
     "TMDB hat den API-Schlüssel abgelehnt. Setze MATINEE_TMDB_API_KEY auf einen API-Schlüssel oder ein Lesezugriffstoken.",
   "server.metadata.tmdbKeyMissing": "MATINEE_TMDB_API_KEY ist nicht gesetzt",
+  "server.metadata.tmdbKeyEmpty": "Gib zuerst einen TMDB-API-Schlüssel ein.",
+  "server.metadata.tmdbConnected": "Mit TMDB verbunden.",
+  "server.metadata.tmdbRejectedShort": "TMDB hat den API-Schlüssel abgelehnt.",
   "server.metadata.tvdbDescription":
     "Serien in der Staffelreihenfolge, die Sonarr nutzt, dazu Filme, Logos und Bilder zu Folgen.",
   "server.metadata.tvdbSetup":
@@ -447,6 +529,10 @@ export default {
   "server.metadata.tvdbRejectedKey":
     "TheTVDB hat den API-Schlüssel abgelehnt. Setze MATINEE_TVDB_API_KEY und MATINEE_TVDB_PIN, falls dein Schlüssel eine Abonnenten-PIN braucht.",
   "server.metadata.tvdbKeyMissing": "MATINEE_TVDB_API_KEY ist nicht gesetzt",
+  "server.metadata.tvdbKeyEmpty": "Gib zuerst einen TheTVDB-API-Schlüssel ein.",
+  "server.metadata.tvdbConnected": "Mit TheTVDB verbunden.",
+  "server.metadata.tvdbRejectedPin":
+    "TheTVDB hat den API-Schlüssel oder die PIN abgelehnt.",
   "server.metadata.rejectedKey":
     "{provider} hat den API-Schlüssel abgelehnt. Überprüfe die Konfiguration des Servers.",
   "server.metadata.noEntry": "{provider} hat keinen Eintrag mit dieser ID.",
@@ -497,4 +583,21 @@ export default {
     "{path} gibt es nicht oder ist nicht lesbar.",
   "server.transcoding.otherEncoder":
     "Matinee würde mit {encoder} statt mit diesem Gerät kodieren, daher wird dieses Gerät nicht verwendet.",
+
+  "server.webhooks.notFound": "Webhook-Ziel nicht gefunden.",
+  "server.webhooks.invalidUrl":
+    "Gib eine gültige http- oder https-Webhook-URL ein.",
+  "server.webhooks.schemeOnly":
+    "Webhook-URLs müssen http oder https verwenden.",
+  "server.webhooks.missingHost":
+    "Die Webhook-URL muss einen Hostnamen enthalten.",
+  "server.webhooks.noCredentials":
+    "Webhook-URLs dürfen keine eingebetteten Zugangsdaten enthalten.",
+  "server.webhooks.hostBlocked": "Dieser Webhook-Host ist nicht erlaubt.",
+  "server.webhooks.addressBlocked": "Diese Webhook-Adresse ist nicht erlaubt.",
+  "server.live.sessionInactive": "Diese Wiedergabesitzung ist nicht aktiv.",
+  "server.live.stoppedByAdmin":
+    "Die Wiedergabe wurde von einem Administrator gestoppt.",
+  "server.oidc.invalidInspectClaims":
+    "Claims müssen ein JSON-Objekt mit gültigen JSON-Werten sein.",
 } satisfies TranslationOf<typeof source>

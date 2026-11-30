@@ -6,23 +6,28 @@ import '../core/server_http.dart' show SessionChanged;
 
 /// Holds a session's `playback.presence` stream open while [hold] is on, so
 /// the server learns at once when the player goes, rather than when its
-/// reports stop. The server sends one event as a stream opens and then only
-/// keeps it open. It ends each stream after a few minutes, and then another
-/// opens at once.
+/// reports stop. The server sends an initial event as a stream opens and can
+/// also push control events (an administrator message or a stop command)
+/// while it stays open. It ends each stream after a few minutes, and then
+/// another opens at once unless a stop command closed the session.
 ///
-/// Presence is best effort: nothing it meets reaches the viewer. A stream
-/// that fails, or ends before its event, opens again after 1, 2, 4, then
-/// every 5 seconds, from 1 again once one delivers its event. A server that
-/// turns the request down, as one from before presence does with a 404,
-/// isn't asked again, and the reports carry the session as before.
+/// Presence is best effort: nothing it meets reaches the viewer except
+/// explicit control events. A stream that fails, or ends before its event,
+/// opens again after 1, 2, 4, then every 5 seconds, from 1 again once one
+/// delivers its event. A server that turns the request down, as one from
+/// before presence does with a 404, isn't asked again, and the reports carry
+/// the session as before.
 final class PresenceHold {
-  PresenceHold(this._open, {required this.onLost});
+  PresenceHold(this._open, {required this.onLost, this.onControl});
 
   final Stream<PlaybackPresence> Function() _open;
 
   /// A connection that had opened failed: the session sends a report, so
   /// the server hears the player is still there meanwhile.
   final void Function() onLost;
+
+  /// A control event pushed by an administrator over the presence stream.
+  final void Function(PlaybackControlEvent control)? onControl;
 
   static const firstRetry = Duration(seconds: 1);
   static const longestRetry = Duration(seconds: 5);
@@ -63,10 +68,19 @@ final class PresenceHold {
     final attempt = ++_attempt;
     bool current() => _holding && attempt == _attempt;
     _subscription = _open().listen(
-      (_) {
+      (event) {
         if (!current()) return;
         _opened = true;
         _delay = Duration.zero;
+        final control = event.control;
+        if (control != null) {
+          if (control.kind == PlaybackControlKind.stop) {
+            _refused = true;
+            _holding = false;
+            _drop();
+          }
+          onControl?.call(control);
+        }
       },
       onError: (Object failure) {
         if (!current()) return;

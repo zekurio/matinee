@@ -76,17 +76,29 @@ class _EpisodeScreenState extends ConsumerState<EpisodeScreen>
     final showTitle = owner == null
         ? null
         : ref.watch(titleProvider(owner)).value;
+    final seasonItems = owner == null || item.role != MediaItemRole.main
+        ? null
+        : ref
+              .watch(seasonItemsProvider((titleId: owner, season: season)))
+              .value;
+    final groupKey = episodeGroupKey(item);
+    final versions = [
+      for (final other in seasonItems ?? const <MediaItem>[])
+        if (episodeGroupKey(other) == groupKey) other,
+    ];
     final up = title == null
         ? null
-        : season != null
+        : season != null && item.role == MediaItemRole.main
         ? seasonRoute(title.id, season)
         : Routes.title(title.id);
     void play() => context.push(Routes.play(item.id));
+    void switchVersion(MediaItem picked) =>
+        context.pushReplacement(Routes.episode(picked.id));
     return TitleScaffold(
       gap: 20,
       parent: title == null
           ? null
-          : season != null
+          : season != null && item.role == MediaItemRole.main
           ? seasonName(season, l)
           : names.showName,
       onParent: up == null ? null : () => goUp(context, up),
@@ -121,13 +133,21 @@ class _EpisodeScreenState extends ConsumerState<EpisodeScreen>
               ),
             ),
           ),
-          _EpisodeHeading(item: item),
+          _EpisodeHeading(
+            item: item,
+            versions: versions,
+            onVersion: switchVersion,
+          ),
         ] else
           Backdrop(
             sources: [...still, ...show],
             toneKey: names.showName,
             top: phoneHeadingTop(context),
-            child: _EpisodeHeading(item: item),
+            child: _EpisodeHeading(
+              item: item,
+              versions: versions,
+              onVersion: switchVersion,
+            ),
           ),
         if (item.episode?.overview case final overview?)
           Overview(text: overview, lines: 6),
@@ -164,7 +184,7 @@ class _EpisodeScreenState extends ConsumerState<EpisodeScreen>
               ? () => showActions(context, more)
               : null,
         ),
-        if (title != null && up != null)
+        if (title != null && up != null && item.role == MediaItemRole.main)
           _MoreFromSeason(item: item, titleId: title.id, up: up),
       ],
     );
@@ -174,9 +194,15 @@ class _EpisodeScreenState extends ConsumerState<EpisodeScreen>
 /// An episode's show, season and number, name, facts, and file, as the
 /// web's episode header has them. The show and the season are links up.
 class _EpisodeHeading extends StatelessWidget {
-  const _EpisodeHeading({required this.item});
+  const _EpisodeHeading({
+    required this.item,
+    this.versions = const [],
+    this.onVersion,
+  });
 
   final MediaItem item;
+  final List<MediaItem> versions;
+  final ValueChanged<MediaItem>? onVersion;
 
   @override
   Widget build(BuildContext context) {
@@ -191,6 +217,10 @@ class _EpisodeHeading extends StatelessWidget {
         season == 0 ? l.titleEpisodeSpecials : l.titleEpisodeSeason(season),
       if (number != null) l.titleEpisodeNumber(number),
     ].join(' · ');
+    final flags = [
+      if (item.role != MediaItemRole.main) extraRoleLabel(item.role, l),
+      ?item.edition,
+    ];
     Widget link(String text, TextStyle style, String? route) {
       final label = Text(
         text,
@@ -241,10 +271,20 @@ class _EpisodeHeading extends StatelessWidget {
             contentRating: title?.contentRating,
             // The episode's own score, never its show's.
             rating: item.episode?.rating,
+            flags: flags,
           ),
           if (item.probe != null) ...[
             const SizedBox(height: 12),
             MediaInfo(item: item),
+          ],
+          if (versions.length > 1 && onVersion != null) ...[
+            const SizedBox(height: 12),
+            FilePicker(
+              files: versions,
+              selected: item,
+              padding: EdgeInsets.zero,
+              onSelected: onVersion!,
+            ),
           ],
         ],
       ),
@@ -273,14 +313,18 @@ class _MoreFromSeason extends ConsumerWidget {
     final items = ref
         .watch(seasonItemsProvider((titleId: titleId, season: season)))
         .value;
-    final all = items ?? const <MediaItem>[];
+    final groups = groupEpisodes(
+      items ?? const <MediaItem>[],
+      preferredId: item.id,
+    );
+    final currentKey = episodeGroupKey(item);
     final others = [
-      for (final other in all)
-        if (other.id != item.id) other,
+      for (final group in groups)
+        if (group.key != currentKey) group.primary,
     ];
     if (others.isEmpty) return const SizedBox.shrink();
     // With this one left out, the one before it is a place earlier.
-    final here = all.indexWhere((other) => other.id == item.id);
+    final here = groups.indexWhere((group) => group.key == currentKey);
     return EpisodesRail(
       title: l.titleEpisodeMoreFrom(seasonName(season, l)),
       items: others,

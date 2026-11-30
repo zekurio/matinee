@@ -1,21 +1,27 @@
 import type { MediaItem, Season, TitleSummary } from "@matinee/contracts"
 import { cn } from "@matinee/ui/lib/utils"
-import { useMutation, useQuery, useQueryClient } from "@tanstack/solid-query"
+import { useQuery, useQueryClient } from "@tanstack/solid-query"
 import { getRouteApi, useNavigate } from "@tanstack/solid-router"
 import {
   Ellipsis,
   ExternalLink,
   EyeOff,
+  FolderPlus,
+  GitMerge,
   Image,
   Info,
+  Link2,
+  Pencil,
   RefreshCw,
   RotateCcw,
+  Scissors,
   Search,
   Tv,
 } from "lucide"
 import { createMemo, Show } from "solid-js"
 
 import { cardIconButton } from "@/components/card-actions"
+import { AddToCollectionDialog } from "@/components/collections/add-to-collection-dialog"
 import { useDeferredMenu } from "@/components/deferred-menu"
 import {
   DownloadDialog,
@@ -24,16 +30,24 @@ import {
   useDownloadsAllowed,
 } from "@/components/download-dialog"
 import { titleActionButton } from "@/components/favorite-button"
-import {
-  IdentifyDialog,
-  invalidateTitleData,
-} from "@/components/identify-dialog"
+import { IdentifyDialog } from "@/components/identify-dialog"
 import { PartyMenuItem } from "@/components/party/party-menu-item"
+import { FileLinkDialog } from "@/components/title/file-link-dialog"
 import {
   ImageEditorDialog,
   type ImageOwner,
 } from "@/components/title/image-editor"
 import { useLibraryProvider } from "@/components/title/library-provider"
+import { MergeVersionsDialog } from "@/components/title/merge-versions-dialog"
+import {
+  MetadataEditorDialog,
+  type MetadataOwner,
+} from "@/components/title/metadata-editor-dialog"
+import {
+  RefreshDialog,
+  type RefreshTarget,
+} from "@/components/title/refresh-dialog"
+import { SegmentEditorDialog } from "@/components/title/segment-editor-dialog"
 import { tr } from "@/i18n"
 import { buttonVariants } from "@/kit/button"
 import {
@@ -48,7 +62,7 @@ import { toast } from "@/kit/toast"
 import { seasonName } from "@/lib/media"
 import { type PartyRole, usePartyRole } from "@/lib/party"
 import { can } from "@/lib/permissions"
-import { client, errorMessage, orpc } from "@/lib/rpc"
+import { errorMessage, orpc } from "@/lib/rpc"
 import { createTitleActionsStore } from "@/stores/title-actions"
 
 /*
@@ -112,6 +126,10 @@ type Scope = {
   download: Download
   /** Whose images the editor edits, if anyone's. */
   images: ImageOwner | null
+  /** Whose metadata the editor edits, if anyone's. */
+  metadata: MetadataOwner | null
+  /** Scope for Refresh metadata. */
+  refreshTarget: RefreshTarget
 }
 
 /** A movie's file has the movie's images, an episode its still. */
@@ -124,6 +142,33 @@ function itemImages(item: MediaItem): ImageOwner | null {
     season: item.seasonNumber,
     episode: item.episodeNumber,
   }
+}
+
+function itemMetadata(item: MediaItem): MetadataOwner | null {
+  if (!item.title) return null
+  if (item.title.kind === "movie") return { kind: "title" }
+  if (item.seasonNumber === null || item.episodeNumber === null) return null
+  return {
+    kind: "episode",
+    season: item.seasonNumber,
+    episode: item.episodeNumber,
+    itemId: item.id,
+  }
+}
+
+function itemRefreshTarget(item: MediaItem): RefreshTarget {
+  if (
+    item.title?.kind === "show" &&
+    item.seasonNumber !== null &&
+    item.episodeNumber !== null
+  ) {
+    return {
+      kind: "episode",
+      season: item.seasonNumber,
+      episode: item.episodeNumber,
+    }
+  }
+  return { kind: "title" }
 }
 
 /**
@@ -169,6 +214,8 @@ function scopeOf(target: ActionsTarget): Scope {
         title: target.title,
         download: titleDownload(target.title, target.file),
         images: { kind: "title" },
+        metadata: { kind: "title" },
+        refreshTarget: { kind: "title" },
       }
     case "season":
       return {
@@ -188,6 +235,14 @@ function scopeOf(target: ActionsTarget): Scope {
           target.season.number === null
             ? null
             : { kind: "season", season: target.season.number },
+        metadata:
+          target.season.number === null
+            ? null
+            : { kind: "season", season: target.season.number },
+        refreshTarget:
+          target.season.number === null
+            ? { kind: "title" }
+            : { kind: "season", season: target.season.number },
       }
     case "item":
       return {
@@ -196,6 +251,8 @@ function scopeOf(target: ActionsTarget): Scope {
         title: target.item.title,
         download: { kind: "file", item: target.item },
         images: itemImages(target.item),
+        metadata: itemMetadata(target.item),
+        refreshTarget: itemRefreshTarget(target.item),
       }
   }
 }
@@ -212,6 +269,22 @@ type MenuPlan = {
   admin: boolean
   /** Whose images the editor edits, for an admin. */
   images: ImageOwner | null
+  /** Whose metadata the editor edits, for an admin. */
+  metadata: MetadataOwner | null
+  /** Whether an admin can edit skip segments for this episode or movie. */
+  segments:
+    | { kind: "file"; item: MediaItem }
+    | { kind: "movie"; title: TitleSummary }
+    | null
+  /** Whether an admin can edit the manual file link for this file or movie. */
+  fileLink:
+    | { kind: "file"; item: MediaItem }
+    | { kind: "movie"; title: TitleSummary }
+    | null
+  /** Whether an admin can merge duplicate titles into this title. */
+  merge: boolean
+  /** Whether an admin can add/remove this title from collections. */
+  collection: boolean
   /** External link in a connected app such as Sonarr or Radarr. */
   remote: { url: string; sourceName: string } | null
   /** "Not interested", for a recommended title. */
@@ -266,6 +339,13 @@ export function ActionsMenu(props: {
     const party = role()
     const item = props.target.kind === "item" ? props.target.item : null
     const show = !props.here && item?.title?.kind === "show" ? item.title : null
+    const fileTarget = admin
+      ? file
+        ? ({ kind: "file", item: file } as const)
+        : props.target.kind === "title" && props.target.title.kind === "movie"
+          ? ({ kind: "movie", title: props.target.title } as const)
+          : null
+      : null
     return {
       scope,
       restart: restartable(props.target),
@@ -273,6 +353,12 @@ export function ActionsMenu(props: {
       episode: item && show ? { item, show } : null,
       admin,
       images: admin && scope.title ? scope.images : null,
+      metadata: admin && scope.title ? scope.metadata : null,
+      segments: fileTarget,
+      fileLink: fileTarget,
+      merge: admin && props.target.kind === "title" && scope.title !== null,
+      collection:
+        admin && props.target.kind === "title" && scope.title !== null,
       remote:
         props.target.kind === "title" ? (props.target.remote ?? null) : null,
       dismiss: props.dismiss ?? null,
@@ -280,7 +366,7 @@ export function ActionsMenu(props: {
     }
   })
   // Most menus hold something whatever the server says: playing from the
-  // start, the way back to an episode's show, or an admin's image editor.
+  // start, the way back to an episode's show, or an admin's editors.
   // Only the rest ask it before showing a trigger.
   const known = () => {
     const current = plan()
@@ -289,6 +375,11 @@ export function ActionsMenu(props: {
       current.party ||
       current.episode ||
       current.images ||
+      current.metadata ||
+      current.segments ||
+      current.fileLink ||
+      current.merge ||
+      current.collection ||
       current.remote ||
       current.dismiss,
     )
@@ -430,26 +521,54 @@ function MountedActionsMenu(props: {
       loadFailed(title, cause)
     }
   }
-  const refresh = useMutation(() => ({
-    mutationFn: (title: TitleSummary) =>
-      client.titles.refresh({ id: title.id }),
-    onSuccess: async (_result, title) => {
-      await invalidateTitleData(queryClient)
-      toast.success(tr("title.refresh.done", { name: title.name }), {
-        description: tr("title.refresh.doneDescription", {
-          provider: adminProvider()?.name ?? "",
-        }),
-      })
-    },
-    onError: (error: Error) =>
-      toast.error(tr("title.refresh.error"), {
-        description: errorMessage(error),
-      }),
-  }))
-
+  const startEditSegments = async () => {
+    const target = props.plan.segments
+    if (!target) return
+    if (target.kind === "file") {
+      store.setSegmentsFile(target.item)
+      store.setEditingSegments(true)
+      return
+    }
+    try {
+      const found = (await load(target.title)).next
+      if (!found) {
+        toast.error(tr("media.noFiles", { name: target.title.name }))
+        return
+      }
+      store.setSegmentsFile(found)
+      store.setEditingSegments(true)
+    } catch (cause) {
+      loadFailed(target.title, cause)
+    }
+  }
+  const startEditLink = async () => {
+    const target = props.plan.fileLink
+    if (!target) return
+    if (target.kind === "file") {
+      store.setLinkFile(target.item)
+      store.setEditingLink(true)
+      return
+    }
+    try {
+      const found = (await load(target.title)).next
+      if (!found) {
+        toast.error(tr("media.noFiles", { name: target.title.name }))
+        return
+      }
+      store.setLinkFile(found)
+      store.setEditingLink(true)
+    } catch (cause) {
+      loadFailed(target.title, cause)
+    }
+  }
   const adminItems = () =>
     adminProvider() !== null ||
     props.plan.images !== null ||
+    props.plan.metadata !== null ||
+    props.plan.segments !== null ||
+    props.plan.fileLink !== null ||
+    props.plan.merge ||
+    props.plan.collection ||
     props.plan.remote !== null
   const playItems = () => Boolean(props.plan.restart || props.plan.party)
   const episodeItems = () => props.plan.episode !== null
@@ -544,14 +663,23 @@ function MountedActionsMenu(props: {
                   <Icon icon={Search} />
                   {tr("title.menu.fixMatch")}
                 </DropdownMenuItem>
-                <DropdownMenuItem
-                  disabled={refresh.isPending}
-                  onSelect={() => refresh.mutate(title())}
-                >
+                <DropdownMenuItem onSelect={() => store.setRefreshing(true)}>
                   <Icon icon={RefreshCw} />
                   {tr("title.menu.refresh")}
                 </DropdownMenuItem>
               </>
+            )}
+          </Show>
+          <Show when={props.plan.metadata && owner()}>
+            {(title) => (
+              <DropdownMenuItem
+                onSelect={() =>
+                  void withTitle(title(), store.setEditingMetadata)
+                }
+              >
+                <Icon icon={Pencil} />
+                {tr("title.menu.editMetadata")}
+              </DropdownMenuItem>
             )}
           </Show>
           <Show when={props.plan.images && owner()}>
@@ -561,6 +689,38 @@ function MountedActionsMenu(props: {
               >
                 <Icon icon={Image} />
                 {tr("title.menu.editImages")}
+              </DropdownMenuItem>
+            )}
+          </Show>
+          <Show when={props.plan.segments}>
+            <DropdownMenuItem onSelect={() => void startEditSegments()}>
+              <Icon icon={Scissors} />
+              {tr("title.menu.editSegments")}
+            </DropdownMenuItem>
+          </Show>
+          <Show when={props.plan.fileLink}>
+            <DropdownMenuItem onSelect={() => void startEditLink()}>
+              <Icon icon={Link2} />
+              {tr("title.menu.editFileLink")}
+            </DropdownMenuItem>
+          </Show>
+          <Show when={props.plan.collection && owner()}>
+            <DropdownMenuItem
+              onSelect={() => store.setAddingToCollection(true)}
+            >
+              <Icon icon={FolderPlus} />
+              {tr("title.menu.addToCollection")}
+            </DropdownMenuItem>
+          </Show>
+          <Show when={props.plan.merge && owner()}>
+            {(title) => (
+              <DropdownMenuItem
+                onSelect={() =>
+                  void withTitle(title(), store.setMergingVersions)
+                }
+              >
+                <Icon icon={GitMerge} />
+                {tr("title.menu.mergeVersions")}
               </DropdownMenuItem>
             )}
           </Show>
@@ -642,6 +802,33 @@ function MountedActionsMenu(props: {
           />
         )}
       </Show>
+      <Show when={adminProvider() && owner()}>
+        {(title) => (
+          <RefreshDialog
+            title={title()}
+            target={props.plan.scope.refreshTarget}
+            name={props.plan.scope.name}
+            providerName={adminProvider()?.name ?? ""}
+            open={store.refreshing()}
+            onOpenChange={store.setRefreshing}
+          />
+        )}
+      </Show>
+      <Show when={props.plan.metadata && fullTitle()}>
+        {(title) => (
+          <Show when={props.plan.metadata}>
+            {(metadataOwner) => (
+              <MetadataEditorDialog
+                title={title()}
+                owner={metadataOwner()}
+                name={props.plan.scope.name}
+                open={store.editingMetadata()}
+                onOpenChange={store.setEditingMetadata}
+              />
+            )}
+          </Show>
+        )}
+      </Show>
       <Show when={props.plan.images && fullTitle()}>
         {(title) => (
           <Show when={props.plan.images}>
@@ -655,6 +842,43 @@ function MountedActionsMenu(props: {
               />
             )}
           </Show>
+        )}
+      </Show>
+      <Show when={store.segmentsFile()}>
+        {(file) => (
+          <SegmentEditorDialog
+            item={file()}
+            name={props.plan.scope.name}
+            open={store.editingSegments()}
+            onOpenChange={store.setEditingSegments}
+          />
+        )}
+      </Show>
+      <Show when={store.linkFile()}>
+        {(file) => (
+          <FileLinkDialog
+            item={file()}
+            open={store.editingLink()}
+            onOpenChange={store.setEditingLink}
+          />
+        )}
+      </Show>
+      <Show when={props.plan.merge && fullTitle()}>
+        {(title) => (
+          <MergeVersionsDialog
+            title={title()}
+            open={store.mergingVersions()}
+            onOpenChange={store.setMergingVersions}
+          />
+        )}
+      </Show>
+      <Show when={props.plan.collection && owner()}>
+        {(title) => (
+          <AddToCollectionDialog
+            title={title()}
+            open={store.addingToCollection()}
+            onOpenChange={store.setAddingToCollection}
+          />
         )}
       </Show>
     </>

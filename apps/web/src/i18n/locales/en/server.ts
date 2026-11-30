@@ -145,13 +145,21 @@ export default defineMessages("server", {
   "server.rpc.ownPermissions":
     "You can only grant or take away permissions you have yourself. You don't have {permissions}.",
   "server.rpc.passkeysOff": "Passkeys are turned off on this server.",
+  "server.rpc.passwordsOff": "Passwords are turned off on this server.",
+  "server.rpc.localAuthOff": "Local sign-in is turned off on this server.",
 
   // rpc/errors.ts: input that fails its schema, when its own message is no
   // help.
   "server.rpc.checkInput": "Check what you entered and try again.",
 
   // rpc/auth.ts: setup, sign-up, sign-in, and devices.
+  "server.auth.badCredentials": "Wrong username or password.",
+  "server.auth.accountDisabled":
+    "This account has been disabled. Ask an admin for help.",
+  "server.auth.accountExpired":
+    "This account has expired. Ask an admin for help.",
   "server.auth.signUpClosed": "Sign-up is closed on this server.",
+  "server.auth.signUpOff": "Sign-up is turned off on this server.",
   "server.auth.pendingGone":
     "This sign-in expired. Continue with single sign-on again.",
   "server.auth.accountGone": "This account no longer exists.",
@@ -174,6 +182,11 @@ export default defineMessages("server", {
   "server.auth.devicePollTooSoon": "Wait {seconds} seconds between polls.",
   "server.auth.inviteGone":
     "This invite link doesn't work. It may have expired, or been used already.",
+  "server.auth.inviteOidcLinked":
+    "This sign-in is already linked to an account. Sign in instead.",
+  "server.auth.recoveryGone":
+    "This recovery link doesn't work. It may have expired, or been used already.",
+  "server.auth.recoveryInvalid": "The recovery request is invalid.",
 
   // auth/apps.ts: the sign-in page an app opens, when its request is bad.
   "server.auth.appRequestInvalid":
@@ -181,6 +194,10 @@ export default defineMessages("server", {
 
   // auth/oidc.ts and auth/oidc-accounts.ts: single sign-on, also as the
   // auth error on redirects.
+  "server.oidc.noLinkedAccountBoth":
+    "No account is linked to this sign-in. Sign in with your password or passkey, then link it in settings.",
+  "server.oidc.noLinkedAccountPassword":
+    "No account is linked to this sign-in. Sign in with your password, then link it in settings.",
   "server.oidc.noLinkedAccount":
     "No account is linked to this sign-in. Sign in with a passkey, then link it in settings.",
   // The same, while passkeys are off.
@@ -191,8 +208,24 @@ export default defineMessages("server", {
   "server.oidc.alreadyLinked":
     "Your account is already linked to another sign-in at this provider. Unlink it in settings first.",
   "server.oidc.setupFirst": "Create the admin account on the setup page first.",
+  "server.oidc.setupNotAdminGroups":
+    "Only an admin at {provider} can set up Matinee. Add your account to {groups} or give it the {claim} claim with the value admin, then sign in again.",
+  "server.oidc.setupNotAdminGroupsOnly":
+    "Only an admin at {provider} can set up Matinee. Add your account to {groups}, then sign in again.",
   "server.oidc.setupNotAdmin":
     "Only an admin at {provider} can set up Matinee. Give your account the {claim} claim with the value admin, then sign in again.",
+  "server.oidc.notInAllowedGroups":
+    "Your account isn't in a group allowed to sign in to Matinee. Ask an admin for access.",
+  "server.oidc.groupsUnverified":
+    "Couldn't verify your group membership with the sign-in provider. Try again, or ask an admin to check the groups claim.",
+  "server.oidc.differentProvider":
+    "This account is linked to a different sign-in provider.",
+  "server.oidc.noRefreshToken":
+    "This account has no refresh token. Include the offline_access scope and have the user sign in again.",
+  "server.oidc.syncFailed":
+    "Couldn't refresh claims from the sign-in provider. Check the server log for details.",
+  "server.oidc.syncRefused":
+    "The sign-in provider refused to refresh this account.",
   "server.oidc.unreachable": "Couldn't reach the sign-in provider.",
   "server.oidc.misconfigured":
     "Single sign-on isn't set up correctly. Ask an admin to check the server log.",
@@ -232,9 +265,11 @@ export default defineMessages("server", {
 
   // rpc/account.ts.
   "server.account.lastMethod":
-    "Add another passkey or link an account before removing your last way to sign in.",
+    "Add another sign-in method before removing your last way to sign in.",
   "server.account.lastLink":
-    "Passkeys are off, so single sign-on is your only way to sign in. Keep it linked.",
+    "Local sign-in is off, so single sign-on is your only way to sign in. Keep it linked.",
+  "server.account.currentPasswordRequired": "Enter your current password.",
+  "server.account.currentPasswordWrong": "That current password isn't right.",
   "server.account.notFound": "Account not found.",
   "server.account.passkeyOtherAccount":
     "This passkey request belongs to another account.",
@@ -253,7 +288,18 @@ export default defineMessages("server", {
   "server.adminUsers.gone": "That user no longer exists. Reload the list.",
   "server.adminUsers.above":
     "{name} is an admin, and only an admin changes an admin's account.",
+  "server.adminUsers.lastSignInMethod":
+    "Add a password or passkey before unlinking this account's only way to sign in.",
+  "server.adminUsers.lastLinkPasskeysOff":
+    "Local sign-in is off, so single sign-on is this account's only way to sign in.",
+  "server.adminUsers.expiresInPast": "Choose an expiration date in the future.",
+  "server.adminUsers.recoveryNoMethod":
+    "Turn on passwords or passkeys before creating a recovery link.",
+  "server.adminUsers.recoveryDisabled":
+    "Enable this account before creating a recovery link.",
   "server.adminInvites.gone": "That invite no longer exists. Reload the list.",
+  "server.adminInvites.noMethod":
+    "Turn on passwords, passkeys, or single sign-on before creating an invite link.",
   // access/media.ts and rpc/playback-start.ts: an account's limits.
   "server.access.downloadVideoOff":
     "The server may not convert video for your account. Download the file as it is or keep its video.",
@@ -281,33 +327,39 @@ export default defineMessages("server", {
     "{name} is the only admin who can sign in. Make someone who can sign in an admin first.",
   "server.adminUsers.lastAdminDemote":
     "You're the only admin who can sign in. Make someone who can sign in an admin before you step down.",
+  "server.adminUsers.lastAdminDisable":
+    "You're the only admin who can sign in. Make someone who can sign in an admin before you disable your account.",
   "server.adminUsers.lastAdminDelete":
     "You're the only admin who can sign in. Make someone who can sign in an admin before you delete your account.",
 
-  // rpc/admin-auth.ts: saving passkeys and the single sign-on settings.
+  // rpc/admin-auth.ts: saving passwords, passkeys, and single sign-on settings.
   // {url} is the issuer's discovery document URL.
   "server.adminAuth.issuerRequired":
     "Enter an issuer URL to turn on single sign-on.",
   "server.adminAuth.clientIdRequired":
     "Enter a client ID to turn on single sign-on.",
+  "server.adminAuth.groupsClaimRequired":
+    "Set a groups claim to use admin groups or allowed groups.",
   "server.adminAuth.plainHttp":
     "Use an https issuer URL. Plain http only works for a provider on localhost, unless the server sets MATINEE_OIDC_ALLOW_HTTP=true.",
   "server.adminAuth.secretForOldClient":
     "The saved client secret is for the previous issuer and client ID. Enter the new client's secret, or remove the saved one.",
   "server.adminAuth.noMethod":
-    "Keep passkeys or single sign-on on. Without either, nobody can sign in.",
+    "Keep passwords, passkeys, or single sign-on on. Without any of them, nobody can sign in.",
+  "server.adminAuth.passwordsOffLink":
+    "Add a passkey or link single sign-on under Settings → Account before turning passwords off.",
   "server.adminAuth.passkeysOffLink":
     "Link your account to single sign-on under Settings → Account before turning passkeys off.",
   "server.adminAuth.passkeysOffSaveFirst":
-    "Save single sign-on first and link your account to it under Settings → Account. Then turn passkeys off.",
+    "Set a password or save single sign-on and link your account under Settings → Account before turning passkeys off.",
   "server.adminAuth.ssoOnlyIssuer":
-    "You sign in only through single sign-on. Add a passkey before changing the issuer.",
+    "You sign in only through single sign-on. Set a password or add a passkey before changing the issuer.",
   "server.adminAuth.ssoOnlyOff":
-    "You sign in only through single sign-on. Add a passkey before turning it off.",
+    "You sign in only through single sign-on. Set a password or add a passkey before turning it off.",
   "server.adminAuth.ssoOnlyIssuerPasskeysOff":
-    "You sign in only through single sign-on. Turn passkeys on and add one before changing the issuer.",
+    "You sign in only through single sign-on. Turn passwords or passkeys on and add one before changing the issuer.",
   "server.adminAuth.ssoOnlyOffPasskeysOff":
-    "You sign in only through single sign-on. Turn passkeys on and add one before turning it off.",
+    "You sign in only through single sign-on. Turn passwords or passkeys on and add one before turning it off.",
   "server.adminAuth.discoveryTimeout": "{url} didn't answer within 10 seconds.",
   "server.adminAuth.issuerMismatch":
     "The provider calls itself {issuer}. Use exactly that as the issuer URL.",
@@ -387,13 +439,36 @@ export default defineMessages("server", {
   "server.titles.notFound": "This title isn't in any library.",
   "server.titles.gone": "This title isn't in any library. Reload the page.",
   "server.titles.fileGone": "This file isn't in any library. Reload the page.",
+  "server.titles.fileNotFound": "This file isn't in any library.",
+  "server.titles.sameLibrary": "Pick a title in the same library.",
+  "server.titles.mergePickOther": "Pick at least one other title to merge.",
+  "server.titles.mergeNotFound": "One of those titles isn't in any library.",
+  "server.titles.mergeSameKindAndLibrary":
+    "You can only merge titles of the same type in the same library.",
+  "server.titles.splitNoTitle": "This file doesn't belong to a title yet.",
+  "server.titles.splitOnlyFile":
+    "This file is already the only file in its title.",
+  "server.titles.invalidTrailer": "Enter a valid YouTube link or video ID.",
   "server.favorites.notShow": "Only a show has seasons.",
   "server.favorites.seasonGone":
     "This season has no files anymore. Reload the page.",
   "server.playback.unplayable": "This device can't play this file.",
+  "server.playback.segmentOrder":
+    "Segment end time must be after its start time.",
+  "server.playback.segmentDuration":
+    "Segment end time can't exceed the video's duration.",
   "server.profiles.notFound": "Nobody on this server has that username.",
+  "server.profiles.historyGone": "This watch history entry no longer exists.",
+  "server.profiles.historyFutureDate":
+    "Choose a date that isn't in the future.",
+  "server.profiles.importUnreadable":
+    "Couldn't read that watch history export. Use Matinee JSON/CSV, Jellyfin JSON, or Trakt JSON.",
   "server.people.noCredits":
     "No movie or show in the libraries credits this person.",
+  "server.people.notFound": "Person not found.",
+
+  // rpc/collections.ts.
+  "server.collections.notFound": "Collection not found.",
 
   // rpc/images.ts: editing the images of a title, season, or episode.
   "server.images.needsSeason": "Give the episode's season too.",
@@ -441,6 +516,9 @@ export default defineMessages("server", {
   "server.metadata.tmdbRejectedKey":
     "TMDB rejected the API key. Set MATINEE_TMDB_API_KEY to an API key or read access token.",
   "server.metadata.tmdbKeyMissing": "MATINEE_TMDB_API_KEY isn't set",
+  "server.metadata.tmdbKeyEmpty": "Enter a TMDB API key first.",
+  "server.metadata.tmdbConnected": "Connected to TMDB.",
+  "server.metadata.tmdbRejectedShort": "TMDB rejected the API key.",
   "server.metadata.tvdbDescription":
     "Shows in the season order Sonarr uses, plus movies, logos, and episode images.",
   "server.metadata.tvdbSetup":
@@ -450,6 +528,9 @@ export default defineMessages("server", {
   "server.metadata.tvdbRejectedKey":
     "TheTVDB rejected the API key. Set MATINEE_TVDB_API_KEY, and MATINEE_TVDB_PIN if your key needs a subscriber PIN.",
   "server.metadata.tvdbKeyMissing": "MATINEE_TVDB_API_KEY isn't set",
+  "server.metadata.tvdbKeyEmpty": "Enter a TheTVDB API key first.",
+  "server.metadata.tvdbConnected": "Connected to TheTVDB.",
+  "server.metadata.tvdbRejectedPin": "TheTVDB rejected the API key or PIN.",
   "server.metadata.rejectedKey":
     "{provider} rejected the API key. Check the server's configuration.",
   "server.metadata.noEntry": "{provider} has no entry with that id.",
@@ -500,4 +581,18 @@ export default defineMessages("server", {
   "server.transcoding.deviceMissing": "{path} doesn't exist or isn't readable.",
   "server.transcoding.otherEncoder":
     "Matinee would encode with {encoder} instead of this device, so this device isn't used.",
+
+  // notifications/webhooks.ts, stats/live.ts, auth/oidc-inspector.ts.
+  "server.webhooks.notFound": "Webhook target not found.",
+  "server.webhooks.invalidUrl": "Enter a valid http or https webhook URL.",
+  "server.webhooks.schemeOnly": "Webhook URLs must use http or https.",
+  "server.webhooks.missingHost": "Webhook URL must include a host name.",
+  "server.webhooks.noCredentials":
+    "Webhook URLs must not include embedded credentials.",
+  "server.webhooks.hostBlocked": "That webhook host isn't allowed.",
+  "server.webhooks.addressBlocked": "That webhook address isn't allowed.",
+  "server.live.sessionInactive": "That playback session isn't active.",
+  "server.live.stoppedByAdmin": "Playback was stopped by an administrator.",
+  "server.oidc.invalidInspectClaims":
+    "Claims must be a JSON object with valid JSON values.",
 })

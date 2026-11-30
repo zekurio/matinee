@@ -3,7 +3,9 @@ import type {
   ContentLightLevel,
   DolbyVision,
   HdrFormat,
+  MediaChapter,
   MediaProbe,
+  MediaTags,
   SubtitleKind,
   SubtitleStream,
   VideoStream,
@@ -82,6 +84,12 @@ const FfprobeStream = t.object({
 })
 type FfprobeStream = t.infer<typeof FfprobeStream>
 
+const FfprobeChapter = t.object({
+  start_time: Numeric,
+  end_time: Numeric,
+  tags: t.record(t.string(), t.string()).optional().catch(undefined),
+})
+
 const FfprobeOutput = t.object({
   format: t
     .object({
@@ -89,11 +97,13 @@ const FfprobeOutput = t.object({
       duration: Numeric,
       bit_rate: Numeric,
       start_time: Numeric,
+      tags: t.record(t.string(), t.string()).optional().catch(undefined),
     })
     .optional()
     .catch(undefined),
   // Checked one by one, so one odd stream doesn't hide the rest.
   streams: t.array(t.unknown()).catch([]),
+  chapters: t.array(t.unknown()).catch([]),
 })
 
 const FfprobeFrames = t.object({
@@ -138,11 +148,18 @@ function subtitleKind(codec: string): SubtitleKind | null {
 }
 
 /** A tag by name; Matroska and MP4 disagree on case. */
-function tag(stream: FfprobeStream, name: string): string | null {
-  for (const [key, value] of Object.entries(stream.tags ?? {})) {
+function tagFrom(
+  tags: Record<string, string> | undefined,
+  name: string,
+): string | null {
+  for (const [key, value] of Object.entries(tags ?? {})) {
     if (key.toLowerCase() === name) return value.trim() || null
   }
   return null
+}
+
+function tag(stream: FfprobeStream, name: string): string | null {
+  return tagFrom(stream.tags, name)
 }
 
 function language(stream: FfprobeStream): string | null {
@@ -298,8 +315,70 @@ function readJson(stdout: string) {
   return json
 }
 
-/** The summary of ffprobe's `-show_streams -show_format` JSON. */
-function readProbe(stdout: string): MediaProbe {
+function readChapters(entries: readonly SchemaBoundaryInput[]): MediaChapter[] {
+  const chapters: MediaChapter[] = []
+  for (const entry of entries) {
+    const parsed = FfprobeChapter.safeParse(entry)
+    if (!parsed.success) continue
+    const startSeconds = parsed.data.start_time
+    const endSeconds = parsed.data.end_time
+    if (
+      startSeconds === undefined ||
+      endSeconds === undefined ||
+      !Number.isFinite(startSeconds) ||
+      !Number.isFinite(endSeconds) ||
+      startSeconds < 0 ||
+      endSeconds <= startSeconds
+    ) {
+      continue
+    }
+    chapters.push({
+      title: tagFrom(parsed.data.tags, "title"),
+      startSeconds,
+      endSeconds,
+    })
+  }
+  chapters.sort((a, b) => a.startSeconds - b.startSeconds)
+  return chapters
+}
+
+function parseTagYear(value: string | null): number | null {
+  if (!value) return null
+  const match = /\b((?:18|19|20|21)\d{2})\b/.exec(value)
+  if (!match?.[1]) return null
+  const year = Number(match[1])
+  return Number.isInteger(year) && year >= 1800 && year <= 2200 ? year : null
+}
+
+function readContainerTags(
+  tags: Record<string, string> | undefined,
+): MediaTags | null {
+  if (!tags) return null
+  const title = tagFrom(tags, "title")
+  const overview =
+    tagFrom(tags, "description") ??
+    tagFrom(tags, "synopsis") ??
+    tagFrom(tags, "summary") ??
+    tagFrom(tags, "comment")
+  const year =
+    parseTagYear(tagFrom(tags, "date")) ??
+    parseTagYear(tagFrom(tags, "year")) ??
+    parseTagYear(tagFrom(tags, "date_released"))
+  if (title === null && overview === null && year === null) return null
+  return { title, overview, year }
+}
+
+function isPreferredCoverPic(stream: FfprobeStream): boolean {
+  const hint = (
+    tag(stream, "filename") ??
+    tag(stream, "title") ??
+    ""
+  ).toLowerCase()
+  return hint.startsWith("cover") || hint.startsWith("poster")
+}
+
+/** The summary of ffprobe's `-show_streams -show_format -show_chapters` JSON. */
+export function readProbe(stdout: string): MediaProbe {
   const output = FfprobeOutput.parse(readJson(stdout))
   const probe: MediaProbe = {
     format: {
@@ -314,7 +393,11 @@ function readProbe(stdout: string): MediaProbe {
     video: null,
     audio: [],
     subtitles: [],
+    chapters: readChapters(output.chapters),
+    attachedPicIndex: null,
+    tags: readContainerTags(output.format?.tags),
   }
+  let preferredAttachedPic = false
   for (const value of output.streams) {
     const parsed = FfprobeStream.safeParse(value)
     if (!parsed.success) continue
@@ -323,10 +406,19 @@ function readProbe(stdout: string): MediaProbe {
     if (!codec) continue
     if (stream.codec_type === "video") {
       // Cover art in Matroska and MP4 is a one-frame video stream.
-      const still =
-        stream.disposition?.attached_pic === 1 ||
-        stream.disposition?.timed_thumbnails === 1
-      if (!still) probe.video ??= toVideo(stream, codec)
+      if (stream.disposition?.attached_pic === 1) {
+        const preferred = isPreferredCoverPic(stream)
+        if (
+          probe.attachedPicIndex === null ||
+          (preferred && !preferredAttachedPic)
+        ) {
+          probe.attachedPicIndex = stream.index
+          preferredAttachedPic = preferred
+        }
+        continue
+      }
+      if (stream.disposition?.timed_thumbnails === 1) continue
+      probe.video ??= toVideo(stream, codec)
     } else if (stream.codec_type === "audio") {
       probe.audio.push(toAudio(stream, codec))
     } else if (stream.codec_type === "subtitle") {
@@ -378,7 +470,10 @@ export async function runFfprobe(
   signal?: AbortSignal,
 ): Promise<MediaProbe> {
   const probe = readProbe(
-    await ffprobe(["-show_streams", "-show_format", path], signal),
+    await ffprobe(
+      ["-show_streams", "-show_format", "-show_chapters", path],
+      signal,
+    ),
   )
   if (!probe.video) return probe
   // A second run decodes one packet of the video stream alone; reading

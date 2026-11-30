@@ -28,6 +28,7 @@ const _user = User(
   playback: null,
   library: LibraryPreferences(showSpecials: false),
   sharing: ProfileSharing(favorites: false, stats: false),
+  hasPassword: false,
 );
 
 /// A bare header on a 400-wide page, as the shell lays it out: full width,
@@ -76,6 +77,7 @@ MatineeApi _libraryApi() {
   final filterOptions = TitleFilterOptions(
     genres: const [],
     studios: const [],
+    tags: const [],
     ratings: const [],
     languages: const [],
     years: null,
@@ -87,6 +89,7 @@ MatineeApi _libraryApi() {
       watched: 0,
     ),
     total: 36,
+    unmatchedCount: 0,
     sorts: const [TitleSort.name, TitleSort.recent],
   ).toJson();
   final titles = const BrowsedTitles(

@@ -59,6 +59,7 @@ export function airedBetween(days: (string | null)[]): DetailDates | null {
 export function TitleDetails(props: {
   genres: string[]
   studios: string[]
+  tags?: string[]
   credits: Credit[]
   /**
    * The crew kinds to list. A season or an episode lists only its show's
@@ -86,8 +87,10 @@ export function TitleDetails(props: {
   const studios = createMemo(() =>
     conjunctionList().formatToParts(props.studios),
   )
+  const tags = createMemo(() => unitList().formatToParts(props.tags ?? []))
   const any = () =>
     props.genres.length > 0 ||
+    (props.tags?.length ?? 0) > 0 ||
     crew().length > 0 ||
     props.studios.length > 0 ||
     props.dates !== null ||
@@ -160,6 +163,27 @@ export function TitleDetails(props: {
         </Show>
         <Show when={props.dates}>
           {(dates) => <Row label={dates().label}>{dates().value}</Row>}
+        </Show>
+        <Show when={(props.tags?.length ?? 0) > 0}>
+          <Row
+            label={tr("title.details.tags", {
+              count: props.tags?.length ?? 0,
+            })}
+          >
+            <For each={tags()} keyed={false}>
+              {(part) => (
+                <Show when={part().type === "element"} fallback={part().value}>
+                  <Link
+                    to="/media"
+                    search={{ tag: part().value }}
+                    class={textLink}
+                  >
+                    {part().value}
+                  </Link>
+                </Show>
+              )}
+            </For>
+          </Row>
         </Show>
         <For each={props.extra ?? []} keyed={(item) => item.label}>
           {(item) => <Row label={item().label}>{item().value}</Row>}

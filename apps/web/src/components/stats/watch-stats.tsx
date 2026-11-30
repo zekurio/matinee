@@ -1,7 +1,7 @@
 import type { WatchStats } from "@matinee/contracts"
 import { cn } from "@matinee/ui/lib/utils"
 import { Link } from "@tanstack/solid-router"
-import { Film, Play, Tv, TvMinimalPlay } from "lucide"
+import { Film, Flame, Play, Tv, TvMinimalPlay } from "lucide"
 import { createSignal, For, Show } from "solid-js"
 
 import { Picture, tone } from "@/components/picture"
@@ -9,9 +9,10 @@ import { tr } from "@/i18n"
 import { Skeleton } from "@/kit/skeleton"
 import { formatCount, formatWatchTime } from "@/lib/format"
 import { art } from "@/lib/media"
-import { bucketName, rangeName } from "@/lib/stats"
+import { bucketName, periodHeading } from "@/lib/stats"
 
 import {
+  percent,
   RankedBars,
   type StatFigure,
   StatFigures,
@@ -32,7 +33,7 @@ export function hasPlays(stats: WatchStats): boolean {
 /** Figures for the range's plays and what was finished; the watch time has its card. */
 export function watchFigures(stats: WatchStats): StatFigure[] {
   const { totals } = stats
-  return [
+  const figures: StatFigure[] = [
     {
       label: tr("stats.figure.plays"),
       value: formatCount(totals.plays),
@@ -54,6 +55,17 @@ export function watchFigures(stats: WatchStats): StatFigure[] {
       icon: TvMinimalPlay,
     },
   ]
+  if (stats.currentStreak > 0 || stats.longestStreak > 0) {
+    figures.push({
+      label: tr("stats.figure.currentStreak"),
+      value: tr("stats.days", { count: stats.currentStreak }),
+      icon: Flame,
+      detail: tr("stats.figure.longestStreakDetail", {
+        days: tr("stats.days", { count: stats.longestStreak }),
+      }),
+    })
+  }
+  return figures
 }
 
 /**
@@ -65,6 +77,8 @@ export function watchFigures(stats: WatchStats): StatFigure[] {
 export function WatchOverview(props: {
   stats: WatchStats
   figures: StatFigure[]
+  from?: string
+  to?: string
 }) {
   const [active, setActive] = createSignal<number | null>(null)
   const shown = () => {
@@ -75,20 +89,75 @@ export function WatchOverview(props: {
     const bucket = shown()
     return bucket
       ? bucketName(bucket.start, props.stats.unit)
-      : `${tr("stats.figure.watchTime")} · ${rangeName(props.stats.range)}`
+      : `${tr("stats.figure.watchTime")} · ${periodHeading(props.stats.range, props.from, props.to)}`
+  }
+  const splitTotal = () =>
+    props.stats.totals.movieWatchSeconds + props.stats.totals.showWatchSeconds
+  const movieShare = () => {
+    const total = splitTotal()
+    return total > 0 ? props.stats.totals.movieWatchSeconds / total : 0
+  }
+  const showShare = () => {
+    const total = splitTotal()
+    return total > 0 ? props.stats.totals.showWatchSeconds / total : 0
   }
   return (
     <div class={statsOverview}>
       <section
         class={cn(statsCard, statsWide, "flex min-w-0 flex-col gap-4 p-4")}
       >
-        <div>
-          <p class="text-muted-foreground text-sm leading-6">{heading()}</p>
-          <p class="text-4xl leading-tight font-bold tracking-tight">
-            {formatWatchTime(
-              shown()?.watchSeconds ?? props.stats.totals.watchSeconds,
-            )}
-          </p>
+        <div class="flex flex-col gap-2">
+          <div>
+            <p class="text-muted-foreground text-sm leading-6">{heading()}</p>
+            <p class="text-4xl leading-tight font-bold tracking-tight">
+              {formatWatchTime(
+                shown()?.watchSeconds ?? props.stats.totals.watchSeconds,
+              )}
+            </p>
+          </div>
+          <Show when={!shown() && splitTotal() > 0}>
+            <div class="flex flex-col gap-1.5">
+              <div
+                aria-hidden="true"
+                class="bg-foreground/[0.07] flex h-1.5 max-w-sm gap-0.5 overflow-hidden rounded-full"
+              >
+                <Show when={props.stats.totals.movieWatchSeconds > 0}>
+                  <span
+                    class="bg-primary"
+                    style={{ width: `${movieShare() * 100}%` }}
+                  />
+                </Show>
+                <Show when={props.stats.totals.showWatchSeconds > 0}>
+                  <span
+                    class="bg-primary/40"
+                    style={{ width: `${showShare() * 100}%` }}
+                  />
+                </Show>
+              </div>
+              <p class="text-muted-foreground text-13px flex flex-wrap items-center gap-x-3 gap-y-0.5 leading-5">
+                <span class="inline-flex items-center gap-1.5">
+                  <span
+                    aria-hidden="true"
+                    class="bg-primary size-2 rounded-[2px]"
+                  />
+                  {tr("stats.split.movies", {
+                    time: formatWatchTime(props.stats.totals.movieWatchSeconds),
+                    share: percent(movieShare()),
+                  })}
+                </span>
+                <span class="inline-flex items-center gap-1.5">
+                  <span
+                    aria-hidden="true"
+                    class="bg-primary/40 size-2 rounded-[2px]"
+                  />
+                  {tr("stats.split.shows", {
+                    time: formatWatchTime(props.stats.totals.showWatchSeconds),
+                    share: percent(showShare()),
+                  })}
+                </span>
+              </p>
+            </div>
+          </Show>
         </div>
         <WatchChart
           buckets={props.stats.buckets}

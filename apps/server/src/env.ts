@@ -5,6 +5,12 @@ import { DevicePath, HardwareAcceleration } from "@matinee/contracts"
 import { t } from "@matinee/contracts/schema"
 
 import { PLAIN_HTTP_REFUSED, plainHttpRefused } from "./auth/oidc-transport"
+import { configureLog, LogFormat, LogLevel } from "./log"
+import {
+  LocalNetworksEnv,
+  TrustedProxiesEnv,
+  UploadBitrateEnv,
+} from "./network/ranges"
 
 // Fill unset variables from the nearest `.env` above the working directory.
 // Variables already in the environment win.
@@ -36,6 +42,24 @@ const optional = t
   .transform((value) => value || undefined)
   .optional()
 
+/** A comma-separated list of provider group names, deduplicated case-insensitively. */
+const csvList = t
+  .string()
+  .$default("")
+  .transform((value) => {
+    const seen = new Set<string>()
+    const items: string[] = []
+    for (const part of value.split(",")) {
+      const trimmed = part.trim()
+      if (!trimmed) continue
+      const key = trimmed.toLowerCase()
+      if (seen.has(key)) continue
+      seen.add(key)
+      items.push(trimmed)
+    }
+    return items
+  })
+
 const EnvSchema = t.object({
   NODE_ENV: t
     .enum(["development", "production", "test"])
@@ -52,6 +76,19 @@ const EnvSchema = t.object({
     .transform((value) => new URL(value).origin),
   /** Answer IPv4 LAN discovery probes, unless PUBLIC_URL is loopback. */
   MATINEE_DISCOVERY_ENABLED: flag(true),
+  /** Minimum severity written to stdout/stderr. */
+  MATINEE_LOG_LEVEL: LogLevel.$default("info"),
+  /** Output format: human-readable lines or single-line JSON. */
+  MATINEE_LOG_FORMAT: LogFormat.$default("text"),
+  /** Expose Prometheus metrics at GET /metrics without authentication. */
+  MATINEE_METRICS_ENABLED: flag(false),
+  /**
+   * Defaults for Settings -> Network. Comma-separated IPs/CIDRs and optional
+   * upload bandwidth cap in bps; values saved in Settings override these.
+   */
+  MATINEE_TRUSTED_PROXIES: TrustedProxiesEnv,
+  MATINEE_LOCAL_NETWORKS: LocalNetworksEnv,
+  MATINEE_UPLOAD_BITRATE: UploadBitrateEnv,
   /** Built web app to serve. Unset in dev, where Vite serves it. */
   MATINEE_WEB_DIST: optional,
   MATINEE_MIGRATIONS_DIR: optional,
@@ -93,10 +130,14 @@ const EnvSchema = t.object({
   MATINEE_SETUP_TOKEN: t.string().min(32).optional(),
   /**
    * Default for the passkeys switch an admin can change in the app. Off
-   * leaves single sign-on as the only way to sign in, as alloy's
-   * ALLOY_PASSKEY_ENABLED does.
+   * leaves passwords and single sign-on as the ways to sign in.
    */
   MATINEE_PASSKEYS_ENABLED: flag(true),
+  /**
+   * Default for local username/password sign-in, sign-up, and setup. On by
+   * default so LAN IP and plain HTTP setups work without WebAuthn.
+   */
+  MATINEE_PASSWORDS_ENABLED: flag(true),
   MATINEE_OPEN_REGISTRATION: flag(false),
   MATINEE_OIDC_ISSUER_URL: t
     .string()
@@ -128,9 +169,26 @@ const EnvSchema = t.object({
    * that name one of them hold the account. Empty turns that off.
    */
   MATINEE_OIDC_GROUPS_CLAIM: t.string().trim().$default(""),
+  /**
+   * Comma-separated provider group names that grant the admin role on sign-in,
+   * refresh, and first-run setup. Empty leaves admin role assignment to the
+   * role claim and Matinee admins.
+   */
+  MATINEE_OIDC_ADMIN_GROUPS: csvList,
+  /**
+   * Comma-separated provider group names allowed to sign in or sign up. Empty
+   * allows any user authenticated by the provider.
+   */
+  MATINEE_OIDC_ALLOWED_GROUPS: csvList,
   /** Claim that holds an access override for the account. Empty for none. */
   MATINEE_OIDC_POLICY_CLAIM: t.string().trim().$default(""),
   MATINEE_OIDC_ALLOW_SIGN_UP: flag(false),
+  /** Send visitors on /login straight to the provider unless ?local=1 is set. */
+  MATINEE_OIDC_AUTO_REDIRECT: flag(false),
+  /** Keep display name and linked account label in step with the provider. */
+  MATINEE_OIDC_SYNC_PROFILE: flag(true),
+  /** Redirect browser sign-out to the provider's end_session_endpoint. */
+  MATINEE_OIDC_RP_INITIATED_LOGOUT: flag(false),
   /** Sign an account out once the provider refuses to refresh it. */
   MATINEE_OIDC_SIGN_OUT_REFUSED: flag(false),
   /** TMDB API key (v3) or API read access token. */
@@ -183,6 +241,10 @@ function parseEnv() {
   }
   const publicUrl = new URL(env.PUBLIC_URL)
   const dataDir = resolve(env.MATINEE_DATA_DIR)
+  configureLog({
+    level: env.MATINEE_LOG_LEVEL,
+    format: env.MATINEE_LOG_FORMAT,
+  })
   return {
     ...env,
     dataDir,

@@ -1,7 +1,9 @@
 import {
   CREDIT_KINDS,
   type CreditKind,
+  EPISODE_ORDERS,
   type EpisodeLockableField,
+  type EpisodeOrder,
   LIBRARY_KINDS,
   type LibraryKind,
   METADATA_PROVIDERS,
@@ -41,6 +43,8 @@ export const library = pgTable(
     /** Null means titles keep the names read from folders and files. */
     metadataProvider: text().$type<MetadataProviderId>(),
     metadataLanguage: text().notNull().default("en-US"),
+    /** Optional ISO 3166-1 alpha-2 country for displayed age ratings. Null derives from `metadataLanguage`. */
+    ratingCountry: text(),
     lastScannedAt: timestamp({ withTimezone: true }),
     createdAt: createdAt(),
     updatedAt: createdAt(),
@@ -50,6 +54,10 @@ export const library = pgTable(
     check(
       "library_metadata_provider_check",
       nullableInValues(t.metadataProvider, METADATA_PROVIDERS),
+    ),
+    check(
+      "library_rating_country_check",
+      sql`${t.ratingCountry} is null or ${t.ratingCountry} ~ '^[A-Z]{2}$'`,
     ),
   ],
 )
@@ -115,6 +123,7 @@ export const artworkRef = () =>
   text().references(() => artwork.id, { onDelete: "set null" })
 
 export type ExternalIds = Record<string, string>
+export type ContentRatings = Record<string, string>
 
 /** A trailer the metadata provider lists, by its YouTube video id. */
 export type YouTubeTrailer = {
@@ -153,11 +162,20 @@ export const title = pgTable(
       .default(sql`'{}'::text[]`),
     rating: doublePrecision(),
     contentRating: text(),
+    /** Age certifications by ISO 3166-1 alpha-2 country code (e.g. `{ DE: "16", US: "TV-MA" }`). */
+    contentRatings: jsonb().$type<ContentRatings>().notNull().default({}),
     releaseDate: date({ mode: "string" }),
     status: text().$type<TitleStatus>(),
+    /** Show episode display order (`aired`, `dvd`, `absolute`). Null means `aired`. */
+    episodeOrder: text().$type<EpisodeOrder>(),
     runtimeMinutes: integer(),
     /** Production companies, in the provider's order. */
     studios: text()
+      .array()
+      .notNull()
+      .default(sql`'{}'::text[]`),
+    /** Custom user and admin tags, separate from provider genres. */
+    tags: text()
       .array()
       .notNull()
       .default(sql`'{}'::text[]`),
@@ -197,9 +215,10 @@ export const title = pgTable(
     index("title_external_ids_idx").using("gin", t.externalIds),
     index("title_sort_idx").on(t.libraryId, t.sortName),
     index("title_added_idx").on(t.libraryId, t.addedAt),
-    // Genre and studio pages and filters ask for titles that contain one.
+    // Genre, studio, and custom tag pages and filters ask for titles that contain one.
     index("title_genres_idx").using("gin", t.genres),
     index("title_studios_idx").using("gin", t.studios),
+    index("title_tags_idx").using("gin", t.tags),
     // The year, score, and runtime filters and sorts, in a library or
     // across them.
     index("title_year_idx").on(t.libraryId, t.year),
@@ -227,6 +246,10 @@ export const title = pgTable(
     ),
     check("title_kind_check", inValues(t.kind, TITLE_KINDS)),
     check("title_status_check", nullableInValues(t.status, TITLE_STATUSES)),
+    check(
+      "title_episode_order_check",
+      nullableInValues(t.episodeOrder, EPISODE_ORDERS),
+    ),
     // Not paired with `providerId`: a title the provider found no match
     // for keeps the provider with a null id.
     check(

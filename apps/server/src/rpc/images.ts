@@ -2,6 +2,7 @@ import {
   type ImageSlot,
   type ImageTarget,
   type ItemImage,
+  type MetadataProviderId,
   type RemoteImage,
   TITLE_IMAGE_SLOTS,
   type TitleImageSlot,
@@ -9,6 +10,7 @@ import {
 import {
   artwork,
   episode,
+  type ExternalIds,
   type LibraryRow,
   season,
   title,
@@ -18,6 +20,8 @@ import { and, eq, type SQL, sql } from "drizzle-orm"
 import type { AnyPgColumn } from "drizzle-orm/pg-core"
 
 import { db } from "../db"
+import { localName } from "../library/titles"
+import { log } from "../log"
 import {
   artworkId,
   dropUnusedUploads,
@@ -30,7 +34,14 @@ import {
 } from "../media/artwork"
 import { TITLE_IMAGE_COLUMNS } from "../metadata/choices"
 import { refreshTitleNow, sourceFor } from "../metadata/refresh"
-import type { ImageCandidate, ImageScope } from "../metadata/types"
+import { loadMetadataSettings } from "../metadata/settings"
+import { sources } from "../metadata/sources"
+import type {
+  ImageCandidate,
+  ImageScope,
+  Lookup,
+  MetadataSource,
+} from "../metadata/types"
 import { authed, badRequest, notFound } from "./base"
 import { loadRow, providerFailure, withLibrary } from "./titles"
 
@@ -250,39 +261,115 @@ function baseLanguage(tag: string): string {
   }
 }
 
+/** A remote candidate annotated with its provider and whether it came from the parent series. */
+export type TaggedImageCandidate = ImageCandidate & {
+  provider: MetadataProviderId
+  fromParent?: boolean
+}
+
+export type RemoteImageFilterOptions = {
+  slot: ImageSlot
+  libraryLanguage: string
+  allLanguages: boolean
+  primaryProvider: MetadataProviderId | null
+  provider?: MetadataProviderId
+  language?: string
+  minWidth?: number
+  limit?: number
+}
+
 /**
- * Best first, as Jellyfin orders them: in the library's language, then
- * English, then without text, then the rest, each by the provider's
- * rating. Backdrops go behind titles, so those without text come first.
- * Without `all`, the rest are left out.
+ * Deduplicate, filter, and rank remote image candidates across one or more
+ * providers. Season-specific images come before parent-series posters, then
+ * language preference (library language, English, textless; backdrops prefer
+ * textless first), then each provider's own top-ranked choices interleaved so
+ * providers with different score scales (e.g. TVDB's 100k vs TMDB's 0-10)
+ * stay balanced.
  */
-function rank(
-  images: ImageCandidate[],
-  language: string,
-  all: boolean,
-): ImageCandidate[] {
-  const wanted = baseLanguage(language)
-  const order = (image: ImageCandidate) => {
+export function filterAndRankRemoteImages(
+  images: readonly TaggedImageCandidate[],
+  options: RemoteImageFilterOptions,
+): TaggedImageCandidate[] {
+  const {
+    slot,
+    libraryLanguage,
+    allLanguages,
+    primaryProvider,
+    provider,
+    language,
+    minWidth,
+    limit = MAX_REMOTE_IMAGES,
+  } = options
+
+  const wanted = baseLanguage(libraryLanguage)
+  const languageFilter = language?.trim()
+  const filterTextless = languageFilter?.toLowerCase() === "null"
+  const filterBaseLang =
+    languageFilter && !filterTextless ? baseLanguage(languageFilter) : null
+
+  const languageGroup = (image: TaggedImageCandidate) => {
     const lang = image.language === null ? null : baseLanguage(image.language)
     const groups =
       image.slot === "backdrop" ? [null, wanted, "en"] : [wanted, "en", null]
     const group = groups.indexOf(lang)
     return group === -1 ? groups.length : group
   }
-  return images
-    .filter((image) => all || order(image) < 3)
-    .toSorted(
-      (a, b) => order(a) - order(b) || b.score - a.score || b.votes - a.votes,
-    )
-}
 
-/** Each URL once, as TheTVDB can list an image twice. */
-function unique(images: ImageCandidate[]): ImageCandidate[] {
-  const byUrl = new Map<string, ImageCandidate>()
+  // Deduplicate by URL, keeping the first occurrence (primary provider / season-own first).
+  const byUrl = new Map<string, TaggedImageCandidate>()
   for (const image of images) {
+    if (image.slot !== slot) continue
+    if (provider && image.provider !== provider) continue
+    if (
+      minWidth !== undefined &&
+      (image.width === null || image.width < minWidth)
+    ) {
+      continue
+    }
+    if (filterTextless) {
+      if (image.language !== null) continue
+    } else if (filterBaseLang !== null) {
+      if (
+        image.language === null ||
+        baseLanguage(image.language) !== filterBaseLang
+      ) {
+        continue
+      }
+    } else if (!allLanguages && languageGroup(image) >= 3) {
+      continue
+    }
     if (!byUrl.has(image.url)) byUrl.set(image.url, image)
   }
-  return [...byUrl.values()]
+
+  const uniqueList = [...byUrl.values()]
+  // Rank within each (fromParent, languageGroup, provider) bucket by the provider's own score/votes.
+  const buckets = new Map<string, TaggedImageCandidate[]>()
+  for (const image of uniqueList) {
+    const key = `${image.fromParent ? 1 : 0}:${languageGroup(image)}:${image.provider}`
+    const bucket = buckets.get(key)
+    if (bucket) bucket.push(image)
+    else buckets.set(key, [image])
+  }
+  const rankInProvider = new Map<TaggedImageCandidate, number>()
+  for (const bucket of buckets.values()) {
+    bucket.sort((a, b) => b.score - a.score || b.votes - a.votes)
+    bucket.forEach((image, idx) => rankInProvider.set(image, idx))
+  }
+
+  const isSecondary = (p: MetadataProviderId) =>
+    primaryProvider !== null && p !== primaryProvider ? 1 : 0
+
+  return uniqueList
+    .toSorted(
+      (a, b) =>
+        Number(Boolean(a.fromParent)) - Number(Boolean(b.fromParent)) ||
+        languageGroup(a) - languageGroup(b) ||
+        (rankInProvider.get(a) ?? 0) - (rankInProvider.get(b) ?? 0) ||
+        isSecondary(a.provider) - isSecondary(b.provider) ||
+        b.score - a.score ||
+        b.votes - a.votes,
+    )
+    .slice(0, limit)
 }
 
 /** The match's provider, if the title has a match it can list images for. */
@@ -290,6 +377,60 @@ function matchedSource(row: TitleRow, lib: LibraryRow) {
   const source = sourceFor(lib)
   if (!source?.configured() || row.provider !== source.id) return null
   return row.providerId ? { source, providerId: row.providerId } : null
+}
+
+/**
+ * Resolve every configured provider (or just `onlyProvider`) that has an id
+ * for `row` via `row.providerId`, `row.externalIds`, folder tags, or a
+ * cross-provider external-id lookup.
+ */
+async function resolveImageSources(
+  row: TitleRow,
+  lib: LibraryRow,
+  lookup: Lookup,
+  onlyProvider?: MetadataProviderId,
+): Promise<{ source: MetadataSource; providerId: string; primary: boolean }[]> {
+  const local = localName(row.path, row.kind)
+  const allIds: ExternalIds = { ...row.externalIds, ...local.ids }
+  if (row.provider && row.providerId) allIds[row.provider] = row.providerId
+
+  const primaryId = lib.metadataProvider
+  const ordered: MetadataSource[] = onlyProvider
+    ? [sources[onlyProvider]]
+    : [
+        ...(primaryId ? [sources[primaryId]] : []),
+        ...Object.values(sources).filter((s) => s.id !== primaryId),
+      ]
+  const configured = ordered.filter((source) => source.configured())
+  const hasKnownIds = Object.keys(allIds).length > 0
+
+  const resolved = await Promise.all(
+    configured.map(async (source) => {
+      const primary = source.id === primaryId
+      const direct =
+        (row.provider === source.id ? row.providerId : null) ??
+        allIds[source.id] ??
+        null
+      if (direct) return { source, providerId: direct, primary }
+      if (!hasKnownIds) return null
+      const lookedUp = await source
+        .lookup(allIds, lookup)
+        .catch((cause: unknown) => {
+          log.debug(`Couldn't look up ${source.name} id for ${row.path}`, cause)
+          return null
+        })
+      return lookedUp ? { source, providerId: lookedUp, primary } : null
+    }),
+  )
+  return resolved.filter(
+    (
+      entry,
+    ): entry is {
+      source: MetadataSource
+      providerId: string
+      primary: boolean
+    } => entry !== null,
+  )
 }
 
 export const titleImages = {
@@ -300,23 +441,86 @@ export const titleImages = {
 
   remoteImages: authed.titles.remoteImages.handler(
     async ({ context, input }) => {
+      await loadMetadataSettings()
       const { row, lib } = await withLibrary(context.user, input.id)
       const scope = slotScope(row, input)
-      const match = matchedSource(row, lib)
-      if (!match) return []
-      const { source, providerId } = match
-      const found = await source
-        .images(
-          providerId,
-          { kind: row.kind, language: lib.metadataLanguage },
-          scope,
-        )
-        .catch((cause: unknown) => providerFailure(source.name, cause))
-      const shown = rank(
-        unique(found.filter((image) => image.slot === input.slot)),
-        lib.metadataLanguage,
-        input.allLanguages,
-      ).slice(0, MAX_REMOTE_IMAGES)
+      const lookup: Lookup = { kind: row.kind, language: lib.metadataLanguage }
+      const targets = await resolveImageSources(
+        row,
+        lib,
+        lookup,
+        input.provider,
+      )
+      if (targets.length === 0) return []
+
+      const wantsParent =
+        scope.kind === "season" &&
+        input.slot === "poster" &&
+        input.includeParent
+
+      const failures: { name: string; cause: unknown }[] = []
+      const fetched = await Promise.all(
+        targets.map(
+          async ({ source, providerId }): Promise<TaggedImageCandidate[]> => {
+            try {
+              const own = await source.images(providerId, lookup, scope)
+              const tagged: TaggedImageCandidate[] = own.map((candidate) => ({
+                ...candidate,
+                provider: source.id,
+                fromParent: false,
+              }))
+              if (wantsParent) {
+                const parent = await source
+                  .images(providerId, lookup, { kind: "title" })
+                  .catch((cause: unknown) => {
+                    log.debug(
+                      `Couldn't fetch parent series images from ${source.name}`,
+                      cause,
+                    )
+                    return []
+                  })
+                for (const candidate of parent) {
+                  if (candidate.slot !== "poster") continue
+                  tagged.push({
+                    ...candidate,
+                    provider: source.id,
+                    fromParent: true,
+                  })
+                }
+              }
+              return tagged
+            } catch (cause) {
+              failures.push({ name: source.name, cause })
+              log.warn(
+                `Couldn't fetch remote images from ${source.name} for ${row.path}`,
+                cause,
+              )
+              return []
+            }
+          },
+        ),
+      )
+
+      const combined = fetched.flat()
+      if (
+        combined.length === 0 &&
+        failures.length === targets.length &&
+        failures[0]
+      ) {
+        providerFailure(failures[0].name, failures[0].cause)
+      }
+
+      const shown = filterAndRankRemoteImages(combined, {
+        slot: input.slot,
+        libraryLanguage: lib.metadataLanguage,
+        allLanguages: input.allLanguages,
+        primaryProvider: lib.metadataProvider,
+        provider: input.provider,
+        language: input.language,
+        minWidth: input.minWidth,
+        limit: MAX_REMOTE_IMAGES,
+      })
+
       await saveArtwork(shown.flatMap((image) => [image.url, image.preview]))
       const previews = shown.map((image) =>
         artworkId(image.preview ?? image.url),
@@ -331,6 +535,19 @@ export const titleImages = {
           width: image.width,
           height: image.height,
           language: image.language,
+          provider: image.provider,
+          voteAverage:
+            image.voteAverage !== undefined
+              ? image.voteAverage
+              : image.score > 0
+                ? image.score
+                : null,
+          voteCount:
+            image.voteCount !== undefined
+              ? image.voteCount
+              : image.votes > 0
+                ? image.votes
+                : null,
         }
       })
     },
@@ -372,6 +589,7 @@ export const titleImages = {
   }),
 
   resetImage: authed.titles.resetImage.handler(async ({ context, input }) => {
+    await loadMetadataSettings()
     const { row, lib } = await withLibrary(context.user, input.id)
     const scope = slotScope(row, input)
     const match = matchedSource(row, lib)

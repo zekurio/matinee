@@ -39,6 +39,7 @@ class _TitleScreenState extends ConsumerState<TitleScreen> with PendingMarks {
     ref
       ..invalidate(titleProvider(widget.id))
       ..invalidate(movieFilesProvider(widget.id))
+      ..invalidate(showExtrasProvider(widget.id))
       ..invalidate(seasonItemsProvider);
   }
 
@@ -69,9 +70,19 @@ class _TitleScreenState extends ConsumerState<TitleScreen> with PendingMarks {
     final wide = isWide(context);
     final summary = title.summary;
     final show = title.isShow;
-    final files = show
+    final allMovieFiles = show
         ? const <MediaItem>[]
         : ref.watch(movieFilesProvider(title.id)).value ?? const [];
+    final files = [
+      for (final item in allMovieFiles)
+        if (item.role == MediaItemRole.main) item,
+    ];
+    final extras = show
+        ? ref.watch(showExtrasProvider(title.id)).value ?? const <MediaItem>[]
+        : [
+            for (final item in allMovieFiles)
+              if (item.role != MediaItemRole.main) item,
+          ];
     final next = title.next;
     // A movie plays the file picked, else the one the server names.
     final file = show
@@ -99,7 +110,7 @@ class _TitleScreenState extends ConsumerState<TitleScreen> with PendingMarks {
     ];
     final heading = TitleHeading(
       title: title,
-      flags: file == null ? const [] : mediaFlags(file),
+      flags: file == null ? const [] : [...mediaFlags(file), ?file.edition],
     );
     // From the name down, as the web's column: Play and the buttons beside
     // it, a movie's file, then what the provider knows.
@@ -186,6 +197,7 @@ class _TitleScreenState extends ConsumerState<TitleScreen> with PendingMarks {
           if (SeasonsRail.any(title, gaps: gaps))
             SeasonsRail(title: title, gaps: gaps),
         ],
+        if (extras.isNotEmpty) ExtrasRail(items: extras),
         if (CastRail.any(title.credits)) CastRail(credits: title.credits),
         ?(related == null ? null : CatalogRelatedRows(relatedTo: related)),
       ],
@@ -250,11 +262,15 @@ class _OnlySeason extends ConsumerWidget {
         .watch(seasonItemsProvider((titleId: title.id, season: season.number)))
         .value;
     if (items == null || items.isEmpty) return const SizedBox.shrink();
+    final collapsed = [
+      for (final group in groupEpisodes(items, preferredId: next?.id))
+        group.primary,
+    ];
     final gaps = this.gaps;
     final partial = gaps?.partialOf(season.number);
     return EpisodesRail(
       title: seasonName(season.number, l),
-      items: items,
+      items: collapsed,
       next: next,
       // The ask for the episodes the server lacks, after the last.
       trailing: gaps == null || partial == null

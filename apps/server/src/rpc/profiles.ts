@@ -17,7 +17,7 @@ import {
 } from "@matinee/db"
 import { and, desc, eq, sql } from "drizzle-orm"
 
-import type { Viewer } from "../access/viewer"
+import { can, type Viewer } from "../access/viewer"
 import {
   itemFor,
   titleFor,
@@ -26,9 +26,17 @@ import {
 } from "../access/visible"
 import { profileUser } from "../auth/session"
 import { db } from "../db"
+import { ShownError } from "../errors"
 import { publicItems, toSummaries } from "../media/items"
 import { seasonsByTitle } from "../media/seasons"
 import { queueRecommendations } from "../recommendations/compute"
+import {
+  deleteHistoryEntry,
+  itemHistory,
+  updateHistoryEntry,
+  watchHistory,
+} from "../stats/history"
+import { exportWatchHistory, importWatchHistory } from "../stats/portability"
 import { recentlyWatched, watchStats } from "../stats/queries"
 import { authed, badRequest, notFound } from "./base"
 
@@ -309,11 +317,13 @@ export const profiles = {
     const row = await findUser(input.username)
     const self = row.id === context.user.id
     const showFavorites = self || row.shareFavorites
+    const showStats =
+      self || row.shareStats || can(context.user, "serverStats.read")
     const [shownFavorites, recent] = await Promise.all([
       showFavorites
         ? latestFavorites(row.id, context.user, PROFILE_FAVORITES)
         : null,
-      self || row.shareStats ? recentlyWatched(row.id, context.user) : null,
+      showStats ? recentlyWatched(row.id, context.user) : null,
     ])
     return {
       user: profileUser(row),
@@ -326,13 +336,21 @@ export const profiles = {
 
   stats: authed.profiles.stats.handler(async ({ context, input }) => {
     const row = await findUser(input.username)
-    if (row.id !== context.user.id && !row.shareStats) return null
+    const allowed =
+      row.id === context.user.id ||
+      row.shareStats ||
+      can(context.user, "serverStats.read")
+    if (!allowed) return null
     return watchStats(input, row.id, context.user)
   }),
 
   recent: authed.profiles.recent.handler(async ({ context, input }) => {
     const row = await findUser(input.username)
-    if (row.id !== context.user.id && !row.shareStats) return null
+    const allowed =
+      row.id === context.user.id ||
+      row.shareStats ||
+      can(context.user, "serverStats.read")
+    if (!allowed) return null
     return recentlyWatched(row.id, context.user, input.limit)
   }),
 
@@ -341,4 +359,65 @@ export const profiles = {
     if (row.id !== context.user.id && !row.shareFavorites) return null
     return favoritesByKind(row.id, context.user, input.limit)
   }),
+
+  history: authed.profiles.history.handler(async ({ context, input }) => {
+    const row = await findUser(input.username)
+    const allowed =
+      row.id === context.user.id ||
+      row.shareStats ||
+      can(context.user, "serverStats.read")
+    if (!allowed) return null
+    return watchHistory(row.id, context.user, {
+      limit: input.limit,
+      offset: input.offset,
+      includeMarked: input.includeMarked,
+    })
+  }),
+
+  updateHistoryEntry: authed.profiles.updateHistoryEntry.handler(
+    async ({ context, input }) => {
+      try {
+        const updated = await updateHistoryEntry(context.user, input)
+        if (!updated) {
+          throw notFound("This watch history entry no longer exists.")
+        }
+        return updated
+      } catch (cause) {
+        if (cause instanceof ShownError) throw badRequest(cause.message)
+        throw cause
+      }
+    },
+  ),
+
+  deleteHistoryEntry: authed.profiles.deleteHistoryEntry.handler(
+    async ({ context, input }) => {
+      const removed = await deleteHistoryEntry(context.user.id, input.id)
+      if (!removed) {
+        throw notFound("This watch history entry no longer exists.")
+      }
+    },
+  ),
+
+  itemHistory: authed.profiles.itemHistory.handler(
+    async ({ context, input }) => {
+      const item = await itemFor(context.user, input.mediaItemId)
+      if (!item) throw notFound("This title isn't in any library.")
+      return itemHistory(context.user.id, item.id)
+    },
+  ),
+
+  exportHistory: authed.profiles.exportHistory.handler(({ context, input }) =>
+    exportWatchHistory(context.user, input.format),
+  ),
+
+  importHistory: authed.profiles.importHistory.handler(
+    async ({ context, input }) => {
+      try {
+        return await importWatchHistory(context.user, input.data, input.format)
+      } catch (cause) {
+        if (cause instanceof ShownError) throw badRequest(cause.message)
+        throw cause
+      }
+    },
+  ),
 }

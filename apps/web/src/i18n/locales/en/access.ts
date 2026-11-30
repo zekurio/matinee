@@ -64,6 +64,41 @@ export default defineMessages("access", {
   "access.requestLimit.days": "days",
   // What a group or an account allows, by part of the editor.
   "access.section.watching": "Watching",
+  "access.section.parental": "Parental controls",
+  "access.section.parentalHint":
+    "Hide titles above a content rating, without a rating, or matching custom tags.",
+  "access.parental.none": "No content restrictions",
+  "access.parental.enable": "Restrict content",
+  "access.parental.country": "Rating country",
+  "access.parental.maxRating": "Maximum rating",
+  "access.parental.anyRating": "Any rating",
+  "access.parental.blockUnratedMovies": "Hide unrated movies",
+  "access.parental.blockUnratedShows": "Hide unrated shows",
+  "access.parental.blockedTags": "Blocked tags",
+  "access.parental.blockedTagsPlaceholder": "Add a tag, comma-separated",
+  "access.parental.blockedTagsHint":
+    "Titles with any of these tags are hidden.",
+  "access.parental.allowedTags": "Allowed tags",
+  "access.parental.allowedTagsPlaceholder": "Add a tag, comma-separated",
+  "access.parental.allowedTagsHint":
+    "When set, only titles with at least one of these tags are shown.",
+  "access.parental.addTag": "Add",
+  "access.parental.removeTag": "Remove {tag}",
+  "access.parental.factRating": "Up to {rating} ({country})",
+  "access.parental.factUnratedAll": "No unrated titles",
+  "access.parental.factUnratedMovies": "No unrated movies",
+  "access.parental.factUnratedShows": "No unrated shows",
+  "access.parental.factBlockedTags": plural({
+    one: "{count} blocked tag",
+    other: "{count} blocked tags",
+  }),
+  "access.parental.factAllowedTags": plural({
+    one: "{count} allowed tag",
+    other: "{count} allowed tags",
+  }),
+  "access.parental.overrideNone": "No restrictions",
+  "access.parental.overrideCustom": "Custom",
+  "access.parental.restricted": "Restricted",
   "access.section.requests": "Requests",
   "access.section.api": "API",
   "access.section.server": "Running the server",
@@ -149,6 +184,8 @@ export default defineMessages("access", {
   "access.permission.recommendation": "Recommendations.",
   "access.permission.request":
     "The account's own requests. With autoApprove they're added without an approval.",
+  "access.permission.serverSettings":
+    "Metadata provider keys and server settings.",
   "access.permission.serverSetup": "Finishing the server's setup.",
   "access.permission.serverStats":
     "Everyone's watch time, and who is watching now.",
@@ -198,12 +235,13 @@ export default defineMessages("access", {
     "Every account is in this group. Take its libraries away to make access opt-in, then open them through other groups. Its limits then count only for accounts no group opens anything for.",
   "access.group.name": "Name",
   "access.group.namePlaceholder": "Family",
-  "access.group.providerGroup": "Provider group",
+  "access.group.providerGroup": "Provider groups",
   "access.group.providerGroupPlaceholder": "None",
   "access.group.providerGroupHint":
-    "Accounts in this provider group join at sign-in and leave when removed there.",
+    "Accounts in any of these provider groups join at sign-in and leave when removed there.",
   "access.group.providerGroupHintNoClaim":
     "No provider groups yet. Set the groups claim under Settings → Authentication.",
+  "access.group.addProviderGroup": "Add {name}",
   // How many linked accounts the provider has in a group it sent.
   "access.group.providerAccounts": plural({
     one: "{count} account",

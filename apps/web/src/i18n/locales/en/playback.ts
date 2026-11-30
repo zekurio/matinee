@@ -29,6 +29,17 @@ export default defineMessages("playback", {
     other: "{count} seconds",
   }),
 
+  // Per-segment-type skip preferences (ask, auto-skip, auto-skip except first, off).
+  "playback.segments.title": "Skip segments",
+  "playback.segments.intro": "Intro",
+  "playback.segments.recap": "Recap",
+  "playback.segments.credits": "Credits",
+  "playback.segments.preview": "Preview",
+  "playback.segments.mode.ask": "Ask",
+  "playback.segments.mode.autoSkip": "Auto-skip",
+  "playback.segments.mode.autoSkipExceptFirst": "Auto-skip except first",
+  "playback.segments.mode.off": "Off",
+
   // Whether season 0 lists with a show's seasons, which the account syncs.
   "playback.shows.title": "Shows",
   "playback.specials.title": "Show specials",

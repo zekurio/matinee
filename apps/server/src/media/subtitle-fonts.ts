@@ -37,8 +37,12 @@ const fonts = defineQueue<{ key: string; path: string }, void>({
     await rename(tmp, file)
     const prefix = `${job.key.slice(0, 36)}-`
     for (const name of await readdir(dir)) {
-      if (name.startsWith(prefix) && name !== job.key) {
-        await rm(join(dir, name), { force: true })
+      if (
+        name.startsWith(prefix) &&
+        name !== job.key &&
+        name !== `${job.key}.d`
+      ) {
+        await rm(join(dir, name), { recursive: true, force: true })
       }
     }
   },
@@ -62,4 +66,38 @@ export async function itemFonts(item: MediaItemRow) {
     at += length
   }
   return { key, fonts: result }
+}
+
+/**
+ * Materialize an item's extracted font attachments into a cached directory
+ * so FFmpeg's libass (`fontsdir=`) can load them when burning in ASS/SSA.
+ * Returns null when the file has no attached fonts.
+ */
+export async function itemFontsDir(item: MediaItemRow): Promise<string | null> {
+  const result = await itemFonts(item)
+  if (result.fonts.length === 0) return null
+  const target = join(dir, `${result.key}.d`)
+  const ready = join(target, ".ready")
+  if (await stat(ready).catch(() => null)) return target
+  const tmp = `${target}.${process.pid}.${Date.now()}.tmp`
+  await mkdir(tmp, { recursive: true })
+  try {
+    await Promise.all(
+      result.fonts.map((bytes, index) => {
+        const isOtf =
+          bytes.length >= 4 && bytes.toString("ascii", 0, 4) === "OTTO"
+        const ext = isOtf ? "otf" : "ttf"
+        return writeFile(join(tmp, `font-${index}.${ext}`), bytes)
+      }),
+    )
+    await writeFile(join(tmp, ".ready"), "1\n")
+    await rename(tmp, target).catch(async () => {
+      // Another concurrent call materialized the same directory first.
+      await rm(tmp, { recursive: true, force: true })
+    })
+  } catch (cause) {
+    await rm(tmp, { recursive: true, force: true })
+    throw cause
+  }
+  return target
 }

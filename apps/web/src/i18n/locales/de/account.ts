@@ -21,6 +21,33 @@ export default {
   "account.sharing.favorites": "Meine Favoriten zeigen",
   "account.sharing.stats": "Meine Statistiken zeigen",
 
+  "account.password.title": "Passwort",
+  "account.password.set": "Passwort festlegen",
+  "account.password.change": "Passwort ändern",
+  "account.password.none": "Kein Passwort festgelegt.",
+  "account.password.configured": "Passwort festgelegt",
+  "account.password.configuredHint":
+    "Meldet dich mit deinem Benutzernamen und Passwort an.",
+  "account.password.disabledHint":
+    "In deinem Konto gespeichert, aber Passwörter sind auf diesem Server ausgeschaltet.",
+  "account.password.remove": "Passwort entfernen",
+  "account.password.setTitle": "Passwort festlegen",
+  "account.password.setDescription":
+    "Damit kannst du dich mit deinem Benutzernamen in jedem Browser und auf jedem Gerät anmelden.",
+  "account.password.changeTitle": "Passwort ändern",
+  "account.password.changeDescription":
+    "Beim Ändern deines Passworts werden deine anderen Sitzungen abgemeldet.",
+  "account.password.current": "Aktuelles Passwort",
+  "account.password.new": "Neues Passwort",
+  "account.password.saved": "Passwort festgelegt",
+  "account.password.changed": "Passwort geändert",
+  "account.password.saveFailed": "Passwort konnte nicht gespeichert werden",
+  "account.password.removeTitle": "Passwort entfernen?",
+  "account.password.removeDescription":
+    "Du kannst dich nicht mehr mit Passwort anmelden, bis du ein neues festlegst.",
+  "account.password.removed": "Passwort entfernt",
+  "account.password.removeFailed": "Passwort konnte nicht entfernt werden",
+
   "account.passkeys.title": "Passkeys",
   "account.passkeys.empty": "Noch keine Passkeys.",
   "account.passkeys.unnamed": "Passkey",
@@ -135,6 +162,46 @@ export default {
 
   "account.device.app": "{platform}-App",
   "account.device.browser": "Browser",
+
+  "account.history.title": "Wiedergabeverlauf",
+  "account.history.description":
+    "Exportiere deinen Wiedergabeverlauf als JSON oder CSV oder importiere Einträge aus Matinee, Jellyfin oder Trakt.",
+  "account.history.export": "Exportieren",
+  "account.history.exportJson": "Als JSON exportieren",
+  "account.history.exportCsv": "Als CSV exportieren",
+  "account.history.exportSucceeded": plural({
+    one: "{count} Eintrag als {format} exportiert",
+    other: "{count} Einträge als {format} exportiert",
+  }),
+  "account.history.exportFailed":
+    "Der Wiedergabeverlauf konnte nicht exportiert werden",
+  "account.history.import": "Importieren",
+  "account.history.importTitle": "Wiedergabeverlauf importieren",
+  "account.history.importDescription":
+    "Importiere Wiedergaben aus einem Matinee-Export (JSON/CSV), Jellyfin-Nutzerdaten (JSON) oder Trakt-Verlauf (JSON). Vorhandene Einträge werden übersprungen.",
+  "account.history.formatLabel": "Format",
+  "account.history.format.auto": "Automatisch erkennen",
+  "account.history.format.matinee": "Matinee (JSON oder CSV)",
+  "account.history.format.jellyfin": "Jellyfin JSON",
+  "account.history.format.trakt": "Trakt JSON",
+  "account.history.fileLabel": "Exportdatei",
+  "account.history.chooseFile": "Datei auswählen",
+  "account.history.noFile": "Keine Datei ausgewählt",
+  "account.history.importAction": "Importieren",
+  "account.history.importSucceeded": plural({
+    one: "{count} Wiedergabe importiert",
+    other: "{count} Wiedergaben importiert",
+  }),
+  "account.history.importFailed":
+    "Der Wiedergabeverlauf konnte nicht importiert werden",
+  "account.history.result.matched": "Zugeordnete Einträge",
+  "account.history.result.imported": "Importierte Wiedergaben",
+  "account.history.result.skipped": "Bereits vorhanden",
+  "account.history.result.unmatched": "Nicht zugeordnet",
+  "account.history.result.showUnmatched": plural({
+    one: "{count} nicht zugeordneten Eintrag anzeigen",
+    other: "{count} nicht zugeordnete Einträge anzeigen",
+  }),
 
   "account.cancel": "Abbrechen",
 } satisfies TranslationOf<typeof source>

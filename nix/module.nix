@@ -177,6 +177,89 @@ in
       '';
     };
 
+    metrics.enable = mkOption {
+      type = types.bool;
+      default = false;
+      description = ''
+        Expose Prometheus metrics at `GET /metrics` without authentication.
+        When false, `/metrics` still answers requests carrying a Bearer API
+        token with `serverSettings.read` and returns 404 otherwise.
+      '';
+    };
+
+    logging = {
+      level = mkOption {
+        type = nullOr (
+          types.enum [
+            "debug"
+            "info"
+            "warn"
+            "error"
+          ]
+        );
+        default = null;
+        description = ''
+          Minimum log level written by the server. Null leaves Matinee's
+          default, info.
+        '';
+      };
+
+      format = mkOption {
+        type = nullOr (
+          types.enum [
+            "text"
+            "json"
+          ]
+        );
+        default = null;
+        description = ''
+          Log output format: human-readable lines or single-line JSON. Null
+          leaves Matinee's default, text.
+        '';
+      };
+    };
+
+    network = {
+      trustedProxies = mkOption {
+        type = nullOr (types.listOf types.str);
+        default = null;
+        example = [
+          "127.0.0.1"
+          "::1"
+        ];
+        description = ''
+          Reverse proxies in front of the server, as IP addresses or CIDR
+          ranges. Only from these does Matinee believe `X-Forwarded-For`.
+          Null leaves none. An admin can still change it in Settings → Network.
+        '';
+      };
+
+      localNetworks = mkOption {
+        type = nullOr (types.nonEmptyListOf types.str);
+        default = null;
+        example = [
+          "127.0.0.0/8"
+          "192.168.1.0/24"
+        ];
+        description = ''
+          Addresses counted as local, as IP addresses or CIDR ranges. Null
+          leaves Matinee's default private, loopback, and link-local ranges.
+          An admin can still change it in Settings → Network.
+        '';
+      };
+
+      uploadBitrate = mkOption {
+        type = nullOr (types.ints.between 1000000 100000000000);
+        default = null;
+        example = 50000000;
+        description = ''
+          Upload bandwidth in bits per second, at least 1000000 (1 Mbps),
+          split evenly between a watch party's remote members. Null leaves
+          no limit. An admin can still change it in Settings → Network.
+        '';
+      };
+    };
+
     user = mkOption {
       type = types.str;
       default = "matinee";
@@ -293,15 +376,27 @@ in
       };
     };
 
+    passwords = mkOption {
+      type = nullOr types.bool;
+      default = null;
+      example = false;
+      description = ''
+        Local username and password sign-in, sign-up, and setup. Null leaves
+        Matinee's default, on. An admin can still change it in Settings →
+        Authentication.
+      '';
+    };
+
     passkeys = mkOption {
       type = nullOr types.bool;
       default = null;
       example = false;
       description = ''
-        Passkey sign-in, sign-up, and setup. False leaves single sign-on as
-        the only way to sign in, so set up {option}`services.matinee.oidc`
-        too. Null leaves Matinee's default, on. An admin can still change it
-        in Settings → Authentication.
+        Passkey sign-in, sign-up, and setup. Null leaves Matinee's default,
+        on. Setting both this and {option}`services.matinee.passwords` to
+        false leaves single sign-on as the only way to sign in, so set up
+        {option}`services.matinee.oidc` too. An admin can still change it in
+        Settings → Authentication.
       '';
     };
 
@@ -375,9 +470,32 @@ in
         default = null;
         description = ''
           The claim listing provider groups as a string or list. Access
-          groups that follow a provider group update at every sign-in.
+          groups that follow provider groups update at every sign-in.
           Dotted paths such as realm_access.roles work. Only the provider's
           admins should be able to set this claim. Null or empty turns it off.
+        '';
+      };
+
+      adminGroups = mkOption {
+        type = nullOr (types.listOf types.str);
+        default = null;
+        example = [ "matinee-admins" ];
+        description = ''
+          Provider group names that grant the admin role on sign-in, refresh,
+          and first-run setup. Requires {option}`services.matinee.oidc.groupsClaim`.
+          Null leaves Matinee's default, none.
+        '';
+      };
+
+      allowedGroups = mkOption {
+        type = nullOr (types.listOf types.str);
+        default = null;
+        example = [ "matinee-users" ];
+        description = ''
+          Provider group names allowed to sign in or create accounts. Members
+          of {option}`services.matinee.oidc.adminGroups` are always allowed.
+          Requires {option}`services.matinee.oidc.groupsClaim`. Null allows
+          any account authenticated by the provider.
         '';
       };
 
@@ -396,10 +514,11 @@ in
         type = nullOr types.bool;
         default = null;
         description = ''
-          End all of an account's sessions when the provider refuses its
-          refresh token. Requires offline_access in the scopes and a token
-          from the provider. Off keeps sessions and the last claims. Null
-          leaves Matinee's default, off.
+          End all of an account's sessions and revoke its API tokens when the
+          provider refuses its refresh token or removes it from allowed groups.
+          Requires offline_access in the scopes and a token from the provider.
+          Off keeps sessions and the last claims. Null leaves Matinee's
+          default, off.
         '';
       };
 
@@ -409,6 +528,35 @@ in
         description = ''
           Create an account for a first sign-in that matches none. Null
           leaves Matinee's default, off.
+        '';
+      };
+
+      autoRedirect = mkOption {
+        type = nullOr types.bool;
+        default = null;
+        description = ''
+          Send visitors on /login straight to the provider unless ?local=1 is
+          present. Null leaves Matinee's default, off.
+        '';
+      };
+
+      syncProfile = mkOption {
+        type = nullOr types.bool;
+        default = null;
+        description = ''
+          Keep display names and linked provider labels in step with the
+          provider on sign-in and background refresh. Null leaves Matinee's
+          default, on.
+        '';
+      };
+
+      rpInitiatedLogout = mkOption {
+        type = nullOr types.bool;
+        default = null;
+        description = ''
+          Redirect browser sign-out to the provider's end_session_endpoint
+          when advertised by discovery metadata. Null leaves Matinee's
+          default, off.
         '';
       };
     };
@@ -523,8 +671,8 @@ in
         lib.optional (accel == "nvenc" && devices != null && devices != [ ])
           "services.matinee.accelerationDevices limits the service to ${lib.concatStringsSep ", " devices}. NVENC needs /dev/nvidia0, /dev/nvidiactl, /dev/nvidia-uvm, and /dev/nvidia-uvm-tools."
       ++
-        lib.optional (cfg.passkeys == false && cfg.oidc.issuerUrl == null)
-          "services.matinee.passkeys is false without services.matinee.oidc. Unless an admin set up single sign-on in the app, nobody can sign in, and setup can't create the admin account.";
+        lib.optional (cfg.passwords == false && cfg.passkeys == false && cfg.oidc.issuerUrl == null)
+          "services.matinee.passwords and services.matinee.passkeys are both false without services.matinee.oidc. Unless an admin set up single sign-on in the app, nobody can sign in, and setup can't create the admin account.";
 
     services.matinee.settings = mapAttrs (_: mkDefault) (
       {
@@ -532,12 +680,25 @@ in
         HOST = cfg.host;
         PORT = cfg.port;
         MATINEE_DISCOVERY_ENABLED = cfg.discovery.enable;
+        MATINEE_METRICS_ENABLED = cfg.metrics.enable;
         MATINEE_DATA_DIR = toString cfg.dataDir;
         MATINEE_TRANSCODE_DIR = toString cfg.transcodeDir;
         MATINEE_FFMPEG_PATH = lib.getExe' cfg.ffmpegPackage "ffmpeg";
         MATINEE_FFPROBE_PATH = lib.getExe' cfg.ffmpegPackage "ffprobe";
       }
       // optionalAttrs (cfg.publicUrl != null) { PUBLIC_URL = cfg.publicUrl; }
+      // optionalAttrs (cfg.logging.level != null) { MATINEE_LOG_LEVEL = cfg.logging.level; }
+      // optionalAttrs (cfg.logging.format != null) { MATINEE_LOG_FORMAT = cfg.logging.format; }
+      // optionalAttrs (cfg.network.trustedProxies != null) {
+        MATINEE_TRUSTED_PROXIES = lib.concatStringsSep "," cfg.network.trustedProxies;
+      }
+      // optionalAttrs (cfg.network.localNetworks != null) {
+        MATINEE_LOCAL_NETWORKS = lib.concatStringsSep "," cfg.network.localNetworks;
+      }
+      // optionalAttrs (cfg.network.uploadBitrate != null) {
+        MATINEE_UPLOAD_BITRATE = cfg.network.uploadBitrate;
+      }
+      // optionalAttrs (cfg.passwords != null) { MATINEE_PASSWORDS_ENABLED = cfg.passwords; }
       // optionalAttrs (cfg.passkeys != null) { MATINEE_PASSKEYS_ENABLED = cfg.passkeys; }
       // optionalAttrs (cfg.oidc.issuerUrl != null) { MATINEE_OIDC_ISSUER_URL = cfg.oidc.issuerUrl; }
       // optionalAttrs (cfg.oidc.clientId != null) { MATINEE_OIDC_CLIENT_ID = cfg.oidc.clientId; }
@@ -555,6 +716,12 @@ in
       // optionalAttrs (cfg.oidc.groupsClaim != null) {
         MATINEE_OIDC_GROUPS_CLAIM = cfg.oidc.groupsClaim;
       }
+      // optionalAttrs (cfg.oidc.adminGroups != null) {
+        MATINEE_OIDC_ADMIN_GROUPS = lib.concatStringsSep "," cfg.oidc.adminGroups;
+      }
+      // optionalAttrs (cfg.oidc.allowedGroups != null) {
+        MATINEE_OIDC_ALLOWED_GROUPS = lib.concatStringsSep "," cfg.oidc.allowedGroups;
+      }
       // optionalAttrs (cfg.oidc.policyClaim != null) {
         MATINEE_OIDC_POLICY_CLAIM = cfg.oidc.policyClaim;
       }
@@ -563,6 +730,15 @@ in
       }
       // optionalAttrs (cfg.oidc.allowSignUp != null) {
         MATINEE_OIDC_ALLOW_SIGN_UP = cfg.oidc.allowSignUp;
+      }
+      // optionalAttrs (cfg.oidc.autoRedirect != null) {
+        MATINEE_OIDC_AUTO_REDIRECT = cfg.oidc.autoRedirect;
+      }
+      // optionalAttrs (cfg.oidc.syncProfile != null) {
+        MATINEE_OIDC_SYNC_PROFILE = cfg.oidc.syncProfile;
+      }
+      // optionalAttrs (cfg.oidc.rpInitiatedLogout != null) {
+        MATINEE_OIDC_RP_INITIATED_LOGOUT = cfg.oidc.rpInitiatedLogout;
       }
       // optionalAttrs (accel != null) { MATINEE_HARDWARE_ACCELERATION = accel; }
       // optionalAttrs (cfg.transcoding.vaapiDevice != null) {

@@ -5,6 +5,7 @@ import {
   type Library,
   MANAGED_AREAS,
   type ManagedArea,
+  type ParentalPolicy,
   type RequestLimit,
 } from "@matinee/contracts"
 import { cn } from "@matinee/ui/lib/utils"
@@ -17,6 +18,7 @@ import {
   KeySquare,
   LibraryBig,
   MonitorPlay,
+  ShieldAlert,
   ShieldCheck,
 } from "lucide"
 import { Show } from "solid-js"
@@ -54,6 +56,44 @@ export function streamLimitLabel(limit: number | null): string {
   return limit === null
     ? tr("access.streams.none")
     : tr("access.streams.count", { count: limit })
+}
+
+/** Concise summary of active parental restrictions, or null when unrestricted. */
+export function parentalFactLabel(
+  parental: ParentalPolicy | null,
+): string | null {
+  if (!parental) return null
+  const parts: string[] = []
+  if (parental.maxContentRating) {
+    parts.push(
+      tr("access.parental.factRating", {
+        rating: parental.maxContentRating.rating,
+        country: parental.maxContentRating.country,
+      }),
+    )
+  }
+  if (parental.blockUnratedMovies && parental.blockUnratedShows) {
+    parts.push(tr("access.parental.factUnratedAll"))
+  } else if (parental.blockUnratedMovies) {
+    parts.push(tr("access.parental.factUnratedMovies"))
+  } else if (parental.blockUnratedShows) {
+    parts.push(tr("access.parental.factUnratedShows"))
+  }
+  if (parental.blockedTags.length > 0) {
+    parts.push(
+      tr("access.parental.factBlockedTags", {
+        count: parental.blockedTags.length,
+      }),
+    )
+  }
+  if (parental.allowedTags.length > 0) {
+    parts.push(
+      tr("access.parental.factAllowedTags", {
+        count: parental.allowedTags.length,
+      }),
+    )
+  }
+  return parts.length > 0 ? parts.join(" · ") : null
 }
 
 /** "No limit", or "5 titles every 7 days". */
@@ -202,6 +242,8 @@ export function PolicyFacts(props: {
   class?: string
 }) {
   const library = () => librariesFact(props.policy.libraries, props.libraries)
+  const parental = () =>
+    props.admin ? null : parentalFactLabel(props.policy.parental)
   const more = () => managesFact(props.policy, props.admin ?? false)
   return (
     <p
@@ -213,6 +255,9 @@ export function PolicyFacts(props: {
       <Fact icon={<Icon icon={LibraryBig} />} title={library().names}>
         {library().label}
       </Fact>
+      <Show when={parental()}>
+        {(label) => <Fact icon={<Icon icon={ShieldAlert} />}>{label()}</Fact>}
+      </Show>
       <Fact icon={<Icon icon={Gauge} />}>
         {bitrateLimitLabel(props.policy.maxBitrate)}
       </Fact>

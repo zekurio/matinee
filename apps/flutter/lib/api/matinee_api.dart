@@ -34,6 +34,10 @@ final class MatineeApi extends ContractApi {
   Future<List<MediaItem>> looseItems(String id) =>
       titles.items(id, season: const Explicit(null));
 
+  /// A title's extras (trailers, featurettes, deleted scenes, etc.).
+  Future<List<MediaItem>> extraItems(String id) =>
+      titles.items(id, extras: true);
+
   /// Follows trickplay until it is ready or unavailable.
   Stream<TrickplayStatus> trickplayUntilSettled(String id) async* {
     while (true) {

@@ -82,9 +82,26 @@ class _ImageEditorState extends ConsumerState<_ImageEditor> {
 
   /// Each slot's choice of the provider's images in every language.
   final _allLanguages = <String, bool>{};
+
+  /// Provider filter per slot (null = all configured providers).
+  final _providerFilter = <String, String?>{};
+
+  /// Resolution tier filter per slot (null = all, '720' = 720p+, '1080' = 1080p+).
+  final _resolutionFilter = <String, String?>{};
+
+  /// Whether season poster picking also shows parent series posters.
+  bool _includeParent = false;
+
   _Change? _busy;
 
   ImagesKey get _key => imagesKey(widget.target);
+
+  int? _minWidthFor(String? tier, String slot) {
+    if (tier == null) return null;
+    final wide = slot == ImageSlot.backdrop || slot == ImageSlot.still;
+    if (tier == '720') return wide ? 1280 : 720;
+    return wide ? 1920 : 1080;
+  }
 
   void _showError(String? message) {
     final l = AppLocalizations.of(context);
@@ -202,29 +219,43 @@ class _ImageEditorState extends ConsumerState<_ImageEditor> {
     final images = ref.watch(itemImagesProvider(_key));
     final current = _changed ?? images.value;
     final providerState = ref.watch(libraryMetadataProvider(title.libraryId));
+    final configuredProviders =
+        ref.watch(configuredMetadataProvidersProvider).value ??
+        const <MetadataProvider>[];
     // One without its API key has nothing to list either.
     final provider = providerState.value;
     final providerName = provider != null && provider.configured
         ? provider.name
         : null;
-    // A provider lists images only for an entry the title matched.
-    final lists = providerName != null && title.providerId != null;
+    // Configured providers can list images when the title has a provider or external id.
+    final hasIds = title.providerId != null || title.externalIds.isNotEmpty;
+    final lists = configuredProviders.isNotEmpty && hasIds;
+    final primaryMatched = providerName != null && title.providerId != null;
+    final isSeasonPoster =
+        widget.target.season != null &&
+        widget.target.episode == null &&
+        _slot == ImageSlot.poster;
     final allLanguages = _allLanguages[_slot] ?? false;
-    final remote = lists
-        ? ref.watch(
-            remoteImagesProvider((
-              target: _key,
-              slot: _slot,
-              allLanguages: allLanguages,
-            )),
-          )
-        : null;
+    final selectedProvider = _providerFilter[_slot];
+    final selectedResolution = _resolutionFilter[_slot];
+    final remoteKey = (
+      target: _key,
+      slot: _slot,
+      allLanguages: allLanguages,
+      provider: selectedProvider,
+      minWidth: _minWidthFor(selectedResolution, _slot),
+      includeParent: isSeasonPoster && _includeParent,
+    );
+    final remote = lists ? ref.watch(remoteImagesProvider(remoteKey)) : null;
     final inUse = current?.where((image) => image.slot == _slot).firstOrNull;
     final muted = KitText.sm.style(color: colors.mutedForeground);
     final languages = DisplayNames.watch(ref, DisplayNameKind.language, [
       for (final image in remote?.value ?? const <RemoteImage>[])
         ?image.language,
     ], l.localeName);
+    final hasCustomFilter =
+        selectedProvider != null || selectedResolution != null;
+    final showProviderBadge = configuredProviders.length > 1;
 
     final header = <Widget>[
       Text(
@@ -273,7 +304,18 @@ class _ImageEditorState extends ConsumerState<_ImageEditor> {
             ],
           ),
         ),
-        _actions(l, inUse, lists, providerName, allLanguages),
+        _actions(
+          l,
+          inUse,
+          lists,
+          primaryMatched,
+          providerName,
+          configuredProviders,
+          allLanguages,
+          selectedProvider,
+          selectedResolution,
+          isSeasonPoster,
+        ),
       ]);
     }
 
@@ -299,7 +341,9 @@ class _ImageEditorState extends ConsumerState<_ImageEditor> {
       choices = list;
       note = list.isEmpty
           ? _Note(
-              allLanguages
+              hasCustomFilter || providerName == null
+                  ? l.webTitleImagesEmptyFiltered
+                  : allLanguages
                   ? l.titleImagesEmpty(providerName)
                   : l.titleImagesEmptyLanguage(providerName),
             )
@@ -311,13 +355,7 @@ class _ImageEditorState extends ConsumerState<_ImageEditor> {
         child: FailureState(
           title: l.titleImagesRemoteFailed,
           error: remote.error!,
-          onRetry: () => ref.invalidate(
-            remoteImagesProvider((
-              target: _key,
-              slot: _slot,
-              allLanguages: allLanguages,
-            )),
-          ),
+          onRetry: () => ref.invalidate(remoteImagesProvider(remoteKey)),
         ),
       );
     } else {
@@ -391,6 +429,10 @@ class _ImageEditorState extends ConsumerState<_ImageEditor> {
                             toneKey: title.id,
                             inUse: image.id == inUse?.image?.id,
                             pending: _busy == _Pick(image.id),
+                            providerBadge: showProviderBadge
+                                ? _providerLabel(image.provider, l)
+                                : null,
+                            ratingBadge: _voteLabel(image, l),
                             caption: _caption(l, image, languages),
                             onPressed: _busy == null
                                 ? () => _change(_Pick(image.id))
@@ -411,14 +453,18 @@ class _ImageEditorState extends ConsumerState<_ImageEditor> {
     );
   }
 
-  /// Upload, remove, and going back to the provider's, then the switch for
-  /// every language's images.
+  /// Upload, remove, and going back to the provider's, then filters and toggles.
   Widget _actions(
     AppLocalizations l,
     ItemImage? inUse,
     bool lists,
+    bool primaryMatched,
     String? providerName,
+    List<MetadataProvider> configuredProviders,
     bool allLanguages,
+    String? selectedProvider,
+    String? selectedResolution,
+    bool isSeasonPoster,
   ) {
     final enabled = _busy == null;
     Widget busyOr(bool busy, String icon) =>
@@ -459,7 +505,7 @@ class _ImageEditorState extends ConsumerState<_ImageEditor> {
             Lucide.trash,
             l.titleImagesRemove,
           );
-    final reset = inUse?.chosen != true || !lists
+    final reset = inUse?.chosen != true || !primaryMatched
         ? null
         : button(
             ButtonLook.outline,
@@ -468,6 +514,33 @@ class _ImageEditorState extends ConsumerState<_ImageEditor> {
             Lucide.rotateCcw,
             l.titleImagesReset(providerName ?? ''),
           );
+    Widget toggleRow(String label, bool checked, VoidCallback onToggle) =>
+        PressIndication(
+          onPressed: onToggle,
+          label: label,
+          checked: checked,
+          // The row takes the tap, so it shows the track alone, and is
+          // 48 tall to hit.
+          builder: (context, state) => ExcludeSemantics(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 48),
+              child: Row(
+                spacing: 12,
+                children: [
+                  Expanded(
+                    child: Text(
+                      label,
+                      style: KitText.sm.style(
+                        color: MatineeTheme.of(context).foreground,
+                      ),
+                    ),
+                  ),
+                  SwitchTrack(checked: checked),
+                ],
+              ),
+            ),
+          ),
+        );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -486,36 +559,71 @@ class _ImageEditorState extends ConsumerState<_ImageEditor> {
           ),
           if (reset != null) ...[const SizedBox(height: 8), reset],
         ],
+        if (lists && configuredProviders.length > 1)
+          Padding(
+            padding: const EdgeInsets.only(top: 12),
+            child: Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                ChoiceChip(
+                  label: l.webTitleImagesFilterAllProviders,
+                  selected: selectedProvider == null,
+                  onPressed: () =>
+                      setState(() => _providerFilter[_slot] = null),
+                ),
+                for (final entry in configuredProviders)
+                  ChoiceChip(
+                    label: _providerLabel(entry.id, l),
+                    selected: selectedProvider == entry.id,
+                    onPressed: () =>
+                        setState(() => _providerFilter[_slot] = entry.id),
+                  ),
+              ],
+            ),
+          ),
         if (lists)
           Padding(
             padding: const EdgeInsets.only(top: 8),
-            child: PressIndication(
-              onPressed: () =>
-                  setState(() => _allLanguages[_slot] = !allLanguages),
-              label: l.titleImagesAllLanguages,
-              checked: allLanguages,
-              // The row takes the tap, so it shows the track alone, and is
-              // 48 tall to hit.
-              builder: (context, state) => ExcludeSemantics(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(minHeight: 48),
-                  child: Row(
-                    spacing: 12,
-                    children: [
-                      Expanded(
-                        child: Text(
-                          l.titleImagesAllLanguages,
-                          style: KitText.sm.style(
-                            color: MatineeTheme.of(context).foreground,
-                          ),
-                        ),
-                      ),
-                      SwitchTrack(checked: allLanguages),
-                    ],
-                  ),
+            child: Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                ChoiceChip(
+                  label: l.webTitleImagesFilterAllResolutions,
+                  selected: selectedResolution == null,
+                  onPressed: () =>
+                      setState(() => _resolutionFilter[_slot] = null),
                 ),
-              ),
+                ChoiceChip(
+                  label: l.webTitleImagesFilterHd720,
+                  selected: selectedResolution == '720',
+                  onPressed: () =>
+                      setState(() => _resolutionFilter[_slot] = '720'),
+                ),
+                ChoiceChip(
+                  label: l.webTitleImagesFilterHd1080,
+                  selected: selectedResolution == '1080',
+                  onPressed: () =>
+                      setState(() => _resolutionFilter[_slot] = '1080'),
+                ),
+              ],
             ),
+          ),
+        if (lists)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: toggleRow(
+              l.titleImagesAllLanguages,
+              allLanguages,
+              () => setState(() => _allLanguages[_slot] = !allLanguages),
+            ),
+          ),
+        if (lists && isSeasonPoster)
+          toggleRow(
+            l.webTitleImagesFilterShowSeriesPosters,
+            _includeParent,
+            () => setState(() => _includeParent = !_includeParent),
           ),
       ],
     );
@@ -538,6 +646,24 @@ class _ImageEditorState extends ConsumerState<_ImageEditor> {
           null => l.titleImagesNoText,
         },
     ];
+  }
+
+  String _providerLabel(String id, AppLocalizations l) =>
+      id == MetadataProviderId.tmdb
+      ? l.webTitleImagesProviderTmdb
+      : l.webTitleImagesProviderTvdb;
+
+  String? _voteLabel(RemoteImage image, AppLocalizations l) {
+    final average = image.voteAverage;
+    if (average == null) return null;
+    final score = average <= 10
+        ? formatRating(average, l)
+        : average.round().toString();
+    final votes = image.voteCount;
+    if (votes != null && votes > 0) {
+      return l.webTitleImagesVotes(score, votes.toString());
+    }
+    return score;
   }
 }
 
@@ -675,6 +801,8 @@ class ImageChoice extends StatelessWidget {
     required this.toneKey,
     required this.inUse,
     required this.pending,
+    this.providerBadge,
+    this.ratingBadge,
     required this.caption,
     required this.onPressed,
   });
@@ -684,6 +812,8 @@ class ImageChoice extends StatelessWidget {
   final String toneKey;
   final bool inUse;
   final bool pending;
+  final String? providerBadge;
+  final String? ratingBadge;
   final List<String> caption;
   final VoidCallback? onPressed;
 
@@ -696,6 +826,8 @@ class ImageChoice extends StatelessWidget {
       onPressed: onPressed,
       label: [
         inUse ? l.titleImagesInUse : l.titleImagesUse,
+        ?providerBadge,
+        ?ratingBadge,
         ...caption,
       ].join(', '),
       checked: inUse,
@@ -733,6 +865,61 @@ class ImageChoice extends StatelessWidget {
                             alpha: state != PressState.idle ? .08 : 0,
                           ),
                         ),
+                        if (providerBadge case final label?)
+                          PositionedDirectional(
+                            top: 6,
+                            start: 6,
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 5,
+                                vertical: 2,
+                              ),
+                              decoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(4),
+                                color: const Color(0xB3000000),
+                              ),
+                              child: Text(
+                                label,
+                                style: KitText.xs.style(
+                                  color: const Color(0xFFFFFFFF),
+                                  weight: FontWeight.w500,
+                                ),
+                              ),
+                            ),
+                          ),
+                        if (ratingBadge case final score?)
+                          PositionedDirectional(
+                            bottom: 6,
+                            start: 6,
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 5,
+                                vertical: 2,
+                              ),
+                              decoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(4),
+                                color: const Color(0xB3000000),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                spacing: 3,
+                                children: [
+                                  const KitIcon(
+                                    Lucide.star,
+                                    size: 11,
+                                    color: Color(0xFFFBBF24),
+                                  ),
+                                  Text(
+                                    score,
+                                    style: KitText.xs.style(
+                                      color: const Color(0xFFFFFFFF),
+                                      weight: FontWeight.w500,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
                         if (inUse)
                           PositionedDirectional(
                             top: 6,

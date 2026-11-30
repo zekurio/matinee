@@ -6,7 +6,7 @@ import { libraryFolder } from "@matinee/db"
 
 import { db } from "../db"
 import { log } from "../log"
-import { isIgnored, isScannedFile } from "./entries"
+import { isIgnoreFile, isIgnored, isScannedFile } from "./entries"
 import { scanLibrary } from "./scanner"
 import { addTarget, errorCode, isInside, type Targets } from "./targets"
 
@@ -81,7 +81,13 @@ function onEvent(
   event: string,
   name: string | null,
 ): void {
-  if (folder.closed || !name || isIgnored(name)) return
+  if (folder.closed || !name) return
+  if (isIgnoreFile(name)) {
+    // `.ignore` and `.nomedia` govern this folder and every subfolder below it.
+    changed(folder.libraryId, dir, true)
+    return
+  }
+  if (isIgnored(name)) return
   if (event === "change") {
     // Written to or touched. Only files the scan reads matter.
     if (isScannedFile(name)) changed(folder.libraryId, dir, false)

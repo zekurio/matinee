@@ -15,6 +15,10 @@ export default defineMessages("libraries", {
   "libraries.removed.description": "Your files are still on disk.",
   "libraries.removeFailed": "Couldn't remove {name}",
   "libraries.scanning": "Scanning…",
+  "libraries.unmatched": plural({
+    one: "{count} unmatched",
+    other: "{count} unmatched",
+  }),
   "libraries.fetchingFrom": "Fetching metadata from {provider}…",
   "libraries.fetchingFromProvider": "Fetching metadata from the provider…",
   "libraries.actions": "{name} actions",
@@ -41,6 +45,10 @@ export default defineMessages("libraries", {
   "libraries.dialog.noProvider": "None",
   "libraries.dialog.needsKey": "Needs an API key",
   "libraries.dialog.language": "Language",
+  "libraries.dialog.ratingCountry": "Age rating country",
+  "libraries.dialog.ratingCountryMatch": "Match metadata language",
+  "libraries.dialog.ratingCountryHint":
+    "Which country's age certifications to display for titles in this library.",
   "libraries.dialog.noProviderHint":
     "Titles use their folder and file names, with no artwork.",
   "libraries.dialog.folders": "Selected folders",

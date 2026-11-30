@@ -141,6 +141,9 @@ export const PERMISSIONS = [
   "request.delete",
   "request.autoApprove",
 
+  "serverSettings.read",
+  "serverSettings.update",
+
   "serverSetup.update",
 
   /** Everyone's watch time, and who is watching now. */

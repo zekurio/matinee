@@ -1,3 +1,4 @@
+import type { MediaChapter } from "@matinee/contracts"
 import { cn } from "@matinee/ui/lib/utils"
 import type { JSX } from "@solidjs/web"
 import {
@@ -7,10 +8,14 @@ import {
   SliderTrack,
 } from "@ui-sdk/solid/slider"
 import {
+  ChevronLeft,
+  ChevronRight,
   FastForward,
   Maximize,
   Minimize,
+  Moon,
   Pause,
+  PictureInPicture2,
   Play,
   Rewind,
   RotateCcw,
@@ -26,10 +31,12 @@ import {
   createEffect,
   createMemo,
   createSignal,
+  For,
   onSettled,
   Show,
 } from "solid-js"
 
+import { chapterAt, chapterTitle } from "@/components/chapters"
 import { formatClock, formatTime } from "@/components/player-format"
 import { tr } from "@/i18n"
 import { Icon } from "@/kit/icon"
@@ -158,6 +165,8 @@ function MediaSlider(props: {
   max: number
   step: number
   buffered?: number
+  /** Subtle tick markers along the track (fractions in 0..1), e.g. chapter starts. */
+  markers?: readonly number[]
   valueText: (value: number) => string
   /**
    * Shown above the pointer, like the time it would seek to. With
@@ -393,6 +402,18 @@ function MediaSlider(props: {
               width: `calc(${THUMB_PX / 2}px + (100% - ${THUMB_PX}px) * ${fraction()})`,
             }}
           />
+          <Show when={props.markers && props.markers.length > 0}>
+            <For each={props.markers ?? []}>
+              {(mark) => (
+                <span
+                  class="pointer-events-none absolute inset-y-0 w-0.5 -translate-x-1/2 bg-black/75"
+                  style={{
+                    left: `calc(${THUMB_PX / 2}px + (100% - ${THUMB_PX}px) * ${mark})`,
+                  }}
+                />
+              )}
+            </For>
+          </Show>
         </span>
         {/* The rail the thumb moves on, inset by half a thumb at each end,
             so the thumb stays over the bar and a press at an end reaches it. */}
@@ -408,17 +429,27 @@ function MediaSlider(props: {
   )
 }
 
-/** What the seek bar shows above the pointer: the thumbnail there, and the time. */
+/** What the seek bar shows above the pointer: thumbnail, chapter title, and time. */
 function SeekPreview(props: {
   time: Accessor<number>
   trickplay: TrickplayTiles | null
+  chapters: readonly MediaChapter[]
 }) {
+  const chapter = createMemo(() => {
+    const found = chapterAt(props.chapters, props.time())
+    return found ? chapterTitle(found.chapter, found.index) : null
+  })
   return (
     <Show
       when={props.trickplay}
       fallback={
-        <span class="block rounded-md bg-black/75 px-2 py-1 text-xs font-medium text-white shadow-lg ring-1 ring-white/15">
-          {formatTime(props.time())}
+        <span class="flex max-w-52 flex-col items-center gap-0.5 rounded-md bg-black/75 px-2 py-1 text-center text-xs font-medium text-white shadow-lg ring-1 ring-white/15">
+          <Show when={chapter()}>
+            {(name) => (
+              <span class="max-w-full truncate text-white/85">{name()}</span>
+            )}
+          </Show>
+          <span>{formatTime(props.time())}</span>
         </span>
       }
     >
@@ -429,6 +460,13 @@ function SeekPreview(props: {
             time={props.time()}
             class="w-40 rounded-md sm:w-60"
           />
+          <Show when={chapter()}>
+            {(name) => (
+              <span class="max-w-40 truncate text-white/85 sm:max-w-60">
+                {name()}
+              </span>
+            )}
+          </Show>
           {formatTime(props.time())}
         </span>
       )}
@@ -459,6 +497,16 @@ export function SeekBar(props: {
   const scrubbing = usePlayerStore((state) => state.scrub !== null)
   const duration = usePlayerStore((state) => state.duration)
   const buffered = usePlayerStore((state) => state.buffered)
+  const chapters = usePlayerStore((state) => state.plan.chapters)
+  const markers = createMemo(() => {
+    const total = duration()
+    if (total <= 0) return []
+    return chapters()
+      .filter(
+        (chapter) => chapter.startSeconds > 0 && chapter.startSeconds < total,
+      )
+      .map((chapter) => chapter.startSeconds / total)
+  })
   const timeText = (value: number) =>
     tr("player.seekValue", {
       time: formatTime(value),
@@ -473,9 +521,14 @@ export function SeekBar(props: {
         max={duration()}
         step={1}
         buffered={buffered()}
+        markers={markers()}
         valueText={timeText}
         renderPreview={(value) => (
-          <SeekPreview time={value} trickplay={props.trickplay} />
+          <SeekPreview
+            time={value}
+            trickplay={props.trickplay}
+            chapters={chapters()}
+          />
         )}
         // Touch has no hover, so a drag shows where it's headed.
         previewAtThumb={scrubbing()}
@@ -494,6 +547,85 @@ export function SeekBar(props: {
         }
       />
     </div>
+  )
+}
+
+/** Current chapter title and previous/next chapter skip buttons in the control bar. */
+export function CurrentChapter(props: {
+  onPrevious: () => void
+  onNext: () => void
+  onOpenMenu: () => void
+}) {
+  const chapters = usePlayerStore((state) => state.plan.chapters)
+  const shown = usePlayerStore(selectShown)
+  const active = createMemo(() => chapterAt(chapters(), shown()))
+  return (
+    <Show when={chapters().length > 0}>
+      <div class="ml-2 hidden min-w-0 items-center gap-0.5 md:flex">
+        <ControlButton
+          label={tr("player.chapters.previous")}
+          onClick={props.onPrevious}
+          class="size-7 [&_svg]:size-4"
+        >
+          <Icon icon={ChevronLeft} />
+        </ControlButton>
+        <Show when={active()}>
+          {(current) => (
+            <button
+              type="button"
+              onClick={() => props.onOpenMenu()}
+              class="max-w-44 truncate rounded px-1.5 py-0.5 text-sm font-medium text-white/85 transition-colors outline-none hover:bg-white/10 hover:text-white focus-visible:ring-2 focus-visible:ring-white lg:max-w-64"
+            >
+              {chapterTitle(current().chapter, current().index)}
+            </button>
+          )}
+        </Show>
+        <ControlButton
+          label={tr("player.chapters.next")}
+          onClick={props.onNext}
+          class="size-7 [&_svg]:size-4"
+        >
+          <Icon icon={ChevronRight} />
+        </ControlButton>
+      </div>
+    </Show>
+  )
+}
+
+/** Subtle remaining-time pill shown when a sleep timer is active. */
+export function SleepTimerBadge(props: { class?: string }) {
+  const timer = usePlayerStore((state) => state.sleepTimer)
+  const [now, setNow] = createSignal(Date.now())
+  createEffect(
+    () => timer().mode === "minutes",
+    (counting) => {
+      if (!counting) return
+      setNow(Date.now())
+      const id = window.setInterval(() => setNow(Date.now()), 15_000)
+      return () => window.clearInterval(id)
+    },
+  )
+  const text = createMemo(() => {
+    const current = timer()
+    if (current.mode === "off") return null
+    if (current.mode === "end") return tr("player.sleepTimer.endOfVideo")
+    const remaining = Math.max(1, Math.ceil((current.endsAt - now()) / 60_000))
+    return tr("player.sleepTimer.remaining", { minutes: remaining })
+  })
+  return (
+    <Show when={text()}>
+      {(label) => (
+        <span
+          class={cn(
+            "inline-flex items-center gap-1 rounded-full bg-white/15 px-2 py-0.5 text-xs font-medium text-white/90",
+            props.class,
+          )}
+        >
+          <Icon icon={Moon} class="size-3.5" />
+          {label()}
+        </span>
+      )}
+    </Show>
   )
 }
 
@@ -765,6 +897,47 @@ export function VolumeControl(props: {
         />
       </div>
     </div>
+  )
+}
+
+export function PictureInPictureButton(props: {
+  video: () => HTMLVideoElement | undefined
+}) {
+  const supported = () => Boolean(document.pictureInPictureEnabled)
+  const [active, setActive] = createSignal(
+    document.pictureInPictureElement !== null,
+  )
+  onSettled(() => {
+    const el = props.video()
+    if (!el || !supported()) return
+    const enter = () => setActive(true)
+    const leave = () => setActive(false)
+    el.addEventListener("enterpictureinpicture", enter)
+    el.addEventListener("leavepictureinpicture", leave)
+    return () => {
+      el.removeEventListener("enterpictureinpicture", enter)
+      el.removeEventListener("leavepictureinpicture", leave)
+    }
+  })
+  const toggle = () => {
+    const el = props.video()
+    if (!el || !supported()) return
+    if (document.pictureInPictureElement) {
+      void document.exitPictureInPicture().catch(() => {})
+    } else if (!el.disablePictureInPicture) {
+      void el.requestPictureInPicture().catch(() => {})
+    }
+  }
+  return (
+    <Show when={supported()}>
+      <ControlButton
+        label={active() ? tr("player.exitPip") : tr("player.pip")}
+        onClick={toggle}
+        class={active() ? "text-primary hover:text-primary" : undefined}
+      >
+        <Icon icon={PictureInPicture2} />
+      </ControlButton>
+    </Show>
   )
 }
 

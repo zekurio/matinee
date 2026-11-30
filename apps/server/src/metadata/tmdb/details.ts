@@ -1,6 +1,8 @@
+import type { EpisodeOrder } from "@matinee/contracts"
 import type { ExternalIds } from "@matinee/db"
 
 import { languageTag } from "../../media/language"
+import { cleanContentRatings, pickContentRating } from "../ratings"
 import { showStatus } from "../status"
 import { isYouTubeId, rankTrailers } from "../trailers"
 import {
@@ -15,6 +17,8 @@ import {
 import { image, request } from "./client"
 import { billed, credit, movieCrew, showCast, showCrew } from "./credits"
 import type {
+  EpisodeGroupDetail,
+  EpisodeGroupList,
   Image,
   Keyword,
   Movie,
@@ -127,10 +131,12 @@ export async function movieDetails(id: string, language: string) {
     include_image_language: `${lang},en,null`,
     include_video_language: `${lang},en,null`,
   })
-  const releases =
-    movie.release_dates?.results.find((r) => r.iso_3166_1 === region) ??
-    movie.release_dates?.results.find((r) => r.iso_3166_1 === "US")
-  const certification = releases?.release_dates.find((r) => r.certification)
+  const rawRatings: Record<string, string> = {}
+  for (const entry of movie.release_dates?.results ?? []) {
+    const cert = entry.release_dates.find((r) => r.certification.trim())
+    if (cert?.certification) rawRatings[entry.iso_3166_1] = cert.certification
+  }
+  const contentRatings = cleanContentRatings(rawRatings)
   const externalIds: ExternalIds = { tmdb: String(movie.id) }
   if (movie.imdb_id) externalIds.imdb = movie.imdb_id
   return {
@@ -146,7 +152,8 @@ export async function movieDetails(id: string, language: string) {
     genreIds: ids(movie.genres),
     keywordIds: ids(movie.keywords?.keywords),
     rating: rating(movie.vote_average, movie.vote_count),
-    contentRating: text(certification?.certification),
+    contentRating: pickContentRating(contentRatings, region),
+    contentRatings,
     releaseDate: isoDate(movie.release_date),
     // Jellyfin keeps a status only for shows.
     status: null,
@@ -158,6 +165,17 @@ export async function movieDetails(id: string, language: string) {
       logo: pickLogo(movie.images?.logos, lang),
     },
     studios: uniqueNames(movie.production_companies?.map((c) => c.name) ?? []),
+    tmdbCollection: movie.belongs_to_collection
+      ? {
+          id: movie.belongs_to_collection.id,
+          name: movie.belongs_to_collection.name,
+          poster: image(movie.belongs_to_collection.poster_path, "w780"),
+          backdrop: image(
+            movie.belongs_to_collection.backdrop_path,
+            "original",
+          ),
+        }
+      : null,
     credits: [
       ...billed(movie.credits?.cast)
         .map((member) => credit(member, "actor", member.character))
@@ -224,7 +242,92 @@ async function showSeasons(path: string, language: string, show: Show) {
   return { seasons, episodes }
 }
 
-export async function showDetails(id: string, language: string) {
+/** Renumber non-special episodes sequentially into season 1 for absolute order. */
+export function toAbsoluteEpisodeDetails(
+  episodes: readonly EpisodeDetails[],
+): EpisodeDetails[] {
+  const specials = episodes.filter((ep) => ep.season === 0)
+  const regular = episodes
+    .filter((ep) => ep.season > 0)
+    .toSorted((a, b) => a.season - b.season || a.episode - b.episode)
+    .map((ep, index) => ({ ...ep, season: 1, episode: index + 1 }))
+  return [...specials, ...regular]
+}
+
+/** Fetch an alternate TMDB episode group (`dvd` = 3, `absolute` = 2) if available. */
+async function alternateGroupSeasons(
+  path: string,
+  language: string,
+  order: "dvd" | "absolute",
+  aired: { seasons: SeasonDetails[]; episodes: EpisodeDetails[] },
+): Promise<{ seasons: SeasonDetails[]; episodes: EpisodeDetails[] } | null> {
+  const wantedType = order === "absolute" ? 2 : 3
+  try {
+    const groups = await request<EpisodeGroupList>(`${path}/episode_groups`, {})
+    const match = groups.results?.find((entry) => entry.type === wantedType)
+    if (!match) return null
+    const detail = await request<EpisodeGroupDetail>(
+      `/tv/episode_group/${encodeURIComponent(match.id)}`,
+      { language },
+    )
+    const parts = (detail.groups ?? []).toSorted((a, b) => a.order - b.order)
+    if (parts.length === 0) return null
+
+    const airedSeasonByNumber = new Map(
+      aired.seasons.map((season) => [season.number, season]),
+    )
+    const seasons: SeasonDetails[] = []
+    const episodes: EpisodeDetails[] = []
+    let absoluteIndex = 1
+
+    for (const part of parts) {
+      const seasonNumber = order === "absolute" ? 1 : part.order
+      if (!seasons.some((s) => s.number === seasonNumber)) {
+        const baseSeason = airedSeasonByNumber.get(seasonNumber)
+        seasons.push({
+          number: seasonNumber,
+          overview: baseSeason?.overview ?? null,
+          poster: baseSeason?.poster ?? null,
+          rating: baseSeason?.rating ?? null,
+        })
+      }
+      const ordered = (part.episodes ?? []).toSorted(
+        (a, b) => (a.order ?? a.episode_number) - (b.order ?? b.episode_number),
+      )
+      ordered.forEach((ep, index) => {
+        const epNumber = order === "absolute" ? absoluteIndex++ : index + 1
+        episodes.push({
+          season: seasonNumber,
+          episode: epNumber,
+          name: text(ep.name),
+          overview: text(ep.overview),
+          airDate: isoDate(ep.air_date),
+          runtimeMinutes: ep.runtime || null,
+          rating: rating(ep.vote_average, ep.vote_count),
+          still: image(ep.still_path, "original"),
+        })
+      })
+    }
+
+    // Preserve season 0 specials from aired order when the group omits them.
+    if (!seasons.some((s) => s.number === 0)) {
+      const specialsSeason = airedSeasonByNumber.get(0)
+      if (specialsSeason) seasons.unshift(specialsSeason)
+      const specialsEpisodes = aired.episodes.filter((ep) => ep.season === 0)
+      if (specialsEpisodes.length > 0) episodes.unshift(...specialsEpisodes)
+    }
+
+    return episodes.length > 0 ? { seasons, episodes } : null
+  } catch {
+    return null
+  }
+}
+
+export async function showDetails(
+  id: string,
+  language: string,
+  episodeOrder?: EpisodeOrder | null,
+) {
   const { lang, region } = languageParts(language)
   const path = `/tv/${encodeURIComponent(id)}`
   const show = await request<Show>(path, {
@@ -234,11 +337,29 @@ export async function showDetails(id: string, language: string) {
     include_image_language: `${lang},en,null`,
     include_video_language: `${lang},en,null`,
   })
-  const { seasons, episodes } = await showSeasons(path, language, show)
+  const aired = await showSeasons(path, language, show)
+  let { seasons, episodes } = aired
+  if (episodeOrder === "dvd" || episodeOrder === "absolute") {
+    const alternate = await alternateGroupSeasons(
+      path,
+      language,
+      episodeOrder,
+      aired,
+    )
+    if (alternate) {
+      seasons = alternate.seasons
+      episodes = alternate.episodes
+    } else if (episodeOrder === "absolute") {
+      episodes = toAbsoluteEpisodeDetails(aired.episodes)
+      seasons = aired.seasons.filter((s) => s.number === 0 || s.number === 1)
+    }
+  }
 
-  const ageRating =
-    show.content_ratings?.results.find((r) => r.iso_3166_1 === region) ??
-    show.content_ratings?.results.find((r) => r.iso_3166_1 === "US")
+  const rawRatings: Record<string, string> = {}
+  for (const entry of show.content_ratings?.results ?? []) {
+    if (entry.rating.trim()) rawRatings[entry.iso_3166_1] = entry.rating
+  }
+  const contentRatings = cleanContentRatings(rawRatings)
   const externalIds: ExternalIds = { tmdb: String(show.id) }
   if (show.external_ids?.imdb_id) externalIds.imdb = show.external_ids.imdb_id
   if (show.external_ids?.tvdb_id) {
@@ -257,7 +378,8 @@ export async function showDetails(id: string, language: string) {
     genreIds: ids(show.genres),
     keywordIds: ids(show.keywords?.results),
     rating: rating(show.vote_average, show.vote_count),
-    contentRating: text(ageRating?.rating),
+    contentRating: pickContentRating(contentRatings, region),
+    contentRatings,
     releaseDate: isoDate(show.first_air_date),
     status: showStatus(show.status),
     runtimeMinutes: show.episode_run_time?.[0] || null,

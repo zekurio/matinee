@@ -5,12 +5,12 @@ import type {
   LibraryTotals,
   QualityStat,
   StatsInput,
-  StatsRange,
   StatsUnit,
 } from "@matinee/contracts"
-import { library, mediaItem, title } from "@matinee/db"
+import { library, mediaItem, title, watchProgress } from "@matinee/db"
 import { and, asc, count, desc, eq, type SQL, sql } from "drizzle-orm"
 
+import type { Viewer } from "../access/viewer"
 import {
   type Seer,
   visibleItems,
@@ -18,13 +18,20 @@ import {
   visibleTitles,
 } from "../access/visible"
 import { db } from "../db"
+import { isMainFile, notSpecial } from "../media/items"
 import {
   audioCodecRows,
   dynamicRangeRows,
   resolutionRows,
   videoCodecRows,
 } from "./names"
-import { knownZone, planBuckets, sinceStart, todayIn } from "./range"
+import {
+  type DateWindow,
+  knownZone,
+  planBuckets,
+  timeWindow,
+  todayIn,
+} from "./range"
 import { growthScale } from "./scale"
 import { fileDuration } from "./sql"
 
@@ -102,52 +109,122 @@ async function libraryTotals(viewer: Seer): Promise<LibraryTotals> {
   }
 }
 
+/**
+ * Count visible titles the viewer has finished watching, matching `viewerStates`
+ * in `media/items.ts`: every feature or episode (skipping extras and hidden
+ * specials when main files exist) has at least one completed version.
+ */
+async function watchedTitlesCount(viewer: Viewer): Promise<number> {
+  const finished = sql`coalesce(${watchProgress.completed}, false)`
+  const hidesSpecials = !viewer.showSpecials
+  const watchedAs = sql`case
+    when not ${isMainFile} then ${mediaItem.id}::text
+    when ${title.kind} = 'movie' then ''
+    when ${mediaItem.episodeNumber} is not null
+      then ${mediaItem.seasonNumber} || 'x' || ${mediaItem.episodeNumber}
+    else ${mediaItem.id}::text
+  end`
+
+  const parts = db
+    .select({
+      titleId: sql<string>`${mediaItem.titleId}`.as("title_id"),
+      main: sql<boolean>`${isMainFile}`.as("main"),
+      notSpecial: sql<boolean>`${notSpecial}`.as("not_special"),
+      done: sql<boolean>`bool_or(${finished})`.as("done"),
+    })
+    .from(mediaItem)
+    .innerJoin(title, eq(title.id, mediaItem.titleId))
+    .leftJoin(
+      watchProgress,
+      and(
+        eq(watchProgress.mediaItemId, mediaItem.id),
+        eq(watchProgress.userId, viewer.id),
+      ),
+    )
+    .where(and(visibleItems(viewer), visibleTitles(viewer)))
+    .groupBy(mediaItem.titleId, isMainFile, notSpecial, watchedAs)
+    .as("watched_parts")
+
+  const perTitle = db
+    .select({
+      watched: sql<boolean>`coalesce(
+        bool_and(${parts.done}) filter (where ${parts.main} and (${!hidesSpecials} or ${parts.notSpecial})),
+        bool_and(${parts.done}) filter (where ${parts.main}),
+        bool_and(${parts.done}))`.as("watched"),
+    })
+    .from(parts)
+    .groupBy(parts.titleId)
+    .as("per_title")
+
+  const [row] = await db
+    .select({
+      watched: sql<number>`count(*) filter (where ${perTitle.watched})`.mapWith(
+        Number,
+      ),
+    })
+    .from(perTitle)
+  return row?.watched ?? 0
+}
+
+/** Percentage (0–100, rounded to 1 decimal) of visible titles watched. */
+export function watchedPercentage(watched: number, total: number): number {
+  if (total <= 0 || watched <= 0) return 0
+  return Math.min(100, Math.round((watched / total) * 1000) / 10)
+}
+
 /** Files that arrived per bucket, with the running total. */
 async function growthOf(
   viewer: Seer,
-  range: StatsRange,
+  window: DateWindow,
   zone: string,
 ): Promise<{ unit: StatsUnit; buckets: LibraryGrowthBucket[] }> {
   const local = sql`(${arrived} at time zone ${zone})`
-  const since = sinceStart(arrived, range, zone)
-  const before = since ? sql`not (${since})` : sql`false`
+  const bounds = timeWindow(arrived, window, zone)
   const [span] = await db
     .select({
       first: sql<string>`to_char(coalesce(min(${local}), now() at time zone ${zone}), 'YYYY-MM-DD')`,
       today: todayIn(zone),
-      // The running total starts from the files older than the range.
-      files: sql<number>`count(*) filter (where ${before})`.mapWith(Number),
-      sizeBytes:
-        sql<number>`coalesce(sum(${mediaItem.sizeBytes}) filter (where ${before}), 0)`.mapWith(
-          Number,
-        ),
     })
     .from(mediaItem)
     .where(visibleItems(viewer))
   const today = span?.today ?? new Date().toISOString().slice(0, 10)
-  const { unit, starts } = planBuckets(range, today, span?.first ?? today)
+  const { unit, starts } = planBuckets(window, today, span?.first ?? today)
+  const firstBucketStart = starts[0] ?? today
+  const before = sql`${arrived} < ((${firstBucketStart}::date)::timestamp at time zone ${zone})`
 
-  const rows = await db
-    .select({
-      start: sql<string>`to_char(date_trunc(${unit}, ${local}), 'YYYY-MM-DD')`,
-      files: count(),
-      movies:
-        sql<number>`count(*) filter (where ${title.kind} = 'movie')`.mapWith(
-          Number,
-        ),
-      episodes:
-        sql<number>`count(*) filter (where ${title.kind} = 'show')`.mapWith(
-          Number,
-        ),
-      sizeBytes: sizeSum(),
-    })
-    .from(mediaItem)
-    .leftJoin(title, eq(title.id, mediaItem.titleId))
-    .where(and(visibleItems(viewer), since))
-    .groupBy(sql`1`)
+  const [[initial], rows] = await Promise.all([
+    db
+      .select({
+        files: sql<number>`count(*) filter (where ${before})`.mapWith(Number),
+        sizeBytes:
+          sql<number>`coalesce(sum(${mediaItem.sizeBytes}) filter (where ${before}), 0)`.mapWith(
+            Number,
+          ),
+      })
+      .from(mediaItem)
+      .where(visibleItems(viewer)),
+    db
+      .select({
+        start: sql<string>`to_char(date_trunc(${unit}, ${local}), 'YYYY-MM-DD')`,
+        files: count(),
+        movies:
+          sql<number>`count(*) filter (where ${title.kind} = 'movie')`.mapWith(
+            Number,
+          ),
+        episodes:
+          sql<number>`count(*) filter (where ${title.kind} = 'show')`.mapWith(
+            Number,
+          ),
+        sizeBytes: sizeSum(),
+      })
+      .from(mediaItem)
+      .leftJoin(title, eq(title.id, mediaItem.titleId))
+      .where(and(visibleItems(viewer), bounds))
+      .groupBy(sql`1`),
+  ])
   const byStart = new Map(rows.map((row) => [row.start, row]))
-  let totalFiles = span?.files ?? 0
-  let totalSizeBytes = span?.sizeBytes ?? 0
+  let totalFiles = initial?.files ?? 0
+  let totalSizeBytes = initial?.sizeBytes ?? 0
   const buckets = starts.map((start) => {
     const row = byStart.get(start)
     totalFiles += row?.files ?? 0
@@ -202,20 +279,29 @@ async function librariesOf(viewer: Seer): Promise<LibraryShare[]> {
 
 /** What the libraries hold, how they grew over the range, and in what quality. */
 export async function libraryStats(
-  viewer: Seer,
+  viewer: Viewer,
   input: StatsInput,
 ): Promise<LibraryStats> {
   const zone = await knownZone(input.timeZone)
-  const [totals, growth, resolutions, videoCodecs, dynamic, audio, libraries] =
-    await Promise.all([
-      libraryTotals(viewer),
-      growthOf(viewer, input.range, zone),
-      qualityBy(viewer, resolution),
-      qualityBy(viewer, videoCodec),
-      qualityBy(viewer, dynamicRange),
-      qualityBy(viewer, audioCodec),
-      librariesOf(viewer),
-    ])
+  const [
+    totals,
+    watchedTitles,
+    growth,
+    resolutions,
+    videoCodecs,
+    dynamic,
+    audio,
+    libraries,
+  ] = await Promise.all([
+    libraryTotals(viewer),
+    watchedTitlesCount(viewer),
+    growthOf(viewer, input, zone),
+    qualityBy(viewer, resolution),
+    qualityBy(viewer, videoCodec),
+    qualityBy(viewer, dynamicRange),
+    qualityBy(viewer, audioCodec),
+    librariesOf(viewer),
+  ])
   const arrived = growth.buckets.reduce(
     (sum, bucket) => ({
       movies: sum.movies + bucket.movies,
@@ -224,6 +310,7 @@ export async function libraryStats(
     }),
     { movies: 0, episodes: 0, sizeBytes: 0 },
   )
+  const totalTitles = totals.movies + totals.shows
   return {
     range: input.range,
     unit: growth.unit,
@@ -236,5 +323,7 @@ export async function libraryStats(
     dynamicRange: dynamicRangeRows(dynamic),
     audioCodecs: audioCodecRows(audio),
     libraries,
+    watchedTitles,
+    watchedPercent: watchedPercentage(watchedTitles, totalTitles),
   }
 }

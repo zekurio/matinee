@@ -60,6 +60,12 @@ export type ShowResult = {
 
 export type Movie = MovieResult & {
   tagline?: string
+  belongs_to_collection?: {
+    id: number
+    name: string
+    poster_path?: string | null
+    backdrop_path?: string | null
+  } | null
   genres?: Named[]
   vote_average?: number
   vote_count?: number
@@ -122,6 +128,27 @@ export type Show = ShowResult & {
   external_ids?: { imdb_id?: string | null; tvdb_id?: number | null }
   /** With `append_to_response=keywords`. Shows name the list `results`. */
   keywords?: { results?: Keyword[] }
+}
+
+export type EpisodeGroupSummary = {
+  id: string
+  name: string
+  /** TMDB types: 1 = Original air date, 2 = Absolute, 3 = DVD. */
+  type: number
+}
+
+export type EpisodeGroupList = {
+  results?: EpisodeGroupSummary[]
+}
+
+export type EpisodeGroupDetail = {
+  id: string
+  type: number
+  groups?: {
+    order: number
+    name?: string
+    episodes?: (Episode & { order?: number })[]
+  }[]
 }
 
 export type Found = {

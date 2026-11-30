@@ -112,7 +112,7 @@ export const downloads = {
         // ACCESS: The segments are keyed by the visible file above.
         const offered = await playerSegments(
           { ...row, probe },
-          show,
+          parent ?? null,
           at >= 0 && at + 1 < order.length,
         )
         results.push({

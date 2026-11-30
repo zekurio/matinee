@@ -12,7 +12,7 @@ import type { t } from "@matinee/contracts/schema"
 import { ORPCError } from "@orpc/server"
 
 import type { Viewer } from "../access/viewer"
-import { env } from "../env"
+import { hasTmdbApiKey } from "../metadata/settings"
 import type { DiscoverQuery } from "../metadata/tmdb/browse"
 import { recommendedPage } from "../recommendations/browse"
 import { destinations, lookupLanguage } from "../requests/destinations"
@@ -92,7 +92,7 @@ function bounds(kind: Kind) {
  * library of the kind the viewer can ask into.
  */
 export async function setting(viewer: Viewer, kind: Kind) {
-  if (!env.MATINEE_TMDB_API_KEY) return null
+  if (!(await hasTmdbApiKey())) return null
   const candidates = await destinations(viewer, kind)
   if (!candidates.length) return null
   const language = lookupLanguage(candidates)

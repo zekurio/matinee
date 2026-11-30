@@ -47,8 +47,13 @@ final class DownloadMeta {
     try {
       final fields = jsonDecode(text);
       if (fields is! Map<String, Object?>) return null;
+      final rawItem = fields['item'];
+      final itemJson =
+          rawItem is Map<String, Object?> && !rawItem.containsKey('role')
+          ? {...rawItem, 'role': MediaItemRole.main}
+          : rawItem;
       return DownloadMeta(
-        item: MediaItem.fromJson(fields['item']),
+        item: MediaItem.fromJson(itemJson),
         audio: _list(fields['audio'], AudioTrack.fromJson),
         subtitles: _list(fields['subtitles'], SubtitleTrack.fromJson),
         offline: switch (fields['offline']) {

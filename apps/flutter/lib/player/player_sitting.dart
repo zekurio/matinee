@@ -9,6 +9,7 @@ import 'web_vtt.dart';
 /// ([PlaybackStart.notice]), which goes with it.
 enum PlayerNotice {
   server,
+  adminMessage,
   switchFailed,
   burnInFailed,
   qualityFailed,
@@ -113,6 +114,9 @@ abstract interface class PlayerSitting implements Listenable {
   /// either in its plan or with the download.
   MediaSegment? get segment;
 
+  /// The file's chapters, sorted by start time, or empty when none exist.
+  List<MediaChapter> get chapters;
+
   Trickplay? get trickplay;
 
   /// Where artwork [id] comes from for the system's media controls, or
@@ -133,6 +137,9 @@ abstract interface class PlayerSitting implements Listenable {
 mixin NoServerExtras on ChangeNotifier implements PlayerSitting {
   @override
   MediaSegment? get segment => null;
+
+  @override
+  List<MediaChapter> get chapters => const [];
 
   @override
   Trickplay? get trickplay => null;

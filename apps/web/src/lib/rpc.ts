@@ -3,6 +3,7 @@ import {
   createMatineeLastCall,
   ORPCError,
 } from "@matinee/client"
+import { t } from "@matinee/contracts/schema"
 import { createTanstackQueryUtils } from "@orpc/tanstack-query"
 import {
   type FetchStatus,
@@ -124,6 +125,38 @@ export const queryClient = new QueryClient({
 /** What oRPC says for input that fails its schema, before the server's own words. */
 const ORPC_VALIDATION_MESSAGE = "Input validation failed"
 
+const WebAuthnCodeError = t.object({ code: t.string() })
+
+function webAuthnMessage(error: Error): string | null {
+  if (error.name === "NotAllowedError") return tr("common.error.passkeyClosed")
+  if (error.name === "InvalidStateError") {
+    return tr("common.error.passkeyExists")
+  }
+  if (error.name === "SecurityError") return tr("common.error.passkeySecurity")
+  if (error.name !== "WebAuthnError") return null
+  const code = WebAuthnCodeError.safeParse(error).data?.code
+  switch (code) {
+    case "ERROR_CEREMONY_ABORTED":
+      return tr("common.error.passkeyClosed")
+    case "ERROR_AUTHENTICATOR_PREVIOUSLY_REGISTERED":
+      return tr("common.error.passkeyExists")
+    case "ERROR_INVALID_DOMAIN":
+    case "ERROR_INVALID_RP_ID":
+      return tr("common.error.passkeySecurity")
+    case "ERROR_AUTHENTICATOR_MISSING_DISCOVERABLE_CREDENTIAL_SUPPORT":
+    case "ERROR_AUTHENTICATOR_MISSING_USER_VERIFICATION_SUPPORT":
+      return tr("common.error.passkeyUnsupported")
+    case "ERROR_PASSTHROUGH_SEE_CAUSE_PROPERTY":
+      if (error.cause instanceof Error) {
+        const inner = webAuthnMessage(error.cause)
+        if (inner) return inner
+      }
+      return tr("common.error.passkeyWebAuthn")
+    default:
+      return tr("common.error.passkeyWebAuthn")
+  }
+}
+
 /** A message to show the user for a failed call. */
 export function errorMessage(cause: unknown): string {
   if (cause instanceof ORPCError) {
@@ -136,11 +169,9 @@ export function errorMessage(cause: unknown): string {
     }
     return translateKnown(cause.message)
   }
-  if (cause instanceof Error && cause.name === "NotAllowedError") {
-    return tr("common.error.passkeyClosed")
-  }
-  if (cause instanceof Error && cause.name === "InvalidStateError") {
-    return tr("common.error.passkeyExists")
+  if (cause instanceof Error) {
+    const passkey = webAuthnMessage(cause)
+    if (passkey) return passkey
   }
   if (cause instanceof ShownError) return cause.message
   // Only text the catalog knows is shown. Other errors (a failed fetch, a

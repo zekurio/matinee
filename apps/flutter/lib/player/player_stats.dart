@@ -325,10 +325,18 @@ List<List<StatsRow>> playbackStatsRows(
       (
         label: l.playerStatsAudioOutput,
         value: switch (plan.convertedAudio) {
-          final codec? =>
-            track.channels == 1
-                ? codec.toUpperCase()
-                : l.playerStatsStereo(codec.toUpperCase()),
+          final codec? => switch ((
+            plan.notice?.audio?.stereo,
+            track.channels,
+          )) {
+            (true, _) => l.playerStatsStereo(codec.toUpperCase()),
+            (false, final ch?) when ch > 2 => l.playerStatsSurround(
+              codec.toUpperCase(),
+            ),
+            (false, _) => codec.toUpperCase(),
+            (null, 1) => codec.toUpperCase(),
+            (null, _) => l.playerStatsStereo(codec.toUpperCase()),
+          },
           null => l.playerStatsUnchanged,
         },
       ),

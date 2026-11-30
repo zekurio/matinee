@@ -1,5 +1,6 @@
 import type {
   CreditKind,
+  EpisodeOrder,
   ImageSlot,
   MetadataProviderId,
   TitleStatus,
@@ -17,6 +18,8 @@ export type Lookup = {
   kind: MatchKind
   /** `en`, `de-DE`, and so on. Providers map it to their own codes. */
   language: string
+  /** Episode numbering order for shows (`aired`, `dvd`, `absolute`). Null/omitted uses `aired`. */
+  episodeOrder?: EpisodeOrder | null
 }
 
 export type SearchQuery = Lookup & { name: string; year: number | null }
@@ -89,6 +92,8 @@ export type TitleDetails = {
   keywordIds?: number[]
   rating: number | null
   contentRating: string | null
+  /** Age certifications by ISO 3166-1 alpha-2 country code (e.g. `{ DE: "16", US: "TV-MA" }`). */
+  contentRatings: Record<string, string>
   releaseDate: string | null
   /** Null for movies, as in Jellyfin. */
   status: TitleStatus | null
@@ -96,6 +101,13 @@ export type TitleDetails = {
   externalIds: ExternalIds
   images: ImageUrls
   studios: string[]
+  /** TMDB film collection metadata when a movie belongs to a series. */
+  tmdbCollection?: {
+    id: number
+    name: string
+    poster: string | null
+    backdrop: string | null
+  } | null
   /** Cast in billing order, then crew. */
   credits: CreditDetails[]
   /** Best first, as `rankTrailers` orders them. */
@@ -127,6 +139,10 @@ export type ImageCandidate = {
   score: number
   /** How many rated it, to break ties in `score`. */
   votes: number
+  /** Community vote average or provider score to display, if present. */
+  voteAverage?: number | null
+  /** Community vote count to display, if present. */
+  voteCount?: number | null
 }
 
 /**

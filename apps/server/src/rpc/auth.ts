@@ -14,16 +14,19 @@ import {
   startDeviceSignIn,
 } from "../auth/devices"
 import { consumeInvite, findInvite, INVITE_GONE } from "../auth/invites"
+import { assertAllowedGroups } from "../auth/oidc"
 import {
   createOidcUser,
   linkOidcAccount,
   noLinkedAccount,
   OidcError,
 } from "../auth/oidc-accounts"
+import { oidcLogoutUrl } from "../auth/oidc-client"
 import { readPendingLink, takePendingLink } from "../auth/oidc-pending"
 import { activeOidc } from "../auth/oidc-settings"
 import { passkeysEnabled, passkeySignUpOpen } from "../auth/passkey-settings"
 import {
+  beginRecoveryRegister,
   beginSignIn,
   beginSignUp,
   finishRegistration,
@@ -31,8 +34,16 @@ import {
   PasskeyError,
   storePasskey,
 } from "../auth/passkeys"
+import { passwordsEnabled, passwordSignUpOpen } from "../auth/password-settings"
+import { hashPassword, verifyPasswordOrDummy } from "../auth/passwords"
+import {
+  consumeRecoveryLink,
+  findRecoveryLink,
+  RECOVERY_GONE,
+} from "../auth/recovery"
 import {
   createSession,
+  deleteUserSessions,
   readCaller,
   readSession,
   signIn,
@@ -47,8 +58,14 @@ import {
   setupRequired,
   setupTokenRequired,
   unlockSetup,
+  verifySetupToken,
 } from "../auth/setup"
-import { insertUser, lockUsers, usernameTaken } from "../auth/users"
+import {
+  findUserByUsername,
+  insertUser,
+  lockUsers,
+  usernameTaken,
+} from "../auth/users"
 import { db } from "../db"
 import { log } from "../log"
 import { loginBackdropTiles } from "../media/login-backdrop"
@@ -59,7 +76,10 @@ import {
   limited,
   notFound,
   pub,
+  requireActiveAccount,
+  requireLocalAuth,
   requirePasskeys,
+  requirePasswords,
   requireWholeAccount,
   tooManyRequests,
 } from "./base"
@@ -72,7 +92,14 @@ const SignUpPayload = t.object({
   inviteId: t.uuid().nullable().optional(),
 })
 
+/** What `beginRecoveryRegister` stored with the challenge. */
+const RecoveryPasskeyPayload = t.object({
+  userId: t.uuid(),
+  recoveryLinkId: t.uuid(),
+})
+
 const SIGN_UP_CLOSED = "Sign-up is closed on this server."
+const BAD_CREDENTIALS = "Wrong username or password."
 
 /**
  * With single sign-on set up, the admin account comes from the provider,
@@ -99,10 +126,11 @@ function passkeyFailure(cause: unknown): never {
   throw cause
 }
 
-/** An account that still exists, for a sign-in someone approved earlier. */
+/** An account that still exists and is active, for a sign-in someone approved earlier. */
 async function approvedUser(userId: string) {
   const [row] = await db.select().from(user).where(eq(user.id, userId))
   if (!row) throw badRequest("This account no longer exists.")
+  requireActiveAccount(row)
   return row
 }
 
@@ -114,8 +142,11 @@ const DEVICE_GONE =
 export const auth = {
   config: pub.auth.config.handler(async () => {
     const accountRequired = await setupRequired()
-    const provider = await activeOidc()
-    const passkeys = await passkeysEnabled()
+    const [provider, passkeys, passwords] = await Promise.all([
+      activeOidc(),
+      passkeysEnabled(),
+      passwordsEnabled(),
+    ])
     const setup =
       accountRequired || !(await setupComplete())
         ? {
@@ -126,12 +157,15 @@ export const auth = {
         : null
     return {
       setup,
+      passwords,
+      openRegistration: passwords && (await passwordSignUpOpen()),
       passkeys,
       passkeySignUp: passkeys && (await passkeySignUpOpen()),
       oidc: provider
         ? {
             displayName: provider.settings.displayName,
             allowSignUp: provider.settings.allowSignUp,
+            autoRedirect: provider.settings.autoRedirect,
           }
         : null,
       ...(await branding()),
@@ -152,7 +186,9 @@ export const auth = {
   }),
 
   signOut: pub.auth.signOut.handler(async ({ context }) => {
-    await signOut(context.hono)
+    const ended = await signOut(context.hono)
+    if (!ended || ended.client !== "web") return { logoutUrl: null }
+    return { logoutUrl: await oidcLogoutUrl(ended.userId) }
   }),
 
   unlockSetup: pub.auth.unlockSetup
@@ -160,15 +196,262 @@ export const auth = {
     .handler(async ({ context, input }) => {
       if (!(await setupRequired())) throw badRequest("Setup is already done.")
       await refuseOidcSetup()
-      await requirePasskeys()
+      await requireLocalAuth()
       if (!unlockSetup(context.hono, input.token)) {
         throw badRequest("That setup token doesn't match the one in the log.")
       }
     }),
 
+  setup: {
+    password: pub.auth.setup.password
+      .use(limited(LIMITS.passwordSignUp))
+      .handler(async ({ context, input }) => {
+        if (!(await setupRequired())) throw badRequest("Setup is already done.")
+        await refuseOidcSetup()
+        await requirePasswords()
+        if (input.token !== undefined) {
+          if (!verifySetupToken(input.token)) {
+            throw badRequest(
+              "That setup token doesn't match the one in the log.",
+            )
+          }
+        } else if (!hasSetupAccess(context.hono)) {
+          throw badRequest("Enter the setup token first.")
+        }
+        const passwordHash = await hashPassword(input.password)
+        const created = await db.transaction(async (tx) => {
+          const { empty } = await lockUsers(tx)
+          if (!empty) {
+            throw badRequest("Setup is already done. Sign in instead.")
+          }
+          if (await usernameTaken(input.username, tx)) {
+            throw badRequest("That username is taken.")
+          }
+          return insertUser(tx, {
+            username: input.username,
+            role: "admin",
+            passwordHash,
+          })
+        })
+        markSetupDone()
+        endSetupAccess(context.hono)
+        await signIn(context.hono, created.id)
+        log.info(
+          `Created initial admin account ${created.username} with password`,
+        )
+        return userOf(created)
+      }),
+  },
+
+  password: {
+    signIn: pub.auth.password.signIn
+      .use(limited(LIMITS.passwordSignIn))
+      .handler(async ({ context, input }) => {
+        await requirePasswords()
+        const row = await findUserByUsername(input.username)
+        const ok = await verifyPasswordOrDummy(
+          input.password,
+          row?.passwordHash ?? null,
+        )
+        if (!row || !ok) throw badRequest(BAD_CREDENTIALS)
+        requireActiveAccount(row)
+        await signIn(context.hono, row.id)
+        return userOf(row)
+      }),
+
+    signUp: pub.auth.password.signUp
+      .use(limited(LIMITS.passwordSignUp))
+      .handler(async ({ context, input }) => {
+        await requirePasswords()
+        if (await setupRequired()) {
+          throw badRequest("Create the admin account on the setup page first.")
+        }
+        let inviteId: string | null = null
+        if (input.inviteToken) {
+          const found = await findInvite(input.inviteToken)
+          if (!found) throw badRequest(INVITE_GONE)
+          inviteId = found.id
+        } else if (!(await passwordSignUpOpen())) {
+          throw badRequest(SIGN_UP_CLOSED)
+        }
+        if (await usernameTaken(input.username)) {
+          throw badRequest("That username is taken.")
+        }
+        const passwordHash = await hashPassword(input.password)
+        const created = await db.transaction(async (tx) => {
+          const { empty } = await lockUsers(tx)
+          if (empty) {
+            throw badRequest(
+              "Create the admin account on the setup page first.",
+            )
+          }
+          const groupIds = inviteId ? await inviteGroupIds(tx, inviteId) : []
+          if (inviteId && !(await consumeInvite(tx, inviteId))) {
+            throw badRequest(INVITE_GONE)
+          }
+          if (!inviteId && !(await passwordSignUpOpen())) {
+            throw badRequest(SIGN_UP_CLOSED)
+          }
+          if (await usernameTaken(input.username, tx)) {
+            throw badRequest("That username is taken.")
+          }
+          const row = await insertUser(tx, {
+            username: input.username,
+            role: "user",
+            passwordHash,
+          })
+          await setMemberships(tx, row.id, "manual", groupIds)
+          return row
+        })
+        forgetGroups()
+        await signIn(context.hono, created.id)
+        return userOf(created)
+      }),
+
+    linkOidc: pub.auth.password.linkOidc
+      .use(limited(LIMITS.passwordSignIn))
+      .handler(async ({ context, input }) => {
+        await requirePasswords()
+        const pending = await readPendingLink(context.hono)
+        if (!pending) throw badRequest(PENDING_GONE)
+        const provider = await activeOidc()
+        if (!provider) throw badRequest("Single sign-on is turned off.")
+        const row = await findUserByUsername(input.username)
+        const ok = await verifyPasswordOrDummy(
+          input.password,
+          row?.passwordHash ?? null,
+        )
+        if (!row || !ok) throw badRequest(BAD_CREDENTIALS)
+        requireActiveAccount(row)
+        const consumed = await takePendingLink(context.hono)
+        if (!consumed) throw badRequest(PENDING_GONE)
+        await linkOidcAccount(row.id, consumed.identity, {
+          syncProfile: provider.settings.syncProfile,
+        }).catch(oidcFailure)
+        const [fresh] = await db.select().from(user).where(eq(user.id, row.id))
+        if (!fresh) throw badRequest("This account no longer exists.")
+        await signIn(context.hono, fresh.id)
+        log.info(
+          `Linked a pending OIDC sign-in to ${fresh.username} via password`,
+        )
+        return { user: await userOf(fresh), redirect: consumed.redirect }
+      }),
+  },
+
+  recovery: {
+    check: pub.auth.recovery.check
+      .use(limited(LIMITS.recovery))
+      .handler(async ({ input }) => {
+        const found = await findRecoveryLink(input.token)
+        if (!found) throw notFound(RECOVERY_GONE)
+        requireActiveAccount(found.user)
+        const [passwords, passkeys] = await Promise.all([
+          passwordsEnabled(),
+          passkeysEnabled(),
+        ])
+        return {
+          username: found.user.username,
+          displayName: found.user.displayName,
+          expiresAt: found.expiresAt,
+          passwords,
+          passkeys,
+        }
+      }),
+
+    passkeyOptions: pub.auth.recovery.passkeyOptions
+      .use(limited(LIMITS.recovery))
+      .handler(async ({ input }) => {
+        await requirePasskeys()
+        const found = await findRecoveryLink(input.token)
+        if (!found) throw notFound(RECOVERY_GONE)
+        requireActiveAccount(found.user)
+        return beginRecoveryRegister({
+          userId: found.user.id,
+          username: found.user.username,
+          recoveryLinkId: found.id,
+        })
+      }),
+
+    complete: pub.auth.recovery.complete
+      .use(limited(LIMITS.recovery))
+      .handler(async ({ context, input }) => {
+        if (input.method === "set-password") {
+          await requirePasswords()
+          const passwordHash = await hashPassword(input.password)
+          const updated = await db.transaction(async (tx) => {
+            const consumed = await consumeRecoveryLink(tx, input.token)
+            if (!consumed) throw badRequest(RECOVERY_GONE)
+            const [existing] = await tx
+              .select()
+              .from(user)
+              .where(eq(user.id, consumed.userId))
+              .for("update")
+            if (!existing) throw badRequest(RECOVERY_GONE)
+            requireActiveAccount(existing)
+            const [row] = await tx
+              .update(user)
+              .set({ passwordHash, updatedAt: new Date() })
+              .where(eq(user.id, existing.id))
+              .returning()
+            if (!row) throw badRequest(RECOVERY_GONE)
+            await deleteUserSessions(existing.id, undefined, tx)
+            return row
+          })
+          await signIn(context.hono, updated.id)
+          log.info(`Recovered ${updated.username} with a new password`)
+          return userOf(updated)
+        }
+
+        await requirePasskeys()
+        const verified = await finishRegistration(
+          "passkey-recovery",
+          input.challengeId,
+          input.response,
+        ).catch(passkeyFailure)
+        const payload = RecoveryPasskeyPayload.safeParse(verified.payload)
+        if (!payload.success) {
+          throw badRequest("The recovery request is invalid.")
+        }
+        const updated = await db.transaction(async (tx) => {
+          const consumed = await consumeRecoveryLink(tx, input.token)
+          if (
+            !consumed ||
+            consumed.id !== payload.data.recoveryLinkId ||
+            consumed.userId !== payload.data.userId
+          ) {
+            throw badRequest(RECOVERY_GONE)
+          }
+          const [existing] = await tx
+            .select()
+            .from(user)
+            .where(eq(user.id, consumed.userId))
+            .for("update")
+          if (!existing) throw badRequest(RECOVERY_GONE)
+          requireActiveAccount(existing)
+          await storePasskey(tx, {
+            userId: existing.id,
+            verified,
+            name: input.name || null,
+            usedNow: true,
+          })
+          return existing
+        })
+        await signIn(context.hono, updated.id)
+        log.info(`Recovered ${updated.username} with a new passkey`)
+        return userOf(updated)
+      }),
+  },
+
   invite: {
     check: pub.auth.invite.check.handler(async ({ input }) => {
-      await requirePasskeys()
+      const [passwords, passkeys, provider] = await Promise.all([
+        passwordsEnabled(),
+        passkeysEnabled(),
+        activeOidc(),
+      ])
+      if (!passwords && !passkeys && !provider) {
+        throw badRequest("Sign-up is turned off on this server.")
+      }
       const row = await findInvite(input.token)
       if (!row) throw notFound(INVITE_GONE)
       return { expiresAt: row.expiresAt }
@@ -189,9 +472,10 @@ export const auth = {
         input.challengeId,
         input.response,
       ).catch(passkeyFailure)
-      await signIn(context.hono, userId)
       const [row] = await db.select().from(user).where(eq(user.id, userId))
       if (!row) throw badRequest("This account no longer exists.")
+      requireActiveAccount(row)
+      await signIn(context.hono, userId)
       return userOf(row)
     }),
 
@@ -292,12 +576,13 @@ export const auth = {
         requireWholeAccount(context.user)
         const pending = await takePendingLink(context.hono)
         if (!pending) throw badRequest(PENDING_GONE)
-        if (!(await activeOidc())) {
+        const provider = await activeOidc()
+        if (!provider) {
           throw badRequest("Single sign-on is turned off.")
         }
-        await linkOidcAccount(context.user.id, pending.identity).catch(
-          oidcFailure,
-        )
+        await linkOidcAccount(context.user.id, pending.identity, {
+          syncProfile: provider.settings.syncProfile,
+        }).catch(oidcFailure)
         log.info(`Linked a pending OIDC sign-in to ${context.user.username}`)
         return { redirect: pending.redirect }
       }),
@@ -313,6 +598,11 @@ export const auth = {
         const provider = await activeOidc()
         if (!provider?.settings.allowSignUp) {
           throw badRequest(await noLinkedAccount())
+        }
+        try {
+          assertAllowedGroups(pending.identity, provider.settings)
+        } catch (cause) {
+          oidcFailure(cause)
         }
         const created = await createOidcUser(pending.identity, false).catch(
           oidcFailure,

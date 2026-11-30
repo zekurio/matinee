@@ -97,6 +97,8 @@ export default {
   "access.permission.recommendation": "Empfehlungen.",
   "access.permission.request":
     "Die eigenen Anfragen des Kontos. Mit autoApprove werden sie ohne Freigabe hinzugefügt.",
+  "access.permission.serverSettings":
+    "API-Schlüssel der Metadatenanbieter und Servereinstellungen.",
   "access.permission.serverSetup": "Die Einrichtung des Servers abschließen.",
   "access.permission.serverStats":
     "Die Wiedergabezeit aller, und wer gerade schaut.",
@@ -111,6 +113,41 @@ export default {
   "access.permission.watchState":
     "Fortschritt, Gesehen-Markierungen, Weiterschauen und Als Nächstes.",
   "access.section.watching": "Schauen",
+  "access.section.parental": "Jugendschutz",
+  "access.section.parentalHint":
+    "Blendet Titel über einer Altersfreigabe, ohne Freigabe oder mit bestimmten Tags aus.",
+  "access.parental.none": "Keine Inhaltsbeschränkungen",
+  "access.parental.enable": "Inhalte einschränken",
+  "access.parental.country": "Land der Freigabe",
+  "access.parental.maxRating": "Maximale Freigabe",
+  "access.parental.anyRating": "Beliebige Freigabe",
+  "access.parental.blockUnratedMovies": "Filme ohne Freigabe ausblenden",
+  "access.parental.blockUnratedShows": "Serien ohne Freigabe ausblenden",
+  "access.parental.blockedTags": "Gesperrte Tags",
+  "access.parental.blockedTagsPlaceholder": "Tag hinzufügen, kommagetrennt",
+  "access.parental.blockedTagsHint":
+    "Titel mit einem dieser Tags werden ausgeblendet.",
+  "access.parental.allowedTags": "Erlaubte Tags",
+  "access.parental.allowedTagsPlaceholder": "Tag hinzufügen, kommagetrennt",
+  "access.parental.allowedTagsHint":
+    "Wenn gesetzt, werden nur Titel mit mindestens einem dieser Tags angezeigt.",
+  "access.parental.addTag": "Hinzufügen",
+  "access.parental.removeTag": "{tag} entfernen",
+  "access.parental.factRating": "Bis {rating} ({country})",
+  "access.parental.factUnratedAll": "Keine Titel ohne Freigabe",
+  "access.parental.factUnratedMovies": "Keine Filme ohne Freigabe",
+  "access.parental.factUnratedShows": "Keine Serien ohne Freigabe",
+  "access.parental.factBlockedTags": plural({
+    one: "{count} gesperrter Tag",
+    other: "{count} gesperrte Tags",
+  }),
+  "access.parental.factAllowedTags": plural({
+    one: "{count} erlaubter Tag",
+    other: "{count} erlaubte Tags",
+  }),
+  "access.parental.overrideNone": "Keine Beschränkungen",
+  "access.parental.overrideCustom": "Benutzerdefiniert",
+  "access.parental.restricted": "Eingeschränkt",
   "access.section.requests": "Anfragen",
   "access.section.api": "API",
   "access.section.server": "Server verwalten",
@@ -185,12 +222,13 @@ export default {
     "Jedes Konto ist in dieser Gruppe. Nimm ihr die Mediatheken weg, damit Zugriff nur noch über andere Gruppen geht. Ihre Grenzen gelten dann nur für Konten, denen keine Gruppe etwas öffnet.",
   "access.group.name": "Name",
   "access.group.namePlaceholder": "Familie",
-  "access.group.providerGroup": "Anbietergruppe",
+  "access.group.providerGroup": "Anbietergruppen",
   "access.group.providerGroupPlaceholder": "Keine",
   "access.group.providerGroupHint":
-    "Konten aus dieser Anbietergruppe kommen bei der Anmeldung hinzu und gehen, wenn sie dort entfernt werden.",
+    "Konten aus einer dieser Anbietergruppen kommen bei der Anmeldung hinzu und gehen, wenn sie dort entfernt werden.",
   "access.group.providerGroupHintNoClaim":
     "Noch keine Anbietergruppen. Setze den Gruppen-Claim unter Einstellungen → Authentifizierung.",
+  "access.group.addProviderGroup": "{name} hinzufügen",
   "access.group.providerAccounts": plural({
     one: "{count} Konto",
     other: "{count} Konten",

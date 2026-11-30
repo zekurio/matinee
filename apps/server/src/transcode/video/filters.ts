@@ -1,7 +1,7 @@
 import type { TranscodingSettings } from "@matinee/contracts"
 
 import { hasFilter, versionAtLeast } from "./support"
-import type { Plan, VideoTarget } from "./types"
+import type { Plan, TextBurnIn, VideoTarget } from "./types"
 
 /* Filters shared by the chains. */
 
@@ -139,6 +139,34 @@ export function subtitleFitFilters(size: FrameSize): string[] {
     `pad=max(${width}\\,iw):max(${height}\\,ih):(ow-iw)/2:(oh-ih)/2:black@0`,
     `crop=${width}:${height}`,
   ]
+}
+
+/**
+ * Escape a filesystem path for FFmpeg's two-level libavfilter parser
+ * (`avfilter_graph_parse` followed by `av_opt_set_from_string`).
+ */
+export function escapeFilterPath(path: string): string {
+  const optionEscaped = path
+    .replaceAll("\\", "\\\\")
+    .replaceAll(":", "\\:")
+    .replaceAll("'", "\\'")
+  return optionEscaped
+    .replaceAll("\\", "\\\\")
+    .replaceAll("'", "\\'")
+    .replaceAll("[", "\\[")
+    .replaceAll("]", "\\]")
+    .replaceAll(",", "\\,")
+    .replaceAll(";", "\\;")
+}
+
+/** Build FFmpeg's `ass=` or `subtitles=` filter for burning in text/ASS subtitles. */
+export function textSubtitleFilter(burnIn: TextBurnIn): string {
+  const filter = burnIn.ass ? "ass" : "subtitles"
+  const args = [`filename=${escapeFilterPath(burnIn.path)}`]
+  if (burnIn.fontsDir) {
+    args.push(`fontsdir=${escapeFilterPath(burnIn.fontsDir)}`)
+  }
+  return `${filter}=${args.join(":")}`
 }
 
 /** GetInputHdrParam: tags the frames as the HDR they are. */

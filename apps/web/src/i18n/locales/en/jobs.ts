@@ -84,6 +84,9 @@ export default defineMessages("jobs", {
   "jobs.queue.download-copies.name": "Download copies",
   "jobs.queue.download-copies.description":
     "Put together downloads that keep their video as it is, while the app or browser fetches them.",
+  "jobs.queue.webhooks.name": "Webhooks",
+  "jobs.queue.webhooks.description":
+    "Deliver outbound notifications to configured webhook targets.",
 
   // A queue's row, joined with " · ".
   "jobs.queue.running": "{active} of {concurrency} running",

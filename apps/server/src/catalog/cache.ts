@@ -377,13 +377,14 @@ export function personSearchProvider(language: string, query: string) {
   )
 }
 
-/** A TMDB film collection's name and parts, kept as long as a feed. */
+/** A TMDB film collection's name, overview, and parts, kept as long as a feed. */
 export function collectionProvider(language: string, id: string) {
   return cached(
     JSON.stringify(["tmdb", language, "collection", id]),
     CACHE_HOURS.feed,
     (body) => Collection.parse(body),
     () => collection(language, id),
+    (value) => value.overview !== undefined,
   )
 }
 

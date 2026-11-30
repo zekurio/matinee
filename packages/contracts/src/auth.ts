@@ -9,12 +9,14 @@ import type {
 import { LoginBackdrop } from "./branding"
 import { t } from "./schema"
 import { ThemeAccents } from "./theme"
+import { Password } from "./users"
 
 /**
  * How setup creates the admin account. With single sign-on set up, only an
- * admin at the provider can; otherwise a passkey, after the setup token.
+ * admin at the provider can; otherwise passwords and/or passkeys, after the
+ * setup token.
  */
-export const SETUP_MODES = ["passkey", "oidc"] as const
+export const SETUP_MODES = ["local", "password", "passkey", "oidc"] as const
 export const SetupMode = t.enum(SETUP_MODES)
 export type SetupMode = t.infer<typeof SetupMode>
 
@@ -28,23 +30,29 @@ export const AuthConfig = t.object({
       /** No account exists yet. */
       accountRequired: t.boolean(),
       /**
-       * Null when nothing can create the admin: passkeys are off and single
-       * sign-on isn't set up.
+       * Null when nothing can create the admin: passwords and passkeys are
+       * off and single sign-on isn't set up.
        */
       mode: SetupMode.nullable(),
-      /** A passkey admin needs the token the server printed to its log. */
+      /** A local admin needs the token the server printed to its log. */
       tokenRequired: t.boolean(),
     })
     .nullable(),
-  /** Passkeys sign in. Off, single sign-on is the only way in. */
+  /** Local username and password sign-in is enabled. */
+  passwords: t.boolean(),
+  /** Anyone may create an account with a password without an invite. */
+  openRegistration: t.boolean(),
+  /** Passkeys sign in. */
   passkeys: t.boolean(),
-  /** Anyone may create an account with a passkey. */
+  /** Anyone may create an account with a passkey without an invite. */
   passkeySignUp: t.boolean(),
   oidc: t
     .object({
       displayName: t.string(),
       /** Signing in with the provider can create a new account. */
       allowSignUp: t.boolean(),
+      /** Send visitors on /login straight to the provider unless ?local=1 is set. */
+      autoRedirect: t.boolean(),
     })
     .nullable(),
   /** Accents an admin picked for the Matinee theme on this server. */
@@ -161,3 +169,47 @@ export const PendingOidcLink = t.object({
   accountLabel: t.string().nullable(),
 })
 export type PendingOidcLink = t.infer<typeof PendingOidcLink>
+
+/**
+ * The secret in a one-time account recovery link: 32 random bytes as
+ * base64url. The server stores only its SHA-256.
+ */
+export const RecoveryToken = t
+  .string()
+  .regex(/^[A-Za-z0-9_-]{43}$/, "That recovery link is incomplete.")
+
+/** Account details and available recovery methods for a valid recovery link. */
+export const RecoveryInfo = t.object({
+  username: t.string(),
+  displayName: t.string().nullable(),
+  expiresAt: t.date(),
+  /** Setting a new password is enabled on this server. */
+  passwords: t.boolean(),
+  /** Registering a passkey is enabled on this server. */
+  passkeys: t.boolean(),
+})
+export type RecoveryInfo = t.infer<typeof RecoveryInfo>
+
+/** One-time recovery link returned to an admin when generated. */
+export const CreatedRecoveryLink = t.object({
+  url: t.string(),
+  expiresAt: t.date(),
+})
+export type CreatedRecoveryLink = t.infer<typeof CreatedRecoveryLink>
+
+/** Complete a one-time recovery link with a new password or passkey. */
+export const RecoveryCompleteInput = t.union([
+  t.object({
+    token: RecoveryToken,
+    method: t.literal("set-password"),
+    password: Password,
+  }),
+  t.object({
+    token: RecoveryToken,
+    method: t.literal("add-passkey"),
+    challengeId: t.uuid(),
+    response: RegistrationResponse,
+    name: PasskeyName.optional(),
+  }),
+])
+export type RecoveryCompleteInput = t.infer<typeof RecoveryCompleteInput>

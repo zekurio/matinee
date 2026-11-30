@@ -51,7 +51,6 @@ export default {
 
   "transcoding.ffmpeg.failed":
     "ffmpeg ließ sich nicht starten, daher kann nichts transkodiert werden.",
-  "transcoding.ffmpeg.detected": "{path}, erkannt am {date}.",
   "transcoding.ffmpeg.detecting": "Wird erkannt…",
   "transcoding.ffmpeg.detect": "Erneut erkennen",
   "transcoding.ffmpeg.unknownVersion": "unbekannt",

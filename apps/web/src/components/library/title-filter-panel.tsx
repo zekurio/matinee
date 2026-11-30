@@ -7,8 +7,10 @@ import {
   type TitleKind,
   WATCH_STATES,
 } from "@matinee/contracts"
+import { getRouteApi } from "@tanstack/solid-router"
 import { For, Show } from "solid-js"
 
+import { chipClass } from "@/components/chips"
 import {
   ChoiceChips,
   FilterPanel,
@@ -24,8 +26,16 @@ import {
 } from "@/components/filters/ranges"
 import { titleFilterCount } from "@/components/library/title-filter-params"
 import { tr } from "@/i18n"
-import { formatRegion, formatRuntime, formatScore } from "@/lib/format"
+import {
+  formatCount,
+  formatRegion,
+  formatRuntime,
+  formatScore,
+} from "@/lib/format"
 import { languageName } from "@/lib/languages"
+import { can } from "@/lib/permissions"
+
+const authed = getRouteApi("/_authed")
 
 type Change = (patch: Partial<TitleFilters>) => void
 
@@ -44,6 +54,9 @@ export function TitleFilterPanel(props: {
   trigger?: "chip" | "button"
   align?: "start" | "end"
 }) {
+  const context = authed.useRouteContext()
+  const mayManageMetadata = () => can(context().user, "title.update")
+
   return (
     <FilterPanel
       active={titleFilterCount(props.filters)}
@@ -102,6 +115,42 @@ export function TitleFilterPanel(props: {
           )}
         </Section>
       </Show>
+      <Show
+        when={
+          mayManageMetadata() &&
+          (props.options.unmatchedCount > 0 || props.filters.unmatched)
+        }
+      >
+        <Section label={tr("filters.metadata")}>
+          {(labelId) => (
+            <div
+              role="group"
+              aria-labelledby={labelId}
+              class="flex flex-wrap gap-1.5"
+            >
+              <button
+                type="button"
+                aria-pressed={props.filters.unmatched ? "true" : "false"}
+                class={chipClass(props.filters.unmatched)}
+                onClick={() =>
+                  props.change({ unmatched: !props.filters.unmatched })
+                }
+              >
+                {tr("filters.unmatchedOnly")}
+                <span
+                  class={
+                    props.filters.unmatched
+                      ? "text-background/70"
+                      : "text-muted-foreground"
+                  }
+                >
+                  {formatCount(props.options.unmatchedCount)}
+                </span>
+              </button>
+            </div>
+          )}
+        </Section>
+      </Show>
       <Show when={props.options.genres.length > 0}>
         <Section label={tr("filters.genres")}>
           {(labelId) => (
@@ -139,6 +188,27 @@ export function TitleFilterPanel(props: {
                 limit: 10,
                 placeholder: tr("filters.findStudio"),
                 empty: tr("filters.noStudio"),
+              }}
+            />
+          )}
+        </Section>
+      </Show>
+      <Show when={props.options.tags.length > 0}>
+        <Section label={tr("filters.tags")}>
+          {(labelId) => (
+            <ToggleChips
+              labelId={labelId}
+              choices={props.options.tags.map((facet) => ({
+                value: facet.name,
+                label: facet.name,
+                count: facet.titleCount,
+              }))}
+              value={props.filters.tags}
+              onChange={(tags) => props.change({ tags })}
+              find={{
+                limit: 10,
+                placeholder: tr("filters.findTag"),
+                empty: tr("filters.noTag"),
               }}
             />
           )}

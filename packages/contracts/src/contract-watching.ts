@@ -1,27 +1,43 @@
 import { eventIterator, oc } from "@orpc/contract"
 
-import { get, post, put } from "./contract-routes"
+import { del, get, patch, post, put } from "./contract-routes"
 import {
+  MediaSegmentsResponse,
   PlaybackSeek,
   PlaybackSeekInput,
   PlaybackStart,
   PlaybackStartInput,
+  SetMediaSegmentsInput,
 } from "./playback-start"
 import { PlaybackOptions } from "./preferences"
 import { t } from "./schema"
 import { FeaturedTitle, MediaItem, NextUpEntry, WatchedAt } from "./schemas"
 import {
   Favorites,
+  HistoryExportFormat,
+  HistoryExportResponse,
+  HistoryImportInput,
+  HistoryImportResult,
+  ItemHistory,
+  ItemHistoryEntry,
   Leaderboard,
   LibraryStats,
   LiveActivity,
+  MessageStreamInput,
+  PlaybackActivityPage,
   PlaybackPresence,
+  PlaybackRules,
   Profile,
   ProfileName,
   ServerStats,
   SessionStream,
   StatsInput,
+  StopStreamInput,
+  UpdateHistoryEntryInput,
+  UserPlaybackStats,
   WatchedEntry,
+  WatchHistoryEntry,
+  WatchHistoryPage,
   WatchStats,
 } from "./stats"
 import { SubtitlePick, TrackPicks } from "./streams"
@@ -213,6 +229,19 @@ export const playbackContract = oc.tag("Playback").router({
       }),
     )
     .output(t.void()),
+  /**
+   * Stored skip segments of a media item with their source, for admin editing.
+   */
+  getSegments: get("/media/{mediaItemId}/segments", "title.update")
+    .input(t.object({ mediaItemId: t.uuid() }))
+    .output(MediaSegmentsResponse),
+  /**
+   * Save manual skip segments for a media item, or pass `reset: true` to clear
+   * manual edits and re-queue automatic detection.
+   */
+  setSegments: put("/media/{mediaItemId}/segments", "title.update")
+    .input(SetMediaSegmentsInput)
+    .output(MediaSegmentsResponse),
 })
 
 export const homeContract = oc.tag("Home").router({
@@ -309,6 +338,72 @@ export const profilesContract = oc.tag("Profiles").router({
       }),
     )
     .output(Favorites.nullable()),
+  /**
+   * Paginated chronological watch history of individual playback sessions,
+   * newest first. Null when the owner doesn't share statistics and the
+   * caller isn't an admin with `serverStats.read`.
+   */
+  history: get("/profiles/{username}/history", "profile.read")
+    .input(
+      t.object({
+        username: ProfileName,
+        limit: t.number().int().min(1).max(100).$default(40),
+        offset: t.number().int().min(0).$default(0),
+        includeMarked: t.boolean().$default(true),
+      }),
+    )
+    .output(WatchHistoryPage.nullable()),
+  /**
+   * Update the timestamp or precision of one of the signed-in user's own
+   * watch history entries.
+   */
+  updateHistoryEntry: patch("/account/history/{id}", "watchState.update")
+    .input(UpdateHistoryEntryInput)
+    .output(WatchHistoryEntry),
+  /**
+   * Delete one of the signed-in user's own watch history entries (real or
+   * manually marked) from history and statistics.
+   */
+  deleteHistoryEntry: del("/account/history/{id}", "watchState.update")
+    .input(t.object({ id: t.uuid() }))
+    .output(t.void()),
+  /**
+   * The signed-in user's play count and individual playback sessions for a
+   * single media item.
+   */
+  itemHistory: get("/media/{mediaItemId}/history", "watchState.read")
+    .input(t.object({ mediaItemId: t.uuid() }))
+    .output(ItemHistory),
+  /**
+   * Export the signed-in user's watch history as JSON or CSV with external
+   * IDs (TMDB, TVDB, IMDb) and play counts.
+   */
+  exportHistory: get("/account/history/export", "watchState.read")
+    .input(t.object({ format: HistoryExportFormat.$default("json") }))
+    .output(HistoryExportResponse),
+  /**
+   * Import watch history from Matinee JSON/CSV, Jellyfin UserData/export
+   * JSON, or Trakt watched/history JSON into the signed-in user's account.
+   */
+  importHistory: post("/account/history/import", "watchState.update")
+    .input(HistoryImportInput)
+    .output(HistoryImportResult),
+})
+
+/** Rewatch logging on completed or uncompleted media items. */
+export const watchedContract = oc.tag("Watching").router({
+  /**
+   * Record another completed watch of a file (including one already marked
+   * watched) as a marked session at `at`, or now if omitted.
+   */
+  logRewatch: post("/watched/rewatch", "watchState.update")
+    .input(
+      t.object({
+        mediaItemId: t.uuid(),
+        at: WatchedAt.optional(),
+      }),
+    )
+    .output(ItemHistoryEntry),
 })
 
 /** What everyone watched, how the server played it, and the libraries. */
@@ -317,6 +412,19 @@ export const statsContract = oc.tag("Statistics").router({
   server: get("/stats", "serverStats.read")
     .input(StatsInput)
     .output(ServerStats),
+  /** Recent playback sessions across all users in the selected range. Admins only. */
+  activity: get("/stats/activity", "serverStats.read")
+    .input(
+      StatsInput.extend({
+        limit: t.number().int().min(1).max(100).$default(20),
+        offset: t.number().int().min(0).$default(0),
+      }),
+    )
+    .output(PlaybackActivityPage),
+  /** How the server played one user's sessions. Admins only. */
+  userPlayback: get("/stats/users/{username}", "serverStats.read")
+    .input(StatsInput.extend({ username: ProfileName }))
+    .output(UserPlaybackStats),
   /**
    * Who is watching right now, as a stream: the current state first, then
    * again whenever it changes. Over REST it's server-sent events. The
@@ -326,6 +434,14 @@ export const statsContract = oc.tag("Statistics").router({
   live: get("/stats/live", "serverStats.read").output(
     eventIterator(LiveActivity),
   ),
+  /** Terminate an active playback session immediately and notify its player. */
+  stopStream: post("/stats/live/{sessionId}/stop", "adminSession.delete")
+    .input(StopStreamInput)
+    .output(t.void()),
+  /** Display an on-screen admin message on an active playback session's player. */
+  messageStream: post("/stats/live/{sessionId}/message", "serverStats.read")
+    .input(MessageStreamInput)
+    .output(t.void()),
   /** What the libraries hold, and how they grew over the range. */
   library: get("/stats/library", "stats.read")
     .input(StatsInput)
@@ -334,4 +450,14 @@ export const statsContract = oc.tag("Statistics").router({
   leaderboard: get("/stats/leaderboard", "stats.read")
     .input(StatsInput)
     .output(Leaderboard),
+})
+
+/** Server-wide thresholds for watched state, resume, plays, and Home staleness. */
+export const adminPlaybackRulesContract = oc.tag("Admin").router({
+  get: get("/admin/playback-rules", "serverSettings.read").output(
+    PlaybackRules,
+  ),
+  update: put("/admin/playback-rules", "serverSettings.update")
+    .input(PlaybackRules)
+    .output(PlaybackRules),
 })

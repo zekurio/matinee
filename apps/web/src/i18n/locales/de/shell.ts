@@ -15,6 +15,7 @@ export default {
   "shell.home": "Start",
   "shell.movies": "Filme",
   "shell.shows": "Serien",
+  "shell.collections": "Sammlungen",
   "shell.explore": "Entdecken",
   "shell.admin": "Admin",
   "shell.account": "Konto: {name}",

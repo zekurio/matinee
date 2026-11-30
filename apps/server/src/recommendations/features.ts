@@ -11,8 +11,8 @@ import { and, eq, lt, notExists, sql } from "drizzle-orm"
 import type { AnyPgColumn } from "drizzle-orm/pg-core"
 
 import { db } from "../db"
-import { env } from "../env"
 import { defineQueue } from "../jobs/queue"
+import { hasTmdbApiKey } from "../metadata/settings"
 import { fetchFeatures } from "../metadata/tmdb/features"
 import { keyOf } from "./keys"
 
@@ -60,7 +60,7 @@ export const featureJobs = defineQueue({
   key: keyOf,
   label: keyOf,
   run: async (ref: { kind: TitleKind; tmdbId: string }) => {
-    if (!env.MATINEE_TMDB_API_KEY) return null
+    if (!(await hasTmdbApiKey())) return null
     const value = await fetchFeatures(ref.kind, ref.tmdbId)
     if (value)
       await db

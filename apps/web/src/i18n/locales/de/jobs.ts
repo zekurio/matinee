@@ -81,6 +81,9 @@ export default {
   "jobs.queue.download-copies.name": "Download-Kopien",
   "jobs.queue.download-copies.description":
     "Stellt Downloads zusammen, die ihr Video unverändert behalten, während die App oder der Browser sie abruft.",
+  "jobs.queue.webhooks.name": "Webhooks",
+  "jobs.queue.webhooks.description":
+    "Stellt ausgehende Benachrichtigungen an eingerichtete Webhook-Ziele zu.",
 
   "jobs.queue.running": "{active} von {concurrency} aktiv",
   "jobs.queue.waiting": plural({

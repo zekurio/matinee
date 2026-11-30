@@ -4,19 +4,22 @@ import {
   type ImageTarget,
   ImageUpload,
   type ItemImage,
+  type MetadataProvider,
+  type MetadataProviderId,
   type RemoteImage,
   type Title,
   TITLE_IMAGE_SLOTS,
 } from "@matinee/contracts"
 import { cn } from "@matinee/ui/lib/utils"
 import {
+  keepPreviousData,
   partialMatchKey,
   type QueryClient,
   useMutation,
   useQuery,
   useQueryClient,
 } from "@tanstack/solid-query"
-import { Check, ImageUp, RotateCcw, Trash2 } from "lucide"
+import { Check, ImageUp, RotateCcw, Star, Trash2 } from "lucide"
 import {
   createMemo,
   createSignal,
@@ -39,9 +42,18 @@ import {
   DialogTitle,
 } from "@/kit/dialog"
 import { Icon } from "@/kit/icon"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectSeparator,
+  SelectTrigger,
+  SelectValue,
+} from "@/kit/select"
 import { Spinner } from "@/kit/spinner"
 import { Switch as Toggle } from "@/kit/switch"
 import { toast } from "@/kit/toast"
+import { formatCount, formatScore } from "@/lib/format"
 import { languageName } from "@/lib/languages"
 import { art, present } from "@/lib/media"
 import { client, errorMessage, orpc } from "@/lib/rpc"
@@ -55,7 +67,13 @@ export type ImageOwner =
   | { kind: "episode"; season: number; episode: number }
 
 /** What the editor needs of the movie or show. */
-type Owner = Pick<Title, "id" | "libraryId" | "providerId">
+type Owner = Pick<
+  Title,
+  "id" | "libraryId" | "provider" | "providerId" | "externalIds"
+>
+
+type ProviderFilter = "all" | MetadataProviderId
+type ResolutionFilter = "all" | "720" | "1080"
 
 const ASPECTS = new Map<ImageSlot, string>([
   ["poster", "aspect-[2/3]"],
@@ -95,6 +113,30 @@ function slotName(slot: ImageSlot): string {
   }
 }
 
+function providerLabel(id: MetadataProviderId): string {
+  return id === "tmdb"
+    ? tr("title.images.provider.tmdb")
+    : tr("title.images.provider.tvdb")
+}
+
+function minWidthFor(
+  filter: ResolutionFilter,
+  slot: ImageSlot,
+): number | undefined {
+  if (filter === "all") return undefined
+  const wide = slot === "backdrop" || slot === "still"
+  if (filter === "720") return wide ? 1280 : 720
+  return wide ? 1920 : 1080
+}
+
+function baseLanguageCode(tag: string): string {
+  try {
+    return new Intl.Locale(tag).language
+  } catch {
+    return tag.toLowerCase()
+  }
+}
+
 /**
  * Refetch what shows the title's images. The provider's choices stay, as
  * a pick doesn't change them and asking again costs provider requests.
@@ -112,8 +154,8 @@ function refetchShown(queryClient: QueryClient) {
 }
 
 /**
- * Pick the images of a title, season, or episode from what the library's
- * provider has, or upload them, as Jellyfin's image editor does. What an
+ * Pick the images of a title, season, or episode from configured metadata
+ * providers, or upload them, as Jellyfin's image editor does. What an
  * admin picks stays through refreshes.
  */
 export function ImageEditorDialog(props: {
@@ -127,7 +169,7 @@ export function ImageEditorDialog(props: {
 }) {
   return (
     <Dialog open={props.open} onOpenChange={props.onOpenChange}>
-      <DialogContent class="flex h-[min(44rem,calc(100dvh-2rem))] flex-col gap-5 p-6 sm:max-w-3xl [&_[data-slot=dialog-close]]:top-4 [&_[data-slot=dialog-close]]:right-4">
+      <DialogContent class="flex h-[min(46rem,calc(100dvh-2rem))] flex-col gap-5 p-6 sm:max-w-3xl [&_[data-slot=dialog-close]]:top-4 [&_[data-slot=dialog-close]]:right-4">
         <ImageEditor
           title={props.title}
           owner={props.owner}
@@ -157,6 +199,12 @@ function ImageEditor(props: { title: Owner; owner: ImageOwner; name: string }) {
       ? images.data.find((image) => image.slot === each)
       : undefined
   const provider = useLibraryProvider(() => props.title.libraryId)
+  const providersQuery = useQuery(() => orpc.metadata.providers.queryOptions())
+  const configuredProviders = createMemo((): MetadataProvider[] =>
+    providersQuery.isSuccess
+      ? providersQuery.data.filter((entry) => entry.configured)
+      : [],
+  )
   // One without its API key has nothing to list either.
   const providerName = () => {
     const found = provider()
@@ -213,15 +261,17 @@ function ImageEditor(props: { title: Owner; owner: ImageOwner; name: string }) {
               )}
             </For>
           </div>
-          {/* A new slot starts over, with its own language switch. */}
+          {/* A new slot starts over, with its own filters. */}
           <Show when={slot()} keyed>
             {(current) => (
               <SlotPanel
                 title={props.title}
+                owner={props.owner}
                 target={target()}
                 slot={current}
                 current={imageOf(current)}
                 providerName={providerName()}
+                configuredProviders={configuredProviders()}
               />
             )}
           </Show>
@@ -264,7 +314,7 @@ function SlotCard(props: {
         <span class="text-muted-foreground block truncate text-xs">
           {props.current
             ? stateText(props.slot, props.current, props.providerName)
-            : " "}
+            : "\u00a0"}
         </span>
       </span>
     </>
@@ -299,34 +349,109 @@ type Change =
   | { kind: "upload"; file: File }
   | { kind: "reset" }
 
-/** One slot: the image it has, what to do with it, and the choices. */
+/** One slot: the image it has, what to do with it, filters, and the choices. */
 function SlotPanel(props: {
   title: Owner
+  owner: ImageOwner
   target: ImageTarget
   slot: ImageSlot
   /** Undefined while loading. */
   current: ItemImage | undefined
   providerName: string | null
+  configuredProviders: readonly MetadataProvider[]
 }) {
   const queryClient = useQueryClient()
   let fileInput: HTMLInputElement | undefined
-  const switchId = createUniqueId()
-  const [allLanguages, setAllLanguages] = createSignal(false)
-  // A provider lists images only for an entry the title matched.
-  const provider = () => (props.title.providerId ? props.providerName : null)
+  const parentSwitchId = createUniqueId()
+
+  const [providerFilter, setProviderFilter] =
+    createSignal<ProviderFilter>("all")
+  const [languageFilter, setLanguageFilter] = createSignal<string>("default")
+  const [resolutionFilter, setResolutionFilter] =
+    createSignal<ResolutionFilter>("all")
+  const [includeParent, setIncludeParent] = createSignal(false)
+
+  const hasRemoteIds = () =>
+    props.title.providerId !== null ||
+    Object.keys(props.title.externalIds).length > 0
+  const canBrowseRemote = () =>
+    props.configuredProviders.length > 0 && hasRemoteIds()
+  // Library primary provider for Reset button.
+  const primaryProvider = () =>
+    props.title.providerId ? props.providerName : null
+  const isSeasonPoster = () =>
+    props.owner.kind === "season" && props.slot === "poster"
+
+  const languagesQuery = useQuery(() => ({
+    ...orpc.metadata.languages.queryOptions(),
+    enabled: canBrowseRemote() && props.slot !== "still",
+  }))
+
+  const queryInput = createMemo(() => {
+    const lang = languageFilter()
+    const prov = providerFilter()
+    const minWidth = minWidthFor(resolutionFilter(), props.slot)
+    return {
+      ...props.target,
+      slot: props.slot,
+      allLanguages: lang !== "default",
+      provider: prov === "all" ? undefined : prov,
+      language: lang === "default" || lang === "all" ? undefined : lang,
+      minWidth,
+      includeParent: isSeasonPoster() ? includeParent() : false,
+    }
+  })
+
   const remote = useQuery(() => ({
-    ...orpc.titles.remoteImages.queryOptions({
-      input: {
-        ...props.target,
-        slot: props.slot,
-        allLanguages: allLanguages(),
-      },
-    }),
-    enabled: provider() !== null,
+    ...orpc.titles.remoteImages.queryOptions({ input: queryInput() }),
+    enabled: canBrowseRemote(),
     staleTime: 5 * 60_000,
     retry: false,
+    placeholderData: keepPreviousData,
   }))
   const choices = () => (remote.isSuccess ? remote.data : [])
+
+  const languageItems = createMemo(() => {
+    const codes = new Map<string, string>()
+    for (const entry of languagesQuery.isSuccess ? languagesQuery.data : []) {
+      const code = baseLanguageCode(entry.code)
+      if (!codes.has(code)) codes.set(code, languageName(code))
+    }
+    for (const image of choices()) {
+      if (!image.language) continue
+      const code = baseLanguageCode(image.language)
+      if (!codes.has(code)) codes.set(code, languageName(code))
+    }
+    const sorted = [...codes.entries()]
+      .toSorted(([, a], [, b]) => a.localeCompare(b))
+      .map(([value, label]) => ({ value, label }))
+    return [
+      { value: "default", label: tr("title.images.filter.defaultLanguages") },
+      { value: "all", label: tr("title.images.allLanguages") },
+      { value: "null", label: tr("title.images.noText") },
+      ...sorted,
+    ]
+  })
+
+  const resolutionItems = createMemo(() => [
+    {
+      value: "all" as const,
+      label: tr("title.images.filter.allResolutions"),
+    },
+    { value: "720" as const, label: tr("title.images.filter.hd720") },
+    { value: "1080" as const, label: tr("title.images.filter.hd1080") },
+  ])
+
+  const hasCustomFilter = () =>
+    providerFilter() !== "all" ||
+    languageFilter() !== "default" ||
+    resolutionFilter() !== "all"
+
+  const clearFilters = () => {
+    setProviderFilter("all")
+    setLanguageFilter("default")
+    setResolutionFilter("all")
+  }
 
   const change = useMutation(() => ({
     mutationFn: (action: Change) => {
@@ -371,12 +496,12 @@ function SlotPanel(props: {
     const now = busy()
     return now?.kind === "set" ? now.imageId : undefined
   }
+  const showProviderBadges = () => props.configuredProviders.length > 1
 
   return (
     <div class="-mx-6 flex min-h-0 flex-1 flex-col border-t">
-      {/* One line for every slot, so what's below doesn't move. Phones
-          show the buttons' icons only. */}
-      <div class="flex h-14 shrink-0 items-center gap-2 px-6">
+      {/* Primary actions row. Phones show the buttons' icons only. */}
+      <div class="flex min-h-14 shrink-0 flex-wrap items-center gap-2 px-6 py-2">
         <Button
           variant="secondary"
           size="sm"
@@ -406,7 +531,7 @@ function SlotPanel(props: {
             <span class="max-sm:hidden">{tr("title.images.remove")}</span>
           </Button>
         </Show>
-        <Show when={props.current?.chosen && provider()}>
+        <Show when={props.current?.chosen && primaryProvider()}>
           {(name) => (
             <Button
               variant="ghost"
@@ -427,21 +552,21 @@ function SlotPanel(props: {
             </Button>
           )}
         </Show>
-        <Show when={provider()}>
+        <Show when={canBrowseRemote() && isSeasonPoster()}>
           <div class="ml-auto flex shrink-0 items-center gap-2">
             <label
-              id={`${switchId}-label`}
-              for={switchId}
+              id={`${parentSwitchId}-label`}
+              for={parentSwitchId}
               class="text-muted-foreground text-sm whitespace-nowrap"
             >
-              {tr("title.images.allLanguages")}
+              {tr("title.images.filter.showSeriesPosters")}
             </label>
             <Toggle
-              id={switchId}
-              aria-labelledby={`${switchId}-label`}
+              id={parentSwitchId}
+              aria-labelledby={`${parentSwitchId}-label`}
               size="sm"
-              checked={allLanguages()}
-              onCheckedChange={(checked) => setAllLanguages(checked)}
+              checked={includeParent()}
+              onCheckedChange={(checked) => setIncludeParent(checked)}
             />
           </div>
         </Show>
@@ -458,8 +583,119 @@ function SlotPanel(props: {
         />
       </div>
 
+      {/* Filter bar for remote image candidates. */}
+      <Show when={canBrowseRemote()}>
+        <div class="flex shrink-0 flex-wrap items-center gap-2 border-t px-6 py-2.5">
+          <Show when={props.configuredProviders.length > 1}>
+            <div
+              role="group"
+              aria-label={tr("title.images.filter.provider")}
+              class="flex items-center gap-1"
+            >
+              <FilterChip
+                selected={providerFilter() === "all"}
+                onClick={() => setProviderFilter("all")}
+              >
+                {tr("title.images.filter.allProviders")}
+              </FilterChip>
+              <For each={props.configuredProviders}>
+                {(entry) => (
+                  <FilterChip
+                    selected={providerFilter() === entry.id}
+                    onClick={() => setProviderFilter(entry.id)}
+                  >
+                    {providerLabel(entry.id)}
+                  </FilterChip>
+                )}
+              </For>
+            </div>
+          </Show>
+
+          <Show when={props.slot !== "still"}>
+            <Select
+              items={languageItems()}
+              value={languageFilter()}
+              onValueChange={(next) => {
+                if (next !== null) setLanguageFilter(next)
+              }}
+            >
+              <SelectTrigger
+                size="sm"
+                aria-label={tr("title.images.filter.language")}
+                class="min-w-36"
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent
+                search={{
+                  placeholder: tr("title.images.languageSearch"),
+                  empty: tr("title.images.languageEmpty"),
+                }}
+              >
+                <SelectItem value="default">
+                  {tr("title.images.filter.defaultLanguages")}
+                </SelectItem>
+                <SelectItem value="all">
+                  {tr("title.images.allLanguages")}
+                </SelectItem>
+                <SelectItem value="null">
+                  {tr("title.images.noText")}
+                </SelectItem>
+                <Show when={languageItems().length > 3}>
+                  <SelectSeparator />
+                  <For
+                    each={languageItems().slice(3)}
+                    keyed={(item) => item.value}
+                  >
+                    {(item) => (
+                      <SelectItem value={item().value}>
+                        {item().label}
+                      </SelectItem>
+                    )}
+                  </For>
+                </Show>
+              </SelectContent>
+            </Select>
+          </Show>
+
+          <Select<ResolutionFilter>
+            items={resolutionItems()}
+            value={resolutionFilter()}
+            onValueChange={(next) => {
+              if (next !== null) setResolutionFilter(next)
+            }}
+          >
+            <SelectTrigger
+              size="sm"
+              aria-label={tr("title.images.filter.resolution")}
+              class="min-w-28"
+            >
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <For each={resolutionItems()} keyed={(item) => item.value}>
+                {(item) => (
+                  <SelectItem value={item().value}>{item().label}</SelectItem>
+                )}
+              </For>
+            </SelectContent>
+          </Select>
+
+          <Show when={hasCustomFilter()}>
+            <Button
+              variant="ghost"
+              size="sm"
+              class="h-7 px-2 text-xs"
+              onClick={clearFilters}
+            >
+              {tr("title.images.filter.clear")}
+            </Button>
+          </Show>
+        </div>
+      </Show>
+
       <Show
-        when={provider()}
+        when={canBrowseRemote()}
         fallback={
           <p class="text-muted-foreground grid flex-1 place-items-center px-6 pb-6 text-center text-sm">
             {props.providerName
@@ -468,50 +704,86 @@ function SlotPanel(props: {
           </p>
         }
       >
-        {(name) => (
-          <div class="flex min-h-0 flex-1 flex-col overflow-y-auto px-6 pb-6">
-            <Switch>
-              <Match when={remote.isPending}>
-                <div class="grid flex-1 place-items-center">
-                  <Spinner class="size-5" />
-                </div>
-              </Match>
-              <Match when={remote.isError}>
-                <FormAlert message={errorMessage(remote.error)} />
-              </Match>
-              <Match when={choices().length === 0}>
-                <p class="text-muted-foreground grid flex-1 place-items-center text-center text-sm">
-                  {allLanguages()
-                    ? tr("title.images.empty", { provider: name() })
-                    : tr("title.images.emptyLanguage", { provider: name() })}
+        <div class="flex min-h-0 flex-1 flex-col overflow-y-auto px-6 pt-2 pb-6">
+          <Switch>
+            <Match when={remote.isPending}>
+              <div class="grid flex-1 place-items-center">
+                <Spinner class="size-5" />
+              </div>
+            </Match>
+            <Match when={remote.isError}>
+              <FormAlert message={errorMessage(remote.error)} />
+            </Match>
+            <Match when={choices().length === 0}>
+              <div class="flex flex-1 flex-col items-center justify-center gap-3 text-center">
+                <p class="text-muted-foreground text-sm">
+                  {hasCustomFilter()
+                    ? tr("title.images.emptyFiltered")
+                    : languageFilter() === "default" && props.providerName
+                      ? tr("title.images.emptyLanguage", {
+                          provider: props.providerName,
+                        })
+                      : props.providerName
+                        ? tr("title.images.empty", {
+                            provider: props.providerName,
+                          })
+                        : tr("title.images.emptyFiltered")}
                 </p>
-              </Match>
-              <Match when={choices().length > 0}>
-                <ul class={cn("grid gap-3 pt-1", GRIDS.get(props.slot))}>
-                  <For each={choices()} keyed={(image) => image.id}>
-                    {(image) => (
-                      <li>
-                        <Choice
-                          image={image()}
-                          slot={props.slot}
-                          toneKey={props.title.id}
-                          inUse={image().id === props.current?.image?.id}
-                          pending={pendingId() === image().id}
-                          disabled={change.isPending}
-                          onPick={() =>
-                            change.mutate({ kind: "set", imageId: image().id })
-                          }
-                        />
-                      </li>
-                    )}
-                  </For>
-                </ul>
-              </Match>
-            </Switch>
-          </div>
-        )}
+                <Show when={hasCustomFilter()}>
+                  <Button variant="outline" size="sm" onClick={clearFilters}>
+                    {tr("title.images.filter.clear")}
+                  </Button>
+                </Show>
+              </div>
+            </Match>
+            <Match when={choices().length > 0}>
+              <ul class={cn("grid gap-3 pt-1", GRIDS.get(props.slot))}>
+                <For each={choices()} keyed={(image) => image.id}>
+                  {(image) => (
+                    <li>
+                      <Choice
+                        image={image()}
+                        slot={props.slot}
+                        toneKey={props.title.id}
+                        showProvider={showProviderBadges()}
+                        inUse={image().id === props.current?.image?.id}
+                        pending={pendingId() === image().id}
+                        disabled={change.isPending}
+                        onPick={() =>
+                          change.mutate({ kind: "set", imageId: image().id })
+                        }
+                      />
+                    </li>
+                  )}
+                </For>
+              </ul>
+            </Match>
+          </Switch>
+        </div>
       </Show>
     </div>
+  )
+}
+
+function FilterChip(props: {
+  selected: boolean
+  onClick: () => void
+  children: string
+}) {
+  return (
+    <button
+      type="button"
+      aria-pressed={props.selected ? "true" : "false"}
+      onClick={() => props.onClick()}
+      class={cn(
+        "focus-visible:ring-ring h-7 rounded-md border px-2.5 text-xs font-medium transition-colors outline-none focus-visible:ring-2",
+        props.selected
+          ? "border-primary bg-primary/15 text-foreground"
+          : "border-foreground/15 text-muted-foreground hover:border-foreground/30 hover:text-foreground",
+      )}
+    >
+      {props.children}
+    </button>
   )
 }
 
@@ -553,16 +825,33 @@ function caption(image: RemoteImage, slot: ImageSlot): string {
   return [size, language].filter(Boolean).join(" · ")
 }
 
+function voteLabel(image: RemoteImage): string | null {
+  if (image.voteAverage === null) return null
+  const score =
+    image.voteAverage <= 10
+      ? formatScore(image.voteAverage)
+      : formatCount(Math.round(image.voteAverage))
+  if (image.voteCount !== null && image.voteCount > 0) {
+    return tr("title.images.votes", {
+      score,
+      count: formatCount(image.voteCount),
+    })
+  }
+  return score
+}
+
 function Choice(props: {
   image: RemoteImage
   slot: ImageSlot
   toneKey: string
+  showProvider: boolean
   inUse: boolean
   pending: boolean
   disabled: boolean
   onPick: () => void
 }) {
   const text = () => caption(props.image, props.slot)
+  const rating = () => voteLabel(props.image)
   return (
     <button
       type="button"
@@ -585,6 +874,23 @@ function Choice(props: {
           sources={present(art(props.image.preview))}
           class={props.slot === "logo" ? "object-contain p-2" : undefined}
         />
+        <Show when={props.showProvider}>
+          <span class="absolute top-1.5 left-1.5 rounded bg-black/70 px-1.5 py-0.5 text-xs leading-4 font-medium text-white backdrop-blur-xs">
+            {providerLabel(props.image.provider)}
+          </span>
+        </Show>
+        <Show when={rating()}>
+          {(score) => (
+            <span class="absolute bottom-1.5 left-1.5 inline-flex items-center gap-1 rounded bg-black/70 px-1.5 py-0.5 text-xs leading-4 font-medium text-white backdrop-blur-xs">
+              <Icon
+                icon={Star}
+                aria-hidden="true"
+                class="size-3 fill-amber-400 text-amber-400"
+              />
+              {score()}
+            </span>
+          )}
+        </Show>
         <Show when={props.inUse}>
           <span class="bg-primary text-primary-foreground absolute top-1.5 right-1.5 grid size-5 place-items-center rounded-full">
             <Icon icon={Check} class="size-3.5" />

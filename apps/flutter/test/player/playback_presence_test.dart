@@ -12,9 +12,14 @@ const _event = PlaybackPresence(graceSeconds: 10);
 final class _Server {
   final streams = <StreamController<PlaybackPresence>>[];
   final cancelled = <int>[];
+  final controls = <PlaybackControlEvent>[];
   var lost = 0;
 
-  late final hold = PresenceHold(_open, onLost: () => lost++);
+  late final hold = PresenceHold(
+    _open,
+    onLost: () => lost++,
+    onControl: controls.add,
+  );
 
   Stream<PlaybackPresence> _open() {
     final index = streams.length;
@@ -151,6 +156,60 @@ void main() {
       server.hold.close();
       time.elapse(const Duration(minutes: 1));
       expect(server.streams, hasLength(2), reason: 'the wait was cancelled');
+      expect(server.lost, 0);
+    });
+  });
+
+  test(
+    'delivers admin message control events while keeping the stream open',
+    () {
+      fakeAsync((time) {
+        final server = _Server()..hold.hold = true;
+        time.flushMicrotasks();
+        server.last.add(_event);
+        const message = PlaybackControlEvent(
+          kind: PlaybackControlKind.message,
+          header: Explicit('Maintenance'),
+          text: Explicit('Restarting in 5 minutes'),
+        );
+        server.last.add(
+          const PlaybackPresence(graceSeconds: 10, control: message),
+        );
+        time.flushMicrotasks();
+        expect(server.controls, hasLength(1));
+        expect(server.controls.single.kind, PlaybackControlKind.message);
+        expect(server.controls.single.header?.value, 'Maintenance');
+        expect(server.controls.single.text?.value, 'Restarting in 5 minutes');
+        expect(server.hold.holding, isTrue);
+        expect(server.hold.refused, isFalse);
+        expect(server.cancelled, isEmpty);
+        server.hold.close();
+      });
+    },
+  );
+
+  test('delivers admin stop control event and refuses to reconnect', () {
+    fakeAsync((time) {
+      final server = _Server()..hold.hold = true;
+      time.flushMicrotasks();
+      server.last.add(_event);
+      const stop = PlaybackControlEvent(
+        kind: PlaybackControlKind.stop,
+        reason: Explicit('Bandwidth maintenance'),
+      );
+      server.last.add(const PlaybackPresence(graceSeconds: 10, control: stop));
+      unawaited(server.last.close());
+      time.flushMicrotasks();
+      expect(server.controls, hasLength(1));
+      expect(server.controls.single.kind, PlaybackControlKind.stop);
+      expect(server.controls.single.reason?.value, 'Bandwidth maintenance');
+      expect(server.hold.refused, isTrue);
+      expect(server.hold.holding, isFalse);
+      expect(server.streams, hasLength(1));
+      // Even toggling hold back on does not reopen a stopped session.
+      server.hold.hold = true;
+      time.elapse(const Duration(minutes: 1));
+      expect(server.streams, hasLength(1));
       expect(server.lost, 0);
     });
   });

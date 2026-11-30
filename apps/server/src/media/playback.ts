@@ -216,6 +216,7 @@ function videoArgs(
   quality: PlaybackQuality,
   start: number,
   codecs: readonly TranscodeVideoCodec[],
+  keepHdr: boolean,
   {
     settings,
     capabilities,
@@ -246,7 +247,7 @@ function videoArgs(
         bitrate: preset.bitrate,
         segmentSeconds: ENCODE_GOP_S,
         startSeconds: start,
-        keepHdr: false,
+        keepHdr,
       },
       settings,
       capabilities,
@@ -296,8 +297,12 @@ export type PlaybackRequest = {
   quality: PlaybackQuality
   /** Audio codecs the player decodes in MP4. A track in one is copied. */
   audioCodecs: readonly PlaybackAudioCodec[]
+  /** Maximum audio channels when converting unsupported audio (default 2). */
+  audioChannels?: number
   /** The codecs the player takes an encode in, the one it wants first. */
   videoCodecs: readonly TranscodeVideoCodec[]
+  /** Preserve HDR10/HLG on 10-bit encodes instead of tone mapping to SDR. */
+  keepHdr?: boolean
 }
 
 /** A stream ffmpeg started. */
@@ -328,6 +333,7 @@ export async function openPlayback(
     request.quality,
     request.start,
     request.videoCodecs,
+    request.keepHdr ?? false,
     transcoding,
   )
   if (!video) return null
@@ -336,6 +342,8 @@ export async function openPlayback(
     request.audioCodecs,
     transcoding.settings,
     transcoding.capabilities,
+    [],
+    request.audioChannels,
   )
   const preset = PLAYBACK_QUALITIES.find(
     (entry) => entry.id === request.quality,
@@ -368,8 +376,6 @@ export async function openPlayback(
     `0:${audio.index}`,
     ...sound.args,
     "-map_metadata",
-    "-1",
-    "-map_chapters",
     "-1",
     // Times stay as they are: `make_zero` would start the video's first
     // decode time at 0, which shows its first frame late by the B-frame

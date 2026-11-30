@@ -25,6 +25,17 @@ export default {
     other: "{count} Sekunden",
   }),
 
+  "playback.segments.title": "Abschnitte überspringen",
+  "playback.segments.intro": "Intro",
+  "playback.segments.recap": "Rückblick",
+  "playback.segments.credits": "Abspann",
+  "playback.segments.preview": "Vorschau",
+  "playback.segments.mode.ask": "Fragen",
+  "playback.segments.mode.autoSkip": "Automatisch überspringen",
+  "playback.segments.mode.autoSkipExceptFirst":
+    "Automatisch (außer beim ersten Mal)",
+  "playback.segments.mode.off": "Aus",
+
   "playback.shows.title": "Serien",
   "playback.specials.title": "Specials anzeigen",
   "playback.specials.failed":

@@ -14,6 +14,7 @@ import { Route as ApiDocsRouteImport } from './routes/api-docs'
 import { Route as InviteRouteImport } from './routes/invite'
 import { Route as KitRouteImport } from './routes/kit'
 import { Route as LoginRouteImport } from './routes/login'
+import { Route as RecoverRouteImport } from './routes/recover'
 import { Route as SetupRouteImport } from './routes/setup'
 import { Route as AuthedShellRouteImport } from './routes/_authed/_shell'
 import { Route as AuthedAuthorizeRouteImport } from './routes/_authed/authorize'
@@ -27,6 +28,8 @@ import { Route as AuthedShellShowsRouteImport } from './routes/_authed/_shell/sh
 import { Route as AuthedShellStatsRouteImport } from './routes/_authed/_shell/stats'
 import { Route as AuthedPartyPartyIdRouteImport } from './routes/_authed/party.$partyId'
 import { Route as AuthedWatchItemIdRouteImport } from './routes/_authed/watch.$itemId'
+import { Route as AuthedShellCollectionsIndexRouteImport } from './routes/_authed/_shell/collections.index'
+import { Route as AuthedShellCollectionsCollectionIdRouteImport } from './routes/_authed/_shell/collections.$collectionId'
 import { Route as AuthedShellDiscoverIndexRouteImport } from './routes/_authed/_shell/discover.index'
 import { Route as AuthedShellDiscoverMoviesRouteImport } from './routes/_authed/_shell/discover.movies'
 import { Route as AuthedShellDiscoverShowsRouteImport } from './routes/_authed/_shell/discover.shows'
@@ -66,6 +69,11 @@ const KitRoute = KitRouteImport.update({
 const LoginRoute = LoginRouteImport.update({
   id: '/login',
   path: '/login',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const RecoverRoute = RecoverRouteImport.update({
+  id: '/recover',
+  path: '/recover',
   getParentRoute: () => rootRouteImport,
 } as any)
 const SetupRoute = SetupRouteImport.update({
@@ -132,6 +140,18 @@ const AuthedWatchItemIdRoute = AuthedWatchItemIdRouteImport.update({
   path: '/watch/$itemId',
   getParentRoute: () => AuthedRoute,
 } as any)
+const AuthedShellCollectionsIndexRoute =
+  AuthedShellCollectionsIndexRouteImport.update({
+    id: '/collections/',
+    path: '/collections/',
+    getParentRoute: () => AuthedShellRoute,
+  } as any)
+const AuthedShellCollectionsCollectionIdRoute =
+  AuthedShellCollectionsCollectionIdRouteImport.update({
+    id: '/collections/$collectionId',
+    path: '/collections/$collectionId',
+    getParentRoute: () => AuthedShellRoute,
+  } as any)
 const AuthedShellDiscoverIndexRoute =
   AuthedShellDiscoverIndexRouteImport.update({
     id: '/discover/',
@@ -233,6 +253,7 @@ export interface FileRoutesByFullPath {
   '/invite': typeof InviteRoute
   '/kit': typeof KitRoute
   '/login': typeof LoginRoute
+  '/recover': typeof RecoverRoute
   '/setup': typeof SetupRoute
   '/authorize': typeof AuthedAuthorizeRoute
   '/link': typeof AuthedLinkRoute
@@ -244,6 +265,7 @@ export interface FileRoutesByFullPath {
   '/stats': typeof AuthedShellStatsRoute
   '/party/$partyId': typeof AuthedPartyPartyIdRoute
   '/watch/$itemId': typeof AuthedWatchItemIdRoute
+  '/collections/$collectionId': typeof AuthedShellCollectionsCollectionIdRoute
   '/discover/movies': typeof AuthedShellDiscoverMoviesRoute
   '/discover/shows': typeof AuthedShellDiscoverShowsRoute
   '/episodes/$itemId': typeof AuthedShellEpisodesItemIdRoute
@@ -254,6 +276,7 @@ export interface FileRoutesByFullPath {
   '/settings/$': typeof AuthedShellSettingsSplatRoute
   '/studios/$studio': typeof AuthedShellStudiosStudioRoute
   '/titles/$titleId': typeof AuthedShellTitlesTitleIdRoute
+  '/collections/': typeof AuthedShellCollectionsIndexRoute
   '/discover/': typeof AuthedShellDiscoverIndexRoute
   '/profiles/$username/asked': typeof AuthedShellProfilesUsernameAskedRoute
   '/profiles/$username/favorites': typeof AuthedShellProfilesUsernameFavoritesRoute
@@ -267,6 +290,7 @@ export interface FileRoutesByTo {
   '/invite': typeof InviteRoute
   '/kit': typeof KitRoute
   '/login': typeof LoginRoute
+  '/recover': typeof RecoverRoute
   '/setup': typeof SetupRoute
   '/authorize': typeof AuthedAuthorizeRoute
   '/link': typeof AuthedLinkRoute
@@ -278,6 +302,7 @@ export interface FileRoutesByTo {
   '/stats': typeof AuthedShellStatsRoute
   '/party/$partyId': typeof AuthedPartyPartyIdRoute
   '/watch/$itemId': typeof AuthedWatchItemIdRoute
+  '/collections/$collectionId': typeof AuthedShellCollectionsCollectionIdRoute
   '/discover/movies': typeof AuthedShellDiscoverMoviesRoute
   '/discover/shows': typeof AuthedShellDiscoverShowsRoute
   '/episodes/$itemId': typeof AuthedShellEpisodesItemIdRoute
@@ -288,6 +313,7 @@ export interface FileRoutesByTo {
   '/settings/$': typeof AuthedShellSettingsSplatRoute
   '/studios/$studio': typeof AuthedShellStudiosStudioRoute
   '/titles/$titleId': typeof AuthedShellTitlesTitleIdRoute
+  '/collections': typeof AuthedShellCollectionsIndexRoute
   '/discover': typeof AuthedShellDiscoverIndexRoute
   '/profiles/$username/asked': typeof AuthedShellProfilesUsernameAskedRoute
   '/profiles/$username/favorites': typeof AuthedShellProfilesUsernameFavoritesRoute
@@ -302,6 +328,7 @@ export interface FileRoutesById {
   '/invite': typeof InviteRoute
   '/kit': typeof KitRoute
   '/login': typeof LoginRoute
+  '/recover': typeof RecoverRoute
   '/setup': typeof SetupRoute
   '/_authed/_shell': typeof AuthedShellRouteWithChildren
   '/_authed/authorize': typeof AuthedAuthorizeRoute
@@ -315,6 +342,7 @@ export interface FileRoutesById {
   '/_authed/party/$partyId': typeof AuthedPartyPartyIdRoute
   '/_authed/watch/$itemId': typeof AuthedWatchItemIdRoute
   '/_authed/_shell/': typeof AuthedShellIndexRoute
+  '/_authed/_shell/collections/$collectionId': typeof AuthedShellCollectionsCollectionIdRoute
   '/_authed/_shell/discover/movies': typeof AuthedShellDiscoverMoviesRoute
   '/_authed/_shell/discover/shows': typeof AuthedShellDiscoverShowsRoute
   '/_authed/_shell/episodes/$itemId': typeof AuthedShellEpisodesItemIdRoute
@@ -325,6 +353,7 @@ export interface FileRoutesById {
   '/_authed/_shell/settings/$': typeof AuthedShellSettingsSplatRoute
   '/_authed/_shell/studios/$studio': typeof AuthedShellStudiosStudioRoute
   '/_authed/_shell/titles/$titleId': typeof AuthedShellTitlesTitleIdRoute
+  '/_authed/_shell/collections/': typeof AuthedShellCollectionsIndexRoute
   '/_authed/_shell/discover/': typeof AuthedShellDiscoverIndexRoute
   '/_authed/_shell/profiles/$username_/asked': typeof AuthedShellProfilesUsernameAskedRoute
   '/_authed/_shell/profiles/$username_/favorites': typeof AuthedShellProfilesUsernameFavoritesRoute
@@ -340,6 +369,7 @@ export interface FileRouteTypes {
     | '/invite'
     | '/kit'
     | '/login'
+    | '/recover'
     | '/setup'
     | '/authorize'
     | '/link'
@@ -351,6 +381,7 @@ export interface FileRouteTypes {
     | '/stats'
     | '/party/$partyId'
     | '/watch/$itemId'
+    | '/collections/$collectionId'
     | '/discover/movies'
     | '/discover/shows'
     | '/episodes/$itemId'
@@ -361,6 +392,7 @@ export interface FileRouteTypes {
     | '/settings/$'
     | '/studios/$studio'
     | '/titles/$titleId'
+    | '/collections/'
     | '/discover/'
     | '/profiles/$username/asked'
     | '/profiles/$username/favorites'
@@ -374,6 +406,7 @@ export interface FileRouteTypes {
     | '/invite'
     | '/kit'
     | '/login'
+    | '/recover'
     | '/setup'
     | '/authorize'
     | '/link'
@@ -385,6 +418,7 @@ export interface FileRouteTypes {
     | '/stats'
     | '/party/$partyId'
     | '/watch/$itemId'
+    | '/collections/$collectionId'
     | '/discover/movies'
     | '/discover/shows'
     | '/episodes/$itemId'
@@ -395,6 +429,7 @@ export interface FileRouteTypes {
     | '/settings/$'
     | '/studios/$studio'
     | '/titles/$titleId'
+    | '/collections'
     | '/discover'
     | '/profiles/$username/asked'
     | '/profiles/$username/favorites'
@@ -408,6 +443,7 @@ export interface FileRouteTypes {
     | '/invite'
     | '/kit'
     | '/login'
+    | '/recover'
     | '/setup'
     | '/_authed/_shell'
     | '/_authed/authorize'
@@ -421,6 +457,7 @@ export interface FileRouteTypes {
     | '/_authed/party/$partyId'
     | '/_authed/watch/$itemId'
     | '/_authed/_shell/'
+    | '/_authed/_shell/collections/$collectionId'
     | '/_authed/_shell/discover/movies'
     | '/_authed/_shell/discover/shows'
     | '/_authed/_shell/episodes/$itemId'
@@ -431,6 +468,7 @@ export interface FileRouteTypes {
     | '/_authed/_shell/settings/$'
     | '/_authed/_shell/studios/$studio'
     | '/_authed/_shell/titles/$titleId'
+    | '/_authed/_shell/collections/'
     | '/_authed/_shell/discover/'
     | '/_authed/_shell/profiles/$username_/asked'
     | '/_authed/_shell/profiles/$username_/favorites'
@@ -445,6 +483,7 @@ export interface RootRouteChildren {
   InviteRoute: typeof InviteRoute
   KitRoute: typeof KitRoute
   LoginRoute: typeof LoginRoute
+  RecoverRoute: typeof RecoverRoute
   SetupRoute: typeof SetupRoute
 }
 
@@ -483,6 +522,13 @@ declare module '@tanstack/solid-router' {
       path: '/login'
       fullPath: '/login'
       preLoaderRoute: typeof LoginRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/recover': {
+      id: '/recover'
+      path: '/recover'
+      fullPath: '/recover'
+      preLoaderRoute: typeof RecoverRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/setup': {
@@ -575,6 +621,20 @@ declare module '@tanstack/solid-router' {
       fullPath: '/watch/$itemId'
       preLoaderRoute: typeof AuthedWatchItemIdRouteImport
       parentRoute: typeof AuthedRoute
+    }
+    '/_authed/_shell/collections/': {
+      id: '/_authed/_shell/collections/'
+      path: '/collections'
+      fullPath: '/collections/'
+      preLoaderRoute: typeof AuthedShellCollectionsIndexRouteImport
+      parentRoute: typeof AuthedShellRoute
+    }
+    '/_authed/_shell/collections/$collectionId': {
+      id: '/_authed/_shell/collections/$collectionId'
+      path: '/collections/$collectionId'
+      fullPath: '/collections/$collectionId'
+      preLoaderRoute: typeof AuthedShellCollectionsCollectionIdRouteImport
+      parentRoute: typeof AuthedShellRoute
     }
     '/_authed/_shell/discover/': {
       id: '/_authed/_shell/discover/'
@@ -699,6 +759,7 @@ interface AuthedShellRouteChildren {
   AuthedShellShowsRoute: typeof AuthedShellShowsRoute
   AuthedShellStatsRoute: typeof AuthedShellStatsRoute
   AuthedShellIndexRoute: typeof AuthedShellIndexRoute
+  AuthedShellCollectionsCollectionIdRoute: typeof AuthedShellCollectionsCollectionIdRoute
   AuthedShellDiscoverMoviesRoute: typeof AuthedShellDiscoverMoviesRoute
   AuthedShellDiscoverShowsRoute: typeof AuthedShellDiscoverShowsRoute
   AuthedShellEpisodesItemIdRoute: typeof AuthedShellEpisodesItemIdRoute
@@ -709,6 +770,7 @@ interface AuthedShellRouteChildren {
   AuthedShellSettingsSplatRoute: typeof AuthedShellSettingsSplatRoute
   AuthedShellStudiosStudioRoute: typeof AuthedShellStudiosStudioRoute
   AuthedShellTitlesTitleIdRoute: typeof AuthedShellTitlesTitleIdRoute
+  AuthedShellCollectionsIndexRoute: typeof AuthedShellCollectionsIndexRoute
   AuthedShellDiscoverIndexRoute: typeof AuthedShellDiscoverIndexRoute
   AuthedShellProfilesUsernameAskedRoute: typeof AuthedShellProfilesUsernameAskedRoute
   AuthedShellProfilesUsernameFavoritesRoute: typeof AuthedShellProfilesUsernameFavoritesRoute
@@ -725,6 +787,8 @@ const AuthedShellRouteChildren: AuthedShellRouteChildren = {
   AuthedShellShowsRoute: AuthedShellShowsRoute,
   AuthedShellStatsRoute: AuthedShellStatsRoute,
   AuthedShellIndexRoute: AuthedShellIndexRoute,
+  AuthedShellCollectionsCollectionIdRoute:
+    AuthedShellCollectionsCollectionIdRoute,
   AuthedShellDiscoverMoviesRoute: AuthedShellDiscoverMoviesRoute,
   AuthedShellDiscoverShowsRoute: AuthedShellDiscoverShowsRoute,
   AuthedShellEpisodesItemIdRoute: AuthedShellEpisodesItemIdRoute,
@@ -735,6 +799,7 @@ const AuthedShellRouteChildren: AuthedShellRouteChildren = {
   AuthedShellSettingsSplatRoute: AuthedShellSettingsSplatRoute,
   AuthedShellStudiosStudioRoute: AuthedShellStudiosStudioRoute,
   AuthedShellTitlesTitleIdRoute: AuthedShellTitlesTitleIdRoute,
+  AuthedShellCollectionsIndexRoute: AuthedShellCollectionsIndexRoute,
   AuthedShellDiscoverIndexRoute: AuthedShellDiscoverIndexRoute,
   AuthedShellProfilesUsernameAskedRoute: AuthedShellProfilesUsernameAskedRoute,
   AuthedShellProfilesUsernameFavoritesRoute:
@@ -776,6 +841,7 @@ const rootRouteChildren: RootRouteChildren = {
   InviteRoute: InviteRoute,
   KitRoute: KitRoute,
   LoginRoute: LoginRoute,
+  RecoverRoute: RecoverRoute,
   SetupRoute: SetupRoute,
 }
 export const routeTree = rootRouteImport

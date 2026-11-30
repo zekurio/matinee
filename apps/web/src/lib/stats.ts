@@ -9,7 +9,7 @@ import {
 import { formatBitrate } from "@/components/player-format"
 import { perLocale, tr } from "@/i18n"
 
-import { formatMonth } from "./format"
+import { formatDate, formatDateRange, formatMonth, parseDay } from "./format"
 
 /** What the range chips say. */
 export function rangeName(range: StatsRange): string {
@@ -19,6 +19,57 @@ export function rangeName(range: StatsRange): string {
 /** How a sentence ends for the range: "in the last 30 days". */
 export function rangePhrase(range: StatsRange): string {
   return tr(`stats.period.${range}`)
+}
+
+/** Whether a custom calendar window overrides the preset range. */
+export function hasCustomRange(from?: string, to?: string): boolean {
+  return Boolean(from || to)
+}
+
+/**
+ * Label for a custom calendar window: "2025" for a full calendar year,
+ * "Jan 3 – Mar 1, 2026" for two bounds, or "Since ..." / "Until ...".
+ */
+export function customRangeLabel(from?: string, to?: string): string {
+  const yearMatch =
+    from &&
+    to &&
+    /^(\d{4})-01-01$/.exec(from)?.[1] === /^(\d{4})-12-31$/.exec(to)?.[1]
+      ? from.slice(0, 4)
+      : null
+  if (yearMatch) return yearMatch
+  const start = from ? parseDay(from) : null
+  const end = to ? parseDay(to) : null
+  if (start && end) {
+    return start <= end
+      ? formatDateRange(start, end)
+      : formatDateRange(end, start)
+  }
+  if (start) return tr("stats.range.since", { date: formatDate(start) })
+  if (end) return tr("stats.range.until", { date: formatDate(end) })
+  return tr("stats.range.custom")
+}
+
+/** Period heading for cards and dialogs: preset name or custom date span. */
+export function periodHeading(
+  range: StatsRange,
+  from?: string,
+  to?: string,
+): string {
+  return hasCustomRange(from, to)
+    ? customRangeLabel(from, to)
+    : rangeName(range)
+}
+
+/** Period phrase for empty-state sentences. */
+export function periodPhrase(
+  range: StatsRange,
+  from?: string,
+  to?: string,
+): string {
+  return hasCustomRange(from, to)
+    ? tr("stats.period.custom", { range: customRangeLabel(from, to) })
+    : rangePhrase(range)
 }
 
 /** The visitor's time zone, so days and hours match their clock. */
@@ -38,6 +89,17 @@ export function methodName(method: PlaybackMethod): string {
 export function qualityName(quality: PlaybackQuality): string {
   const preset = PLAYBACK_QUALITIES.find((entry) => entry.id === quality)
   if (!preset) return tr("playback.quality.original")
+  return tr("playback.quality.preset", {
+    height: String(preset.height),
+    bitrate: formatBitrate(preset.bitrate),
+  })
+}
+
+/** Formats a quality bucket key from statistics ("original" or a preset id). */
+export function qualityBreakdownName(name: string): string {
+  if (name === "original") return tr("playback.quality.original")
+  const preset = PLAYBACK_QUALITIES.find((entry) => entry.id === name)
+  if (!preset) return name
   return tr("playback.quality.preset", {
     height: String(preset.height),
     bitrate: formatBitrate(preset.bitrate),

@@ -1,3 +1,8 @@
+import {
+  cleanContentRatings,
+  pickContentRating,
+  ratingCountryOf,
+} from "../ratings"
 import { text } from "../types"
 import type { BaseRecord, Translations } from "./payloads"
 
@@ -27,17 +32,54 @@ const LANGUAGES = new Map([
   ["uk", "ukr"],
   ["zh", "zho"],
 ])
-const COUNTRIES = new Map([
-  ["AU", "aus"],
-  ["CA", "can"],
-  ["DE", "deu"],
-  ["ES", "esp"],
-  ["FR", "fra"],
-  ["GB", "gbr"],
-  ["IT", "ita"],
-  ["JP", "jpn"],
-  ["NL", "nld"],
-  ["US", "usa"],
+/** TVDB uses ISO 3166-1 alpha-3 country codes; map them to alpha-2. */
+const ALPHA3_TO_ALPHA2 = new Map([
+  ["arg", "AR"],
+  ["aus", "AU"],
+  ["aut", "AT"],
+  ["bel", "BE"],
+  ["bra", "BR"],
+  ["can", "CA"],
+  ["che", "CH"],
+  ["chl", "CL"],
+  ["chn", "CN"],
+  ["col", "CO"],
+  ["cze", "CZ"],
+  ["deu", "DE"],
+  ["dnk", "DK"],
+  ["esp", "ES"],
+  ["fin", "FI"],
+  ["fra", "FR"],
+  ["gbr", "GB"],
+  ["grc", "GR"],
+  ["hkg", "HK"],
+  ["hun", "HU"],
+  ["idn", "ID"],
+  ["ind", "IN"],
+  ["irl", "IE"],
+  ["isr", "IL"],
+  ["ita", "IT"],
+  ["jpn", "JP"],
+  ["kor", "KR"],
+  ["mex", "MX"],
+  ["mys", "MY"],
+  ["nld", "NL"],
+  ["nor", "NO"],
+  ["nzl", "NZ"],
+  ["phl", "PH"],
+  ["pol", "PL"],
+  ["prt", "PT"],
+  ["rou", "RO"],
+  ["rus", "RU"],
+  ["sgp", "SG"],
+  ["svk", "SK"],
+  ["swe", "SE"],
+  ["tha", "TH"],
+  ["tur", "TR"],
+  ["twn", "TW"],
+  ["ukr", "UA"],
+  ["usa", "US"],
+  ["zaf", "ZA"],
 ])
 
 export function tvdbLanguage(language: string): string {
@@ -66,14 +108,27 @@ export function hasLanguage(list: string[] | null | undefined, lang: string) {
   return (list ?? []).some((entry) => entry.split(",").includes(lang))
 }
 
+/** Extract all per-country certifications from a TVDB record, keyed by ISO 3166-1 alpha-2. */
+export function contentRatingsMap(
+  ratings: BaseRecord["contentRatings"],
+): Record<string, string> {
+  const raw: Record<string, string> = {}
+  for (const entry of ratings ?? []) {
+    const code = ALPHA3_TO_ALPHA2.get(entry.country.trim().toLowerCase())
+    const name = text(entry.name)
+    if (code && name && !(code in raw)) {
+      raw[code] = name
+    }
+  }
+  return cleanContentRatings(raw)
+}
+
 export function contentRating(
   ratings: BaseRecord["contentRatings"],
   language: string,
 ): string | null {
-  const region = language.split("-")[1] ?? "US"
-  const country = COUNTRIES.get(region) ?? "usa"
-  const match =
-    ratings?.find((r) => r.country === country) ??
-    ratings?.find((r) => r.country === "usa")
-  return text(match?.name)
+  return pickContentRating(
+    contentRatingsMap(ratings),
+    ratingCountryOf({ metadataLanguage: language }),
+  )
 }

@@ -79,8 +79,27 @@ String _encoderName(EncoderCount encoder, AppLocalizations l) =>
 
 List<Widget> playbackSections(BuildContext context, ServerStats stats) {
   final l = AppLocalizations.of(context);
+  final count = NumberFormat.decimalPattern(l.localeName);
   final percent = NumberFormat.percentPattern(l.localeName);
   final converted = stats.transcoding;
+  final hasTranscoding =
+      converted.videoTranscodes > 0 ||
+      converted.audioConversions > 0 ||
+      converted.encodeSeconds > 0;
+  final hardwareNote = converted.videoTranscodes > 0
+      ? l.webStatsServerHardwareShare(
+          count.format(converted.hardwareEncodes),
+          _percent(
+            converted.hardwareEncodes / converted.videoTranscodes,
+            percent,
+          ),
+        )
+      : null;
+  final encodeTime = converted.encodeSeconds <= 0
+      ? formatWatchTime(0, l)
+      : converted.encodeSeconds < 60
+      ? formatSpan(math.max(1, converted.encodeSeconds.round()), l)
+      : formatWatchTime(converted.encodeSeconds, l);
   return [
     _RankedStats(
       title: l.webStatsServerMethods,
@@ -98,10 +117,31 @@ List<Widget> playbackSections(BuildContext context, ServerStats stats) {
       // The shares are of the whole already.
       total: 1,
     ),
+    if (stats.qualities.isNotEmpty) _QualityBreakdown(rows: stats.qualities),
     if (stats.clients.isNotEmpty)
       _plays(l.webStatsServerClients, stats.clients, l),
-    if (converted.videoTranscodes == 0 && converted.audioConversions == 0)
-      Note(l.webStatsServerNothingTranscoded),
+    if (!hasTranscoding)
+      Note(l.webStatsServerNothingTranscoded)
+    else
+      StatsCard(
+        label: l.webStatsServerTranscoding,
+        children: [
+          _StatRow(
+            label: l.webStatsServerVideoTranscodes,
+            value: count.format(converted.videoTranscodes),
+            note: hardwareNote,
+          ),
+          _StatRow(
+            label: l.webStatsServerAudioConversions,
+            value: count.format(converted.audioConversions),
+          ),
+          _StatRow(
+            label: l.webStatsServerToneMapped,
+            value: count.format(converted.toneMapped),
+          ),
+          _StatRow(label: l.webStatsServerEncodeTime, value: encodeTime),
+        ],
+      ),
     if (converted.encoders.isNotEmpty)
       _RankedStats(
         title: l.webStatsServerEncoders,
@@ -153,6 +193,28 @@ _RankedStats _plays(
       ),
   ],
 );
+
+class _QualityBreakdown extends ConsumerWidget {
+  const _QualityBreakdown({required this.rows});
+
+  final List<NamedCount> rows;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l = AppLocalizations.of(context);
+    final choices = playbackQualityChoices(
+      l,
+      ref.watch(playbackOptionsProvider).value,
+    );
+    final names = {for (final (id, label) in choices) id: label};
+    return _plays(
+      l.webStatsServerQualities,
+      rows,
+      l,
+      name: (id) => names[id] ?? id,
+    );
+  }
+}
 
 // Rows move on their own between updates, but no further than this past
 // the player's last report, in case it stopped reporting. Players report
@@ -491,7 +553,9 @@ class _StreamRow extends StatelessWidget {
 List<Widget> librarySections(BuildContext context, LibraryStats stats) {
   final l = AppLocalizations.of(context);
   final count = NumberFormat.decimalPattern(l.localeName);
+  final percent = NumberFormat.percentPattern(l.localeName);
   final totals = stats.totals;
+  final totalTitles = totals.movies + totals.shows;
   final arrived = stats.arrived;
   final added = switch (stats.range) {
     StatsRange.value7d => l.webStatsLibraryAdded7d,
@@ -514,6 +578,14 @@ List<Widget> librarySections(BuildContext context, LibraryStats stats) {
         _StatRow(
           label: l.webStatsLibraryEpisodes,
           value: count.format(totals.episodes),
+        ),
+        _StatRow(
+          label: l.webStatsLibraryWatched,
+          value: percent.format(stats.watchedPercent / 100),
+          note: l.webStatsLibraryWatchedOf(
+            count.format(stats.watchedTitles),
+            count.format(totalTitles),
+          ),
         ),
         _StatRow(
           label: l.webStatsLibrarySize,

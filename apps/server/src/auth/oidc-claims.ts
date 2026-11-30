@@ -42,6 +42,7 @@ const PolicyClaim = t
 
 /** An exact claim name wins over a dotted path through nested claims. */
 export function claimValue(claims: Claims, key: string) {
+  if (!key) return undefined
   if (Object.hasOwn(claims, key)) return claims[key]
   let value: unknown = claims
   for (const part of key.split(".")) {
@@ -52,17 +53,79 @@ export function claimValue(claims: Claims, key: string) {
   return value
 }
 
-function claimString(claims: Claims, key: string): string | undefined {
-  return ClaimString.safeParse(claims[key]).data
+export function claimString(claims: Claims, key: string): string | undefined {
+  if (!key) return undefined
+  return ClaimString.safeParse(claimValue(claims, key)).data
 }
 
 /** Admin wins when the provider names more than one role. */
 export function claimRole(claims: Claims, key: string): UserRole | undefined {
-  const value = claims[key]
+  if (!key) return undefined
+  const value = claimValue(claims, key)
   const roles = (ClaimList.safeParse(value).data ?? [value])
     .map((entry) => UserRole.safeParse(RoleName.safeParse(entry).data).data)
     .filter((role) => role !== undefined)
   return roles.includes("admin") ? "admin" : roles[0]
+}
+
+/** Case-insensitive, trimmed check for whether any claimed group matches a configured list. */
+export function matchesAnyGroup(
+  claimed: readonly string[],
+  wanted: readonly string[],
+): boolean {
+  if (claimed.length === 0 || wanted.length === 0) return false
+  const allowed = new Set(wanted.map((name) => name.trim().toLowerCase()))
+  return claimed.some((name) => allowed.has(name.trim().toLowerCase()))
+}
+
+/**
+ * Resolve the account's role from both `roleClaim` and `adminGroups`.
+ * - An explicit `admin` role claim or membership in `adminGroups` yields `admin`.
+ * - When `adminGroups` is configured and `groups` was verified (`groups !== undefined`),
+ *   absence from `adminGroups` (without an explicit `admin` role claim) resolves to `user`.
+ * - When `groups` is `undefined` (missing groups claim or failed UserInfo), fall back to
+ *   `roleClaim` alone so transient failures do not demote admins.
+ */
+export function resolveOidcRole(
+  claims: Claims,
+  settings: Pick<OidcSettings, "roleClaim" | "adminGroups">,
+  groups: readonly string[] | undefined,
+): UserRole | undefined {
+  const explicit = claimRole(claims, settings.roleClaim)
+  if (settings.adminGroups.length === 0 || groups === undefined) {
+    return explicit
+  }
+  if (explicit === "admin" || matchesAnyGroup(groups, settings.adminGroups)) {
+    return "admin"
+  }
+  return "user"
+}
+
+/**
+ * Result of checking an identity against `allowedGroups`.
+ * - `"allowed"`: allowlist is empty, account is admin (via role or `adminGroups`),
+ *   or its groups intersect `allowedGroups`.
+ * - `"denied"`: groups were verified and none matched `allowedGroups` or `adminGroups`.
+ * - `"unknown"`: groups couldn't be verified (missing groups claim or failed UserInfo).
+ */
+export type AllowedGroupsResult = "allowed" | "denied" | "unknown"
+
+export const NOT_IN_ALLOWED_GROUPS =
+  "Your account isn't in a group allowed to sign in to Matinee. Ask an admin for access."
+export const GROUPS_UNVERIFIED =
+  "Couldn't verify your group membership with the sign-in provider. Try again, or ask an admin to check the groups claim."
+
+export function checkAllowedGroups(
+  identity: Pick<OidcIdentity, "groups" | "role">,
+  settings: Pick<OidcSettings, "allowedGroups" | "adminGroups">,
+): AllowedGroupsResult {
+  if (settings.allowedGroups.length === 0) return "allowed"
+  if (identity.role === "admin") return "allowed"
+  if (identity.groups === undefined) return "unknown"
+  if (matchesAnyGroup(identity.groups, settings.adminGroups)) return "allowed"
+  return matchesAnyGroup(identity.groups, settings.allowedGroups)
+    ? "allowed"
+    : "denied"
 }
 
 /** Missing claims after a failed userinfo read must not revoke access. */
@@ -174,6 +237,7 @@ export async function readOidcIdentity(
   }
   const claims = { ...userInfo, ...idClaims }
   const picture = PictureUrl.safeParse(claims.picture).data
+  const groups = claimGroups(claims, settings.groupsClaim, userInfoFailed)
   return {
     claims,
     identity: {
@@ -186,8 +250,8 @@ export async function readOidcIdentity(
       name:
         claimString(claims, nameClaim) ?? claimString(claims, "name") ?? null,
       picture: picture ?? (userInfoFailed ? undefined : null),
-      role: claimRole(claims, settings.roleClaim),
-      groups: claimGroups(claims, settings.groupsClaim, userInfoFailed),
+      role: resolveOidcRole(claims, settings, groups),
+      groups,
       access: await claimAccess(claims, settings.policyClaim, userInfoFailed),
       refreshToken: tokens.refresh_token,
     },

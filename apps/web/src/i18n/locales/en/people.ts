@@ -39,4 +39,9 @@ export default defineMessages("people", {
   "people.department.crew": "Crew",
   "people.born": "Born {date}",
   "people.died": "Died {date}",
+  "people.photo.edit": "Edit photo",
+  "people.photo.reset": "Reset photo",
+  "people.photo.saved": "Updated photo for {name}",
+  "people.photo.resetDone": "Reset photo for {name}",
+  "people.photo.error": "Couldn't update the photo",
 })

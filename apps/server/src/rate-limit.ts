@@ -76,6 +76,12 @@ export const LIMITS = {
   devicePoll: rateLimit({ tries: 120, windowMs: MINUTE_MS }),
   /** Setup token guesses. */
   setupUnlock: rateLimit({ tries: 10, windowMs: 15 * MINUTE_MS }),
+  /** Local password sign-in and signed-out OIDC linking attempts. */
+  passwordSignIn: rateLimit({ tries: 15, windowMs: 15 * MINUTE_MS }),
+  /** Local password sign-up and first-run admin setup attempts. */
+  passwordSignUp: rateLimit({ tries: 10, windowMs: 15 * MINUTE_MS }),
+  /** Account recovery token checks and completions. */
+  recovery: rateLimit({ tries: 15, windowMs: 15 * MINUTE_MS }),
 } satisfies Record<string, RateLimit>
 
 /** The 64-bit prefix of an IPv6 address, which one client usually holds. */

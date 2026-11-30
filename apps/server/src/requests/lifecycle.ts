@@ -46,6 +46,7 @@ import {
   saveArtwork,
   toArtwork,
 } from "../media/artwork"
+import { emitWebhookEvent } from "../notifications/webhooks"
 import { events } from "../realtime/events"
 import { availability, ExternalIds } from "./availability"
 import { withCachedDetails } from "./cached-details"
@@ -278,10 +279,57 @@ export async function ask(
       await tx
         .insert(requestFollower)
         .values({ requestId: row.id, userId: viewer.id })
-    return row.id
+    return {
+      id: row.id,
+      created: Boolean(inserted),
+      newlyApproved:
+        approved && (Boolean(inserted) || row.status !== "approved"),
+    }
   })
   events.publish("requests", undefined)
-  return itemById(viewer, result)
+  const label = detail.year ? `${detail.name} (${detail.year})` : detail.name
+  if (result.created) {
+    emitWebhookEvent("request.created", () => ({
+      title: `New request: ${label}`,
+      message: `${viewer.username} requested ${label} for ${destination.name}.`,
+      timestamp: new Date().toISOString(),
+      fields: [
+        { name: "Title", value: label },
+        { name: "Requested by", value: viewer.username },
+        { name: "Library", value: destination.name },
+      ],
+      details: {
+        requestId: result.id,
+        title: detail.name,
+        year: detail.year,
+        kind: detail.ref.kind,
+        libraryName: destination.name,
+        username: viewer.username,
+      },
+    }))
+  }
+  if (result.newlyApproved) {
+    emitWebhookEvent("request.approved", () => ({
+      title: `Request approved: ${label}`,
+      message: `${label} was automatically approved for ${destination.name}.`,
+      timestamp: new Date().toISOString(),
+      fields: [
+        { name: "Title", value: label },
+        { name: "Library", value: destination.name },
+        { name: "Approved by", value: viewer.username },
+      ],
+      details: {
+        requestId: result.id,
+        title: detail.name,
+        year: detail.year,
+        kind: detail.ref.kind,
+        libraryName: destination.name,
+        approvedBy: viewer.username,
+        autoApproved: true,
+      },
+    }))
+  }
+  return itemById(viewer, result.id)
 }
 
 export async function addSeasons(
@@ -1083,6 +1131,12 @@ export async function moderate(
       if (plan) replans.set(row.id, plan)
     }
   }
+  const approvedRows: {
+    id: string
+    name: string
+    year: number | null
+    kind: TitleKind
+  }[] = []
   await db.transaction(async (tx) => {
     // Stable lock order prevents overlapping approve-all batches deadlocking.
     for (const id of [...new Set(ids)].sort()) {
@@ -1167,9 +1221,38 @@ export async function moderate(
           updatedAt: new Date(),
         })
         .where(eq(request.id, id))
+      if (operation === "approve") {
+        approvedRows.push({
+          id: row.id,
+          name: row.name,
+          year: row.year,
+          kind: row.kind,
+        })
+      }
     }
   })
   events.publish("requests", undefined)
+  for (const approved of approvedRows) {
+    const label = approved.year
+      ? `${approved.name} (${approved.year})`
+      : approved.name
+    emitWebhookEvent("request.approved", () => ({
+      title: `Request approved: ${label}`,
+      message: `${viewer.username} approved ${label}.`,
+      timestamp: new Date().toISOString(),
+      fields: [
+        { name: "Title", value: label },
+        { name: "Approved by", value: viewer.username },
+      ],
+      details: {
+        requestId: approved.id,
+        title: approved.name,
+        year: approved.year,
+        kind: approved.kind,
+        approvedBy: viewer.username,
+      },
+    }))
+  }
 }
 
 /**
@@ -1184,7 +1267,7 @@ export async function decline(
   id: string,
   answer: { operation: "decline" | "giveUp"; note: string | null },
 ) {
-  await db.transaction(async (tx) => {
+  const declined = await db.transaction(async (tx) => {
     const row = await visibleRequest(viewer, id, tx)
     if (answer.operation === "decline" && row.status !== "asked")
       throw new ORPCError("CONFLICT", {
@@ -1219,9 +1302,38 @@ export async function decline(
         updatedAt: new Date(),
       })
       .where(eq(request.id, id))
+    return {
+      id: row.id,
+      name: row.name,
+      year: row.year,
+      kind: row.kind,
+    }
   })
   clearProgress(id)
   events.publish("requests", undefined)
+  const label = declined.year
+    ? `${declined.name} (${declined.year})`
+    : declined.name
+  emitWebhookEvent("request.declined", () => ({
+    title: `Request declined: ${label}`,
+    message: answer.note
+      ? `${viewer.username} declined ${label}: ${answer.note}`
+      : `${viewer.username} declined ${label}.`,
+    timestamp: new Date().toISOString(),
+    fields: [
+      { name: "Title", value: label },
+      { name: "Declined by", value: viewer.username },
+      ...(answer.note ? [{ name: "Note", value: answer.note }] : []),
+    ],
+    details: {
+      requestId: declined.id,
+      title: declined.name,
+      year: declined.year,
+      kind: declined.kind,
+      declinedBy: viewer.username,
+      note: answer.note,
+    },
+  }))
 }
 
 /**
@@ -1235,7 +1347,7 @@ export async function reopen(
   id: string,
   operation: "allowAgain" | "addAfterAll",
 ) {
-  await db.transaction(async (tx) => {
+  const approved = await db.transaction(async (tx) => {
     const row = await visibleRequest(viewer, id, tx)
     if (row.status !== "declined")
       throw new ORPCError("CONFLICT", {
@@ -1243,7 +1355,7 @@ export async function reopen(
       })
     if (operation === "allowAgain") {
       await tx.delete(request).where(eq(request.id, id))
-      return
+      return null
     }
     await tx
       .update(request)
@@ -1259,8 +1371,35 @@ export async function reopen(
         updatedAt: new Date(),
       })
       .where(eq(request.id, id))
+    return {
+      id: row.id,
+      name: row.name,
+      year: row.year,
+      kind: row.kind,
+    }
   })
   events.publish("requests", undefined)
+  if (approved) {
+    const label = approved.year
+      ? `${approved.name} (${approved.year})`
+      : approved.name
+    emitWebhookEvent("request.approved", () => ({
+      title: `Request approved: ${label}`,
+      message: `${viewer.username} approved ${label}.`,
+      timestamp: new Date().toISOString(),
+      fields: [
+        { name: "Title", value: label },
+        { name: "Approved by", value: viewer.username },
+      ],
+      details: {
+        requestId: approved.id,
+        title: approved.name,
+        year: approved.year,
+        kind: approved.kind,
+        approvedBy: viewer.username,
+      },
+    }))
+  }
 }
 
 function alreadyThere(library: string): never {

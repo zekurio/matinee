@@ -53,7 +53,6 @@ export default defineMessages("transcoding", {
   // The FFmpeg section.
   "transcoding.ffmpeg.failed":
     "ffmpeg didn't run, so nothing can be transcoded.",
-  "transcoding.ffmpeg.detected": "{path}, detected {date}.",
   "transcoding.ffmpeg.detecting": "Detecting…",
   "transcoding.ffmpeg.detect": "Detect again",
   "transcoding.ffmpeg.unknownVersion": "unknown",

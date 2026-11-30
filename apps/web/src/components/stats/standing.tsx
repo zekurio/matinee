@@ -17,7 +17,7 @@ import {
 } from "@/kit/dialog"
 import { Icon } from "@/kit/icon"
 import { orpc } from "@/lib/rpc"
-import { browserTimeZone, rangeName } from "@/lib/stats"
+import { browserTimeZone, periodHeading } from "@/lib/stats"
 
 import { ActivityHeatmap } from "./activity-heatmap"
 import { BoardPlaces, formatMetric, Place } from "./leaderboard-view"
@@ -31,10 +31,19 @@ const TIME_ZONE = browserTimeZone()
  * as the apps show it on the profile. A board's name opens it whole.
  * Boards they aren't on are left out.
  */
-export function StandingSection(props: { range: StatsRange }) {
+export function StandingSection(props: {
+  range: StatsRange
+  from?: string
+  to?: string
+}) {
   const board = useQuery(() =>
     orpc.stats.leaderboard.queryOptions({
-      input: { range: props.range, timeZone: TIME_ZONE },
+      input: {
+        range: props.range,
+        from: props.from,
+        to: props.to,
+        timeZone: TIME_ZONE,
+      },
     }),
   )
   const [open, setOpen] = createSignal<LeaderboardBoard | null>(null)
@@ -85,6 +94,8 @@ export function StandingSection(props: { range: StatsRange }) {
             <BoardDialog
               board={whole()}
               range={props.range}
+              from={props.from}
+              to={props.to}
               onClose={() => setOpen(null)}
             />
           )}
@@ -98,6 +109,8 @@ export function StandingSection(props: { range: StatsRange }) {
 function BoardDialog(props: {
   board: LeaderboardBoard
   range: StatsRange
+  from?: string
+  to?: string
   onClose: () => void
 }) {
   return (
@@ -107,7 +120,9 @@ function BoardDialog(props: {
           <DialogTitle class="text-lg leading-7 font-semibold">
             {tr(`stats.leaderboard.metric.${props.board.metric}`)}
           </DialogTitle>
-          <DialogDescription>{rangeName(props.range)}</DialogDescription>
+          <DialogDescription>
+            {periodHeading(props.range, props.from, props.to)}
+          </DialogDescription>
         </DialogHeader>
         <div class="-mx-6 min-h-0 overflow-y-auto px-6">
           <BoardPlaces board={props.board} />

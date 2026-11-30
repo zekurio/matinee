@@ -7,24 +7,16 @@ import {
   MANAGED_AREAS,
   type ManagedAccess,
   MANAGES_NOTHING,
-  ProviderGroupName,
+  type ParentalPolicy,
+  ProviderGroupList,
   REQUEST_MODES,
   type RequestMode,
 } from "@matinee/contracts"
-import { FIELD_CLASS_NAME } from "@matinee/ui/lib/field"
-import { cn } from "@matinee/ui/lib/utils"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/solid-query"
 import { useRouteContext } from "@tanstack/solid-router"
 import { createUniqueId, For, Show, snapshot, untrack } from "solid-js"
 
 import { tr, translateKnown } from "@/i18n"
-import {
-  Autocomplete,
-  AutocompleteContent,
-  AutocompleteInput,
-  AutocompleteItem,
-  AutocompleteList,
-} from "@/kit/autocomplete"
 import { Dialog } from "@/kit/dialog"
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/kit/field"
 import { toast } from "@/kit/toast"
@@ -62,7 +54,19 @@ import {
   FormDialogHeader,
   FormSection,
 } from "./form-dialog"
-import { SelectField, SelectRow, SwitchField } from "./setting-controls"
+import {
+  cloneParentalPolicy,
+  emptyParentalPolicy,
+  normalizeParentalPolicy,
+  ParentalControlsFields,
+} from "./parental-controls-fields"
+import { ProviderGroupsPicker } from "./provider-groups-picker"
+import {
+  SelectField,
+  SelectRow,
+  SwitchField,
+  SwitchRow,
+} from "./setting-controls"
 import { SettingRows } from "./settings-panel"
 
 type LibraryChoice = "all" | "some"
@@ -71,7 +75,7 @@ const LIBRARY_CHOICES: readonly LibraryChoice[] = ["all", "some"]
 /** The editor's form. Limits are text, as the selects hold them. */
 type GroupValues = {
   name: string
-  providerGroup: string
+  providerGroups: string[]
   libraries: LibraryChoice
   libraryIds: string[]
   maxBitrate: string
@@ -82,6 +86,7 @@ type GroupValues = {
   requestLimit: AccessPolicy["requestLimit"]
   apiTokens: boolean
   manages: ManagedAccess
+  parental: ParentalPolicy | null
 }
 
 /**
@@ -95,7 +100,7 @@ function valuesOf(
 ): GroupValues {
   return {
     name: group?.name ?? "",
-    providerGroup: group?.providerGroup ?? "",
+    providerGroups: [...(group?.providerGroups ?? [])],
     libraries: !group || group.policy.libraries.all ? "all" : "some",
     libraryIds: group?.policy.libraries.ids ?? [],
     maxBitrate: limitValue(group?.policy.maxBitrate ?? null),
@@ -106,6 +111,9 @@ function valuesOf(
     requestLimit: group?.policy.requestLimit ?? null,
     apiTokens: group?.policy.apiTokens ?? false,
     manages: group?.policy.manages ?? MANAGES_NOTHING,
+    parental: group?.policy.parental
+      ? cloneParentalPolicy(group.policy.parental)
+      : null,
   }
 }
 
@@ -121,14 +129,9 @@ function policyOf(value: GroupValues): AccessPolicy {
     requestLimit: value.requestLimit,
     apiTokens: value.apiTokens,
     manages: value.manages,
+    parental: normalizeParentalPolicy(value.parental),
   }
 }
-
-/** The kit input's look, for a field ui-sdk's autocomplete renders. */
-const INPUT_CLASS = cn(
-  FIELD_CLASS_NAME,
-  "h-10 w-full min-w-0 rounded-lg px-3 py-1 md:h-9 [@media(pointer:coarse)]:h-11 text-base placeholder:text-muted-foreground disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive/60 aria-invalid:ring-3 aria-invalid:ring-destructive/20 md:text-sm",
-)
 
 /** The first issue's message, in the interface's language. */
 function firstIssue(
@@ -196,9 +199,9 @@ function GroupForm(props: { group?: AccessGroup; onDone: () => void }) {
   }))
 
   const toInput = (value: GroupValues) => ({
-    // The server keeps the built-in group's name and provider group.
+    // The server keeps the built-in group's name and provider groups.
     name: everyone && group ? group.name : value.name,
-    providerGroup: everyone ? null : value.providerGroup.trim() || null,
+    providerGroups: everyone ? [] : value.providerGroups,
     policy: policyOf(value),
   })
 
@@ -208,10 +211,10 @@ function GroupForm(props: { group?: AccessGroup; onDone: () => void }) {
       group,
       untrack(() => mayGrant("downloads")),
     ),
-    // The built-in group has no name or provider group to check.
+    // The built-in group has no name or provider groups to check.
     checks: everyone
       ? {}
-      : { name: GroupName, providerGroup: ProviderGroupName },
+      : { name: GroupName, providerGroups: ProviderGroupList },
     onSubmit: (value) => {
       // One message for the whole form, in a toast.
       const parsed = AccessGroupInput.safeParse(toInput(value))
@@ -230,7 +233,7 @@ function GroupForm(props: { group?: AccessGroup; onDone: () => void }) {
     if (!everyone) {
       // Field errors show under their fields, and the first in a toast.
       const name = GroupName.safeParse(values().name)
-      const provider = ProviderGroupName.safeParse(values().providerGroup)
+      const provider = ProviderGroupList.safeParse(values().providerGroups)
       const message = !name.success
         ? firstIssue(name.error.issues)
         : !provider.success
@@ -268,7 +271,7 @@ function GroupForm(props: { group?: AccessGroup; onDone: () => void }) {
               autocomplete="off"
               revealEmptyOnBlur={false}
             />
-            <ProviderGroupField form={form} name="providerGroup" />
+            <ProviderGroupsField form={form} name="providerGroups" />
           </div>
         </Show>
 
@@ -333,6 +336,29 @@ function GroupForm(props: { group?: AccessGroup; onDone: () => void }) {
                   hint={tr("access.downloads.hint")}
                 />
               </SettingRows>
+            </FormSection>
+
+            <FormSection
+              title={tr("access.section.parental")}
+              description={tr("access.section.parentalHint")}
+            >
+              <SettingRows>
+                <SwitchRow
+                  title={tr("access.parental.enable")}
+                  checked={values().parental !== null}
+                  onChange={(checked) =>
+                    form.set("parental", checked ? emptyParentalPolicy() : null)
+                  }
+                />
+              </SettingRows>
+              <Show when={values().parental}>
+                {(parental) => (
+                  <ParentalControlsFields
+                    value={parental()}
+                    onChange={(next) => form.set("parental", next)}
+                  />
+                )}
+              </Show>
             </FormSection>
 
             <FormSection title={tr("access.section.requests")}>
@@ -436,12 +462,12 @@ function GroupForm(props: { group?: AccessGroup; onDone: () => void }) {
 }
 
 /**
- * The provider group a group follows: free text, with the names the
- * provider sent for linked accounts offered as it's typed.
+ * The provider groups a Matinee group follows: multiple chips, picking from
+ * known groups sent by the provider or adding free-text names.
  */
-function ProviderGroupField(props: {
+function ProviderGroupsField(props: {
   form: Form<GroupValues>
-  name: "providerGroup"
+  name: "providerGroups"
 }) {
   const suggestions = useQuery(() =>
     orpc.admin.groups.providerGroups.queryOptions(),
@@ -455,47 +481,15 @@ function ProviderGroupField(props: {
       class="data-invalid:text-destructive"
     >
       <FieldLabel for={id}>{tr("access.group.providerGroup")}</FieldLabel>
-      {/* The form only follows it: each group opens a form of its own, so
-          nothing else changes the text. */}
-      <Autocomplete
-        defaultValue={props.form.values().providerGroup}
-        openOnFocus
-        onValueChange={(next) => props.form.set(props.name, next)}
-      >
-        <AutocompleteInput
-          id={id}
-          name={props.name}
-          aria-invalid={message() ? "true" : undefined}
-          placeholder={tr("access.group.providerGroupPlaceholder")}
-          autocomplete="off"
-          spellcheck={false}
-          maxlength={256}
-          onBlur={() => props.form.blur(props.name)}
-          class={INPUT_CLASS}
-        />
-        <Show when={items().length > 0}>
-          <AutocompleteContent
-            anchor={`#${CSS.escape(id)}`}
-            sideOffset={4}
-            class="has-data-empty:hidden"
-          >
-            <AutocompleteList>
-              <For each={items()} keyed={(item) => item.name}>
-                {(item) => (
-                  <AutocompleteItem value={item().name}>
-                    <span class="min-w-0 flex-1 truncate">{item().name}</span>
-                    <span class="text-muted-foreground shrink-0 text-xs">
-                      {tr("access.group.providerAccounts", {
-                        count: item().accounts,
-                      })}
-                    </span>
-                  </AutocompleteItem>
-                )}
-              </For>
-            </AutocompleteList>
-          </AutocompleteContent>
-        </Show>
-      </Autocomplete>
+      <ProviderGroupsPicker
+        id={id}
+        value={props.form.values().providerGroups}
+        suggestions={items()}
+        placeholder={tr("access.group.providerGroupPlaceholder")}
+        invalid={Boolean(message())}
+        onChange={(next) => props.form.set(props.name, next)}
+        onBlur={() => props.form.blur(props.name)}
+      />
       <Show
         when={message()}
         fallback={

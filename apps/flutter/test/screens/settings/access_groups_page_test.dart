@@ -27,6 +27,7 @@ Map<String, Object?> _policy({bool downloads = true}) => {
   'requests': 'off',
   'requestLimit': null,
   'apiTokens': false,
+  'parental': null,
   'manages': {
     'requests': 'none',
     'connections': 'none',
@@ -41,13 +42,13 @@ Map<String, Object?> _group({
   String id = 'family',
   String name = 'Family',
   bool everyone = false,
-  String? providerGroup,
+  List<String> providerGroups = const [],
   int members = 2,
 }) => {
   'id': id,
   'name': name,
   'everyone': everyone,
-  'providerGroup': providerGroup,
+  'providerGroups': providerGroups,
   'policy': _policy(),
   'members': members,
   'createdAt': '2026-01-01T00:00:00.000Z',
@@ -100,7 +101,11 @@ final class _Backend {
       final created = _group(
         id: 'new',
         name: body['name']! as String,
-        providerGroup: body['providerGroup'] as String?,
+        providerGroups: [
+          for (final item
+              in body['providerGroups'] as List<Object?>? ?? const [])
+            item! as String,
+        ],
       );
       groups.add(created);
       return jsonResponse(created, 201);
@@ -117,7 +122,7 @@ final class _Backend {
         groups[index] = {
           ...groups[index],
           'name': body['name'],
-          'providerGroup': body['providerGroup'],
+          'providerGroups': body['providerGroups'],
           'policy': body['policy'],
         };
         return jsonResponse(groups[index]);

@@ -1,6 +1,7 @@
-import { UserAccess } from "./access"
+import { AccessOverride, ProviderGroupList, UserAccess } from "./access"
+import { CreatedRecoveryLink } from "./auth"
 import { t } from "./schema"
-import { User } from "./schemas"
+import { DisplayName, Password, User, Username, UserRole } from "./schemas"
 import { Presence } from "./sessions"
 
 /**
@@ -32,6 +33,18 @@ export const OidcSettings = t.object({
    */
   groupsClaim: t.string(),
   /**
+   * Provider group names whose members receive the admin role on sign-in
+   * and refresh, including during first-run setup. Empty leaves admin role
+   * assignment to `roleClaim` and Matinee admins.
+   */
+  adminGroups: t.array(t.string()),
+  /**
+   * Provider group names allowed to sign in or create accounts. Empty allows
+   * any account authenticated by the provider. Members of `adminGroups` and
+   * accounts resolved as admin are always allowed.
+   */
+  allowedGroups: t.array(t.string()),
+  /**
    * Claim that holds an access override for the account, an object with
    * any of `libraries` (`"all"`, or a list of library names or ids),
    * `maxBitrate`, `transcode`, `downloads`, and `maxStreams`. Synced on
@@ -40,11 +53,20 @@ export const OidcSettings = t.object({
   policyClaim: t.string(),
   /** Create an account on first sign-in instead of only accepting links. */
   allowSignUp: t.boolean(),
+  /** Send visitors on /login straight to the provider unless ?local=1 is set. */
+  autoRedirect: t.boolean(),
+  /** Keep display name and linked account label in step with the provider. */
+  syncProfile: t.boolean(),
   /**
-   * Sign an account out everywhere once the provider refuses to refresh
-   * it, as it does for one it disabled or deleted. Off, the account keeps
-   * its sessions and what it last had. Either way this only reaches
-   * accounts the provider gave a refresh token, which takes the
+   * Redirect browser sign-out to the provider's `end_session_endpoint` when
+   * discovered, signing the account out of the provider as well.
+   */
+  rpInitiatedLogout: t.boolean(),
+  /**
+   * Sign an account out everywhere and revoke its API tokens once the
+   * provider refuses to refresh it, or removes it from `allowedGroups`. Off,
+   * the account keeps its sessions and what it last had. Either way this only
+   * reaches accounts the provider gave a refresh token, which takes the
    * `offline_access` scope.
    */
   signOutRefused: t.boolean(),
@@ -52,9 +74,23 @@ export const OidcSettings = t.object({
 export type OidcSettings = t.infer<typeof OidcSettings>
 
 /**
- * Passkeys as sign-in uses them. Off, single sign-on is the only way in:
- * nobody signs in, signs up, sets up, or adds a passkey with one. Passkeys
- * stay stored for when they're back on.
+ * Local username and password authentication settings. Off, passwords stop
+ * signing users in and stop counting as an active sign-in method, while
+ * stored hashes stay in place for when passwords are turned back on.
+ */
+export const PasswordSettings = t.object({
+  enabled: t.boolean(),
+  /**
+   * Anyone may create an account with a username and password. Off, a new
+   * person needs an invite link from an admin.
+   */
+  allowSignUp: t.boolean(),
+})
+export type PasswordSettings = t.infer<typeof PasswordSettings>
+
+/**
+ * Passkeys as sign-in uses them. Off, nobody signs in, signs up, sets up,
+ * or adds a passkey with one. Passkeys stay stored for when they're back on.
  */
 export const PasskeySettings = t.object({
   enabled: t.boolean(),
@@ -71,6 +107,8 @@ export const SecretSource = t.enum(["saved", "environment"]).nullable()
 export type SecretSource = t.infer<typeof SecretSource>
 
 export const AdminAuthSettings = t.object({
+  /** Saved values over MATINEE_PASSWORDS_ENABLED and MATINEE_OPEN_REGISTRATION. */
+  passwords: PasswordSettings,
   /** Saved values over MATINEE_PASSKEYS_ENABLED and MATINEE_OPEN_REGISTRATION. */
   passkeys: PasskeySettings,
   /** The provider in use: saved values over the environment's. */
@@ -89,13 +127,29 @@ export const AdminAuthSettings = t.object({
   }),
   /** The redirect URI to register with the provider. */
   callbackUrl: t.string(),
+  /**
+   * The provider's `end_session_endpoint` from discovery metadata, or null if
+   * not discovered or not advertised.
+   */
+  endSessionEndpoint: t.string().nullable(),
   /** Whether sign-in works: enabled, with an issuer and client ID. */
   active: t.boolean(),
-  /** Accounts with a linked sign-in and no passkey. */
+  /** Accounts that sign in only through single sign-on. */
   ssoOnlyUsers: t.number().int(),
   /**
-   * Accounts not linked at the provider single sign-on uses now, so they
-   * can't sign in while passkeys are off. 0 while single sign-on is off.
+   * Accounts that sign in only with passwords, so they lose sign-in if
+   * passwords are turned off.
+   */
+  passwordOnlyUsers: t.number().int(),
+  /**
+   * Accounts that sign in only with passkeys, so they lose sign-in if
+   * passkeys are turned off.
+   */
+  passkeyOnlyUsers: t.number().int(),
+  /**
+   * Accounts not linked at the provider single sign-on uses now (and without
+   * a password when passwords stay on), so they can't sign in while passkeys
+   * are off. 0 while single sign-on is off.
    */
   unlinkedUsers: t.number().int(),
 })
@@ -113,6 +167,9 @@ export const OidcSettingsInput = t
   .object({
     enabled: t.boolean(),
     allowSignUp: t.boolean(),
+    autoRedirect: t.boolean(),
+    syncProfile: t.boolean(),
+    rpInitiatedLogout: t.boolean(),
     signOutRefused: t.boolean(),
     displayName: text(64),
     /**
@@ -132,6 +189,8 @@ export const OidcSettingsInput = t
     nameClaim: text(128),
     roleClaim: text(128),
     groupsClaim: text(128),
+    adminGroups: ProviderGroupList,
+    allowedGroups: ProviderGroupList,
     policyClaim: text(128),
     /**
      * A new secret, bound to the issuer and client ID saved with it. Null
@@ -151,6 +210,7 @@ export type OidcSettingsInput = t.infer<typeof OidcSettingsInput>
  * other off at once.
  */
 export const AuthSettingsInput = t.object({
+  passwords: PasswordSettings,
   passkeys: PasskeySettings,
   oidc: OidcSettingsInput,
 })
@@ -159,6 +219,10 @@ export type AuthSettingsInput = t.infer<typeof AuthSettingsInput>
 /** An account as the admin's user list shows it. */
 export const AdminUser = User.extend({
   createdAt: t.date(),
+  /** When an admin disabled the account. Null while active. */
+  disabledAt: t.date().nullable(),
+  /** Optional automatic expiration date. Null never expires. */
+  expiresAt: t.date().nullable(),
   /** Latest activity across the user's sessions, to the hour. */
   lastSeenAt: t.date().nullable(),
   /** `now` for the account asking, `signedOut` without `lastSeenAt`. */
@@ -179,3 +243,75 @@ export const AdminUser = User.extend({
   access: UserAccess,
 })
 export type AdminUser = t.infer<typeof AdminUser>
+
+/** Pre-creating a local account from Settings → Users. */
+export const AdminCreateUserInput = t.object({
+  username: Username,
+  displayName: DisplayName.optional(),
+  /** Optional initial password. */
+  password: Password.optional(),
+  /** Also issue a one-time 24h recovery link for onboarding. */
+  createRecoveryLink: t.boolean().$default(false),
+  /** Optional expiration timestamp. */
+  expiresAt: t.date().nullable().optional(),
+  /** Access groups the new account starts in. */
+  groupIds: t.array(t.uuid()).max(32).$default([]),
+})
+export type AdminCreateUserInput = t.infer<typeof AdminCreateUserInput>
+
+export const CreatedAdminUser = t.object({
+  user: AdminUser,
+  recoveryLink: CreatedRecoveryLink.nullable(),
+})
+export type CreatedAdminUser = t.infer<typeof CreatedAdminUser>
+
+/** Disable or enable an account, and optionally update its expiration date. */
+export const AdminUserStatusInput = t.object({
+  id: t.uuid(),
+  disabled: t.boolean(),
+  /** Omit to leave expiration unchanged; pass null to clear it. */
+  expiresAt: t.date().nullable().optional(),
+})
+export type AdminUserStatusInput = t.infer<typeof AdminUserStatusInput>
+
+/** Raw sanitized OIDC claims payload used for dry-run inspection. */
+export const OidcClaimsPayload = t.record(t.string(), t.unknown())
+export type OidcClaimsPayload = t.infer<typeof OidcClaimsPayload>
+
+/** Dry-run claim evaluation input: optional claims and optional draft OIDC settings. */
+export const OidcInspectInput = t.object({
+  /** Raw claims to evaluate. Omit to use the calling admin's last OIDC sign-in claims. */
+  claims: OidcClaimsPayload.optional(),
+  /** Optional draft OIDC settings overrides to evaluate without saving first. */
+  settings: OidcSettingsInput.partial().optional(),
+})
+export type OidcInspectInput = t.infer<typeof OidcInspectInput>
+
+export const OidcMatchedGroup = t.object({
+  id: t.uuid(),
+  name: t.string(),
+})
+export type OidcMatchedGroup = t.infer<typeof OidcMatchedGroup>
+
+export const OidcInspectResolved = t.object({
+  username: t.string().nullable(),
+  displayName: t.string().nullable(),
+  role: UserRole.nullable(),
+  groups: t.array(t.string()).nullable(),
+  allowed: t.boolean(),
+  refusedReason: t.string().nullable(),
+  matchedAccessGroups: t.array(OidcMatchedGroup),
+  policyOverride: AccessOverride.nullable(),
+})
+export type OidcInspectResolved = t.infer<typeof OidcInspectResolved>
+
+export const OidcInspectSource = t.enum(["provided", "recent", "none"])
+export type OidcInspectSource = t.infer<typeof OidcInspectSource>
+
+export const OidcInspectResult = t.object({
+  source: OidcInspectSource,
+  capturedAt: t.date().nullable(),
+  claims: OidcClaimsPayload.nullable(),
+  resolved: OidcInspectResolved.nullable(),
+})
+export type OidcInspectResult = t.infer<typeof OidcInspectResult>

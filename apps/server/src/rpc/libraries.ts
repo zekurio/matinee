@@ -18,6 +18,7 @@ import {
   ilike,
   inArray,
   isNotNull,
+  isNull,
   like,
   or,
   sql,
@@ -30,10 +31,12 @@ import {
   libraryFor,
   visibleItems,
   visibleLibraries,
+  visibleTitles,
 } from "../access/visible"
 import { db } from "../db"
 import { detachWatchState } from "../library/detached"
 import { isScanning, scanLibrary } from "../library/scanner"
+import { assignTitles, topLevelKey } from "../library/titles"
 import { watchLibraries } from "../library/watcher"
 import { placeholders, toArtwork } from "../media/artwork"
 import { publicItems } from "../media/items"
@@ -41,26 +44,38 @@ import { keyframesNear, listAudio } from "../media/playback"
 import { shelf } from "../media/shelf"
 import { listSubtitles } from "../media/subtitles"
 import { trickplayStatus } from "../media/trickplay"
+import { ratingCountryOf } from "../metadata/ratings"
 import { isRefreshing, queueRefresh } from "../metadata/refresh"
+import { loadMetadataSettings } from "../metadata/settings"
 import { sources } from "../metadata/sources"
 import { follow } from "../realtime/follow"
+import { libraryChanged } from "../requests/arrival"
 import { authed, badRequest, notFound } from "./base"
+import { withEpisodeLocks } from "./titles"
 
 /**
  * A backdrop for each of the libraries, from one of their titles. Ordering
  * by a hash of the title and the UTC date picks the same title all day,
  * for everyone, and a different one the next, without storing anything.
  */
-async function libraryBackdrops(ids: string[]): Promise<Map<string, string>> {
+async function libraryBackdrops(
+  viewer: Viewer,
+  ids: string[],
+): Promise<Map<string, string>> {
   const day = new Date().toISOString().slice(0, 10)
-  // ACCESS: Backdrops are keyed by the visible library ids passed by toLibraries.
   const rows = await db
     .selectDistinctOn([title.libraryId], {
       libraryId: title.libraryId,
       backdropId: title.backdropId,
     })
     .from(title)
-    .where(and(inArray(title.libraryId, ids), isNotNull(title.backdropId)))
+    .where(
+      and(
+        visibleTitles(viewer),
+        inArray(title.libraryId, ids),
+        isNotNull(title.backdropId),
+      ),
+    )
     .orderBy(title.libraryId, sql`md5(${title.id}::text || ${day})`)
   const found = new Map<string, string>()
   for (const row of rows) {
@@ -70,13 +85,13 @@ async function libraryBackdrops(ids: string[]): Promise<Map<string, string>> {
 }
 
 async function toLibraries(
+  viewer: Viewer,
   rows: LibraryRow[],
   // Where its folders are is for whoever may change them.
   withPaths: boolean,
 ): Promise<Library[]> {
   if (rows.length === 0) return []
   const ids = rows.map((row) => row.id)
-  // ACCESS: Counts and folders are keyed by the visible libraries passed in rows.
   const [folders, items, titles, backdrops] = await Promise.all([
     db
       .select()
@@ -86,14 +101,21 @@ async function toLibraries(
     db
       .select({ libraryId: mediaItem.libraryId, n: count() })
       .from(mediaItem)
-      .where(inArray(mediaItem.libraryId, ids))
+      .where(and(visibleItems(viewer), inArray(mediaItem.libraryId, ids)))
       .groupBy(mediaItem.libraryId),
     db
-      .select({ libraryId: title.libraryId, n: count() })
+      .select({
+        libraryId: title.libraryId,
+        n: count(),
+        unmatched:
+          sql<number>`count(*) filter (where ${isNull(title.providerId)})`.mapWith(
+            Number,
+          ),
+      })
       .from(title)
-      .where(inArray(title.libraryId, ids))
+      .where(and(visibleTitles(viewer), inArray(title.libraryId, ids)))
       .groupBy(title.libraryId),
-    libraryBackdrops(ids),
+    libraryBackdrops(viewer, ids),
   ])
   const art = await placeholders(backdrops.values())
   return rows.map((row) => ({
@@ -105,8 +127,10 @@ async function toLibraries(
       : [],
     itemCount: items.find((c) => c.libraryId === row.id)?.n ?? 0,
     titleCount: titles.find((c) => c.libraryId === row.id)?.n ?? 0,
+    unmatchedCount: titles.find((c) => c.libraryId === row.id)?.unmatched ?? 0,
     metadataProvider: row.metadataProvider,
     metadataLanguage: row.metadataLanguage,
+    ratingCountry: row.ratingCountry,
     lastScannedAt: row.lastScannedAt,
     scanning: isScanning(row.id),
     refreshing: isRefreshing(row.id),
@@ -117,6 +141,7 @@ async function toLibraries(
 async function loadLibrary(viewer: Viewer, id: string): Promise<Library> {
   const row = await libraryFor(viewer, id)
   const [result] = await toLibraries(
+    viewer,
     row ? [row] : [],
     can(viewer, "library.update"),
   )
@@ -185,6 +210,7 @@ async function writeFolders(libraryId: string, input: LibraryInput) {
 export const libraries = {
   list: authed.libraries.list.handler(async ({ context }) =>
     toLibraries(
+      context.user,
       await db
         .select()
         .from(library)
@@ -198,7 +224,8 @@ export const libraries = {
     loadLibrary(context.user, input.id),
   ),
 
-  create: authed.libraries.create.handler(async ({ input }) => {
+  create: authed.libraries.create.handler(async ({ context, input }) => {
+    await loadMetadataSettings()
     await checkFolders(input.paths)
     const [row] = await db
       .insert(library)
@@ -207,6 +234,7 @@ export const libraries = {
         kind: input.kind,
         metadataProvider: checkProvider(input),
         metadataLanguage: input.metadataLanguage,
+        ratingCountry: input.ratingCountry ?? null,
       })
       .returning()
     if (!row) throw new Error("Could not create the library.")
@@ -214,15 +242,20 @@ export const libraries = {
     scanLibrary(row.id, { regroup: true })
     void watchLibraries()
     // Its maker gets it back, whether or not a group of theirs opens it.
-    const [created] = await toLibraries([row], true)
+    const [created] = await toLibraries(context.user, [row], true)
     if (!created) throw new Error("Could not load the library.")
     return created
   }),
 
   update: authed.libraries.update.handler(async ({ context, input }) => {
+    await loadMetadataSettings()
     const metadataProvider = checkProvider(input)
     const before = await libraryFor(context.user, input.id)
     if (!before) throw notFound("Library not found.")
+    const ratingCountry =
+      input.ratingCountry === undefined
+        ? before.ratingCountry
+        : input.ratingCountry
     await db
       .update(library)
       .set({
@@ -230,22 +263,55 @@ export const libraries = {
         kind: input.kind,
         metadataProvider,
         metadataLanguage: input.metadataLanguage,
+        ratingCountry,
         updatedAt: new Date(),
       })
       .where(eq(library.id, input.id))
-    // A new language needs everything fetched again. A new provider is
-    // noticed on its own. A new kind regroups files, so old matches (a
-    // show's, for what is now a movie) don't carry over.
+    // A new language or provider needs everything fetched again. A new kind
+    // regroups files, so old matches (a show's, for what is now a movie)
+    // don't carry over.
+    const nextCountry = ratingCountryOf({
+      ratingCountry,
+      metadataLanguage: input.metadataLanguage,
+    })
     if (before.kind !== input.kind) {
       await db
         .update(title)
         .set({ providerId: null, refreshedAt: null })
         .where(eq(title.libraryId, input.id))
-    } else if (before.metadataLanguage !== input.metadataLanguage) {
+    } else if (
+      before.metadataLanguage !== input.metadataLanguage ||
+      before.metadataProvider !== metadataProvider
+    ) {
       await db
         .update(title)
         .set({ refreshedAt: null })
         .where(eq(title.libraryId, input.id))
+    } else if (ratingCountryOf(before) !== nextCountry) {
+      // Recompute displayed ratings immediately from stored per-country maps;
+      // queue a refresh only for titles that haven't cached them yet.
+      await db
+        .update(title)
+        .set({
+          contentRating: sql`coalesce(nullif(trim(${title.contentRatings} ->> ${nextCountry}), ''), nullif(trim(${title.contentRatings} ->> 'US'), ''))`,
+        })
+        .where(
+          and(
+            eq(title.libraryId, input.id),
+            sql`not ('contentRating' = any(${title.lockedFields}))`,
+            sql`${title.contentRatings} <> '{}'::jsonb`,
+          ),
+        )
+      await db
+        .update(title)
+        .set({ refreshedAt: null })
+        .where(
+          and(
+            eq(title.libraryId, input.id),
+            sql`not ('contentRating' = any(${title.lockedFields}))`,
+            sql`${title.contentRatings} = '{}'::jsonb`,
+          ),
+        )
     }
     await writeFolders(input.id, input)
     // The kind or the folders may have changed, so regroup every title.
@@ -367,7 +433,161 @@ export const media = {
   get: authed.media.get.handler(async ({ context, input }) => {
     const row = await itemFor(context.user, input.id)
     if (!row) throw notFound("This title isn't in any library.")
-    const [item] = await publicItems([row], context.user.id)
+    const [item] = await withEpisodeLocks(
+      await publicItems([row], context.user.id),
+    )
+    return item!
+  }),
+
+  updateLink: authed.media.updateLink.handler(async ({ context, input }) => {
+    const [row] = await db
+      .select()
+      .from(mediaItem)
+      .where(and(visibleItems(context.user), eq(mediaItem.id, input.id)))
+      .limit(1)
+    if (!row) throw notFound("This file isn't in any library.")
+
+    // ACCESS: The library belongs to the visible file checked above.
+    const [lib] = await db
+      .select()
+      .from(library)
+      .where(eq(library.id, row.libraryId))
+      .limit(1)
+    if (!lib) throw notFound("Library not found.")
+
+    if (input.linkLocked === false) {
+      await db
+        .update(mediaItem)
+        .set({ linkLocked: false })
+        .where(eq(mediaItem.id, row.id))
+      await assignTitles(
+        row.libraryId,
+        lib.kind,
+        new Set([topLevelKey(row.relativePath)]),
+      )
+      const [reassigned] = await db
+        .select()
+        .from(mediaItem)
+        .where(and(visibleItems(context.user), eq(mediaItem.id, row.id)))
+        .limit(1)
+      if (!reassigned) throw notFound("This file isn't in any library.")
+      if (row.titleId && row.titleId !== reassigned.titleId) {
+        await db
+          .delete(title)
+          .where(
+            and(
+              eq(title.id, row.titleId),
+              sql`not exists (select 1 from ${mediaItem} where ${mediaItem.titleId} = ${title.id})`,
+            ),
+          )
+      }
+      libraryChanged(row.libraryId)
+      const [item] = await withEpisodeLocks(
+        await publicItems([reassigned], context.user.id),
+      )
+      return item!
+    }
+
+    const targetId = input.titleId ?? row.titleId
+    const target = targetId
+      ? (
+          await db
+            .select()
+            .from(title)
+            .where(and(visibleTitles(context.user), eq(title.id, targetId)))
+            .limit(1)
+        )[0]
+      : undefined
+    if (input.titleId !== undefined) {
+      if (!target) throw notFound("This title isn't in any library.")
+      if (target.libraryId !== row.libraryId) {
+        throw badRequest("Pick a title in the same library.")
+      }
+    }
+
+    const nextRole = input.role ?? row.role
+    const nextEdition =
+      input.edition === undefined ? row.edition : input.edition?.trim() || null
+    const nextPartNumber =
+      input.partNumber === undefined ? row.partNumber : input.partNumber
+    const isShowMain =
+      (target?.kind ?? (lib.kind === "shows" ? "show" : "movie")) === "show" &&
+      nextRole === "main"
+
+    let nextSeasonNumber = isShowMain
+      ? input.seasonNumber === undefined
+        ? row.seasonNumber
+        : input.seasonNumber
+      : null
+    let nextEpisodeNumber = isShowMain
+      ? input.episodeNumber === undefined
+        ? row.episodeNumber
+        : input.episodeNumber
+      : null
+    let nextEpisodeEndNumber = isShowMain
+      ? input.episodeEndNumber === undefined
+        ? row.episodeEndNumber
+        : input.episodeEndNumber
+      : null
+
+    if (nextEpisodeNumber === null) {
+      nextEpisodeEndNumber = null
+    }
+    if (
+      nextEpisodeEndNumber !== null &&
+      (nextEpisodeNumber === null || nextEpisodeEndNumber <= nextEpisodeNumber)
+    ) {
+      throw badRequest("The ending episode must be after the starting episode.")
+    }
+    if (!isShowMain) {
+      nextSeasonNumber = null
+      nextEpisodeNumber = null
+      nextEpisodeEndNumber = null
+    }
+
+    const nextLinkLocked = input.linkLocked ?? true
+    const updated = await db.transaction(async (tx) => {
+      const [saved] = await tx
+        .update(mediaItem)
+        .set({
+          titleId: target?.id ?? row.titleId,
+          seasonNumber: nextSeasonNumber,
+          episodeNumber: nextEpisodeNumber,
+          episodeEndNumber: nextEpisodeEndNumber,
+          partNumber: nextPartNumber,
+          role: nextRole,
+          edition: nextEdition,
+          linkLocked: nextLinkLocked,
+        })
+        .where(eq(mediaItem.id, row.id))
+        .returning()
+      if (!saved) throw notFound("This file isn't in any library.")
+
+      if (target && row.titleId !== target.id) {
+        if (row.createdAt > target.addedAt) {
+          await tx
+            .update(title)
+            .set({ addedAt: row.createdAt })
+            .where(eq(title.id, target.id))
+        }
+        if (row.titleId) {
+          await tx
+            .delete(title)
+            .where(
+              and(
+                eq(title.id, row.titleId),
+                sql`not exists (select 1 from ${mediaItem} where ${mediaItem.titleId} = ${title.id})`,
+              ),
+            )
+        }
+      }
+      return saved
+    })
+
+    libraryChanged(row.libraryId)
+    const [item] = await withEpisodeLocks(
+      await publicItems([updated], context.user.id),
+    )
     return item!
   }),
 

@@ -5,7 +5,9 @@ import { createApp } from "./app"
 import { sweepAvatars } from "./auth/avatars"
 import { oidcState } from "./auth/oidc-settings"
 import { passkeySettings, warnWithoutSignIn } from "./auth/passkey-settings"
+import { passwordSettings } from "./auth/password-settings"
 import { initSetupToken, setupRequired } from "./auth/setup"
+import { runRecoverCli } from "./cli"
 import { db, pool } from "./db"
 import { startDiscovery } from "./discovery"
 import { env } from "./env"
@@ -16,14 +18,36 @@ import { TASKS } from "./jobs/tasks"
 import { startWatching, stopWatching } from "./library/watcher"
 import { log } from "./log"
 import { stopEncodes } from "./media/hls"
+import { loadMetadataSettings } from "./metadata/settings"
+import { networkRules } from "./network/settings"
 import { stopStreams } from "./realtime/events"
 import { currentTranscoding } from "./transcode/capabilities"
 import { transcodingSettings } from "./transcode/settings"
 
+if (process.argv[2] === "recover") {
+  let exitCode = 1
+  try {
+    exitCode = await runRecoverCli(process.argv.slice(3))
+  } catch (cause) {
+    log.error("Recovery command failed", cause)
+    exitCode = 1
+  } finally {
+    await pool.end().catch(() => {})
+  }
+  process.exit(exitCode)
+}
+
 await migrateDb(db, env.MATINEE_MIGRATIONS_DIR)
 // Read the saved settings now, so the log says at start which MATINEE_*
 // variables they override.
-await Promise.all([oidcState(), passkeySettings(), transcodingSettings()])
+await Promise.all([
+  oidcState(),
+  passwordSettings(),
+  passkeySettings(),
+  transcodingSettings(),
+  networkRules(),
+  loadMetadataSettings(),
+])
 await initSetupToken()
 // Before setup, initSetupToken says what can create the admin.
 if (!(await setupRequired())) await warnWithoutSignIn()

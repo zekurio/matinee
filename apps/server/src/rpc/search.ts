@@ -83,6 +83,7 @@ export const search = {
             or(
               looselyContains(title.name, input.query),
               looselyContains(title.originalName, input.query),
+              sql`exists (select 1 from unnest(${title.tags}) as _t(tag) where _t.tag ilike ${anywhere})`,
             ),
           ),
         )

@@ -18,6 +18,7 @@ import {
   eq,
   gte,
   ilike,
+  isNull,
   lte,
   not,
   or,
@@ -113,6 +114,7 @@ export function titleWhere(
     filters?.studios.length
       ? arrayContains(title.studios, filters.studios)
       : undefined,
+    filters?.tags.length ? arrayContains(title.tags, filters.tags) : undefined,
     filters ? bounded(title.year, filters.yearFrom, filters.yearTo) : undefined,
     filters
       ? bounded(title.rating, filters.scoreMin, filters.scoreMax)
@@ -125,6 +127,7 @@ export function titleWhere(
       : undefined,
     ...[...limits].map(([kind, allowed]) => ratedWithin(kind, allowed)),
     filters?.watched ? watchedWhere(filters.watched, viewer.id) : undefined,
+    filters?.unmatched ? isNull(title.providerId) : undefined,
     query
       ? or(
           looselyContains(title.name, query),
@@ -178,7 +181,7 @@ export function titleOrder(sort: TitleSort, order?: SortOrder): SQL[] {
  */
 export async function tagCounts(
   viewer: Seer,
-  column: typeof title.genres | typeof title.studios,
+  column: typeof title.genres | typeof title.studios | typeof title.tags,
   options: { where?: SQL; match?: string; limit?: number } = {},
 ): Promise<Facet[]> {
   const tags = db

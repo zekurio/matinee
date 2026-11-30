@@ -40,13 +40,14 @@ export default {
   "link.oidc.signInTitle": "Bei Matinee anmelden",
   "link.oidc.signInDescription":
     "Dein {provider}-Benutzername passt zu einem bestehenden Konto. Melde dich bei diesem Konto an, um {provider} zu verknüpfen.",
+  "link.oidc.passwordLink": "Anmelden und {provider} verknüpfen",
   "link.oidc.passkey": "Mit Passkey anmelden",
   "link.oidc.notYours": "Nicht dein Konto?",
   "link.oidc.createAccount": "Neues Konto erstellen",
   "link.oidc.createFailed": "Das Konto konnte nicht erstellt werden",
   "link.oidc.takenTitle": "Dieser Benutzername ist vergeben",
   "link.oidc.takenDescription":
-    "Dein {provider}-Benutzername passt zu einem Konto, das nicht mit {provider} verknüpft ist. Solange Passkeys aus sind, kann es nur verknüpfen, wer bei diesem Konto angemeldet ist. Wenn es deins ist, bitte den Admin um Hilfe.",
+    "Dein {provider}-Benutzername passt zu einem Konto, das nicht mit {provider} verknüpft ist. Solange lokale Anmeldung aus ist, kann es nur verknüpfen, wer bei diesem Konto angemeldet ist. Wenn es deins ist, bitte den Admin um Hilfe.",
   "link.oidc.descriptionNamed":
     "Angemeldet als {username}. Verknüpfe das {provider}-Konto {account}, um dich nächstes Mal damit anzumelden.",
   "link.oidc.description":

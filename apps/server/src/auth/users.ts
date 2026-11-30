@@ -1,12 +1,36 @@
 import { Username, type UserRole } from "@matinee/contracts"
 import { oidcAccount, passkey, user, type UserRow } from "@matinee/db"
-import { and, count, eq, inArray, ne, sql } from "drizzle-orm"
+import {
+  and,
+  count,
+  eq,
+  gt,
+  inArray,
+  isNotNull,
+  isNull,
+  ne,
+  or,
+  sql,
+} from "drizzle-orm"
 
 import { db } from "../db"
 import { activeOidc, issuerKey } from "./oidc-settings"
 import { passkeysEnabled } from "./passkey-settings"
+import { passwordsEnabled } from "./password-settings"
 
 export type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0]
+
+export async function findUserByUsername(
+  username: string,
+  tx: Tx | typeof db = db,
+): Promise<UserRow | null> {
+  const [row] = await tx
+    .select()
+    .from(user)
+    .where(sql`lower(${user.username}) = lower(${username})`)
+    .limit(1)
+  return row ?? null
+}
 
 export async function usernameTaken(
   username: string,
@@ -75,6 +99,8 @@ export async function insertUser(
     username: string
     role: UserRole
     displayName?: string | null
+    passwordHash?: string | null
+    expiresAt?: Date | null
   },
 ): Promise<UserRow> {
   const [row] = await tx.insert(user).values(values).returning()
@@ -104,24 +130,34 @@ export function atIssuer(issuerUrl: string) {
 }
 
 /**
- * The ways the user signs in now: passkeys while they're on, and the linked
- * account while single sign-on uses its issuer.
+ * The ways the user signs in now: a password while passwords are on,
+ * passkeys while passkeys are on, and the linked account while single
+ * sign-on uses its issuer.
  */
 export async function signInMethods(
   userId: string,
-): Promise<{ passkeys: number; linked: number }> {
-  const [passkeys, provider] = await Promise.all([
+  tx: Tx | typeof db = db,
+): Promise<{ passwords: number; passkeys: number; linked: number }> {
+  const [passwords, passkeys, provider] = await Promise.all([
+    passwordsEnabled(),
     passkeysEnabled(),
     activeOidc(),
   ])
+  const [pwRow] = passwords
+    ? await tx
+        .select({ passwordHash: user.passwordHash })
+        .from(user)
+        .where(eq(user.id, userId))
+        .limit(1)
+    : []
   const [keys] = passkeys
-    ? await db
+    ? await tx
         .select({ n: count() })
         .from(passkey)
         .where(eq(passkey.userId, userId))
     : []
   const [accounts] = provider
-    ? await db
+    ? await tx
         .select({ n: count() })
         .from(oidcAccount)
         .where(
@@ -131,20 +167,39 @@ export async function signInMethods(
           ),
         )
     : []
-  return { passkeys: keys?.n ?? 0, linked: accounts?.n ?? 0 }
+  return {
+    passwords: pwRow?.passwordHash ? 1 : 0,
+    passkeys: keys?.n ?? 0,
+    linked: accounts?.n ?? 0,
+  }
 }
 
 /**
- * Whether an admin other than `userId` can sign in: one with a passkey while
- * they're on, or an account linked at the provider single sign-on uses now.
- * Call it under `lockUsers` before demoting or deleting an admin, so
- * Matinee always keeps one.
+ * Whether an active admin other than `userId` can sign in: one who is neither
+ * disabled nor expired, and has a password while passwords are on, a passkey
+ * while passkeys are on, or an account linked at the provider single sign-on
+ * uses now. Call it under `lockUsers` before demoting, disabling, or deleting
+ * an admin, so Matinee always keeps one.
  */
 export async function otherAdminCanSignIn(
   tx: Tx,
   userId: string,
 ): Promise<boolean> {
-  const others = and(eq(user.role, "admin"), ne(user.id, userId))
+  const now = new Date()
+  const others = and(
+    eq(user.role, "admin"),
+    ne(user.id, userId),
+    isNull(user.disabledAt),
+    or(isNull(user.expiresAt), gt(user.expiresAt, now)),
+  )
+  if (await passwordsEnabled()) {
+    const [withPassword] = await tx
+      .select({ id: user.id })
+      .from(user)
+      .where(and(others, isNotNull(user.passwordHash)))
+      .limit(1)
+    if (withPassword) return true
+  }
   if (await passkeysEnabled()) {
     const [withPasskey] = await tx
       .select({ id: user.id })

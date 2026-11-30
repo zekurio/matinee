@@ -18,12 +18,16 @@ export function MatchNote(props: { title: Title }) {
   const note = () => {
     const found = provider()
     if (!found || props.title.providerId) return null
-    return props.title.provider
-      ? tr("title.match.none", {
-          provider: found.name,
-          path: props.title.path,
-        })
-      : tr("title.match.waiting", { provider: found.name })
+    if (props.title.provider) {
+      return tr("title.match.none", {
+        provider: found.name,
+        path: props.title.path,
+      })
+    }
+    if (props.title.refreshedAt) {
+      return tr("title.match.unmatched")
+    }
+    return tr("title.match.waiting", { provider: found.name })
   }
   return (
     <Show when={note()}>

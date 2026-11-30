@@ -52,7 +52,16 @@ let
         "profile"
         "groups"
       ];
+      groupsClaim = "groups";
+      adminGroups = [
+        "matinee-admins"
+        "ops"
+      ];
+      allowedGroups = [ "matinee-users" ];
       allowSignUp = true;
+      autoRedirect = true;
+      syncProfile = false;
+      rpInitiatedLogout = true;
     };
     transcoding.hardwareAcceleration = "qsv";
     settings = {
@@ -93,7 +102,12 @@ let
       && tmpfiles plain == [ ];
     "discovery is on without opening the firewall by default" =
       (env plain).MATINEE_DISCOVERY_ENABLED == "true"
+      && (env plain).MATINEE_METRICS_ENABLED == "false"
       && !lib.elem 8421 plain.networking.firewall.allowedUDPPorts;
+    "enabling metrics sets MATINEE_METRICS_ENABLED" =
+      (env (server {
+        metrics.enable = true;
+      })).MATINEE_METRICS_ENABLED == "true";
     "openFirewall opens HTTP and discovery" =
       let
         opened = server { openFirewall = true; };
@@ -141,7 +155,13 @@ let
       && (env oidc).MATINEE_OIDC_ISSUER_URL == "https://id.example.com"
       && (env oidc).MATINEE_OIDC_CLIENT_ID == "matinee"
       && (env oidc).MATINEE_OIDC_SCOPES == "openid profile groups"
+      && (env oidc).MATINEE_OIDC_GROUPS_CLAIM == "groups"
+      && (env oidc).MATINEE_OIDC_ADMIN_GROUPS == "matinee-admins,ops"
+      && (env oidc).MATINEE_OIDC_ALLOWED_GROUPS == "matinee-users"
       && (env oidc).MATINEE_OIDC_ALLOW_SIGN_UP == "true"
+      && (env oidc).MATINEE_OIDC_AUTO_REDIRECT == "true"
+      && (env oidc).MATINEE_OIDC_SYNC_PROFILE == "false"
+      && (env oidc).MATINEE_OIDC_RP_INITIATED_LOGOUT == "true"
       && !((env oidc) ? MATINEE_OIDC_ROLE_CLAIM);
     "settings override the typed options and escape %" =
       (env oidc).MATINEE_OIDC_DISPLAY_NAME == "100%% Pocket ID"
@@ -168,20 +188,30 @@ let
     "a secret in settings warns" = lib.any (lib.hasInfix "world-readable") (
       (server { settings.MATINEE_TMDB_API_KEY = "key"; }).warnings
     );
-    "passkeys off becomes its variable, and warns without single sign-on" =
+    "passwords and passkeys off become variables, and warn together without single sign-on" =
       let
         ssoOnly = server {
+          passwords = false;
           passkeys = false;
           oidc = {
             issuerUrl = "https://id.example.com";
             clientId = "matinee";
           };
         };
-        noWayIn = server { passkeys = false; };
+        passwordsOnly = server { passkeys = false; };
+        passkeysOnly = server { passwords = false; };
+        noWayIn = server {
+          passwords = false;
+          passkeys = false;
+        };
       in
-      (env ssoOnly).MATINEE_PASSKEYS_ENABLED == "false"
+      (env ssoOnly).MATINEE_PASSWORDS_ENABLED == "false"
+      && (env ssoOnly).MATINEE_PASSKEYS_ENABLED == "false"
       && !lib.any (lib.hasInfix "services.matinee.passkeys") ssoOnly.warnings
+      && !lib.any (lib.hasInfix "services.matinee.passkeys") passwordsOnly.warnings
+      && !lib.any (lib.hasInfix "services.matinee.passkeys") passkeysOnly.warnings
       && lib.any (lib.hasInfix "services.matinee.passkeys") noWayIn.warnings
+      && !((env plain) ? MATINEE_PASSWORDS_ENABLED)
       && !((env plain) ? MATINEE_PASSKEYS_ENABLED);
     "directories elsewhere come from tmpfiles" =
       let
@@ -234,6 +264,47 @@ let
       failed (server {
         secrets."tmdb key" = "/run/secrets/tmdb";
       }) != [ ];
+    "network and logging options are omitted by default and render when set" =
+      let
+        configured = server {
+          logging = {
+            level = "debug";
+            format = "json";
+          };
+          network = {
+            trustedProxies = [
+              "127.0.0.1"
+              "::1"
+            ];
+            localNetworks = [
+              "127.0.0.0/8"
+              "192.168.1.0/24"
+            ];
+            uploadBitrate = 50000000;
+          };
+        };
+      in
+      !((env plain) ? MATINEE_LOG_LEVEL)
+      && !((env plain) ? MATINEE_LOG_FORMAT)
+      && !((env plain) ? MATINEE_TRUSTED_PROXIES)
+      && !((env plain) ? MATINEE_LOCAL_NETWORKS)
+      && !((env plain) ? MATINEE_UPLOAD_BITRATE)
+      && failed configured == [ ]
+      && (env configured).MATINEE_LOG_LEVEL == "debug"
+      && (env configured).MATINEE_LOG_FORMAT == "json"
+      && (env configured).MATINEE_TRUSTED_PROXIES == "127.0.0.1,::1"
+      && (env configured).MATINEE_LOCAL_NETWORKS == "127.0.0.0/8,192.168.1.0/24"
+      && (env configured).MATINEE_UPLOAD_BITRATE == "50000000";
+    "network.uploadBitrate below 1 Mbps and empty network.localNetworks are rejected" =
+      throws
+        (server {
+          network.uploadBitrate = 500000;
+        }).services.matinee.network.uploadBitrate
+      &&
+        throws
+          (server {
+            network.localNetworks = [ ];
+          }).services.matinee.network.localNetworks;
   };
 
   failures = lib.attrNames (lib.filterAttrs (_: ok: !ok) results);

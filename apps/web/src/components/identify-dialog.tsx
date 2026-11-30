@@ -5,11 +5,21 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/solid-query"
-import { Search } from "lucide"
+import { Search, Unlink } from "lucide"
 import { createSignal, For, Match, Show, Switch, untrack } from "solid-js"
 
 import { tr } from "@/i18n"
 import { trRich } from "@/i18n/solid"
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/kit/alert-dialog"
 import { Badge } from "@/kit/badge"
 import { Button } from "@/kit/button"
 import {
@@ -35,12 +45,14 @@ export function invalidateTitleData(queryClient: QueryClient) {
     queryClient.invalidateQueries({ queryKey: orpc.titles.key() }),
     queryClient.invalidateQueries({ queryKey: orpc.media.key() }),
     queryClient.invalidateQueries({ queryKey: orpc.home.key() }),
+    queryClient.invalidateQueries({ queryKey: orpc.people.key() }),
+    queryClient.invalidateQueries({ queryKey: orpc.search.key() }),
   ])
 }
 
 /**
- * Search the library's provider by hand and pick the right entry, for
- * titles the automatic match got wrong or missed.
+ * Search the library's provider by hand (or by direct TMDB/TVDB/IMDb ID) and
+ * pick the right entry, or unmatch back to local-only.
  */
 export function IdentifyDialog(props: {
   title: Title
@@ -50,7 +62,7 @@ export function IdentifyDialog(props: {
 }) {
   return (
     <Dialog open={props.open} onOpenChange={props.onOpenChange}>
-      <DialogContent class="flex h-[min(36rem,calc(100dvh-2rem))] flex-col gap-5 p-6 sm:max-w-xl [&_[data-slot=dialog-close]]:top-4 [&_[data-slot=dialog-close]]:right-4">
+      <DialogContent class="flex h-[min(38rem,calc(100dvh-2rem))] flex-col gap-4 p-6 sm:max-w-xl [&_[data-slot=dialog-close]]:top-4 [&_[data-slot=dialog-close]]:right-4">
         <Show when={props.title.id} keyed>
           {(_id) => (
             <IdentifyForm
@@ -71,6 +83,7 @@ function IdentifyForm(props: {
   onDone: () => void
 }) {
   const queryClient = useQueryClient()
+  const [confirmUnmatch, setConfirmUnmatch] = createSignal(false)
   // The search runs on open with the current name, then on each submit.
   // The name and year seed it once, as a form's defaults do.
   const seed = untrack(() => ({
@@ -101,6 +114,16 @@ function IdentifyForm(props: {
     onError: (error: Error) => toast.error(errorMessage(error)),
   }))
 
+  const unmatch = useMutation(() => ({
+    mutationFn: () => client.titles.unmatch({ id: props.title.id }),
+    onSuccess: async (updated: Title) => {
+      await invalidateTitleData(queryClient)
+      toast.success(tr("title.identify.unmatched", { name: updated.name }))
+      props.onDone()
+    },
+    onError: (error: Error) => toast.error(errorMessage(error)),
+  }))
+
   const form = createForm({
     defaultValues: {
       name: seed.name,
@@ -115,6 +138,8 @@ function IdentifyForm(props: {
       })
     },
   })
+
+  const busy = () => identify.isPending || unmatch.isPending
 
   return (
     <>
@@ -134,40 +159,47 @@ function IdentifyForm(props: {
         </DialogDescription>
       </DialogHeader>
 
-      <form
-        class="flex items-end gap-2"
-        onSubmit={(event) => {
-          event.preventDefault()
-          void form.submit()
-        }}
-      >
-        <div class="min-w-0 flex-1">
-          <TextField
-            form={form}
-            name="name"
-            id="identify-name"
-            label={tr("title.identify.name")}
-          />
-        </div>
-        <div class="w-20 shrink-0">
-          <TextField
-            form={form}
-            name="year"
-            id="identify-year"
-            label={tr("title.identify.year")}
-            inputmode="numeric"
-            placeholder={tr("title.identify.anyYear")}
-          />
-        </div>
-        <Button
-          type="submit"
-          variant="secondary"
-          aria-label={tr("title.identify.search")}
+      <div class="flex flex-col gap-1.5">
+        <form
+          class="flex items-end gap-2"
+          onSubmit={(event) => {
+            event.preventDefault()
+            void form.submit()
+          }}
         >
-          <Icon icon={Search} />
-          <span class="max-sm:hidden">{tr("title.identify.search")}</span>
-        </Button>
-      </form>
+          <div class="min-w-0 flex-1">
+            <TextField
+              form={form}
+              name="name"
+              id="identify-name"
+              label={tr("title.identify.nameOrId")}
+              placeholder={tr("title.identify.idPlaceholder")}
+            />
+          </div>
+          <div class="w-20 shrink-0">
+            <TextField
+              form={form}
+              name="year"
+              id="identify-year"
+              label={tr("title.identify.year")}
+              inputmode="numeric"
+              placeholder={tr("title.identify.anyYear")}
+            />
+          </div>
+          <Button
+            type="submit"
+            variant="secondary"
+            disabled={busy()}
+            aria-label={tr("title.identify.search")}
+          >
+            <Icon icon={Search} />
+            <span class="max-sm:hidden">{tr("title.identify.search")}</span>
+          </Button>
+        </form>
+        <p class="text-muted-foreground text-xs">
+          {tr("title.identify.idHint")}
+        </p>
+      </div>
 
       {/* The dialog has a fixed height, so this pane fills it whether it
           shows the spinner, a failed search, the empty state, or results. */}
@@ -198,7 +230,7 @@ function IdentifyForm(props: {
                   <li>
                     <button
                       type="button"
-                      disabled={identify.isPending}
+                      disabled={busy()}
                       onClick={() => identify.mutate(match())}
                       class="hover:bg-foreground/[0.06] focus-visible:bg-foreground/[0.06] focus-visible:ring-ring flex w-full gap-3 rounded-lg p-3 text-left outline-none focus-visible:ring-2 disabled:opacity-60"
                     >
@@ -248,6 +280,55 @@ function IdentifyForm(props: {
           </Match>
         </Switch>
       </div>
+
+      <Show when={props.title.providerId}>
+        <div class="-mx-6 -mb-2 flex items-center justify-between gap-3 border-t px-6 pt-3">
+          <p class="text-muted-foreground truncate text-xs">
+            {tr("title.identify.matchedId", {
+              provider: props.providerName,
+              id: props.title.providerId ?? "",
+            })}
+          </p>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            disabled={busy()}
+            class="text-destructive hover:text-destructive shrink-0"
+            onClick={() => setConfirmUnmatch(true)}
+          >
+            <Show when={unmatch.isPending} fallback={<Icon icon={Unlink} />}>
+              <Spinner class="size-3.5" />
+            </Show>
+            {tr("title.identify.unmatch")}
+          </Button>
+        </div>
+      </Show>
+
+      <AlertDialog
+        open={confirmUnmatch()}
+        onOpenChange={(open) => setConfirmUnmatch(open)}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              {tr("title.identify.unmatchTitle", { name: props.title.name })}
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              {tr("title.identify.unmatchDescription")}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{tr("common.cancel")}</AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              onClick={() => unmatch.mutate()}
+            >
+              {tr("title.identify.unmatch")}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </>
   )
 }

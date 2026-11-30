@@ -48,11 +48,11 @@ import {
 
 /**
  * Invite links under the users list: making one for a person to create an
- * account with a passkey while sign-up is closed, and revoking those that
- * still work. Without passkeys nobody could use one, so none can be made.
+ * account with any enabled sign-in method (password, passkey, or SSO) while
+ * open registration is closed, and revoking those that still work.
  */
 export function Invites(props: {
-  passkeysOn: boolean
+  anySignInOn: boolean
   /** The account holds `invite.create`. */
   mayCreate: boolean
   /** The account holds `invite.delete`. */
@@ -63,7 +63,7 @@ export function Invites(props: {
   const store = createSettingsInvitesStore()
   const refresh = () =>
     queryClient.invalidateQueries({ queryKey: orpc.admin.invites.key() })
-  const offering = () => props.passkeysOn && props.mayCreate
+  const offering = () => props.anySignInOn && props.mayCreate
   // Everyone holds every account already, so it isn't offered. Without
   // other groups the form is a single column. Loaded with the panel, so the
   // dialog opens at its width.
@@ -108,8 +108,8 @@ export function Invites(props: {
         </Show>
       }
     >
-      <Show when={!props.passkeysOn}>
-        <SettingNote>{tr("users.invites.passkeysOff")}</SettingNote>
+      <Show when={!props.anySignInOn}>
+        <SettingNote>{tr("users.invites.noMethod")}</SettingNote>
       </Show>
       <Show when={options.isError}>
         <SettingNote>
@@ -130,7 +130,7 @@ export function Invites(props: {
           </SettingNote>
         </Match>
         <Match when={invites.data?.length === 0}>
-          <Show when={props.passkeysOn}>
+          <Show when={props.anySignInOn}>
             <SettingNote>{tr("users.invites.empty")}</SettingNote>
           </Show>
         </Match>

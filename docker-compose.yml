@@ -1,0 +1,110 @@
+# Matinee with PostgreSQL and hardware-acceleration profiles.
+# Pick one profile via COMPOSE_PROFILES (or in .env): cpu, vaapi, qsv, or nvidia.
+#
+#   COMPOSE_PROFILES=cpu docker compose up -d
+#   COMPOSE_PROFILES=vaapi docker compose up -d
+#
+# For production, set PUBLIC_URL, POSTGRES_PASSWORD, MATINEE_MEDIA_DIR, and
+# MATINEE_TRUSTED_PROXIES in .env. For vaapi/qsv, set VIDEO_GID and RENDER_GID
+# to match the host's /dev/dri group IDs (`stat -c %g /dev/dri/renderD128`).
+
+x-matinee-env: &matinee-env
+  DATABASE_URL: postgres://${POSTGRES_USER:-matinee}:${POSTGRES_PASSWORD:-matinee}@postgres:5432/${POSTGRES_DB:-matinee}
+  PUBLIC_URL: ${PUBLIC_URL:-http://localhost:8420}
+  MATINEE_TRUSTED_PROXIES: ${MATINEE_TRUSTED_PROXIES:-}
+  MATINEE_LOCAL_NETWORKS: ${MATINEE_LOCAL_NETWORKS:-}
+  MATINEE_UPLOAD_BITRATE: ${MATINEE_UPLOAD_BITRATE:-}
+  MATINEE_LOG_LEVEL: ${MATINEE_LOG_LEVEL:-info}
+  MATINEE_LOG_FORMAT: ${MATINEE_LOG_FORMAT:-text}
+  MATINEE_TMDB_API_KEY: ${MATINEE_TMDB_API_KEY:-}
+  MATINEE_TVDB_API_KEY: ${MATINEE_TVDB_API_KEY:-}
+  MATINEE_TVDB_PIN: ${MATINEE_TVDB_PIN:-}
+
+x-matinee: &matinee
+  image: ${MATINEE_IMAGE:-matinee:local}
+  build:
+    context: .
+  restart: unless-stopped
+  depends_on:
+    postgres:
+      condition: service_healthy
+  ports:
+    - "${MATINEE_PORT:-8420}:8420"
+  volumes:
+    - matinee-data:/data
+    - matinee-transcodes:/cache/transcodes
+    - ${MATINEE_MEDIA_DIR:-./media}:/media:ro
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-matinee}
+      POSTGRES_USER: ${POSTGRES_USER:-matinee}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-matinee}
+    volumes:
+      - matinee-postgres:/var/lib/postgresql/data
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "pg_isready -U ${POSTGRES_USER:-matinee} -d ${POSTGRES_DB:-matinee}",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  matinee:
+    <<: *matinee
+    profiles: ["cpu"]
+    environment:
+      <<: *matinee-env
+      MATINEE_HARDWARE_ACCELERATION: ${MATINEE_HARDWARE_ACCELERATION:-none}
+
+  matinee-vaapi:
+    <<: *matinee
+    profiles: ["vaapi"]
+    devices:
+      - /dev/dri:/dev/dri
+    group_add:
+      - "${VIDEO_GID:-44}"
+      - "${RENDER_GID:-109}"
+    environment:
+      <<: *matinee-env
+      MATINEE_HARDWARE_ACCELERATION: vaapi
+      MATINEE_VAAPI_DEVICE: ${MATINEE_VAAPI_DEVICE:-/dev/dri/renderD128}
+
+  matinee-qsv:
+    <<: *matinee
+    profiles: ["qsv"]
+    devices:
+      - /dev/dri:/dev/dri
+    group_add:
+      - "${VIDEO_GID:-44}"
+      - "${RENDER_GID:-109}"
+    environment:
+      <<: *matinee-env
+      MATINEE_HARDWARE_ACCELERATION: qsv
+      MATINEE_QSV_DEVICE: ${MATINEE_QSV_DEVICE:-}
+
+  matinee-nvidia:
+    <<: *matinee
+    profiles: ["nvidia"]
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+    environment:
+      <<: *matinee-env
+      MATINEE_HARDWARE_ACCELERATION: nvenc
+      NVIDIA_VISIBLE_DEVICES: all
+      NVIDIA_DRIVER_CAPABILITIES: compute,video,utility
+
+volumes:
+  matinee-postgres:
+  matinee-data:
+  matinee-transcodes:

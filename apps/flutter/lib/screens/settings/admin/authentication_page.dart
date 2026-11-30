@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/services.dart'
     show Clipboard, ClipboardData, TextInputType;
 import 'package:flutter/widgets.dart';
@@ -46,6 +47,22 @@ class AuthenticationPage extends ConsumerWidget {
 /// The OIDC fields behind Advanced, by the key the server names them with.
 const _advanced = {'scopes', 'usernameClaim', 'nameClaim', 'roleClaim'};
 
+List<String> _parseGroupList(String raw) {
+  final seen = <String>{};
+  final result = <String>[];
+  for (final part in raw.split(',')) {
+    final trimmed = part.trim();
+    if (trimmed.isEmpty) continue;
+    final key = trimmed.toLowerCase();
+    if (!seen.add(key)) continue;
+    result.add(trimmed);
+  }
+  return result;
+}
+
+bool _sameValue(Object? a, Object? b) =>
+    a is List && b is List ? listEquals(a, b) : a == b;
+
 class _AuthForm extends ConsumerStatefulWidget {
   const _AuthForm({required this.saved});
 
@@ -56,11 +73,14 @@ class _AuthForm extends ConsumerStatefulWidget {
 }
 
 class _AuthFormState extends ConsumerState<_AuthForm> {
+  late PasswordSettings _passwords = widget.saved.passwords;
   late PasskeySettings _passkeys = widget.saved.passkeys;
 
   /// The OIDC settings as JSON, for the fields to edit by name.
   late JsonMap _original = widget.saved.oidc.toJson();
   late JsonMap _oidc = {..._original};
+  late String _adminGroups = widget.saved.oidc.adminGroups.join(', ');
+  late String _allowedGroups = widget.saved.oidc.allowedGroups.join(', ');
   String _secret = '';
   bool _dropSecret = false;
   bool _showAdvanced = false;
@@ -78,8 +98,11 @@ class _AuthFormState extends ConsumerState<_AuthForm> {
 
   /// The fields as the server has them, the edits gone.
   void _restart() {
+    _passwords = widget.saved.passwords;
     _passkeys = widget.saved.passkeys;
     _oidc = {..._original};
+    _adminGroups = widget.saved.oidc.adminGroups.join(', ');
+    _allowedGroups = widget.saved.oidc.allowedGroups.join(', ');
     _secret = '';
     _dropSecret = false;
     _errors = const {};
@@ -93,9 +116,11 @@ class _AuthFormState extends ConsumerState<_AuthForm> {
       : null;
 
   bool get _dirty =>
+      _passwords.enabled != widget.saved.passwords.enabled ||
+      _passwords.allowSignUp != widget.saved.passwords.allowSignUp ||
       _passkeys.enabled != widget.saved.passkeys.enabled ||
       _passkeys.allowSignUp != widget.saved.passkeys.allowSignUp ||
-      _original.keys.any((key) => _original[key] != _oidc[key]) ||
+      _original.keys.any((key) => !_sameValue(_original[key], _oidc[key])) ||
       _secretChange != null;
 
   String _text(String key) => switch (_oidc[key]) {
@@ -113,10 +138,14 @@ class _AuthFormState extends ConsumerState<_AuthForm> {
   AuthSettingsInput _input() {
     final oidc = OidcSettings.fromJson(_oidc);
     return AuthSettingsInput(
+      passwords: _passwords,
       passkeys: _passkeys,
       oidc: OidcSettingsInput(
         enabled: oidc.enabled,
         allowSignUp: oidc.allowSignUp,
+        autoRedirect: oidc.autoRedirect,
+        syncProfile: oidc.syncProfile,
+        rpInitiatedLogout: oidc.rpInitiatedLogout,
         signOutRefused: oidc.signOutRefused,
         displayName: oidc.displayName,
         issuerUrl: oidc.issuerUrl,
@@ -126,6 +155,8 @@ class _AuthFormState extends ConsumerState<_AuthForm> {
         nameClaim: oidc.nameClaim,
         roleClaim: oidc.roleClaim,
         groupsClaim: oidc.groupsClaim,
+        adminGroups: oidc.adminGroups,
+        allowedGroups: oidc.allowedGroups,
         policyClaim: oidc.policyClaim,
         clientSecret: _secretChange,
       ),
@@ -201,6 +232,8 @@ class _AuthFormState extends ConsumerState<_AuthForm> {
       'oidc.clientId',
       'oidc.clientSecret',
       'oidc.groupsClaim',
+      'oidc.adminGroups',
+      'oidc.allowedGroups',
       'oidc.policyClaim',
       for (final field in _advanced) 'oidc.$field',
     };
@@ -215,6 +248,48 @@ class _AuthFormState extends ConsumerState<_AuthForm> {
       onSave: _save,
       child: AdminSections(
         sections: [
+          SettingsSection(
+            title: l.webOidcPasswordsTitle,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: 8,
+              children: [
+                Panel(
+                  rows: [
+                    SwitchRow(
+                      title: l.webOidcPasswordsTitle,
+                      icon: Lucide.lock,
+                      checked: _passwords.enabled,
+                      onChanged: (on) => setState(
+                        () => _passwords = PasswordSettings(
+                          enabled: on,
+                          allowSignUp: _passwords.allowSignUp,
+                        ),
+                      ),
+                    ),
+                    SwitchRow(
+                      title: l.webOidcPasswordsAllowSignUp,
+                      checked: _passwords.allowSignUp,
+                      onChanged: (on) => setState(
+                        () => _passwords = PasswordSettings(
+                          enabled: _passwords.enabled,
+                          allowSignUp: on,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                Note(l.webOidcPasswordsAllowSignUpHint),
+                if (saved.passwords.enabled &&
+                    !_passwords.enabled &&
+                    saved.passwordOnlyUsers > 0)
+                  Note(
+                    l.webOidcPasswordsOnlyUsers(saved.passwordOnlyUsers),
+                    danger: true,
+                  ),
+              ],
+            ),
+          ),
           SettingsSection(
             title: l.webOidcPasskeysTitle,
             child: Column(
@@ -249,9 +324,16 @@ class _AuthFormState extends ConsumerState<_AuthForm> {
                 Note(l.webOidcPasskeysAllowSignUpHint),
                 // Accounts that can only sign in with a passkey, told
                 // before they're locked out.
-                if (!_passkeys.enabled && saved.unlinkedUsers > 0)
+                if (saved.passkeys.enabled &&
+                    !_passkeys.enabled &&
+                    (saved.unlinkedUsers > 0 || saved.passkeyOnlyUsers > 0))
                   Note(
-                    l.webOidcPasskeysUnlinked(saved.unlinkedUsers, provider),
+                    saved.active && saved.unlinkedUsers > 0
+                        ? l.webOidcPasskeysUnlinked(
+                            saved.unlinkedUsers,
+                            provider,
+                          )
+                        : l.webOidcPasskeysOnlyUsers(saved.passkeyOnlyUsers),
                     danger: true,
                   ),
               ],
@@ -275,6 +357,28 @@ class _AuthFormState extends ConsumerState<_AuthForm> {
                       title: l.webOidcAllowSignUp,
                       checked: _bool('allowSignUp'),
                       onChanged: (on) => _set('allowSignUp', on),
+                    ),
+                    SwitchRow(
+                      title: l.webOidcAutoRedirect,
+                      description: l.webOidcAutoRedirectDescription,
+                      checked: _bool('autoRedirect'),
+                      onChanged: (on) => _set('autoRedirect', on),
+                    ),
+                    SwitchRow(
+                      title: l.webOidcSyncProfile,
+                      description: l.webOidcSyncProfileDescription,
+                      checked: _bool('syncProfile'),
+                      onChanged: (on) => _set('syncProfile', on),
+                    ),
+                    SwitchRow(
+                      title: l.webOidcRpInitiatedLogout,
+                      description:
+                          saved.endSessionEndpoint == null &&
+                              _bool('rpInitiatedLogout')
+                          ? l.webOidcRpInitiatedLogoutNoEndpoint
+                          : l.webOidcRpInitiatedLogoutDescription,
+                      checked: _bool('rpInitiatedLogout'),
+                      onChanged: (on) => _set('rpInitiatedLogout', on),
                     ),
                   ],
                 ),
@@ -366,6 +470,34 @@ class _AuthFormState extends ConsumerState<_AuthForm> {
                   l.webOidcFieldGroupsClaim,
                   placeholder: l.webOidcClaimOff,
                   hint: l.webOidcGroupsClaimDescription,
+                ),
+                TextRow(
+                  label: l.webOidcFieldAdminGroups,
+                  value: _adminGroups,
+                  placeholder: saved.defaults.adminGroups.isNotEmpty
+                      ? saved.defaults.adminGroups.join(', ')
+                      : l.webOidcAdminGroupsPlaceholder,
+                  hint: l.webOidcAdminGroupsDescription,
+                  error: _errors['oidc.adminGroups'],
+                  onChanged: (value) => setState(() {
+                    _adminGroups = value;
+                    _oidc = {..._oidc, 'adminGroups': _parseGroupList(value)};
+                    _errors = {..._errors}..remove('oidc.adminGroups');
+                  }),
+                ),
+                TextRow(
+                  label: l.webOidcFieldAllowedGroups,
+                  value: _allowedGroups,
+                  placeholder: saved.defaults.allowedGroups.isNotEmpty
+                      ? saved.defaults.allowedGroups.join(', ')
+                      : l.webOidcAllowedGroupsPlaceholder,
+                  hint: l.webOidcAllowedGroupsDescription,
+                  error: _errors['oidc.allowedGroups'],
+                  onChanged: (value) => setState(() {
+                    _allowedGroups = value;
+                    _oidc = {..._oidc, 'allowedGroups': _parseGroupList(value)};
+                    _errors = {..._errors}..remove('oidc.allowedGroups');
+                  }),
                 ),
                 _field(
                   'policyClaim',

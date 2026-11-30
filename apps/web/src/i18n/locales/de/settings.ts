@@ -13,7 +13,7 @@ export default {
   "settings.section.account.description":
     "Profil, Passkeys, Single Sign-on, Sitzungen und API-Tokens",
   "settings.section.account.keywords":
-    "Profil, Anzeigename, Bild, Favoriten, Statistiken, Teilen, Privatsphäre, Passkeys, Sicherheitsschlüssel, Anmeldemethoden, Single Sign-on, Verknüpfte Konten, OIDC, Sitzungen, Geräte, Abmelden, API-Tokens, Tokens",
+    "Profil, Anzeigename, Bild, Favoriten, Statistiken, Teilen, Privatsphäre, Wiedergabeverlauf, Exportieren, Importieren, Jellyfin, Trakt, Passkeys, Sicherheitsschlüssel, Anmeldemethoden, Single Sign-on, Verknüpfte Konten, OIDC, Sitzungen, Geräte, Abmelden, API-Tokens, Tokens",
   "settings.section.appearance.label": "Darstellung",
   "settings.section.appearance.description": "Sprache, Farbschema und Designs",
   "settings.section.appearance.keywords":
@@ -27,6 +27,10 @@ export default {
     "Ordner, die Matinee nach Videos durchsucht",
   "settings.section.libraries.keywords":
     "Mediathek hinzufügen, Ordner, Jetzt scannen, Medien, Mediathek entfernen",
+  "settings.section.metadata.label": "Metadaten",
+  "settings.section.metadata.description": "API-Schlüssel für TMDB und TheTVDB",
+  "settings.section.metadata.keywords":
+    "Metadaten, Anbieter, TMDB, TheTVDB, API-Schlüssel, Lesezugriffstoken, Abonnenten-PIN, PIN, Entdecken, Empfehlungen",
   "settings.section.users.label": "Benutzer",
   "settings.section.users.description": "Konten und Rollen",
   "settings.section.users.keywords":
@@ -53,6 +57,11 @@ export default {
   "settings.section.trickplay.description": "Vorschaubilder auf der Zeitleiste",
   "settings.section.trickplay.keywords":
     "Zeitleiste, Spulen, Vorschaubilder, Thumbnails, Keyframes, Intervall",
+  "settings.section.playbackRules.label": "Wiedergaberegeln",
+  "settings.section.playbackRules.description":
+    "Schwellenwerte für Gesehen, Fortsetzen und Ablaufgrenzen",
+  "settings.section.playbackRules.keywords":
+    "Gesehen, Schwellenwert, Fortsetzen, Mindestdauer, Weiterschauen, Als Nächstes, Ablaufgrenze, Erneut ansehen",
   "settings.section.network.label": "Netzwerk",
   "settings.section.network.description":
     "Lokale Netzwerke, Proxys und Upload-Geschwindigkeit",
@@ -63,6 +72,15 @@ export default {
     "Hintergrund-Warteschlangen und geplante Aufgaben",
   "settings.section.jobs.keywords":
     "Warteschlangen, Worker, Parallelität, Geplante Aufgaben, Mediatheken scannen, Metadaten aktualisieren, Medieninfo, ffprobe, Vorschaubilder, Trickplay, Pausieren, Abbrechen, Jetzt ausführen",
+  "settings.section.webhooks.label": "Webhooks",
+  "settings.section.webhooks.description":
+    "Ausgehende Benachrichtigungen für Discord, Ntfy, Gotify und JSON",
+  "settings.section.webhooks.keywords":
+    "Webhooks, Benachrichtigungen, Discord, Ntfy, Gotify, Alarme, HMAC, Signatur-Secret, Ereignisse",
+  "settings.section.system.label": "System",
+  "settings.section.system.description": "Speicherbelegung und Server-Logs",
+  "settings.section.system.keywords":
+    "System, Speicher, Speicherplatz, Freier Speicher, Logs, Server-Logs, Diagnose, Prometheus, Metriken",
   "settings.section.branding.label": "Branding",
   "settings.section.branding.description": "Akzentfarbe und Anmeldeseite",
   "settings.section.branding.keywords":

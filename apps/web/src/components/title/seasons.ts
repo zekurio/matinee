@@ -1,6 +1,8 @@
 import type { MediaItem, Season, Title } from "@matinee/contracts"
 import { t } from "@matinee/contracts/schema"
 
+import { groupEpisodes } from "./episode-groups"
+
 // Files without a season number, in the URL.
 const NO_SEASON = -1
 
@@ -28,19 +30,27 @@ export function parseSeasonParam(param: string): number | null | undefined {
 
 /**
  * What Play starts in a season: the title's next file when it's in this
- * season, else the season's file in progress, its first unwatched file, or
- * its first.
+ * season, else the season's file in progress, its first unwatched episode,
+ * or its first. Versions of an episode count as one.
  */
 export function seasonNext(
   title: Title,
   items: MediaItem[],
 ): MediaItem | undefined {
-  const next = items.find((item) => item.id === title.next?.id)
+  const groups = groupEpisodes(items, title.next?.id)
+  const next = title.next
+    ? groups.find((group) => group.primary.id === title.next?.id)
+    : undefined
   return (
-    next ??
-    items.find((item) => item.progress && !item.progress.completed) ??
-    items.find((item) => !item.progress?.completed) ??
-    items[0]
+    next?.primary ??
+    groups.find(
+      (group) =>
+        !group.watched &&
+        group.primary.progress !== null &&
+        !group.primary.progress.completed,
+    )?.primary ??
+    groups.find((group) => !group.watched)?.primary ??
+    groups[0]?.primary
   )
 }
 

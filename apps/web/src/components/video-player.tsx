@@ -1,22 +1,35 @@
-import type { SubtitlePick } from "@matinee/contracts"
+import type {
+  MediaItem,
+  PlaybackControlEvent,
+  SubtitlePick,
+} from "@matinee/contracts"
 import {
   ArrowLeft,
   Captions,
   FastForward,
   Gauge,
+  List,
+  Moon,
   Rewind,
   Volume2,
   VolumeX,
 } from "lucide"
-import { createMemo, onSettled, Show } from "solid-js"
+import { createEffect, createMemo, onSettled, Show } from "solid-js"
 
+import {
+  chapterTitle,
+  nextChapter,
+  previousChapter,
+} from "@/components/chapters"
 import { sourceOf } from "@/components/playback-source"
 import { formatDelay } from "@/components/player-format"
 import { tr } from "@/i18n"
 import { Icon } from "@/kit/icon"
+import { toast } from "@/kit/toast"
 import { formatPercent } from "@/lib/format"
 import type { FirstStart } from "@/lib/playback-start"
 import { usePlaybackPreferences } from "@/lib/playback-sync"
+import { ShownError } from "@/lib/shown-error"
 import { cueStyle } from "@/lib/subtitle-look"
 import { subtitleLabel } from "@/lib/subtitles"
 import { mediaQuery } from "@/lib/viewport"
@@ -33,13 +46,16 @@ import { PartyHealthButton } from "./party/party-health"
 import { playbackNotice } from "./playback-notices"
 import {
   ControlButton,
+  CurrentChapter,
   ElapsedTime,
   EndsAt,
   type Episodes,
   FlashNote,
   FullscreenButton,
   LoadingSpinner,
+  PictureInPictureButton,
   SeekBar,
+  SleepTimerBadge,
   TotalTime,
   Transport,
   VolumeControl,
@@ -80,6 +96,10 @@ type VideoPlayerProps = {
   upNext?: UpNext | null
   /** For an episode, the buttons for the one before and the one after. */
   episodes?: Episodes | null
+  /** Other `role === "main"` versions of this movie or episode, when > 1. */
+  versions?: readonly MediaItem[]
+  /** Switch to another version while preserving the current playback position. */
+  onSelectVersion?: (id: string, positionSeconds: number) => void
   /**
    * The watch party this file plays in. The player then follows it, and
    * tells it when the viewer plays, pauses, or seeks.
@@ -126,9 +146,6 @@ export function VideoPlayer(props: VideoPlayerProps) {
     volume: saved.volume,
     muted: saved.muted,
   })
-  // The server takes this playback for gone when its presence stream drops,
-  // so the player holds one open for as long as it shows the session.
-  usePresence(sessionId)
   // What the server does for the first answer, said once it plays.
   onSettled(() => playbackNotice(plan))
   return (
@@ -163,6 +180,30 @@ function Player(props: VideoPlayerProps & { store: PlayerStore }) {
   let container: HTMLDivElement | undefined
   let video: HTMLVideoElement | undefined
   let pgsLayer: HTMLDivElement | undefined
+
+  const handleControl = (control: PlaybackControlEvent) => {
+    if (control.kind === "message") {
+      toast.info(control.header ?? tr("player.adminMessage"), {
+        description: control.text ?? undefined,
+        position: "top-center",
+        duration: 10_000,
+      })
+      return
+    }
+    if (video) {
+      video.pause()
+      video.removeAttribute("src")
+      video.load()
+    }
+    const reason = control.reason ?? control.text ?? tr("player.stoppedByAdmin")
+    toast.error(tr("player.stoppedByAdmin"), {
+      description: control.reason ?? control.text ?? undefined,
+      position: "top-center",
+      duration: 8000,
+    })
+    props.onFailed(new ShownError(reason))
+  }
+  usePresence(props.start.sessionId, handleControl)
   // What the subtitles rise above: the seek bar, and the times over it.
   let controls: HTMLDivElement | undefined
   const getVideo = () => video
@@ -353,13 +394,57 @@ function Player(props: VideoPlayerProps & { store: PlayerStore }) {
     )
   }
 
+  const jumpToChapter = (
+    target: ReturnType<typeof previousChapter> | ReturnType<typeof nextChapter>,
+  ) => {
+    if (!target) return
+    actions.setTime(target.chapter.startSeconds)
+    seek(target.chapter.startSeconds)
+    show(List, chapterTitle(target.chapter, target.index))
+  }
+  const goPreviousChapter = () =>
+    jumpToChapter(
+      previousChapter(store.getState().plan.chapters, playback.now()),
+    )
+  const goNextChapter = () =>
+    jumpToChapter(nextChapter(store.getState().plan.chapters, playback.now()))
+
+  // Pause playback automatically when a timed sleep timer elapses.
+  createEffect(
+    () => view.sleepTimer,
+    (timer) => {
+      if (timer.mode !== "minutes") return
+      const delayMs = Math.max(0, timer.endsAt - Date.now())
+      const id = window.setTimeout(() => {
+        const el = video
+        if (el && !el.paused) {
+          el.pause()
+          tellPlaying(false)
+        }
+        actions.setSleepTimer({ mode: "off" })
+        show(Moon, tr("player.sleepTimer.paused"))
+      }, delayMs)
+      return () => window.clearTimeout(id)
+    },
+  )
+
   const menus = () => (
     <PlayerMenus
       playback={playback}
       subs={subs}
       split={coarse()}
+      onSeek={(to) => {
+        actions.setTime(to)
+        seek(to)
+      }}
       onSpeedChange={changeSpeed}
       onPickAudio={(audio) => props.onPickTracks({ audio })}
+      versions={props.versions}
+      onSelectVersion={
+        props.onSelectVersion
+          ? (id) => props.onSelectVersion?.(id, playback.now())
+          : undefined
+      }
       container={getContainer}
     />
   )
@@ -388,6 +473,8 @@ function Player(props: VideoPlayerProps & { store: PlayerStore }) {
     toggleStats: () => actions.setStatsOpen(!store.getState().statsOpen),
     previous: () => episodes()?.previous ?? null,
     next: () => episodes()?.next ?? null,
+    previousChapter: goPreviousChapter,
+    nextChapter: goNextChapter,
   })
 
   useMediaSession(getVideo, {
@@ -454,6 +541,11 @@ function Player(props: VideoPlayerProps & { store: PlayerStore }) {
           playedTime.stop()
           actions.setEnded(true)
           report(false, true)
+          if (store.getState().sleepTimer.mode === "end") {
+            actions.setSleepTimer({ mode: "off" })
+            show(Moon, tr("player.sleepTimer.paused"))
+            return
+          }
           party()?.ended()
         }}
         onLoadStart={() => {
@@ -629,9 +721,16 @@ function Player(props: VideoPlayerProps & { store: PlayerStore }) {
               </span>
               <TotalTime />
             </div>
+            <CurrentChapter
+              onPrevious={goPreviousChapter}
+              onNext={goNextChapter}
+              onOpenMenu={() => actions.setMenuOpen("chapters", true)}
+            />
             <div class="ml-auto flex items-center gap-0.5">
+              <SleepTimerBadge class="mr-2 hidden sm:inline-flex" />
               <EndsAt class="mr-2 hidden sm:block" />
               {menus()}
+              <PictureInPictureButton video={getVideo} />
               <FullscreenButton onToggle={toggleFullscreen} />
             </div>
           </div>
@@ -642,12 +741,13 @@ function Player(props: VideoPlayerProps & { store: PlayerStore }) {
       <div class="absolute right-3 bottom-28 flex flex-col items-end gap-3 sm:right-5 sm:bottom-32">
         <SkipSegment
           segments={view.plan.segments}
+          inParty={party() !== null}
           onSkip={(to) => {
             actions.setTime(to)
             seek(to)
           }}
         />
-        <Show when={props.upNext}>
+        <Show when={view.sleepTimer.mode !== "end" && props.upNext}>
           {(upNext) => <UpNextCard upNext={upNext()} />}
         </Show>
       </div>

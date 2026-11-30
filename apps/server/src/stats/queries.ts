@@ -23,22 +23,38 @@ import {
   toSummary,
   viewerStates,
 } from "../media/items"
-import { liveSessions } from "./live"
+import { playbackRules } from "../media/playback-rules"
+import { getSessionTelemetry, liveSessions } from "./live"
 import { liveAudio, liveDuration, liveVideo, streamNames } from "./now-playing"
 import { activityOf, bucketsOf, dated, knownZone, scopeOf } from "./range"
 import { watchScaleTop } from "./scale"
-import { methodsOf, namedCounts, transcodingOf, usersOf } from "./server"
+import {
+  methodsOf,
+  namedCounts,
+  qualitiesOf,
+  transcodingOf,
+  usersOf,
+} from "./server"
 import { runningStreams } from "./sessions"
-import { isPlay, playCount, watchedSum } from "./sql"
+import { isPlayFor, playCountFor, watchedSum } from "./sql"
+import { streaksOf } from "./streaks"
 
 const TOP_TITLES = 10
 const TOP_GENRES = 8
 const RECENT_TITLES = 12
 
 /** Every title played in the scope, most watched first. */
-async function titlesOf(viewer: Seer, where: SQL | undefined) {
+async function titlesOf(
+  viewer: Seer,
+  where: SQL | undefined,
+  playMinSeconds: number,
+) {
   const rows = await db
-    .select({ row: title, watchSeconds: watchedSum(), plays: playCount() })
+    .select({
+      row: title,
+      watchSeconds: watchedSum(),
+      plays: playCountFor(playMinSeconds),
+    })
     .from(playbackSession)
     .innerJoin(title, eq(title.id, playbackSession.titleId))
     .where(and(visibleTitles(viewer), where))
@@ -65,12 +81,21 @@ function genresOf(
     .slice(0, TOP_GENRES)
 }
 
-async function totalsOf(where: SQL | undefined) {
+async function totalsOf(where: SQL | undefined, playMinSeconds: number) {
   const kind = playbackSession.titleKind
+  const play = isPlayFor(playMinSeconds)
   const [row] = await db
     .select({
       watchSeconds: watchedSum(),
-      plays: playCount(),
+      movieWatchSeconds:
+        sql<number>`coalesce(sum(${playbackSession.watchedSeconds}) filter (where ${kind} = 'movie'), 0)`.mapWith(
+          Number,
+        ),
+      showWatchSeconds:
+        sql<number>`coalesce(sum(${playbackSession.watchedSeconds}) filter (where ${kind} = 'show'), 0)`.mapWith(
+          Number,
+        ),
+      plays: playCountFor(playMinSeconds),
       movies:
         sql<number>`count(distinct ${playbackSession.titleId}) filter (where ${playbackSession.completed} and ${kind} = 'movie')`.mapWith(
           Number,
@@ -80,7 +105,7 @@ async function totalsOf(where: SQL | undefined) {
           Number,
         ),
       shows:
-        sql<number>`count(distinct ${playbackSession.titleId}) filter (where ${isPlay} and ${kind} = 'show')`.mapWith(
+        sql<number>`count(distinct ${playbackSession.titleId}) filter (where ${play} and ${kind} = 'show')`.mapWith(
           Number,
         ),
       viewers:
@@ -93,6 +118,8 @@ async function totalsOf(where: SQL | undefined) {
   return (
     row ?? {
       watchSeconds: 0,
+      movieWatchSeconds: 0,
+      showWatchSeconds: 0,
       plays: 0,
       movies: 0,
       episodes: 0,
@@ -111,14 +138,20 @@ async function collectWatchStats(
   userId: string | undefined,
   viewer: Viewer,
 ) {
-  const zone = await knownZone(input.timeZone)
-  const where = scopeOf(input.range, zone, userId)
-  const [{ unit, buckets }, activity, titles, totals] = await Promise.all([
-    bucketsOf(input.range, zone, where),
-    activityOf(zone, where),
-    titlesOf(viewer, where),
-    totalsOf(where),
+  const [zone, rules] = await Promise.all([
+    knownZone(input.timeZone),
+    playbackRules(),
   ])
+  const { playMinSeconds } = rules
+  const where = scopeOf(input, zone, userId)
+  const [{ unit, buckets }, activity, titles, totals, streaks] =
+    await Promise.all([
+      bucketsOf(input, zone, where, playMinSeconds),
+      activityOf(zone, where),
+      titlesOf(viewer, where, playMinSeconds),
+      totalsOf(where, playMinSeconds),
+      streaksOf(input, zone, userId, playMinSeconds),
+    ])
   const { viewers, ...watchTotals } = totals
   const top = titles.slice(0, TOP_TITLES)
   const [art, states] = await Promise.all([
@@ -143,8 +176,10 @@ async function collectWatchStats(
       watchSeconds: entry.watchSeconds,
       plays: entry.plays,
     })),
+    currentStreak: streaks.currentStreak,
+    longestStreak: streaks.longestStreak,
   }
-  return { stats, viewers, where }
+  return { stats, viewers, where, playMinSeconds }
 }
 
 export async function watchStats(
@@ -161,16 +196,17 @@ export async function serverStats(
   input: StatsInput,
   viewer: Viewer,
 ): Promise<ServerStats> {
-  const { stats, viewers, where } = await collectWatchStats(
+  const { stats, viewers, where, playMinSeconds } = await collectWatchStats(
     input,
     undefined,
     viewer,
   )
-  const [methods, transcoding, users, clients] = await Promise.all([
-    methodsOf(where),
-    transcodingOf(where),
-    usersOf(where),
-    namedCounts(playbackSession.client, where),
+  const [methods, transcoding, users, clients, qualities] = await Promise.all([
+    methodsOf(where, playMinSeconds),
+    transcodingOf(where, playMinSeconds),
+    usersOf(where, playMinSeconds),
+    namedCounts(playbackSession.client, where, playMinSeconds),
+    qualitiesOf(where, playMinSeconds),
   ])
   return {
     ...stats,
@@ -179,6 +215,7 @@ export async function serverStats(
     transcoding,
     users,
     clients,
+    qualities,
   }
 }
 
@@ -211,7 +248,9 @@ export async function liveActivity(viewer: Viewer): Promise<LiveActivity> {
       const item = session.mediaItemId
         ? (items.get(session.mediaItemId) ?? null)
         : null
+      const network = getSessionTelemetry(session.id)
       return {
+        sessionId: session.id,
         user: profileUser(owner),
         item,
         method: session.method,
@@ -236,6 +275,8 @@ export async function liveActivity(viewer: Viewer): Promise<LiveActivity> {
         durationSeconds: liveDuration(item),
         video: liveVideo(session, item),
         audio: liveAudio(session, item),
+        isLocal: network.isLocal,
+        clientIp: network.clientIp,
       }
     }),
     streams: running.total,
@@ -280,6 +321,7 @@ export async function recentlyWatched(
   viewer: Viewer,
   limit = RECENT_TITLES,
 ): Promise<WatchedEntry[]> {
+  const { playMinSeconds } = await playbackRules()
   // Enough sessions to find the titles through a binge of one show.
   const rows = await db
     .select({ session: playbackSession, item: mediaItem })
@@ -290,7 +332,7 @@ export async function recentlyWatched(
       and(
         visibleItems(viewer),
         eq(playbackSession.userId, userId),
-        isPlay,
+        isPlayFor(playMinSeconds),
         dated,
       ),
     )

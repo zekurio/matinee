@@ -4,6 +4,7 @@ import { sql } from "drizzle-orm"
 import { deleteAllExpired } from "../auth/expired"
 import { deleteExpiredInvites } from "../auth/invites"
 import { syncOidcAccounts } from "../auth/oidc-refresh"
+import { deleteExpiredRecoveryLinks } from "../auth/recovery"
 import { deleteExpiredSessions } from "../auth/session"
 import { CACHE_HOURS, forgetStaleCache } from "../catalog/cache"
 import { prepareDiscover } from "../catalog/discover"
@@ -198,9 +199,10 @@ const cleanSessions: TaskDefinition = {
   intervalMs: 6 * HOUR_MS,
   run: async () => {
     await deleteExpiredSessions()
-    // Sign-in challenges, device codes, and expired invites too.
+    // Sign-in challenges, device codes, expired invites, and expired recovery links too.
     await deleteAllExpired()
     await deleteExpiredInvites()
+    await deleteExpiredRecoveryLinks()
   },
 }
 

@@ -90,6 +90,17 @@ String shownQuality(
     ? saved
     : PlaybackQuality.original;
 
+/// Choices for how a skippable segment behaves on playback.
+List<(SegmentSkipMode, String)> segmentSkipModeChoices(AppLocalizations l) => [
+  (SegmentSkipMode.ask, l.playbackSegmentModeAsk),
+  (SegmentSkipMode.autoSkip, l.playbackSegmentModeAutoSkip),
+  (
+    SegmentSkipMode.autoSkipExceptFirst,
+    l.playbackSegmentModeAutoSkipExceptFirst,
+  ),
+  (SegmentSkipMode.off, l.playbackSegmentModeOff),
+];
+
 /// "Your server limits streams to 8 Mbps", for [limit] in bits a second.
 String playbackQualityLimitText(AppLocalizations l, int limit) {
   final decimal = NumberFormat.decimalPattern(l.localeName);
@@ -139,6 +150,7 @@ class PlaybackPage extends ConsumerWidget {
           pip: pip,
           change: change,
         ),
+        _SegmentsSection(prefs: prefs, change: change),
         if (!tv) ...[
           SettingsSection(
             title: l.playbackGesturesTitle,
@@ -426,6 +438,54 @@ class _DeviceSection extends StatelessWidget {
               style: KitText.sm.style(color: colors.textMuted),
             ),
           ],
+        ],
+      ),
+    );
+  }
+}
+
+class _SegmentsSection extends StatelessWidget {
+  const _SegmentsSection({required this.prefs, required this.change});
+
+  final PlayerPrefs prefs;
+  final void Function(PlayerPrefs Function(PlayerPrefs)) change;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context);
+    final modes = segmentSkipModeChoices(l);
+    return SettingsSection(
+      title: l.playbackSegmentsTitle,
+      child: Panel(
+        rows: [
+          PickerRow<SegmentSkipMode>(
+            title: l.playbackSegmentIntro,
+            options: modes,
+            current: prefs.skipIntro,
+            onPicked: (mode) =>
+                change((prefs) => prefs.copyWith(skipIntro: mode)),
+          ),
+          PickerRow<SegmentSkipMode>(
+            title: l.playbackSegmentRecap,
+            options: modes,
+            current: prefs.skipRecap,
+            onPicked: (mode) =>
+                change((prefs) => prefs.copyWith(skipRecap: mode)),
+          ),
+          PickerRow<SegmentSkipMode>(
+            title: l.playbackSegmentCredits,
+            options: modes,
+            current: prefs.skipCredits,
+            onPicked: (mode) =>
+                change((prefs) => prefs.copyWith(skipCredits: mode)),
+          ),
+          PickerRow<SegmentSkipMode>(
+            title: l.playbackSegmentPreview,
+            options: modes,
+            current: prefs.skipPreview,
+            onPicked: (mode) =>
+                change((prefs) => prefs.copyWith(skipPreview: mode)),
+          ),
         ],
       ),
     );

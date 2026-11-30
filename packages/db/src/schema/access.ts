@@ -2,6 +2,7 @@ import {
   ACCESS_SOURCES,
   type AccessSource,
   type ManagedAccess,
+  type ParentalPolicy,
   REQUEST_MODES,
   type RequestLimit,
   type RequestMode,
@@ -40,8 +41,11 @@ export const accessGroup = pgTable(
      * migration that adds groups makes the one row that has it.
      */
     everyone: boolean().notNull().default(false),
-    /** The OIDC provider's group whose members are in this one. */
-    providerGroup: text(),
+    /** The OIDC provider's groups whose members are in this one. */
+    providerGroups: text()
+      .array()
+      .notNull()
+      .default(sql`'{}'::text[]`),
     /** Every library, also ones added later. Else `accessGroupLibrary`. */
     allLibraries: boolean().notNull().default(false),
     /** Bits per second. Null for no limit. */
@@ -54,6 +58,8 @@ export const accessGroup = pgTable(
     /** Null for no limit. */
     maxStreams: integer(),
     apiTokens: boolean().notNull().default(false),
+    /** Server-enforced parental controls; null for unrestricted. Readers parse the JSON. */
+    parental: jsonb().$type<ParentalPolicy | null>(),
     /**
      * The level in each part of running the server, as `ManagedAccess`.
      * An area left out is `none`. Readers parse the JSON.

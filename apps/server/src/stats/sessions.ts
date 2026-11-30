@@ -3,13 +3,18 @@ import type {
   PlaybackMethod,
   PlaybackQuality,
 } from "@matinee/contracts"
-import { type MediaItemRow, playbackSession, title } from "@matinee/db"
+import { type MediaItemRow, playbackSession, title, user } from "@matinee/db"
 import { and, eq, isNull, ne, type SQL, sql } from "drizzle-orm"
 
 import { db } from "../db"
+import {
+  capWatchedSeconds,
+  maxSessionWatchSeconds,
+} from "../media/playback-rules"
+import { emitWebhookEvent } from "../notifications/webhooks"
 import { events } from "../realtime/events"
 import { queueRecommendations } from "../recommendations/enqueue"
-import { mayGoLive, otherLiveSessions } from "./live"
+import { claimStreamStopWebhook, mayGoLive, otherLiveSessions } from "./live"
 import { presenceOpen } from "./presence"
 
 /*
@@ -102,6 +107,51 @@ function sameOwner(owner: SessionOwner): SQL | undefined {
   )
 }
 
+function emitStreamWebhook(
+  event: "stream.started" | "stream.stopped",
+  owner: SessionOwner,
+): void {
+  if (event === "stream.stopped" && !claimStreamStopWebhook(owner.id)) return
+  emitWebhookEvent(event, async () => {
+    const [account] = await db
+      .select({ username: user.username })
+      .from(user)
+      .where(eq(user.id, owner.userId))
+    // ACCESS: The title is keyed by the visible item passed by the playback route.
+    const [owning] = owner.item.titleId
+      ? await db
+          .select({ name: title.name })
+          .from(title)
+          .where(eq(title.id, owner.item.titleId))
+      : []
+    const username = account?.username ?? "Unknown user"
+    const label = owning?.name ?? owner.item.relativePath
+    const verb =
+      event === "stream.started" ? "started watching" : "stopped watching"
+    return {
+      title:
+        event === "stream.started"
+          ? `Stream started: ${label}`
+          : `Stream stopped: ${label}`,
+      message: `${username} ${verb} ${label}.`,
+      timestamp: new Date().toISOString(),
+      fields: [
+        { name: "User", value: username },
+        { name: "Title", value: label },
+        ...(owner.client ? [{ name: "Client", value: owner.client }] : []),
+      ],
+      details: {
+        sessionId: owner.id,
+        userId: owner.userId,
+        username,
+        mediaItemId: owner.item.id,
+        title: label,
+        client: owner.client,
+      },
+    }
+  })
+}
+
 // In `returning`, true when the upsert inserted the row rather than
 // updating it: Postgres leaves a new row's xmax at 0.
 const inserted = sql<boolean>`xmax = 0`
@@ -177,11 +227,21 @@ export async function recordReport(
   const guard = report.closed
     ? undefined
     : mayGoLive(owner.userId, owner.id, limit)
+  const duration =
+    owner.item.durationSeconds ??
+    owner.item.probe?.format.durationSeconds ??
+    null
+  const durationCap = maxSessionWatchSeconds(duration)
+  const cappedPlayed =
+    durationCap === null
+      ? sql`least(${report.playedSeconds}::double precision, extract(epoch from now() - ${playbackSession.startedAt})::double precision + ${PLAYED_SLACK_S})`
+      : sql`least(${report.playedSeconds}::double precision, extract(epoch from now() - ${playbackSession.startedAt})::double precision + ${PLAYED_SLACK_S}, ${durationCap}::double precision)`
   const changed = {
     positionSeconds: report.positionSeconds,
-    // The player's count, but no more than the time that has passed.
+    // The player's count, capped by elapsed wall-clock time and (when duration
+    // is known) `max(duration * 2, 1800)` to guard against looped players.
     // A report that arrives late never takes time away.
-    watchedSeconds: sql`greatest(${playbackSession.watchedSeconds}, least(${report.playedSeconds}::double precision, extract(epoch from now() - ${playbackSession.startedAt})::double precision + ${PLAYED_SLACK_S}))`,
+    watchedSeconds: sql`greatest(${playbackSession.watchedSeconds}, ${cappedPlayed})`,
     completed: sql`${playbackSession.completed} or ${report.completed}`,
     paused: report.paused,
     endedAt,
@@ -197,6 +257,7 @@ export async function recordReport(
     .where(and(eq(playbackSession.id, owner.id), sameOwner(owner), guard))
     .returning({ id: playbackSession.id })
   if (updated) {
+    if (report.closed) emitStreamWebhook("stream.stopped", owner)
     if (report.closed || report.completed) queueRecommendations(owner.userId)
     events.publish("playback", undefined)
     return null
@@ -209,7 +270,12 @@ export async function recordReport(
     .values({
       ...(await startValues(owner)),
       positionSeconds: report.positionSeconds,
-      watchedSeconds: Math.min(report.playedSeconds, PLAYED_SLACK_S),
+      watchedSeconds: capWatchedSeconds(
+        report.playedSeconds,
+        0,
+        duration,
+        PLAYED_SLACK_S,
+      ),
       completed: report.completed,
       paused: report.paused,
       endedAt,
@@ -221,7 +287,11 @@ export async function recordReport(
     })
     .returning({ inserted })
   if (!row) return guard && limit !== null ? refusal(owner, limit) : null
-  if (row.inserted) await endLeftBehind(owner)
+  if (row.inserted) {
+    await endLeftBehind(owner)
+    if (!report.closed) emitStreamWebhook("stream.started", owner)
+  }
+  if (report.closed) emitStreamWebhook("stream.stopped", owner)
   if (report.closed || report.completed) queueRecommendations(owner.userId)
   events.publish("playback", undefined)
   return null
@@ -247,7 +317,21 @@ export async function recordOfflinePlay(
   report: OfflineReport,
 ): Promise<void> {
   const span = (report.endedAt.getTime() - report.startedAt.getTime()) / 1000
-  const watched = Math.min(report.playedSeconds, span + PLAYED_SLACK_S)
+  const duration =
+    owner.item.durationSeconds ??
+    owner.item.probe?.format.durationSeconds ??
+    null
+  const durationCap = maxSessionWatchSeconds(duration)
+  const watched = capWatchedSeconds(
+    report.playedSeconds,
+    span,
+    duration,
+    PLAYED_SLACK_S,
+  )
+  const offlineCap =
+    durationCap === null
+      ? sql`least(${report.playedSeconds}::double precision, extract(epoch from ${report.endedAt}::timestamptz - ${playbackSession.startedAt})::double precision + ${PLAYED_SLACK_S})`
+      : sql`least(${report.playedSeconds}::double precision, extract(epoch from ${report.endedAt}::timestamptz - ${playbackSession.startedAt})::double precision + ${PLAYED_SLACK_S}, ${durationCap}::double precision)`
   await db
     .insert(playbackSession)
     .values({
@@ -265,7 +349,7 @@ export async function recordOfflinePlay(
       set: {
         positionSeconds: report.positionSeconds,
         // From the session's own start, which came with its first report.
-        watchedSeconds: sql`greatest(${playbackSession.watchedSeconds}, least(${report.playedSeconds}::double precision, extract(epoch from ${report.endedAt}::timestamptz - ${playbackSession.startedAt})::double precision + ${PLAYED_SLACK_S}))`,
+        watchedSeconds: sql`greatest(${playbackSession.watchedSeconds}, ${offlineCap})`,
         completed: sql`${playbackSession.completed} or ${report.completed}`,
         paused: false,
         endedAt: sql`greatest(${playbackSession.endedAt}, ${report.endedAt}::timestamptz)`,
@@ -308,7 +392,10 @@ export async function admitStream(
     })
     .returning({ inserted })
   if (!row) return guard && limit !== null ? refusal(owner, limit) : null
-  if (row.inserted) await endLeftBehind(owner)
+  if (row.inserted) {
+    await endLeftBehind(owner)
+    emitStreamWebhook("stream.started", owner)
+  }
   events.publish("playback", undefined)
   return null
 }
@@ -344,7 +431,10 @@ export async function recordStream(
       setWhere: sameOwner(owner),
     })
     .returning({ inserted })
-  if (row?.inserted) await endLeftBehind(owner)
+  if (row?.inserted) {
+    await endLeftBehind(owner)
+    emitStreamWebhook("stream.started", owner)
+  }
   events.publish("playback", undefined)
 }
 

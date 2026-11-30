@@ -1,8 +1,9 @@
-import type { Library } from "@matinee/contracts"
+import type { Library, User } from "@matinee/contracts"
 import { cn } from "@matinee/ui/lib/utils"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/solid-query"
-import { useRouteContext } from "@tanstack/solid-router"
+import { Link } from "@tanstack/solid-router"
 import {
+  CircleAlert,
   CloudDownload,
   Ellipsis,
   Pencil,
@@ -58,7 +59,10 @@ const rowMenuButton = cn(
 
 export function LibrariesPanel() {
   const store = createSettingsLibrariesStore()
-  const context = useRouteContext({ from: "/_authed" })
+  // Read the cached session instead of `/_authed` context so this panel
+  // works in both Settings and `/setup`.
+  const session = useQuery(() => orpc.auth.session.queryOptions())
+  const user = () => (session.isSuccess ? session.data.user : null)
   const libraries = useQuery(() => ({
     ...orpc.libraries.list.queryOptions(),
     refetchInterval: (q) =>
@@ -68,8 +72,14 @@ export function LibrariesPanel() {
   }))
   const list = () => (libraries.isSuccess ? libraries.data : [])
   // The form browses the server's folders to pick from.
-  const mayAdd = () =>
-    can(context().user, "library.create") && can(context().user, "folder.read")
+  const mayAdd = () => {
+    const current = user()
+    return (
+      current !== null &&
+      can(current, "library.create") &&
+      can(current, "folder.read")
+    )
+  }
   // Outline beside the section's title, filled as an empty list's one action.
   const addButton = (variant: "default" | "outline") => (
     <Show when={mayAdd()}>
@@ -124,6 +134,7 @@ export function LibrariesPanel() {
                 {(library) => (
                   <LibraryRow
                     library={library()}
+                    user={user()}
                     onEdit={() => store.edit(library())}
                   />
                 )}
@@ -144,13 +155,20 @@ export function LibrariesPanel() {
   )
 }
 
-function LibraryRow(props: { library: Library; onEdit: () => void }) {
+function LibraryRow(props: {
+  library: Library
+  user: User | null
+  onEdit: () => void
+}) {
   const queryClient = useQueryClient()
-  const context = useRouteContext({ from: "/_authed" })
-  const mayScan = () => can(context().user, "library.scan")
+  const mayScan = () => props.user !== null && can(props.user, "library.scan")
   const mayEdit = () =>
-    can(context().user, "library.update") && can(context().user, "folder.read")
-  const mayRemove = () => can(context().user, "library.delete")
+    props.user !== null &&
+    can(props.user, "library.update") &&
+    can(props.user, "folder.read")
+  const mayMatch = () => props.user !== null && can(props.user, "title.update")
+  const mayRemove = () =>
+    props.user !== null && can(props.user, "library.delete")
   const [confirming, setConfirming] = createSignal(false)
   const providers = useQuery(() => orpc.metadata.providers.queryOptions())
   const provider = () =>
@@ -237,6 +255,27 @@ function LibraryRow(props: { library: Library; onEdit: () => void }) {
           </p>
         </Show>
       </div>
+      <Show
+        when={
+          mayMatch() &&
+          props.library.metadataProvider !== null &&
+          props.library.unmatchedCount > 0
+        }
+      >
+        <Link
+          to="/libraries/$libraryId"
+          params={{ libraryId: props.library.id }}
+          search={{ unmatched: true }}
+          class={buttonVariants({
+            variant: "outline",
+            size: "xs",
+            className: "shrink-0 gap-1.5",
+          })}
+        >
+          <Icon icon={CircleAlert} class="size-3.5" />
+          {tr("libraries.unmatched", { count: props.library.unmatchedCount })}
+        </Link>
+      </Show>
       <DropdownMenu>
         <DropdownMenuTrigger
           class={rowMenuButton}

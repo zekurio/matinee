@@ -1,15 +1,18 @@
 import {
+  type MediaItem,
   PLAYBACK_SPEEDS,
   PlaybackQuality as PlaybackQualitySchema,
 } from "@matinee/contracts"
 import { AudioLines, Captions, Gauge, Settings } from "lucide"
 import { createMemo, Show } from "solid-js"
 
+import { ChapterMenu } from "@/components/chapter-menu"
 import {
   audioDetail,
   formatBitrate,
   formatDelay,
 } from "@/components/player-format"
+import { fileLine } from "@/components/title/file-picker"
 import { tr } from "@/i18n"
 import { trackLabel } from "@/lib/languages"
 import { subtitleLabel, trackDetail } from "@/lib/subtitles"
@@ -32,19 +35,24 @@ import type { Playback } from "./use-playback"
 import type { Subtitles } from "./use-subtitles"
 
 const OFF = "off"
+const SLEEP_MINUTES = [15, 30, 45, 60] as const
 
 /**
- * The audio, subtitle, and settings menus in the control bar. `split`, as
- * on a touch screen, gives speed and quality a menu each, as the phone app
- * does.
+ * The chapters, audio, subtitle, and settings menus in the control bar.
+ * `split`, as on a touch screen, gives speed and quality a menu each, as the
+ * phone app does.
  */
 export function PlayerMenus(props: {
   split: boolean
   playback: Playback
   subs: Subtitles
+  onSeek: (to: number) => void
   onSpeedChange: (speed: number) => void
   /** The viewer picked an audio track, for the server to remember. */
   onPickAudio: (index: number) => void
+  /** Other `role === "main"` versions of this movie or episode, when > 1. */
+  versions?: readonly MediaItem[]
+  onSelectVersion?: (id: string) => void
   container: () => HTMLElement | undefined
 }) {
   const actions = usePlayerStoreApi().getState()
@@ -54,6 +62,9 @@ export function PlayerMenus(props: {
   const burnedIn = usePlayerStore(selectBurnedIn)
   const audio = usePlayerStore(selectAudio)
   const statsOpen = usePlayerStore((state) => state.statsOpen)
+  const sleepTimer = usePlayerStore((state) => state.sleepTimer)
+  const chapters = usePlayerStore((state) => state.plan.chapters)
+  const currentItemId = usePlayerStore((state) => state.itemId)
   const { playback, subs } = props
 
   // Audio: every track, with the codec and channels its label leaves out.
@@ -167,6 +178,84 @@ export function PlayerMenus(props: {
     })),
     onSelect: (id) => props.onSpeedChange(Number(id)),
   }))
+  const sleepTimerSection = createMemo<MenuSection>(() => {
+    const current = sleepTimer()
+    const value =
+      current.mode === "off"
+        ? OFF
+        : current.mode === "end"
+          ? "end"
+          : String(current.minutes)
+    return {
+      title: tr("player.sleepTimer"),
+      value,
+      choices: [
+        { id: OFF, label: tr("player.sleepTimer.off") },
+        ...SLEEP_MINUTES.map((minutes) => ({
+          id: String(minutes),
+          label: tr("player.sleepTimer.minutes", { minutes }),
+        })),
+        { id: "end", label: tr("player.sleepTimer.endOfVideo") },
+      ],
+      onSelect: (id) => {
+        if (id === OFF) {
+          actions.setSleepTimer({ mode: "off" })
+        } else if (id === "end") {
+          actions.setSleepTimer({ mode: "end" })
+        } else {
+          const minutes = Number(id)
+          if (minutes > 0) {
+            actions.setSleepTimer({
+              mode: "minutes",
+              minutes,
+              endsAt: Date.now() + minutes * 60_000,
+            })
+          }
+        }
+      },
+    }
+  })
+
+  const versionSection = createMemo<MenuSection | null>(() => {
+    const list = props.versions ?? []
+    if (list.length < 2 || !props.onSelectVersion) return null
+    const select = props.onSelectVersion
+    return {
+      title: tr("player.version"),
+      value: currentItemId(),
+      choices: list.map((item) => ({
+        id: item.id,
+        label: item.edition ?? fileLine(item),
+        detail: item.edition
+          ? [item.probe?.video?.resolution, item.probe?.video?.dynamicRange]
+              .filter(Boolean)
+              .join(" · ") || undefined
+          : undefined,
+      })),
+      onSelect: (id) => {
+        if (id !== currentItemId()) select(id)
+      },
+    }
+  })
+
+  const settingsSections = createMemo(() => {
+    const list: MenuSection[] = [
+      qualitySection(),
+      speedSection(),
+      sleepTimerSection(),
+    ]
+    const versions = versionSection()
+    if (versions) list.push(versions)
+    return list
+  })
+
+  const touchSettingsSections = createMemo(() => {
+    const list: MenuSection[] = [qualitySection(), sleepTimerSection()]
+    const versions = versionSection()
+    if (versions) list.push(versions)
+    return list
+  })
+
   const statsToggle = createMemo<MenuToggle>(() => ({
     label: tr("player.stats.toggle"),
     checked: statsOpen(),
@@ -180,6 +269,11 @@ export function PlayerMenus(props: {
 
   return (
     <>
+      <ChapterMenu
+        chapters={chapters()}
+        onSeek={props.onSeek}
+        container={props.container}
+      />
       <PlayerMenu
         label={tr("player.menu.audio")}
         open={isOpen("audio")}
@@ -211,7 +305,7 @@ export function PlayerMenus(props: {
             container={props.container}
             triggerClass={controlButtonClass}
             icon={Settings}
-            sections={[qualitySection(), speedSection()]}
+            sections={settingsSections()}
             toggles={[statsToggle()]}
           />
         }
@@ -232,7 +326,7 @@ export function PlayerMenus(props: {
           container={props.container}
           triggerClass={controlButtonClass}
           icon={Settings}
-          sections={[qualitySection()]}
+          sections={touchSettingsSections()}
           toggles={[statsToggle()]}
         />
       </Show>

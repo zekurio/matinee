@@ -1,12 +1,22 @@
-import type { AdminUser, Permission } from "@matinee/contracts"
+import type {
+  AccessGroup,
+  AdminUser,
+  AdminUserStatusInput,
+  Permission,
+} from "@matinee/contracts"
 import { cn } from "@matinee/ui/lib/utils"
 import type { JSX } from "@solidjs/web"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/solid-query"
 import { useNavigate, useRouter } from "@tanstack/solid-router"
 import {
+  Ban,
+  CalendarClock,
+  CheckCircle2,
   Ellipsis,
   KeyRound,
   KeySquare,
+  Link2,
+  Lock,
   LogIn,
   LogOut,
   RefreshCw,
@@ -15,6 +25,8 @@ import {
   SlidersHorizontal,
   Trash2,
   TriangleAlert,
+  Unlink,
+  UserPlus,
 } from "lucide"
 import { For, omit, Show } from "solid-js"
 
@@ -43,13 +55,24 @@ import { Fact } from "./access-facts"
 import { Invites } from "./invites"
 import { SettingsSections, SettingsSubsection } from "./settings-panel"
 import { UserAccessDialog } from "./user-access-dialog"
-import { confirmCopy, ConfirmDialog } from "./user-dialogs"
+import {
+  confirmCopy,
+  ConfirmDialog,
+  CreateUserDialog,
+  RecoveryLinkDialog,
+} from "./user-dialogs"
 
 const displayName = (user: AdminUser) => user.displayName ?? user.username
 
-/** A passkey or linked account, whether or not it signs in now. */
+/** A password, passkey, or linked account, whether or not it signs in now. */
 const hasSignInMethod = (user: AdminUser) =>
-  user.passkeys > 0 || user.oidcLinked
+  user.hasPassword || user.passkeys > 0 || user.oidcLinked
+
+const isExpired = (user: AdminUser) =>
+  user.expiresAt !== null && user.expiresAt.getTime() <= Date.now()
+
+const isInactive = (user: AdminUser) =>
+  user.disabledAt !== null || isExpired(user)
 
 export function UsersPanel() {
   const queryClient = useQueryClient()
@@ -69,9 +92,56 @@ export function UsersPanel() {
   const oidcName = () =>
     config.isSuccess ? (config.data.oidc?.displayName ?? null) : null
   const store = createUsersPanelStore()
+  const groups = useQuery(() => ({
+    ...orpc.admin.groups.list.queryOptions(),
+    select: (list: AccessGroup[]) => list.filter((group) => !group.everyone),
+    enabled: may("adminUser.update") && may("group.read"),
+  }))
 
   const refresh = () =>
     queryClient.invalidateQueries({ queryKey: orpc.admin.users.key() })
+
+  const disableUser = useMutation(() => ({
+    mutationFn: (user: AdminUser) =>
+      client.admin.users.setStatus({ id: user.id, disabled: true }),
+    onSuccess: async (updated: AdminUser) => {
+      store.closeConfirm()
+      if (updated.id === me()?.id) {
+        queryClient.clear()
+        await navigate({ to: "/login" })
+        return
+      }
+      toast.success(tr("users.disabledToast", { name: displayName(updated) }))
+      await refresh()
+    },
+    onError: (error: Error) => toast.error(errorMessage(error)),
+  }))
+
+  const enableUser = useMutation(() => ({
+    mutationFn: (user: AdminUser) => {
+      const payload: AdminUserStatusInput = {
+        id: user.id,
+        disabled: false,
+      }
+      if (isExpired(user)) payload.expiresAt = null
+      return client.admin.users.setStatus(payload)
+    },
+    onSuccess: async (updated: AdminUser) => {
+      store.closeConfirm()
+      toast.success(tr("users.enabledToast", { name: displayName(updated) }))
+      await refresh()
+    },
+    onError: (error: Error) => toast.error(errorMessage(error)),
+  }))
+
+  const createRecoveryLink = useMutation(() => ({
+    mutationFn: (user: AdminUser) =>
+      client.admin.users.createRecoveryLink({ id: user.id }),
+    onSuccess: (link, user) => {
+      store.openRecoveryLink(displayName(user), link)
+    },
+    onError: (error: Error) => toast.error(errorMessage(error)),
+  }))
 
   const setRole = useMutation(() => ({
     mutationFn: (user: AdminUser) =>
@@ -154,24 +224,73 @@ export function UsersPanel() {
     onError: (error: Error) => toast.error(errorMessage(error)),
   }))
 
+  const syncOidc = useMutation(() => ({
+    mutationFn: (user: AdminUser) =>
+      client.admin.users.syncOidc({ id: user.id }),
+    onSuccess: async (updated: AdminUser) => {
+      toast.success(tr("users.syncedOidc", { name: displayName(updated) }))
+      await Promise.all([
+        refresh(),
+        queryClient.invalidateQueries({ queryKey: orpc.admin.groups.key() }),
+      ])
+      if (updated.id === me()?.id) {
+        await queryClient.invalidateQueries({
+          queryKey: orpc.auth.session.key(),
+        })
+      }
+    },
+    onError: async (error: Error) => {
+      toast.error(errorMessage(error))
+      // A refused refresh drops the refresh token and may end sessions.
+      await refresh()
+    },
+  }))
+
+  const unlinkOidc = useMutation(() => ({
+    mutationFn: (user: AdminUser) =>
+      client.admin.users.unlinkOidc({ id: user.id }),
+    onSuccess: async (updated: AdminUser) => {
+      store.closeConfirm()
+      toast.success(tr("users.unlinkedOidc", { name: displayName(updated) }))
+      await Promise.all([
+        refresh(),
+        queryClient.invalidateQueries({ queryKey: orpc.admin.groups.key() }),
+      ])
+      if (updated.id === me()?.id) {
+        await queryClient.invalidateQueries({
+          queryKey: orpc.account.oidc.key(),
+        })
+      }
+    },
+    onError: (error: Error) => toast.error(errorMessage(error)),
+  }))
+
   const ask = (action: UserAction, user: AdminUser) => {
     setRole.reset()
+    disableUser.reset()
+    enableUser.reset()
     remove.reset()
     signOut.reset()
     revokeTokens.reset()
+    unlinkOidc.reset()
     store.openConfirm(action, user)
   }
 
-  // The server refuses to demote or delete the last admin who can sign in,
-  // so the menu says so up front.
+  // The server refuses to demote, disable, or delete the last admin who can
+  // sign in, so the menu says so up front.
+  const passwordsOn = () => (config.isSuccess ? config.data.passwords : true)
   const passkeysOn = () => (config.isSuccess ? config.data.passkeys : true)
+  const anySignInOn = () => passwordsOn() || passkeysOn() || oidcName() !== null
   const signInAdmins = () => {
     const oidcOn = oidcName() !== null
     return (
       usersData()?.filter(
         (user) =>
           user.role === "admin" &&
-          ((passkeysOn() && user.passkeys > 0) || (oidcOn && user.oidcLinked)),
+          !isInactive(user) &&
+          ((passwordsOn() && user.hasPassword) ||
+            (passkeysOn() && user.passkeys > 0) ||
+            (oidcOn && user.oidcLinked)),
       ) ?? []
     )
   }
@@ -186,10 +305,16 @@ export function UsersPanel() {
     switch (confirming.action) {
       case "role":
         return setRole
+      case "disable":
+        return disableUser
+      case "enable":
+        return enableUser
       case "sign-out":
         return signOut
       case "revoke-tokens":
         return revokeTokens
+      case "unlink-oidc":
+        return unlinkOidc
       case "delete":
         return remove
     }
@@ -207,7 +332,18 @@ export function UsersPanel() {
 
   return (
     <SettingsSections>
-      <SettingsSubsection id="users" title={tr("users.title")}>
+      <SettingsSubsection
+        id="users"
+        title={tr("users.title")}
+        action={
+          <Show when={may("adminUser.update")}>
+            <Button variant="outline" onClick={() => store.openCreate()}>
+              <Icon icon={UserPlus} />
+              {tr("users.create.button")}
+            </Button>
+          </Show>
+        }
+      >
         <Show
           when={usersData()}
           fallback={
@@ -235,11 +371,23 @@ export function UsersPanel() {
                     user={user()}
                     self={user().id === me()?.id}
                     oidcName={oidcName()}
+                    passwordsOn={passwordsOn()}
                     passkeysOn={passkeysOn()}
                     lastAdmin={isLastAdmin(user())}
                     may={may}
                     onConfirm={(action) => ask(action, user())}
                     onAccess={() => store.openAccess(user())}
+                    onSyncOidc={() => syncOidc.mutate(user())}
+                    syncingOidc={
+                      syncOidc.isPending && syncOidc.variables?.id === user().id
+                    }
+                    onCreateRecoveryLink={() =>
+                      createRecoveryLink.mutate(user())
+                    }
+                    creatingRecoveryLink={
+                      createRecoveryLink.isPending &&
+                      createRecoveryLink.variables?.id === user().id
+                    }
                   />
                 )}
               </For>
@@ -250,7 +398,7 @@ export function UsersPanel() {
 
       <Show when={may("invite.read")}>
         <Invites
-          passkeysOn={passkeysOn()}
+          anySignInOn={anySignInOn()}
           mayCreate={may("invite.create")}
           mayRevoke={may("invite.delete")}
         />
@@ -265,14 +413,45 @@ export function UsersPanel() {
         }}
       />
 
+      <CreateUserDialog
+        open={store.createOpen()}
+        passwordsOn={passwordsOn()}
+        passkeysOn={passkeysOn()}
+        groups={groups.data ?? []}
+        onOpenChange={(open) => {
+          if (!open) store.closeCreate()
+        }}
+        onCreated={(created) => {
+          store.closeCreate()
+          toast.success(
+            tr("users.create.created", { name: displayName(created.user) }),
+          )
+          void refresh()
+          if (created.recoveryLink) {
+            store.openRecoveryLink(
+              displayName(created.user),
+              created.recoveryLink,
+            )
+          }
+        }}
+      />
+
+      <RecoveryLinkDialog
+        open={store.recoveryOpen()}
+        name={store.recoveryLink()?.name ?? ""}
+        link={store.recoveryLink()?.link ?? null}
+        onClose={store.closeRecoveryLink}
+      />
+
       <ConfirmDialog
         open={store.confirmOpen()}
         title={copy()?.title ?? ""}
         description={copy()?.description}
         confirmLabel={copy()?.confirmLabel ?? ""}
         destructive={
-          store.confirming()?.action !== "role" ||
-          store.confirming()?.user.role === "admin"
+          store.confirming()?.action !== "enable" &&
+          (store.confirming()?.action !== "role" ||
+            store.confirming()?.user.role === "admin")
         }
         pending={mutation()?.isPending ?? false}
         onConfirm={() => {
@@ -289,17 +468,29 @@ function UserItem(props: {
   user: AdminUser
   self: boolean
   oidcName: string | null
+  passwordsOn: boolean
   passkeysOn: boolean
   lastAdmin: boolean
   may: (permission: Permission) => boolean
   onConfirm: (action: UserAction) => void
   onAccess: () => void
+  onSyncOidc: () => void
+  syncingOidc: boolean
+  onCreateRecoveryLink: () => void
+  creatingRecoveryLink: boolean
 }) {
   const name = () => displayName(props.user)
   const lastAdminNote = tr("users.lastAdmin")
+  const disabled = () => props.user.disabledAt !== null
+  const expired = () => isExpired(props.user)
+  const inactive = () => disabled() || expired()
+  const mayUpdate = () => props.may("adminUser.update")
   // The access dialog lists the groups to put the account in.
-  const mayAccess = () =>
-    props.may("adminUser.update") && props.may("group.read")
+  const mayAccess = () => mayUpdate() && props.may("group.read")
+  const mayOidc = () => mayUpdate() && props.user.oidcLinked
+  const mayRecovery = () =>
+    mayUpdate() && !inactive() && (props.passwordsOn || props.passkeysOn)
+  const mayStatus = () => mayUpdate()
   // Making an admin hands over every permission, so it takes them all.
   const mayRole = () => props.may("all")
   const maySignOut = () => props.may("adminSession.delete")
@@ -309,7 +500,14 @@ function UserItem(props: {
   const reachable = () => props.user.role !== "admin" || mayRole() || props.self
   const anything = () =>
     reachable() &&
-    (mayAccess() || mayRole() || maySignOut() || mayRevoke() || mayDelete())
+    (mayAccess() ||
+      mayOidc() ||
+      mayRecovery() ||
+      mayStatus() ||
+      mayRole() ||
+      maySignOut() ||
+      mayRevoke() ||
+      mayDelete())
   const admin = () => props.user.role === "admin"
 
   return (
@@ -321,7 +519,7 @@ function UserItem(props: {
         class="text-13px mt-1.25 size-8 self-start"
       />
       <div class="min-w-0 flex-1">
-        <p class="flex items-center gap-1.5 text-sm leading-5 font-medium">
+        <p class="flex flex-wrap items-center gap-1.5 text-sm leading-5 font-medium">
           <span class="truncate">{name()}</span>
           <Show when={props.user.displayName}>
             <span class="text-muted-foreground truncate font-normal">
@@ -340,11 +538,18 @@ function UserItem(props: {
               {tr("users.you")}
             </span>
           </Show>
+          <Show when={disabled()}>
+            <Badge variant="destructive">{tr("users.status.disabled")}</Badge>
+          </Show>
+          <Show when={!disabled() && expired()}>
+            <Badge variant="outline">{tr("users.status.expired")}</Badge>
+          </Show>
         </p>
         <UserDetails
           user={props.user}
           self={props.self}
           oidcName={props.oidcName}
+          passwordsOn={props.passwordsOn}
           passkeysOn={props.passkeysOn}
         />
         <UserGroups user={props.user} oidcName={props.oidcName} />
@@ -371,8 +576,33 @@ function UserItem(props: {
                 {tr("users.menu.access")}
               </BlockableItem>
             </Show>
+            <Show when={mayRecovery()}>
+              <DropdownMenuItem
+                disabled={props.creatingRecoveryLink}
+                onSelect={() => props.onCreateRecoveryLink()}
+              >
+                <Icon icon={Link2} />
+                {tr("users.menu.createRecoveryLink")}
+              </DropdownMenuItem>
+            </Show>
+            <Show when={mayOidc()}>
+              <DropdownMenuItem
+                disabled={!props.oidcName || props.syncingOidc}
+                onSelect={() => props.onSyncOidc()}
+              >
+                <Icon icon={RefreshCw} />
+                {tr("users.menu.syncOidc")}
+              </DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => props.onConfirm("unlink-oidc")}>
+                <Icon icon={Unlink} />
+                {tr("users.menu.unlinkOidc")}
+              </DropdownMenuItem>
+            </Show>
             <Show
-              when={mayAccess() && (mayRole() || maySignOut() || mayRevoke())}
+              when={
+                (mayAccess() || mayRecovery() || mayOidc()) &&
+                (mayRole() || maySignOut() || mayRevoke())
+              }
             >
               <DropdownMenuSeparator />
             </Show>
@@ -411,11 +641,36 @@ function UserItem(props: {
             </Show>
             <Show
               when={
-                mayDelete() &&
-                (mayAccess() || mayRole() || maySignOut() || mayRevoke())
+                (mayStatus() || mayDelete()) &&
+                (mayAccess() ||
+                  mayRecovery() ||
+                  mayOidc() ||
+                  mayRole() ||
+                  maySignOut() ||
+                  mayRevoke())
               }
             >
               <DropdownMenuSeparator />
+            </Show>
+            <Show when={mayStatus()}>
+              <Show
+                when={inactive()}
+                fallback={
+                  <BlockableItem
+                    variant="destructive"
+                    blocked={admin() && props.lastAdmin ? lastAdminNote : null}
+                    onSelect={() => props.onConfirm("disable")}
+                  >
+                    <Icon icon={Ban} />
+                    {tr("users.menu.disable")}
+                  </BlockableItem>
+                }
+              >
+                <DropdownMenuItem onSelect={() => props.onConfirm("enable")}>
+                  <Icon icon={CheckCircle2} />
+                  {tr("users.menu.enable")}
+                </DropdownMenuItem>
+              </Show>
             </Show>
             <Show when={mayDelete()}>
               <BlockableItem
@@ -491,6 +746,7 @@ function UserDetails(props: {
   user: AdminUser
   self: boolean
   oidcName: string | null
+  passwordsOn: boolean
   passkeysOn: boolean
 }) {
   const presence = () => activity(props.user)
@@ -501,6 +757,20 @@ function UserDetails(props: {
       <Fact icon={<Icon icon={KeySquare} />}>
         {tr("users.apiTokens", { count: props.user.apiTokens })}
       </Fact>
+    </Show>
+  )
+  const expiration = () => (
+    <Show when={props.user.expiresAt}>
+      {(expiresAt) => (
+        <Fact icon={<Icon icon={CalendarClock} />}>
+          {tr(
+            expiresAt().getTime() <= Date.now()
+              ? "users.status.expiredOn"
+              : "users.status.expiresOn",
+            { date: formatDate(expiresAt()) },
+          )}
+        </Fact>
+      )}
     </Show>
   )
 
@@ -516,6 +786,7 @@ function UserDetails(props: {
             <Fact icon={<Icon icon={TriangleAlert} class="text-warning" />}>
               {tr("users.noSignIn")}
             </Fact>
+            {expiration()}
             {tokens()}
           </>
         }
@@ -523,6 +794,11 @@ function UserDetails(props: {
         <Fact icon={<StatusDot tone={presence().tone} />}>
           {presence().label}
         </Fact>
+        <Show when={props.user.hasPassword}>
+          <Fact icon={<Icon icon={Lock} />}>
+            {props.passwordsOn ? tr("users.password") : tr("users.passwordOff")}
+          </Fact>
+        </Show>
         <Show when={props.user.passkeys > 0}>
           <Fact icon={<Icon icon={KeyRound} />}>
             {props.passkeysOn
@@ -535,6 +811,7 @@ function UserDetails(props: {
             {props.oidcName ?? tr("users.oidcOff")}
           </Fact>
         </Show>
+        {expiration()}
         {tokens()}
       </Show>
     </p>

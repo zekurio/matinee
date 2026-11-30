@@ -17,13 +17,22 @@ import { itemFor } from "../access/visible"
 import { db } from "../db"
 import { episodeNeighbours, publicItems, showFiles } from "../media/items"
 import { keyframesNear, listAudio, mayStreamOriginal } from "../media/playback"
+import { isResumableProgress, playbackRules } from "../media/playback-rules"
 import { decidePlayback, snapPlayback } from "../media/playback-start"
 import { currentProbe } from "../media/probe"
 import { playerSegments } from "../media/segments"
 import { listSubtitles } from "../media/subtitles"
 import { rememberedTracks } from "../media/track-picks"
-import { otherLiveSessions, streamsBusy } from "../stats/live"
-import { encodableAudioCodecs } from "../transcode/audio"
+import { connectionOf } from "../network/connection"
+import { networkRules } from "../network/settings"
+import {
+  isSessionTerminated,
+  otherLiveSessions,
+  recordSessionTelemetry,
+  streamsBusy,
+  terminatedReason,
+} from "../stats/live"
+import { encodableStreamAudioCodecs } from "../transcode/audio"
 import { currentTranscoding } from "../transcode/capabilities"
 import { encodableVideoCodecs } from "../transcode/pipeline"
 import { authed, badRequest, notFound } from "./base"
@@ -88,6 +97,7 @@ export const seekPlayback = authed.playback.seek.handler(
         start: offset,
         quality: "original",
         audioCodecs: input.audioCodecs,
+        audioChannels: input.maxAudioChannels,
         session: input.sessionId,
       }),
     }
@@ -98,6 +108,17 @@ export const startPlayback = authed.playback.start.handler(
   async ({ context, input }) => {
     const item = await itemFor(context.user, input.itemId)
     if (!item) throw notFound("This title isn't in any library.")
+    if (isSessionTerminated(input.sessionId)) {
+      throw new ORPCError("FORBIDDEN", {
+        message:
+          terminatedReason(input.sessionId) ??
+          "Playback was stopped by an administrator.",
+      })
+    }
+    recordSessionTelemetry(
+      input.sessionId,
+      connectionOf(context.hono, await networkRules()),
+    )
     const limit = context.user.access.maxStreams
     if (limit !== null) {
       const playing = await otherLiveSessions(context.user.id, input.sessionId)
@@ -110,7 +131,7 @@ export const startPlayback = authed.playback.start.handler(
         "This file can't be read. Try again once the server has scanned it.",
       )
     // ACCESS: The parent title is keyed by the visible item above.
-    const [audio, subtitles, picks, [row], [progress], transcoding] =
+    const [audio, subtitles, picks, [row], [progress], transcoding, rules] =
       await Promise.all([
         listAudio(item),
         listSubtitles(item),
@@ -128,7 +149,14 @@ export const startPlayback = authed.playback.start.handler(
             ),
           ),
         currentTranscoding(),
+        playbackRules(),
       ])
+    const durationSeconds =
+      item.durationSeconds ?? probe.format.durationSeconds ?? null
+    const resume =
+      progress && isResumableProgress(progress, durationSeconds, rules)
+        ? progress.positionSeconds
+        : 0
     let plan = decidePlayback(input, {
       probe,
       sizeBytes: info?.size ?? item.sizeBytes,
@@ -142,8 +170,8 @@ export const startPlayback = authed.playback.start.handler(
         PlaybackPreferences.safeParse(context.user.playbackPreferences).data ??
         DEFAULT_PLAYBACK_PREFERENCES,
       originalLanguage: row?.originalLanguage ?? null,
-      resume: progress && !progress.completed ? progress.positionSeconds : 0,
-      audioCodecs: encodableAudioCodecs(transcoding.capabilities),
+      resume,
+      audioCodecs: encodableStreamAudioCodecs(transcoding.capabilities),
       videoCodecs: encodableVideoCodecs(
         transcoding.settings,
         transcoding.capabilities,
@@ -151,7 +179,12 @@ export const startPlayback = authed.playback.start.handler(
     })
     if (!plan) throw unplayable()
     if ("restricted" in plan) throw restricted(plan.restricted)
-    if (plan.method === "remux" && probe.video && plan.position > 0) {
+    if (
+      plan.method === "remux" &&
+      !plan.hls &&
+      probe.video &&
+      plan.position > 0
+    ) {
       const keyframes = await keyframesNear(item, plan.position)
       if (!keyframes)
         throw badRequest("Can't find a point to start this file from.")
@@ -174,7 +207,7 @@ export const startPlayback = authed.playback.start.handler(
     // ACCESS: The segments are keyed by the visible item above.
     const offered = await playerSegments(
       { ...item, probe },
-      row?.kind === "show" ? row : null,
+      row ?? null,
       plan.next !== null,
     )
     plan.segments = offered.segments

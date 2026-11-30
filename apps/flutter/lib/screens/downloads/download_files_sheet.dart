@@ -22,9 +22,14 @@ final class FileSet {
   final TitleSummary title;
   final Season? season;
 
-  Future<List<MediaItem>> load(MatineeApi api) {
+  Future<List<MediaItem>> load(MatineeApi api) async {
     final season = this.season;
-    if (season == null) return api.titleItems(title.id);
+    if (season == null) {
+      return [
+        for (final item in await api.titleItems(title.id))
+          if (item.role == MediaItemRole.main) item,
+      ];
+    }
     final number = season.number;
     return number == null
         ? api.looseItems(title.id)

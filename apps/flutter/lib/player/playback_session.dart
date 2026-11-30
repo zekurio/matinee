@@ -128,6 +128,7 @@ class PlaybackSession extends ChangeNotifier implements PlayerSitting {
     onLost: () {
       if (!_closed) _report();
     },
+    onControl: _handleControl,
   );
 
   @override
@@ -178,6 +179,9 @@ class PlaybackSession extends ChangeNotifier implements PlayerSitting {
     }
     return null;
   }
+
+  @override
+  List<MediaChapter> get chapters => plan?.chapters ?? const [];
 
   @override
   bool get ended => playback.phase == PlaybackPhase.ended;
@@ -247,8 +251,35 @@ class PlaybackSession extends ChangeNotifier implements PlayerSitting {
   @override
   bool get refused => switch (error) {
     ApiException(code: playbackRestricted || playbackBusy) => true,
+    PlaybackStoppedByAdmin() => true,
     _ => false,
   };
+
+  void _handleControl(PlaybackControlEvent control) {
+    if (_closed) return;
+    if (control.kind == PlaybackControlKind.message) {
+      final header = control.header?.value?.trim();
+      final text = control.text?.value?.trim();
+      if ((header == null || header.isEmpty) &&
+          (text == null || text.isEmpty)) {
+        return;
+      }
+      notice = (PlayerNotice.adminMessage, control);
+      notifyListeners();
+      return;
+    }
+    if (control.kind == PlaybackControlKind.stop) {
+      final reason = control.reason?.value?.trim();
+      _request++;
+      busy = false;
+      notice = null;
+      error = PlaybackStoppedByAdmin(
+        reason: reason != null && reason.isNotEmpty ? reason : null,
+      );
+      notifyListeners();
+      unawaited(close());
+    }
+  }
 
   Future<void> start() {
     _lastTick = _elapsed();
@@ -782,6 +813,7 @@ class PlaybackSession extends ChangeNotifier implements PlayerSitting {
           position: target,
           snap: PlaybackSnap.nearest,
           audioCodecs: device.streamAudio,
+          maxAudioChannels: device.maxAudioChannels,
         ),
       );
       if (!_current(request)) return false;
@@ -971,6 +1003,12 @@ class PlaybackSession extends ChangeNotifier implements PlayerSitting {
 
 class PlaybackServerUnavailable implements Exception {
   const PlaybackServerUnavailable();
+}
+
+class PlaybackStoppedByAdmin implements Exception {
+  const PlaybackStoppedByAdmin({this.reason});
+
+  final String? reason;
 }
 
 bool _sameSource(PlaybackStart previous, PlaybackStart next) {

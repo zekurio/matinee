@@ -14,7 +14,7 @@ export default defineMessages("settings", {
   "settings.section.account.description":
     "Profile, passkeys, single sign-on, sessions, and API tokens",
   "settings.section.account.keywords":
-    "Profile, Display name, Picture, Favorites, Statistics, Share, Privacy, Passkeys, Security key, Sign-in methods, Single sign-on, Linked accounts, OIDC, Sessions, Devices, Sign out, API tokens, Tokens",
+    "Profile, Display name, Picture, Favorites, Statistics, Share, Privacy, Watch history, Export, Import, Jellyfin, Trakt, Passkeys, Security key, Sign-in methods, Single sign-on, Linked accounts, OIDC, Sessions, Devices, Sign out, API tokens, Tokens",
   "settings.section.appearance.label": "Appearance",
   "settings.section.appearance.description":
     "Language, color scheme, and themes",
@@ -28,6 +28,10 @@ export default defineMessages("settings", {
   "settings.section.libraries.description": "Folders Matinee scans for video",
   "settings.section.libraries.keywords":
     "Add library, Folders, Scan now, Media, Remove library",
+  "settings.section.metadata.label": "Metadata",
+  "settings.section.metadata.description": "TMDB and TheTVDB API keys",
+  "settings.section.metadata.keywords":
+    "Metadata, Providers, TMDB, TheTVDB, API key, Read access token, Subscriber PIN, PIN, Discover, Recommendations",
   "settings.section.users.label": "Users",
   "settings.section.users.description": "Accounts and roles",
   "settings.section.users.keywords":
@@ -54,6 +58,11 @@ export default defineMessages("settings", {
   "settings.section.trickplay.description": "Thumbnails on the seek bar",
   "settings.section.trickplay.keywords":
     "Seek bar, Scrubbing, Preview thumbnails, Thumbnails, Keyframes, Interval",
+  "settings.section.playbackRules.label": "Playback rules",
+  "settings.section.playbackRules.description":
+    "Watched, resume, and shelf staleness thresholds",
+  "settings.section.playbackRules.keywords":
+    "Watched, Threshold, Resume, Play minimum, Continue watching, Next up, Cutoff, Staleness, Rewatch",
   "settings.section.network.label": "Network",
   "settings.section.network.description":
     "Local networks, proxies, and upload speed",
@@ -63,6 +72,15 @@ export default defineMessages("settings", {
   "settings.section.jobs.description": "Background queues and scheduled tasks",
   "settings.section.jobs.keywords":
     "Queues, Workers, Concurrency, Scheduled tasks, Scan libraries, Refresh metadata, Media info, ffprobe, Thumbnails, Trickplay, Pause, Cancel, Run now",
+  "settings.section.webhooks.label": "Webhooks",
+  "settings.section.webhooks.description":
+    "Outbound notifications for Discord, Ntfy, Gotify, and JSON",
+  "settings.section.webhooks.keywords":
+    "Webhooks, Notifications, Discord, Ntfy, Gotify, Alerts, HMAC, Signing secret, Events",
+  "settings.section.system.label": "System",
+  "settings.section.system.description": "Storage usage and live server logs",
+  "settings.section.system.keywords":
+    "System, Storage, Disk space, Free space, Logs, Server logs, Diagnostics, Prometheus, Metrics",
   "settings.section.branding.label": "Branding",
   "settings.section.branding.description": "Accent color and login screen",
   "settings.section.branding.keywords":

@@ -14,14 +14,17 @@ import { and, eq } from "drizzle-orm"
 import {
   forgetGroups,
   groupsFollowingIn,
+  inviteGroupIds,
   readAccess,
   setMemberships,
 } from "../access/groups"
 import { db } from "../db"
 import { log } from "../log"
 import { recordProviderPicture } from "./avatars"
+import { consumeInvite, INVITE_GONE } from "./invites"
 import { sameIssuer } from "./oidc-settings"
 import { passkeysEnabled } from "./passkey-settings"
+import { passwordsEnabled } from "./password-settings"
 import {
   availableUsername,
   insertUser,
@@ -33,14 +36,22 @@ import {
 /** A failure the person can act on. Its message is shown as is. */
 export class OidcError extends Error {}
 
-const NO_LINKED_ACCOUNT =
-  "No account is linked to this sign-in. Sign in with a passkey, then link it in settings."
-
 /** What a sign-in that matches no account hears, while sign-up is off. */
 export async function noLinkedAccount(): Promise<string> {
-  return (await passkeysEnabled())
-    ? NO_LINKED_ACCOUNT
-    : "No account is linked to this sign-in. Ask an admin for access."
+  const [passwords, passkeys] = await Promise.all([
+    passwordsEnabled(),
+    passkeysEnabled(),
+  ])
+  if (passwords && passkeys) {
+    return "No account is linked to this sign-in. Sign in with your password or passkey, then link it in settings."
+  }
+  if (passwords) {
+    return "No account is linked to this sign-in. Sign in with your password, then link it in settings."
+  }
+  if (passkeys) {
+    return "No account is linked to this sign-in. Sign in with a passkey, then link it in settings."
+  }
+  return "No account is linked to this sign-in. Ask an admin for access."
 }
 
 /** Who the provider says signed in, from the ID token and userinfo. */
@@ -100,6 +111,7 @@ export function takePicture(userId: string, identity: OidcIdentity) {
 export async function linkOidcAccount(
   userId: string,
   identity: OidcIdentity,
+  options?: { syncProfile?: boolean },
 ): Promise<void> {
   const linked = await linkedUserId(identity)
   if (linked && linked !== userId) {
@@ -131,7 +143,56 @@ export async function linkOidcAccount(
   }
   await syncRole(userId, identity)
   await syncAccess(userId, identity)
+  if (options?.syncProfile) await syncProfile(userId, identity)
   await takePicture(userId, identity)
+}
+
+/**
+ * Keep the user's display name and linked provider label in step with the
+ * provider's claims, leaving `username` untouched so profile URLs stay stable
+ * and unique constraints never collide. Missing claims leave current values
+ * alone so a partial refresh doesn't blank a profile.
+ */
+export async function syncProfile(
+  userId: string,
+  identity: OidcIdentity,
+): Promise<void> {
+  const nextDisplayName = identity.name?.slice(0, 64) ?? null
+  const nextLabel = identity.label
+  if (nextDisplayName === null && nextLabel === null) return
+  await db.transaction(async (tx) => {
+    // Lock `user` before `oidc_account` to match `syncAccess` lock ordering.
+    const [current] = await tx
+      .select({ id: user.id, displayName: user.displayName })
+      .from(user)
+      .where(eq(user.id, userId))
+      .for("update")
+    if (!current) return
+    const [account] = await tx
+      .select({ id: oidcAccount.id, label: oidcAccount.label })
+      .from(oidcAccount)
+      .where(
+        and(
+          eq(oidcAccount.userId, userId),
+          eq(oidcAccount.issuer, identity.issuer),
+          eq(oidcAccount.subject, identity.subject),
+        ),
+      )
+      .for("update")
+    if (!account) return
+    if (nextDisplayName !== null && current.displayName !== nextDisplayName) {
+      await tx
+        .update(user)
+        .set({ displayName: nextDisplayName, updatedAt: new Date() })
+        .where(eq(user.id, userId))
+    }
+    if (nextLabel !== null && account.label !== nextLabel) {
+      await tx
+        .update(oidcAccount)
+        .set({ label: nextLabel })
+        .where(eq(oidcAccount.id, account.id))
+    }
+  })
 }
 
 /**
@@ -188,6 +249,7 @@ export async function syncRole(
 export async function createOidcUser(
   identity: OidcIdentity,
   setup: boolean,
+  inviteId: string | null = null,
 ): Promise<UserRow> {
   const created = await db.transaction(async (tx) => {
     const { empty } = await lockUsers(tx)
@@ -196,6 +258,11 @@ export async function createOidcUser(
     }
     if (!setup && empty) {
       throw new OidcError("Create the admin account on the setup page first.")
+    }
+    const groupIds =
+      !setup && inviteId ? await inviteGroupIds(tx, inviteId) : []
+    if (!setup && inviteId && !(await consumeInvite(tx, inviteId))) {
+      throw new OidcError(INVITE_GONE)
     }
     const username = await availableUsername(identity.label ?? "user", tx)
     const row = await insertUser(tx, {
@@ -209,8 +276,12 @@ export async function createOidcUser(
       subject: identity.subject,
       label: identity.label,
     })
+    if (groupIds.length > 0) {
+      await setMemberships(tx, row.id, "manual", groupIds)
+    }
     return row
   })
+  if (inviteId) forgetGroups()
   await syncAccess(created.id, identity)
   await takePicture(created.id, identity)
   // As the claims left it, with the override they set.

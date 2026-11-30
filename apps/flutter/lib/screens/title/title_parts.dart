@@ -1580,34 +1580,41 @@ List<(String, String, String)> mediaInfoLines(
   ];
 }
 
-/// One file in a line: its picture, main audio, and size, as the server
-/// words its probe; the server's name for it when it wasn't probed.
-String fileLine(MediaItem item, AppLocalizations l) => [
+String _fileSpecs(MediaItem item, AppLocalizations l) => [
   videoSummary(item) ?? itemNames(item, l).title,
   ?mainAudio(item)?.layout,
   formatBytes(item.sizeBytes, l),
 ].join(' · ');
 
-/// Which of a movie's files plays, for a movie with more than one: the
-/// one picked in a line, opening a sheet of them all.
+/// One file in a line: its edition, picture, main audio, and size, as the
+/// server words its probe; the server's name for it when it wasn't probed.
+String fileLine(MediaItem item, AppLocalizations l) =>
+    [?item.edition, _fileSpecs(item, l)].join(' · ');
+
+/// Which of a movie's or episode's files plays, for one with more than one:
+/// the one picked in a line, opening a sheet of them all.
 class FilePicker extends StatelessWidget {
   const FilePicker({
     super.key,
     required this.files,
     required this.selected,
     required this.onSelected,
+    this.padding = const EdgeInsets.symmetric(horizontal: CardMetrics.gutter),
   });
 
   final List<MediaItem> files;
   final MediaItem selected;
   final ValueChanged<MediaItem> onSelected;
+  final EdgeInsetsGeometry padding;
 
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
     final line = fileLine(selected, l);
+    final specs = _fileSpecs(selected, l);
+    final edition = selected.edition;
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: CardMetrics.gutter),
+      padding: padding,
       child: Align(
         alignment: AlignmentDirectional.centerStart,
         child: MatineeButton(
@@ -1617,7 +1624,22 @@ class FilePicker extends StatelessWidget {
           trailing: Lucide.chevronDown,
           label: '${l.titleFilePick}, $line',
           onPressed: () => _pick(context),
-          child: Text(line),
+          child: edition == null
+              ? Text(specs, maxLines: 1, overflow: TextOverflow.ellipsis)
+              : Row(
+                  mainAxisSize: MainAxisSize.min,
+                  spacing: 6,
+                  children: [
+                    Badge(edition),
+                    Flexible(
+                      child: Text(
+                        specs,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ],
+                ),
         ),
       ),
     );
@@ -1663,6 +1685,8 @@ class _FileChoice extends StatelessWidget {
     final l = AppLocalizations.of(context);
     final colors = MatineeTheme.of(context);
     final left = timeLeft(file, l);
+    final edition = file.edition;
+    final specs = _fileSpecs(file, l);
     return PressIndication(
       onPressed: onPressed,
       selected: selected,
@@ -1683,8 +1707,24 @@ class _FileChoice extends StatelessWidget {
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: 2,
                   children: [
-                    Text(fileLine(file, l)),
+                    if (edition != null)
+                      Row(
+                        spacing: 6,
+                        children: [
+                          Badge(edition),
+                          Expanded(
+                            child: Text(
+                              specs,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        ],
+                      )
+                    else
+                      Text(specs),
                     if (left != null)
                       Text(
                         left,
@@ -2036,18 +2076,75 @@ class NextUpEpisode extends StatelessWidget {
   }
 }
 
+/// A title's extras (trailers, featurettes, behind the scenes, etc.) as a
+/// horizontal rail of stills that start playback directly.
+class ExtrasRail extends StatelessWidget {
+  const ExtrasRail({super.key, required this.items});
+
+  final List<MediaItem> items;
+
+  @override
+  Widget build(BuildContext context) {
+    if (items.isEmpty) return const SizedBox.shrink();
+    final l = AppLocalizations.of(context);
+    final size = railCardSize(context, RailArt.wide);
+    return Rail(
+      title: l.webTitleExtras,
+      itemWidth: size.width,
+      itemHeight: size.height,
+      itemCount: items.length,
+      itemBuilder: (context, index) {
+        final item = items[index];
+        final names = itemNames(item, l);
+        final left = timeLeft(item, l);
+        final detail = [
+          extraRoleLabel(item.role, l),
+          ?(left ?? formatRuntime(runtimeMinutes(item), l)),
+        ].join(' · ');
+        return WideCard(
+          name: names.title,
+          detail: detail,
+          toneKey: names.showName,
+          art: Picture(landscapeSources(item)),
+          progress: progressRatio(item),
+          watchedLabel: isWatched(item) ? l.mediaWatched : null,
+          onPressed: () => context.push(Routes.play(item.id)),
+          onPlay: () => context.push(Routes.play(item.id)),
+          playLabel: left == null
+              ? l.mediaPlayNamed(names.title)
+              : l.mediaResumeNamed(names.title),
+          onLongPress: () => showActions(context, ItemActions(item)),
+          longPressLabel: l.titleMoreActions,
+        );
+      },
+    );
+  }
+}
+
 /// An episode in a season's list: its still, name, details, and score,
 /// opening its page; Play beside it starts it, and a long press opens its
-/// menu.
-class EpisodeRow extends StatelessWidget {
-  const EpisodeRow({super.key, required this.item});
+/// menu. When [versions] holds multiple files for the same episode, a compact
+/// picker switches the active file in place.
+class EpisodeRow extends StatefulWidget {
+  const EpisodeRow({super.key, required this.item, this.versions = const []});
 
   final MediaItem item;
+  final List<MediaItem> versions;
+
+  @override
+  State<EpisodeRow> createState() => _EpisodeRowState();
+}
+
+class _EpisodeRowState extends State<EpisodeRow> {
+  String? _pickedId;
 
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
     final colors = MatineeTheme.of(context);
+    final versions = widget.versions;
+    final item =
+        versions.where((v) => v.id == _pickedId).firstOrNull ?? widget.item;
     final names = itemNames(item, l);
     final ratio = progressRatio(item);
     final watched = isWatched(item);
@@ -2057,124 +2154,144 @@ class EpisodeRow extends StatelessWidget {
     ].join(' · ');
     final score = item.episode?.rating;
     final overview = item.episode?.overview;
+    final hasVersions = versions.length > 1;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: CardMetrics.gutter),
-      child: Row(
-        spacing: 4,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Expanded(
-            child: PressIndication(
-              onPressed: () => context.push(itemRoute(item)),
-              onLongPress: () => showActions(context, ItemActions(item)),
-              longPressLabel: l.titleMoreActions,
-              label: [
-                names.title,
-                if (detail.isNotEmpty) detail,
-                if (score != null)
-                  l.webFiltersCardScoreSpoken(formatRating(score, l)),
-              ].join(', '),
-              shape: CardMetrics.radius,
-              builder: (context, state) => ExcludeSemantics(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 6),
-                  child: Row(
-                    spacing: 14,
-                    children: [
-                      SizedBox(
-                        width: 144,
-                        child: ArtFrame(
-                          toneKey: names.showName,
-                          aspectRatio: CardMetrics.wide,
-                          children: [
-                            Picture(landscapeSources(item)),
-                            if (watched)
-                              PositionedDirectional(
-                                top: 5,
-                                end: 5,
-                                child: WatchedBadge(
-                                  label: l.mediaWatched,
-                                  size: 18,
-                                ),
-                              )
-                            else if (ratio != null && ratio > 0)
-                              Align(
-                                alignment: Alignment.bottomCenter,
-                                child: WatchProgressBar(
-                                  progress: ratio,
-                                  inset: 6,
-                                ),
-                              ),
-                          ],
-                        ),
-                      ),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              names.title,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: KitText.sm.style(
-                                color: colors.foreground,
-                                weight: names.untitled
-                                    ? FontWeight.w400
-                                    : FontWeight.w500,
-                              ),
+          Row(
+            spacing: 4,
+            children: [
+              Expanded(
+                child: PressIndication(
+                  onPressed: () => context.push(itemRoute(item)),
+                  onLongPress: () => showActions(context, ItemActions(item)),
+                  longPressLabel: l.titleMoreActions,
+                  label: [
+                    names.title,
+                    if (detail.isNotEmpty) detail,
+                    if (score != null)
+                      l.webFiltersCardScoreSpoken(formatRating(score, l)),
+                    if (hasVersions) l.webTitleVersions(versions.length),
+                  ].join(', '),
+                  shape: CardMetrics.radius,
+                  builder: (context, state) => ExcludeSemantics(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 6),
+                      child: Row(
+                        spacing: 14,
+                        children: [
+                          SizedBox(
+                            width: 144,
+                            child: ArtFrame(
+                              toneKey: names.showName,
+                              aspectRatio: CardMetrics.wide,
+                              children: [
+                                Picture(landscapeSources(item)),
+                                if (watched)
+                                  PositionedDirectional(
+                                    top: 5,
+                                    end: 5,
+                                    child: WatchedBadge(
+                                      label: l.mediaWatched,
+                                      size: 18,
+                                    ),
+                                  )
+                                else if (ratio != null && ratio > 0)
+                                  Align(
+                                    alignment: Alignment.bottomCenter,
+                                    child: WatchProgressBar(
+                                      progress: ratio,
+                                      inset: 6,
+                                    ),
+                                  ),
+                              ],
                             ),
-                            // The score stays whole while the rest gives
-                            // way, as the web's cards have it.
-                            if (detail.isNotEmpty || score != null)
-                              Row(
-                                spacing: 8,
-                                children: [
-                                  if (detail.isNotEmpty)
-                                    Flexible(
-                                      child: Text(
-                                        detail,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: KitText.xs.style(
-                                          color: colors.mutedForeground,
-                                        ),
-                                      ),
-                                    ),
-                                  if (score != null)
-                                    ScoreMark(
-                                      score,
-                                      starSize: 12,
-                                      style: KitText.xs.style(
-                                        color: colors.mutedForeground,
-                                      ),
-                                    ),
-                                ],
-                              ),
-                            if (overview != null)
-                              Text(
-                                overview,
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                style: KitText.xs.style(
-                                  color: colors.textFaint,
+                          ),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  names.title,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: KitText.sm.style(
+                                    color: colors.foreground,
+                                    weight: names.untitled
+                                        ? FontWeight.w400
+                                        : FontWeight.w500,
+                                  ),
                                 ),
-                              ),
-                          ],
-                        ),
+                                // The score stays whole while the rest gives
+                                // way, as the web's cards have it.
+                                if (detail.isNotEmpty ||
+                                    score != null ||
+                                    hasVersions)
+                                  Row(
+                                    spacing: 8,
+                                    children: [
+                                      if (detail.isNotEmpty)
+                                        Flexible(
+                                          child: Text(
+                                            detail,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: KitText.xs.style(
+                                              color: colors.mutedForeground,
+                                            ),
+                                          ),
+                                        ),
+                                      if (score != null)
+                                        ScoreMark(
+                                          score,
+                                          starSize: 12,
+                                          style: KitText.xs.style(
+                                            color: colors.mutedForeground,
+                                          ),
+                                        ),
+                                      if (hasVersions)
+                                        Badge(
+                                          l.webTitleVersions(versions.length),
+                                        ),
+                                    ],
+                                  ),
+                                if (overview != null)
+                                  Text(
+                                    overview,
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: KitText.xs.style(
+                                      color: colors.textFaint,
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ],
                       ),
-                    ],
+                    ),
                   ),
                 ),
               ),
+              RoundIconButton(
+                icon: Lucide.play,
+                label: l.mediaPlayNamed(names.title),
+                size: 40,
+                iconSize: 16,
+                background: const Color(0x00000000),
+                onPressed: () => context.push(Routes.play(item.id)),
+              ),
+            ],
+          ),
+          if (hasVersions)
+            FilePicker(
+              files: versions,
+              selected: item,
+              padding: const EdgeInsets.only(top: 4),
+              onSelected: (picked) => setState(() => _pickedId = picked.id),
             ),
-          ),
-          RoundIconButton(
-            icon: Lucide.play,
-            label: l.mediaPlayNamed(names.title),
-            size: 40,
-            iconSize: 16,
-            background: const Color(0x00000000),
-            onPressed: () => context.push(Routes.play(item.id)),
-          ),
         ],
       ),
     );

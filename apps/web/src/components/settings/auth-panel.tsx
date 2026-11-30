@@ -1,31 +1,41 @@
 import {
   type AdminAuthSettings,
   type AuthSettingsInput,
+  OidcClaimsPayload,
+  type OidcInspectResult,
   type OidcSettings,
   OidcSettingsInput,
+  type ProviderGroup,
 } from "@matinee/contracts"
 import { cn } from "@matinee/ui/lib/utils"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/solid-query"
-import { Check, ChevronDown, Copy, Trash2, Undo2 } from "lucide"
+import { useRouteContext } from "@tanstack/solid-router"
+import { Check, ChevronDown, Copy, Play, Trash2, Undo2 } from "lucide"
 import {
   createEffect,
   createMemo,
   createSignal,
+  For,
   Show,
   snapshot,
   untrack,
 } from "solid-js"
 
 import { type MessageKey, tr, translateKnown } from "@/i18n"
+import { Badge } from "@/kit/badge"
 import { Button } from "@/kit/button"
 import { Icon } from "@/kit/icon"
 import { Input } from "@/kit/input"
 import { Skeleton } from "@/kit/skeleton"
+import { Textarea } from "@/kit/textarea"
 import { createForm, type Form } from "@/lib/form"
+import { formatRelative } from "@/lib/format"
+import { can } from "@/lib/permissions"
 import { client, errorMessage, orpc } from "@/lib/rpc"
 import { ShownError } from "@/lib/shown-error"
 import { useActionFeedback } from "@/lib/use-action-feedback"
 
+import { ProviderGroupsPicker } from "./provider-groups-picker"
 import { InputField, SettingWarning, SwitchField } from "./setting-controls"
 import {
   SettingNote,
@@ -54,22 +64,37 @@ type TextField = (typeof TEXT_FIELDS)[number]
  * the environment's, which shows as its placeholder.
  */
 type Draft = Record<TextField, string> & {
+  passwords: boolean
+  /** Anyone may create an account with a password, without an invite. */
+  passwordSignUp: boolean
   passkeys: boolean
   /** Anyone may create an account with a passkey, without an invite. */
   passkeySignUp: boolean
   enabled: boolean
   allowSignUp: boolean
+  autoRedirect: boolean
+  syncProfile: boolean
+  rpInitiatedLogout: boolean
   signOutRefused: boolean
+  adminGroups: string[]
+  allowedGroups: string[]
   /** A new secret to save; empty keeps the current one. */
   clientSecret: string
   /** Drop the saved secret, so the environment's applies again. */
   dropSecret: boolean
 }
 
-function draftFrom({ passkeys, oidc, defaults }: AdminAuthSettings): Draft {
+function draftFrom({
+  passwords,
+  passkeys,
+  oidc,
+  defaults,
+}: AdminAuthSettings): Draft {
   const text = (key: TextField) =>
     oidc[key] === defaults[key] ? "" : oidc[key]
   return {
+    passwords: passwords.enabled,
+    passwordSignUp: passwords.allowSignUp,
     passkeys: passkeys.enabled,
     passkeySignUp: passkeys.allowSignUp,
     displayName: text("displayName"),
@@ -83,7 +108,12 @@ function draftFrom({ passkeys, oidc, defaults }: AdminAuthSettings): Draft {
     policyClaim: text("policyClaim"),
     enabled: oidc.enabled,
     allowSignUp: oidc.allowSignUp,
+    autoRedirect: oidc.autoRedirect,
+    syncProfile: oidc.syncProfile,
+    rpInitiatedLogout: oidc.rpInitiatedLogout,
     signOutRefused: oidc.signOutRefused,
+    adminGroups: [...oidc.adminGroups],
+    allowedGroups: [...oidc.allowedGroups],
     clientSecret: "",
     dropSecret: false,
   }
@@ -95,6 +125,9 @@ function inputFrom(draft: Draft) {
   return OidcSettingsInput.safeParse({
     enabled: draft.enabled,
     allowSignUp: draft.allowSignUp,
+    autoRedirect: draft.autoRedirect,
+    syncProfile: draft.syncProfile,
+    rpInitiatedLogout: draft.rpInitiatedLogout,
     signOutRefused: draft.signOutRefused,
     displayName: draft.displayName.trim(),
     issuerUrl: draft.issuerUrl.trim(),
@@ -104,6 +137,8 @@ function inputFrom(draft: Draft) {
     nameClaim: draft.nameClaim.trim(),
     roleClaim: draft.roleClaim.trim(),
     groupsClaim: draft.groupsClaim.trim(),
+    adminGroups: draft.adminGroups,
+    allowedGroups: draft.allowedGroups,
     policyClaim: draft.policyClaim.trim(),
     clientSecret: secret ? secret : draft.dropSecret ? null : undefined,
   })
@@ -118,6 +153,8 @@ const FIELD_NAMES = new Map<string, MessageKey>([
   ["nameClaim", "oidc.field.nameClaim"],
   ["roleClaim", "oidc.field.roleClaim"],
   ["groupsClaim", "oidc.field.groupsClaim"],
+  ["adminGroups", "oidc.field.adminGroups"],
+  ["allowedGroups", "oidc.field.allowedGroups"],
   ["policyClaim", "oidc.field.policyClaim"],
   ["clientSecret", "oidc.field.clientSecret"],
 ])
@@ -140,9 +177,18 @@ function inputError(
   )
 }
 
+const sameList = (a: readonly string[], b: readonly string[]) =>
+  a.length === b.length && a.every((item, index) => item === b[index])
+
 const sameDraft = (a: Draft, b: Draft) => {
   const other = new Map(Object.entries(b))
-  return Object.entries(a).every(([key, value]) => other.get(key) === value)
+  return Object.entries(a).every(([key, value]) => {
+    const target = other.get(key)
+    if (Array.isArray(value) && Array.isArray(target)) {
+      return sameList(value, target)
+    }
+    return target === value
+  })
 }
 
 export function AuthPanel() {
@@ -171,6 +217,13 @@ export function AuthPanel() {
 
 function OidcForm(props: { settings: AdminAuthSettings }) {
   const queryClient = useQueryClient()
+  const context = useRouteContext({ from: "/_authed" })
+  const providerGroups = useQuery(() => ({
+    ...orpc.admin.groups.providerGroups.queryOptions(),
+    enabled: can(context().user, "group.read"),
+  }))
+  const suggestions = () =>
+    providerGroups.isSuccess ? providerGroups.data : []
   const initial = createMemo(() => draftFrom(props.settings))
   const save = useMutation(() => ({
     mutationFn: (input: AuthSettingsInput) => client.admin.auth.update(input),
@@ -196,6 +249,10 @@ function OidcForm(props: { settings: AdminAuthSettings }) {
     const parsed = inputFrom(value)
     if (!parsed.success) throw inputError(parsed.error.issues[0])
     const next = await save.mutate({
+      passwords: {
+        enabled: value.passwords,
+        allowSignUp: value.passwordSignUp,
+      },
       passkeys: {
         enabled: value.passkeys,
         allowSignUp: value.passkeySignUp,
@@ -210,10 +267,16 @@ function OidcForm(props: { settings: AdminAuthSettings }) {
 
   return (
     <form class="contents" onSubmit={(event) => event.preventDefault()}>
+      <PasswordsSection form={form} settings={props.settings} />
       <PasskeysSection form={form} settings={props.settings} />
       <SingleSignOnSection form={form} settings={props.settings} />
-      <ProviderAccessSection form={form} defaults={props.settings.defaults} />
+      <ProviderAccessSection
+        form={form}
+        defaults={props.settings.defaults}
+        suggestions={suggestions()}
+      />
       <AdvancedSection form={form} defaults={props.settings.defaults} />
+      <OidcInspectorSection form={form} defaults={props.settings.defaults} />
       <SettingsSaveBar
         dirty={dirty()}
         onReset={() => form.reset()}
@@ -224,6 +287,44 @@ function OidcForm(props: { settings: AdminAuthSettings }) {
 }
 
 type SectionProps = { form: Form<Draft>; settings: AdminAuthSettings }
+
+function PasswordsSection(props: SectionProps) {
+  return (
+    <SettingsSubsection id="passwords" title={tr("oidc.passwords.title")}>
+      <SettingRows>
+        <SwitchField
+          form={props.form}
+          name="passwords"
+          title={tr("oidc.enabled")}
+          footer={
+            <Show
+              when={
+                props.settings.passwords.enabled &&
+                !props.form.values().passwords &&
+                props.settings.passwordOnlyUsers > 0
+              }
+            >
+              <SettingWarning>
+                {tr("oidc.passwords.onlyUsers", {
+                  count: props.settings.passwordOnlyUsers,
+                })}
+              </SettingWarning>
+            </Show>
+          }
+        />
+        <SwitchField
+          form={props.form}
+          name="passwordSignUp"
+          title={tr("oidc.passwords.allowSignUp")}
+          disabled={!props.form.values().passwords}
+          footer={
+            <SettingNote>{tr("oidc.passwords.allowSignUpHint")}</SettingNote>
+          }
+        />
+      </SettingRows>
+    </SettingsSubsection>
+  )
+}
 
 function PasskeysSection(props: SectionProps) {
   return (
@@ -238,14 +339,19 @@ function PasskeysSection(props: SectionProps) {
               when={
                 props.settings.passkeys.enabled &&
                 !props.form.values().passkeys &&
-                props.settings.unlinkedUsers > 0
+                (props.settings.unlinkedUsers > 0 ||
+                  props.settings.passkeyOnlyUsers > 0)
               }
             >
               <SettingWarning>
-                {tr("oidc.passkeys.unlinked", {
-                  count: props.settings.unlinkedUsers,
-                  provider: props.settings.oidc.displayName,
-                })}
+                {props.settings.active && props.settings.unlinkedUsers > 0
+                  ? tr("oidc.passkeys.unlinked", {
+                      count: props.settings.unlinkedUsers,
+                      provider: props.settings.oidc.displayName,
+                    })
+                  : tr("oidc.passkeys.onlyUsers", {
+                      count: props.settings.passkeyOnlyUsers,
+                    })}
               </SettingWarning>
             </Show>
           }
@@ -295,6 +401,45 @@ function SingleSignOnSection(props: SectionProps) {
           name="allowSignUp"
           title={tr("oidc.allowSignUp")}
         />
+        <SwitchField
+          form={props.form}
+          name="autoRedirect"
+          title={tr("oidc.autoRedirect")}
+          footer={
+            <SettingNote>{tr("oidc.autoRedirect.description")}</SettingNote>
+          }
+        />
+        <SwitchField
+          form={props.form}
+          name="syncProfile"
+          title={tr("oidc.syncProfile")}
+          footer={
+            <SettingNote>{tr("oidc.syncProfile.description")}</SettingNote>
+          }
+        />
+        <SwitchField
+          form={props.form}
+          name="rpInitiatedLogout"
+          title={tr("oidc.rpInitiatedLogout")}
+          footer={
+            <>
+              <SettingNote>
+                {tr("oidc.rpInitiatedLogout.description")}
+              </SettingNote>
+              <Show
+                when={
+                  props.settings.active &&
+                  props.form.values().rpInitiatedLogout &&
+                  !props.settings.endSessionEndpoint
+                }
+              >
+                <SettingNote>
+                  {tr("oidc.rpInitiatedLogout.noEndpoint")}
+                </SettingNote>
+              </Show>
+            </>
+          }
+        />
         <InputField
           form={props.form}
           name="displayName"
@@ -343,6 +488,7 @@ function SingleSignOnSection(props: SectionProps) {
 function ProviderAccessSection(props: {
   form: Form<Draft>
   defaults: OidcSettings
+  suggestions: readonly ProviderGroup[]
 }) {
   return (
     <SettingsSubsection
@@ -361,6 +507,40 @@ function ProviderAccessSection(props: {
           spellcheck={false}
           placeholder={props.defaults.groupsClaim || tr("oidc.claim.off")}
         />
+        <SettingRow
+          title={tr("oidc.field.adminGroups")}
+          layout="stack"
+          footer={
+            <SettingNote>{tr("oidc.adminGroups.description")}</SettingNote>
+          }
+        >
+          {(ids) => (
+            <ProviderGroupsPicker
+              id={ids.controlId}
+              value={props.form.values().adminGroups}
+              suggestions={props.suggestions}
+              placeholder={tr("oidc.adminGroups.placeholder")}
+              onChange={(next) => props.form.set("adminGroups", next)}
+            />
+          )}
+        </SettingRow>
+        <SettingRow
+          title={tr("oidc.field.allowedGroups")}
+          layout="stack"
+          footer={
+            <SettingNote>{tr("oidc.allowedGroups.description")}</SettingNote>
+          }
+        >
+          {(ids) => (
+            <ProviderGroupsPicker
+              id={ids.controlId}
+              value={props.form.values().allowedGroups}
+              suggestions={props.suggestions}
+              placeholder={tr("oidc.allowedGroups.placeholder")}
+              onChange={(next) => props.form.set("allowedGroups", next)}
+            />
+          )}
+        </SettingRow>
         <InputField
           form={props.form}
           name="policyClaim"
@@ -446,6 +626,323 @@ function AdvancedSection(props: { form: Form<Draft>; defaults: OidcSettings }) {
             placeholder={props.defaults.roleClaim}
           />
         </SettingRows>
+      </div>
+    </SettingsSubsection>
+  )
+}
+
+const SAMPLE_CLAIMS_JSON = JSON.stringify(
+  {
+    sub: "example-user-123",
+    preferred_username: "alex",
+    name: "Alex Rivera",
+    matinee_role: "user",
+    groups: ["matinee-users", "family"],
+  },
+  null,
+  2,
+)
+
+function draftOverridesOf(draft: Draft) {
+  return {
+    usernameClaim: draft.usernameClaim.trim(),
+    nameClaim: draft.nameClaim.trim(),
+    roleClaim: draft.roleClaim.trim(),
+    groupsClaim: draft.groupsClaim.trim(),
+    adminGroups: draft.adminGroups,
+    allowedGroups: draft.allowedGroups,
+    policyClaim: draft.policyClaim.trim(),
+  }
+}
+
+function OidcInspectorSection(props: {
+  form: Form<Draft>
+  defaults: OidcSettings
+}) {
+  const [open, setOpen] = createSignal(false)
+  const [claimsJson, setClaimsJson] = createSignal("")
+  const [parseError, setParseError] = createSignal<string | null>(null)
+  const [result, setResult] = createSignal<OidcInspectResult | null>(null)
+
+  const inspect = useMutation(() => ({
+    mutationFn: (useProvided: boolean) => {
+      const settings = draftOverridesOf(snapshot(props.form.values()))
+      if (!useProvided) {
+        return client.admin.auth.inspectOidc({ settings })
+      }
+      let parsed: unknown
+      try {
+        parsed = JSON.parse(claimsJson())
+      } catch {
+        throw new ShownError(tr("oidc.inspector.invalidJson"))
+      }
+      const checked = OidcClaimsPayload.safeParse(parsed)
+      if (!checked.success) {
+        throw new ShownError(tr("oidc.inspector.invalidJson"))
+      }
+      return client.admin.auth.inspectOidc({
+        claims: checked.data,
+        settings,
+      })
+    },
+    onSuccess: (data) => {
+      setParseError(null)
+      setResult(data)
+      if (data.source === "recent" && data.claims) {
+        setClaimsJson(JSON.stringify(data.claims, null, 2))
+      }
+    },
+    onError: (cause) => {
+      setParseError(errorMessage(cause))
+    },
+  }))
+
+  return (
+    <SettingsSubsection
+      id="single-sign-on-inspector"
+      title={tr("oidc.inspector.title")}
+      action={
+        <Button
+          type="button"
+          variant="outline"
+          aria-expanded={open() ? "true" : "false"}
+          aria-controls="oidc-inspector"
+          onClick={() => setOpen(!open())}
+        >
+          {open() ? tr("oidc.advanced.hide") : tr("oidc.advanced.show")}
+          <Icon
+            icon={ChevronDown}
+            class={[
+              "transition-transform motion-reduce:transition-none",
+              { "rotate-180": open() },
+            ]}
+          />
+        </Button>
+      }
+    >
+      <div id="oidc-inspector" hidden={!open()} class="flex flex-col gap-3">
+        <SettingRows>
+          <SettingRow
+            title={tr("oidc.inspector.claimsLabel")}
+            layout="stack"
+            footer={
+              <SettingNote>{tr("oidc.inspector.description")}</SettingNote>
+            }
+          >
+            {(ids) => (
+              <div class="flex w-full flex-col gap-2.5">
+                <div class="flex flex-wrap gap-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={inspect.isPending}
+                    onClick={() => inspect.mutate(false)}
+                  >
+                    {tr("oidc.inspector.useLast")}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => {
+                      setParseError(null)
+                      setClaimsJson(SAMPLE_CLAIMS_JSON)
+                    }}
+                  >
+                    {tr("oidc.inspector.loadExample")}
+                  </Button>
+                </div>
+                <Textarea
+                  id={ids.controlId}
+                  value={claimsJson()}
+                  rows={Math.min(
+                    12,
+                    Math.max(4, claimsJson().split("\n").length),
+                  )}
+                  spellcheck={false}
+                  autocapitalize="none"
+                  autocomplete="off"
+                  class="text-13px font-mono"
+                  placeholder={tr("oidc.inspector.claimsPlaceholder")}
+                  onValueChange={(value) => {
+                    setParseError(null)
+                    setClaimsJson(value)
+                  }}
+                />
+                <div class="flex items-center justify-between gap-2">
+                  <Show when={parseError()}>
+                    {(message) => (
+                      <p role="alert" class="text-destructive text-xs">
+                        {message()}
+                      </p>
+                    )}
+                  </Show>
+                  <Button
+                    type="button"
+                    size="sm"
+                    class="ml-auto"
+                    disabled={inspect.isPending}
+                    onClick={() =>
+                      inspect.mutate(claimsJson().trim().length > 0)
+                    }
+                  >
+                    <Icon icon={Play} />
+                    {inspect.isPending
+                      ? tr("oidc.inspector.testing")
+                      : tr("oidc.inspector.test")}
+                  </Button>
+                </div>
+              </div>
+            )}
+          </SettingRow>
+        </SettingRows>
+
+        <Show when={result()}>
+          {(data) => (
+            <Show
+              when={data().resolved}
+              fallback={
+                <div class="bg-foreground/[0.02] rounded-xl border p-4">
+                  <p class="text-muted-foreground text-sm">
+                    {tr("oidc.inspector.noRecent")}
+                  </p>
+                </div>
+              }
+            >
+              {(resolved) => (
+                <div class="bg-foreground/[0.02] flex flex-col gap-3 rounded-xl border p-4">
+                  <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div class="flex items-center gap-2">
+                      <Badge
+                        variant={resolved().allowed ? "default" : "destructive"}
+                      >
+                        {resolved().allowed
+                          ? tr("oidc.inspector.allowed")
+                          : tr("oidc.inspector.refused")}
+                      </Badge>
+                      <span class="text-muted-foreground text-xs">
+                        {data().source === "recent" && data().capturedAt
+                          ? tr("oidc.inspector.sourceRecent", {
+                              when: formatRelative(data().capturedAt!),
+                            })
+                          : tr("oidc.inspector.sourceProvided")}
+                      </span>
+                    </div>
+                  </div>
+                  <Show when={resolved().refusedReason}>
+                    {(reason) => (
+                      <p class="text-destructive text-sm">
+                        {translateKnown(reason())}
+                      </p>
+                    )}
+                  </Show>
+                  <dl class="grid grid-cols-1 gap-2.5 text-sm sm:grid-cols-2">
+                    <div>
+                      <dt class="text-muted-foreground text-xs">
+                        {tr("oidc.inspector.username")}
+                      </dt>
+                      <dd class="font-mono">
+                        {resolved().username ?? tr("oidc.inspector.none")}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt class="text-muted-foreground text-xs">
+                        {tr("oidc.inspector.displayName")}
+                      </dt>
+                      <dd>
+                        {resolved().displayName ?? tr("oidc.inspector.none")}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt class="text-muted-foreground text-xs">
+                        {tr("oidc.inspector.role")}
+                      </dt>
+                      <dd>
+                        {resolved().role ?? tr("oidc.inspector.roleUnchanged")}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt class="text-muted-foreground text-xs">
+                        {tr("oidc.inspector.groups")}
+                      </dt>
+                      <dd class="mt-0.5 flex flex-wrap gap-1">
+                        <Show
+                          when={(resolved().groups ?? []).length > 0}
+                          fallback={
+                            <span class="text-muted-foreground">
+                              {tr("oidc.inspector.none")}
+                            </span>
+                          }
+                        >
+                          <For each={resolved().groups ?? []}>
+                            {(group) => (
+                              <Badge variant="secondary">{group}</Badge>
+                            )}
+                          </For>
+                        </Show>
+                      </dd>
+                    </div>
+                    <div>
+                      <dt class="text-muted-foreground text-xs">
+                        {tr("oidc.inspector.matchedGroups")}
+                      </dt>
+                      <dd class="mt-0.5 flex flex-wrap gap-1">
+                        <Show
+                          when={resolved().matchedAccessGroups.length > 0}
+                          fallback={
+                            <span class="text-muted-foreground">
+                              {tr("oidc.inspector.none")}
+                            </span>
+                          }
+                        >
+                          <For each={resolved().matchedAccessGroups}>
+                            {(group) => (
+                              <Badge variant="outline">{group.name}</Badge>
+                            )}
+                          </For>
+                        </Show>
+                      </dd>
+                    </div>
+                    <div>
+                      <dt class="text-muted-foreground text-xs">
+                        {tr("oidc.inspector.policyOverride")}
+                      </dt>
+                      <dd>
+                        <Show
+                          when={resolved().policyOverride}
+                          fallback={
+                            <span class="text-muted-foreground">
+                              {tr("oidc.inspector.none")}
+                            </span>
+                          }
+                        >
+                          {(override) => (
+                            <pre class="bg-muted mt-1 overflow-x-auto rounded p-2 font-mono text-xs">
+                              {JSON.stringify(override(), null, 2)}
+                            </pre>
+                          )}
+                        </Show>
+                      </dd>
+                    </div>
+                  </dl>
+                  <Show when={data().claims}>
+                    {(raw) => (
+                      <div>
+                        <p class="text-muted-foreground mb-1 text-xs">
+                          {tr("oidc.inspector.rawClaims")}
+                        </p>
+                        <pre class="bg-muted max-h-48 overflow-auto rounded p-2 font-mono text-xs">
+                          {JSON.stringify(raw(), null, 2)}
+                        </pre>
+                      </div>
+                    )}
+                  </Show>
+                </div>
+              )}
+            </Show>
+          )}
+        </Show>
       </div>
     </SettingsSubsection>
   )

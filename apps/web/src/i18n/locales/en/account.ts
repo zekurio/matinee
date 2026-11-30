@@ -21,6 +21,34 @@ export default defineMessages("account", {
   "account.sharing.favorites": "Show my favorites",
   "account.sharing.stats": "Show my statistics",
 
+  // Password.
+  "account.password.title": "Password",
+  "account.password.set": "Set password",
+  "account.password.change": "Change password",
+  "account.password.none": "No password set.",
+  "account.password.configured": "Password set",
+  "account.password.configuredHint":
+    "Signs in with your username and password.",
+  "account.password.disabledHint":
+    "Stored on your account, but passwords are turned off on this server.",
+  "account.password.remove": "Remove password",
+  "account.password.setTitle": "Set a password",
+  "account.password.setDescription":
+    "Use it to sign in with your username on any browser or device.",
+  "account.password.changeTitle": "Change your password",
+  "account.password.changeDescription":
+    "Changing your password signs out your other sessions.",
+  "account.password.current": "Current password",
+  "account.password.new": "New password",
+  "account.password.saved": "Password set",
+  "account.password.changed": "Password changed",
+  "account.password.saveFailed": "Couldn't save password",
+  "account.password.removeTitle": "Remove your password?",
+  "account.password.removeDescription":
+    "You won't be able to sign in with a password until you set a new one.",
+  "account.password.removed": "Removed password",
+  "account.password.removeFailed": "Couldn't remove password",
+
   // Passkeys.
   "account.passkeys.title": "Passkeys",
   "account.passkeys.empty": "No passkeys yet.",
@@ -141,6 +169,45 @@ export default defineMessages("account", {
   // Devices, in lib/devices.ts. {platform} is a name like Android or iOS.
   "account.device.app": "{platform} app",
   "account.device.browser": "Browser",
+
+  // Watch history export and import.
+  "account.history.title": "Watch history",
+  "account.history.description":
+    "Export your watch history as JSON or CSV, or import history from Matinee, Jellyfin, or Trakt.",
+  "account.history.export": "Export",
+  "account.history.exportJson": "Export as JSON",
+  "account.history.exportCsv": "Export as CSV",
+  "account.history.exportSucceeded": plural({
+    one: "Exported {count} watch history entry as {format}",
+    other: "Exported {count} watch history entries as {format}",
+  }),
+  "account.history.exportFailed": "Couldn't export watch history",
+  "account.history.import": "Import",
+  "account.history.importTitle": "Import watch history",
+  "account.history.importDescription":
+    "Import plays from a Matinee JSON/CSV export, Jellyfin user data JSON, or Trakt history JSON. Existing plays are skipped.",
+  "account.history.formatLabel": "Format",
+  "account.history.format.auto": "Auto-detect",
+  "account.history.format.matinee": "Matinee (JSON or CSV)",
+  "account.history.format.jellyfin": "Jellyfin JSON",
+  "account.history.format.trakt": "Trakt JSON",
+  "account.history.fileLabel": "Export file",
+  "account.history.chooseFile": "Choose file",
+  "account.history.noFile": "No file chosen",
+  "account.history.importAction": "Import",
+  "account.history.importSucceeded": plural({
+    one: "Imported {count} play",
+    other: "Imported {count} plays",
+  }),
+  "account.history.importFailed": "Couldn't import watch history",
+  "account.history.result.matched": "Matched items",
+  "account.history.result.imported": "Imported plays",
+  "account.history.result.skipped": "Already recorded",
+  "account.history.result.unmatched": "Unmatched",
+  "account.history.result.showUnmatched": plural({
+    one: "Show {count} unmatched item",
+    other: "Show {count} unmatched items",
+  }),
 
   "account.cancel": "Cancel",
 })

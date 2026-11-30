@@ -4,7 +4,6 @@ import { Readable } from "node:stream"
 
 import {
   DEFAULT_PLAYBACK_AUDIO_CODECS,
-  PLAYBACK_QUALITY_IDS,
   PlaybackAudioCodec,
   PlaybackQuality,
   TranscodeVideoCodec,
@@ -13,12 +12,19 @@ import { t } from "@matinee/contracts/schema"
 import { type MediaItemRow } from "@matinee/db"
 import { Hono } from "hono"
 
-import { encodeAllowed } from "../access/media"
+import { encodeAllowed, type StreamingAccess } from "../access/media"
 import { can, readViewer } from "../access/viewer"
 import { itemFor } from "../access/visible"
 import type { SessionUser } from "../auth/session"
 import { log } from "../log"
-import { streamsBusy } from "../stats/live"
+import { connectionOf } from "../network/connection"
+import { networkRules } from "../network/settings"
+import {
+  isSessionTerminated,
+  onSessionTerminated,
+  recordSessionTelemetry,
+  streamsBusy,
+} from "../stats/live"
 import {
   addEncodeSeconds,
   admitStream,
@@ -172,12 +178,19 @@ const VideoCodecList = t
     }),
   )
 
+const KeepHdrFlag = t
+  .enum(["0", "1", "false", "true"])
+  .$default("0")
+  .transform((value) => value === "1" || value === "true")
+
 const PlayQuery = t.object({
   audio: t.coerce.number().int().nonnegative(),
   start: t.coerce.number().min(0).$default(0),
   quality: PlaybackQuality.$default("original"),
   audioCodecs: AudioCodecList,
+  audioChannels: t.coerce.number().int().min(1).max(8).catch(2),
   videoCodecs: VideoCodecList,
+  keepHdr: KeepHdrFlag,
   /** The player's session id, for statistics. */
   session: t.uuid().optional(),
 })
@@ -190,6 +203,16 @@ const PlayQuery = t.object({
  * control window and stall every other request to the server.
  */
 const playerStreams = new Map<string, AbortController>()
+
+onSessionTerminated((sessionId) => {
+  const suffix = `:${sessionId}`
+  for (const [key, controller] of playerStreams) {
+    if (key.endsWith(suffix)) {
+      controller.abort()
+      playerStreams.delete(key)
+    }
+  }
+})
 
 /**
  * Count the session as playing before its stream starts, or the 429 that
@@ -230,6 +253,10 @@ streamRoutes.get("/:id/play", async (c) => {
   )
     return c.body(null, 403)
   const sessionId = query.data.session ?? null
+  if (sessionId) {
+    if (isSessionTerminated(sessionId)) return c.body(null, 410)
+    recordSessionTelemetry(sessionId, connectionOf(c, await networkRules()))
+  }
   const owner: SessionOwner | null = sessionId
     ? {
         id: sessionId,
@@ -284,15 +311,21 @@ streamRoutes.get("/:id/play", async (c) => {
   })
 })
 
-const HlsQuery = PlayQuery.omit({ quality: true }).extend({
-  quality: t.enum(
-    PLAYBACK_QUALITY_IDS.filter(
-      (id): id is Exclude<PlaybackQuality, "original"> => id !== "original",
-    ),
-  ),
-  /** A picture subtitle track to burn in, by its id. */
+const HlsQuery = PlayQuery.extend({
+  /** A subtitle track (picture or text/ASS) to burn in, by its id (transcode only). */
   subtitle: t.string().min(1).max(64).optional(),
 })
+
+/** Check whether `access` allows an HLS remux (`original`) or transcode. */
+async function hlsAllowed(
+  access: StreamingAccess,
+  item: MediaItemRow,
+  quality: PlaybackQuality,
+): Promise<boolean> {
+  return quality === "original"
+    ? mayStreamOriginal(access, item)
+    : encodeAllowed(access, quality)
+}
 
 /** What the segment URLs repeat from the playlist's query. */
 function encodeQuery(query: t.infer<typeof HlsQuery>): string {
@@ -302,6 +335,10 @@ function encodeQuery(query: t.infer<typeof HlsQuery>): string {
     audioCodecs: query.audioCodecs.join(","),
     videoCodecs: query.videoCodecs.join(","),
   })
+  if (query.audioChannels > 2) {
+    params.set("audioChannels", String(query.audioChannels))
+  }
+  if (query.keepHdr) params.set("keepHdr", "1")
   if (query.subtitle) params.set("subtitle", query.subtitle)
   if (query.session) params.set("session", query.session)
   return params.toString()
@@ -355,10 +392,19 @@ streamRoutes.get("/:id/hls/main.m3u8", async (c) => {
   if (!/^[0-9a-f-]{36}$/i.test(id)) return c.body(null, 404)
   const query = HlsQuery.safeParse(c.req.query())
   if (!query.success) return c.body(null, 400)
+  if (query.data.quality === "original" && query.data.subtitle)
+    return c.body(null, 400)
 
+  if (query.data.session) {
+    if (isSessionTerminated(query.data.session)) return c.body(null, 410)
+    recordSessionTelemetry(
+      query.data.session,
+      connectionOf(c, await networkRules()),
+    )
+  }
   const item = await itemFor(viewer, id)
   if (!item) return c.body(null, 404)
-  if (!encodeAllowed(viewer.access, query.data.quality))
+  if (!(await hlsAllowed(viewer.access, item, query.data.quality)))
     return c.body(null, 403)
   const request = await hlsRequest(item, query.data)
   if (request === "missing") return c.body(null, 404)
@@ -396,10 +442,14 @@ streamRoutes.get("/:id/hls/:key/:name", async (c) => {
   }
   const query = HlsQuery.safeParse(c.req.query())
   if (!query.success) return c.body(null, 400)
+  if (query.data.quality === "original" && query.data.subtitle)
+    return c.body(null, 400)
+  if (query.data.session && isSessionTerminated(query.data.session))
+    return c.body(null, 410)
 
   const item = await itemFor(viewer, id)
   if (!item) return c.body(null, 404)
-  if (!encodeAllowed(viewer.access, query.data.quality))
+  if (!(await hlsAllowed(viewer.access, item, query.data.quality)))
     return c.body(null, 403)
   let job = knownJob(key)
   if (!job) {
@@ -412,8 +462,8 @@ streamRoutes.get("/:id/hls/:key/:name", async (c) => {
     job = await openJob(spec)
   }
   if (job.spec.itemId !== item.id) return c.body(null, 404)
-  // A cached key names the actual encode, not the quality in a hand-written query.
-  if (!encodeAllowed(viewer.access, job.spec.plan.quality))
+  // A cached key names the actual remux/encode, not the quality in a hand-written query.
+  if (!(await hlsAllowed(viewer.access, item, job.spec.plan.quality)))
     return c.body(null, 403)
 
   const watcher = watcherFor(viewer, item, query.data.session)
@@ -521,6 +571,11 @@ streamRoutes.on(["GET", "HEAD"], "/:id/stream", async (c) => {
   if (!viewer) return c.body(null, 401)
   const id = c.req.param("id")
   if (!/^[0-9a-f-]{36}$/i.test(id)) return c.body(null, 404)
+  const sessionId = c.req.query("session")
+  if (sessionId && /^[0-9a-f-]{36}$/i.test(sessionId)) {
+    if (isSessionTerminated(sessionId)) return c.body(null, 410)
+    recordSessionTelemetry(sessionId, connectionOf(c, await networkRules()))
+  }
 
   const item = await itemFor(viewer, id)
   if (!item) return c.body(null, 404)

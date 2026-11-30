@@ -37,6 +37,24 @@ export const SUBTITLE_MODES = [
 export const SubtitleMode = t.enum(SUBTITLE_MODES)
 export type SubtitleMode = t.infer<typeof SubtitleMode>
 
+/**
+ * Jellyfin-compatible subtitle selection modes:
+ * - `default`: default or forced tracks as flagged by the file.
+ * - `smart`: preferred subtitle only when selected audio differs from preferred subtitle language, else `onlyForced`.
+ * - `always`: always load preferred subtitle language (falling back to forced).
+ * - `onlyForced`: forced tracks only.
+ * - `none`: subtitles off.
+ */
+export const SUBTITLE_SELECTION_MODES = [
+  "default",
+  "smart",
+  "always",
+  "onlyForced",
+  "none",
+] as const
+export const SubtitleSelectionMode = t.enum(SUBTITLE_SELECTION_MODES)
+export type SubtitleSelectionMode = t.infer<typeof SubtitleSelectionMode>
+
 /** Stands for the language a title was made in, from its metadata. */
 export const ORIGINAL_LANGUAGE = "original"
 
@@ -68,6 +86,8 @@ export const PlaybackPreferences = t.object({
    */
   audioLanguage: AudioLanguage.nullable(),
   subtitleMode: SubtitleMode,
+  /** Optional Jellyfin-style subtitle selection mode alias (`default`, `smart`, `always`, `onlyForced`, `none`). */
+  subtitleSelectionMode: SubtitleSelectionMode.optional(),
   /**
    * For full tracks in `always` and `foreign`, and for forced tracks when
    * none is in the audio's language. Null uses the device's language.

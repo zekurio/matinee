@@ -1,3 +1,4 @@
+import type { PlaybackControlEvent } from "@matinee/contracts"
 import { EventPublisher } from "@orpc/server"
 
 /*
@@ -23,6 +24,8 @@ export type Topics = {
   fulfilment: undefined
   /** A playback session reported, or a stream started or stopped. */
   playback: undefined
+  /** An admin stopped or sent an on-screen message to a live playback session. */
+  playbackControl: { sessionId: string; event: PlaybackControlEvent }
   /** A watch party changed: its members, its file, where it is, its queue. */
   party: undefined
   /** A member's player reported how it plays the party's file. */

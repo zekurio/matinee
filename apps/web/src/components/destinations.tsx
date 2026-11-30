@@ -2,7 +2,7 @@ import type { Library } from "@matinee/contracts"
 import { cn } from "@matinee/ui/lib/utils"
 import { useQuery } from "@tanstack/solid-query"
 import { Link } from "@tanstack/solid-router"
-import { Compass, Film, House, LibraryBig, TvMinimal } from "lucide"
+import { Compass, Film, House, Layers, LibraryBig, TvMinimal } from "lucide"
 import { omit, Show } from "solid-js"
 
 import { useDiscoverEnabled } from "@/components/discover/discover-data"
@@ -23,7 +23,14 @@ export const libraryIcons = {
 
 /** A place the rail and the phone's tabs lead to. */
 export type Destination = {
-  to: "/" | "/media" | "/movies" | "/shows" | "/discover" | "/stats"
+  to:
+    | "/"
+    | "/media"
+    | "/movies"
+    | "/shows"
+    | "/collections"
+    | "/discover"
+    | "/stats"
   icon: IconNode
   label: string
   /** Only the address itself, not the pages under it. */
@@ -62,6 +69,11 @@ export function useDestinations(): () => Destination[] {
           },
         ]
       : []),
+    {
+      to: "/collections" as const,
+      icon: Layers,
+      label: tr("shell.collections"),
+    },
     ...(discover()
       ? [
           {

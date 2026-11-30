@@ -8,6 +8,7 @@ import {
   ComboboxChipRemove,
   ComboboxChips as ComboboxChipsPart,
   ComboboxContent as ComboboxPopup,
+  ComboboxCreate as ComboboxCreatePart,
   ComboboxEmpty as ComboboxEmptyPart,
   ComboboxInput,
   ComboboxItem as ComboboxOption,
@@ -165,6 +166,23 @@ function ComboboxItem<T = string>(
   )
 }
 
+/** An option that adds a new item from what was typed. */
+function ComboboxCreate(
+  props: Omit<ComponentProps<typeof ComboboxCreatePart>, "class"> & {
+    class?: string
+  },
+) {
+  return (
+    <ComboboxCreatePart
+      {...omit(props, "class")}
+      class={cn(
+        "relative flex w-full cursor-default items-center gap-2 rounded-md px-2 py-1.5 text-sm outline-hidden select-none data-highlighted:bg-foreground/10 data-disabled:pointer-events-none data-disabled:opacity-50 [@media(pointer:coarse)]:py-2.5 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+        props.class,
+      )}
+    />
+  )
+}
+
 /** What the list says when nothing matches; renders only then. */
 function ComboboxEmpty(
   props: Omit<ComponentProps<typeof ComboboxEmptyPart>, "class"> & {
@@ -198,6 +216,7 @@ export {
   ComboboxChips,
   ComboboxChipsInput,
   ComboboxContent,
+  ComboboxCreate,
   ComboboxEmpty,
   ComboboxItem,
   ComboboxList,

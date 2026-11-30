@@ -14,6 +14,7 @@ const UNDO_MS = 6000
 /** Reload what the stream may not have caught up with yet. */
 function refresh(queryClient: ReturnType<typeof useQueryClient>) {
   void queryClient.invalidateQueries({ queryKey: orpc.catalog.key() })
+  void queryClient.invalidateQueries({ queryKey: orpc.collections.get.key() })
   // The lists of what the viewer asked for, on Home and the profile.
   void queryClient.invalidateQueries({ queryKey: orpc.requests.mine.key() })
 }

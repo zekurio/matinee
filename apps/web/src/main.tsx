@@ -3,12 +3,14 @@ import "@matinee/ui/globals.css"
 import {
   API_REFERENCE_PAGE_PATH,
   INVITE_PAGE_PATH,
+  RECOVER_PAGE_PATH,
 } from "@matinee/contracts/paths"
 import { initTheme } from "@matinee/ui/lib/theme"
 import { render } from "@solidjs/web"
 import { QueryClientProvider } from "@tanstack/solid-query"
 import { createRouter, RouterProvider } from "@tanstack/solid-router"
 
+import { RouteError, RouteNotFound } from "@/components/route-error"
 import { LocaleBoundary } from "@/i18n/solid"
 import { prefetchHome } from "@/lib/home-queries"
 import { orpc, queryClient, sessionLost } from "@/lib/rpc"
@@ -39,6 +41,7 @@ const SIGNED_OUT_PAGES = [
   "/login",
   "/setup",
   INVITE_PAGE_PATH,
+  RECOVER_PAGE_PATH,
   API_REFERENCE_PAGE_PATH,
 ]
 // Every page but the login asks who is signed in first. Asking now, while
@@ -54,6 +57,8 @@ await Promise.all([applyLanguage(), fontReady])
 const router = createRouter({
   routeTree,
   context: { queryClient },
+  defaultErrorComponent: RouteError,
+  defaultNotFoundComponent: RouteNotFound,
   defaultPreload: "intent",
   defaultPreloadStaleTime: 0,
   scrollRestoration: true,

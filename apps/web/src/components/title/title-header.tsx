@@ -23,6 +23,7 @@ import {
   art,
   frame,
   type ImageSource,
+  isResuming,
   mediaFlags,
   present,
   timeLeft,
@@ -31,6 +32,7 @@ import { orpc } from "@/lib/rpc"
 
 import { FilePicker } from "./file-picker"
 import { HeaderOverview } from "./header-overview"
+import { ItemHistoryBar } from "./item-history"
 import { MediaInfo } from "./media-info"
 import { Score } from "./score"
 import { type DetailDates, releasedOn, TitleDetails } from "./title-details"
@@ -67,13 +69,15 @@ export function TitleHeader(props: {
       props.title.next ? frame(props.title.next.id, "large") : null,
     ),
   )
-  // A movie's files, for the picker one with more than one has.
+  // A movie's main feature files, for the picker one with more than one has.
   const files = useQuery(() =>
     orpc.titles.items.queryOptions({
       input: props.title.kind === "movie" ? { id: props.title.id } : skipToken,
     }),
   )
-  const movieFiles = () => (files.isSuccess ? files.data : [])
+  const movieFiles = createMemo(() =>
+    files.isSuccess ? files.data.filter((file) => file.role === "main") : [],
+  )
   const [picked, setPicked] = createSignal<string>()
   // A movie plays the file picked, else the one the server names.
   const movie = () =>
@@ -170,6 +174,7 @@ export function TitleHeader(props: {
         <Show when={movie()}>
           {(item) => (
             <>
+              <ItemHistoryBar item={item()} label={props.title.name} />
               <MediaInfo item={item()} />
               <Show when={movieFiles().length > 1}>
                 <FilePicker
@@ -188,6 +193,7 @@ export function TitleHeader(props: {
             <TitleDetails
               genres={props.title.genres}
               studios={props.title.studios}
+              tags={props.title.tags}
               credits={props.title.credits}
               dates={releasedOn(props.title.releaseDate)}
               extra={trackingRows()}
@@ -201,7 +207,7 @@ export function TitleHeader(props: {
 }
 
 /** The buttons under a hero's facts. */
-export const heroActions = "mt-5 flex items-center gap-2.5"
+export const heroActions = "mt-5 flex flex-wrap items-center gap-2.5"
 /** What follows them: the file, the overview, and the details. */
 export const heroBody = "mt-6 flex max-w-6xl flex-col gap-5"
 
@@ -305,6 +311,23 @@ function TitleFacts(props: { title: Title; file: MediaItem | null }) {
         </span>
       </Show>
       <Score score={props.title.rating} />
+      <Show
+        when={
+          props.file?.partNumber !== null &&
+          props.file?.partNumber !== undefined
+        }
+      >
+        <span class="bg-foreground/10 text-foreground/90 rounded px-1.5 text-xs leading-5 font-medium">
+          {tr("title.part", { number: String(props.file?.partNumber) })}
+        </span>
+      </Show>
+      <Show when={props.file?.edition}>
+        {(edition) => (
+          <span class="bg-foreground/10 text-foreground/90 rounded px-1.5 text-xs leading-5 font-medium">
+            {edition()}
+          </span>
+        )}
+      </Show>
       <For each={flags()}>
         {(flag) => (
           <span class="bg-foreground/10 text-foreground/90 rounded px-1.5 text-xs leading-5 font-medium">
@@ -321,7 +344,7 @@ function TitleFacts(props: { title: Title; file: MediaItem | null }) {
  * first file. Fills the row on phones.
  */
 export function PlayButton(props: { item: MediaItem }) {
-  const resume = () => props.item.progress && !props.item.progress.completed
+  const resume = () => isResuming(props.item)
   return (
     <Link
       to="/watch/$itemId"

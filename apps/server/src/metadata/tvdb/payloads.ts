@@ -103,6 +103,7 @@ export type Movie = BaseRecord & {
 export type Episode = {
   seasonNumber: number
   number: number
+  absoluteNumber?: number | null
   name?: string | null
   overview?: string | null
   aired?: string | null

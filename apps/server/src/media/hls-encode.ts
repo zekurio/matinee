@@ -23,7 +23,11 @@ import {
   encodeCodecFor,
   videoMapArgs,
 } from "../transcode/pipeline"
-import type { VideoPipeline, VideoTarget } from "../transcode/video/types"
+import type {
+  TextBurnIn,
+  VideoPipeline,
+  VideoTarget,
+} from "../transcode/video/types"
 import { streamPlan } from "./playback"
 import { currentProbe } from "./probe"
 import type { BurnInSource } from "./subtitles"
@@ -46,9 +50,14 @@ const HLS_SEGMENT_S = 3
 // may not write it.
 const SHORT_TAIL = 0.05
 // Bump when the command changes in a way the arguments don't show.
-const FORMAT_VERSION = 1
+const FORMAT_VERSION = 2
 // FFmpeg 5 renamed -hls_ts_options.
 const SEGMENT_OPTIONS_MAJOR = 5
+// Copied video GOPs can exceed the nominal segment length; keep
+// EXT-X-TARGETDURATION generous so strict HLS parsers (like Safari) accept them.
+const REMUX_MIN_TARGET_DURATION_S = 10
+
+export type HlsMode = "remux" | "transcode"
 
 export type HlsRequest = {
   /** Stream index of the audio track. */
@@ -56,19 +65,52 @@ export type HlsRequest = {
   quality: PlaybackQuality
   /** Audio codecs the player decodes in MP4. A track in one is copied. */
   audioCodecs: readonly PlaybackAudioCodec[]
+  /** Maximum audio channels when converting unsupported audio (default 2). */
+  audioChannels?: number
   /** The codecs the player takes the video in, the one it wants first. */
   videoCodecs: readonly TranscodeVideoCodec[]
   /** A picture subtitle to burn into the video. */
   subtitle: BurnInSource | null
+  /** Preserve HDR10/HLG on 10-bit encodes instead of tone mapping to SDR. */
+  keepHdr?: boolean
+}
+
+export type HlsEncodeKeyInput = {
+  mode: HlsMode
+  ffmpeg: string
+  path: string
+  size: number
+  modified: number
+  segmentSeconds: number
+  keepHdr: boolean
+  input: readonly string[]
+  video: readonly string[]
+  audio: readonly (string | number)[]
+  subtitle: BurnInSource | null
+}
+
+/**
+ * Cache key for an HLS encode's output directory. Everything that changes
+ * the output, including remux vs transcode mode and whether HDR is preserved
+ * or tone mapped, goes in.
+ */
+export function hlsEncodeKey(spec: HlsEncodeKeyInput): string {
+  return createHash("sha256")
+    .update(JSON.stringify({ version: FORMAT_VERSION, ...spec }))
+    .digest("hex")
+    .slice(0, 32)
 }
 
 export type EncodeSpec = {
   /** Names the encode's directory and appears in its URLs. */
   key: string
+  mode: HlsMode
   itemId: string
   relativePath: string
-  /** Every segment but the last is this long, and starts on a keyframe. */
+  /** Nominal segment duration in seconds. */
   segmentSeconds: number
+  /** `#EXT-X-TARGETDURATION` ceiling in whole seconds. */
+  targetDuration: number
   segmentCount: number
   durationSeconds: number
   plan: StreamPlan
@@ -84,6 +126,8 @@ function videoTarget(
   segmentSeconds: number,
   startSeconds: number,
   burnIn: string | undefined,
+  textBurnIn: TextBurnIn | undefined,
+  keepHdr: boolean,
 ): VideoTarget {
   return {
     codec,
@@ -92,8 +136,9 @@ function videoTarget(
     bitrate: quality.bitrate,
     segmentSeconds,
     startSeconds,
-    keepHdr: false,
+    keepHdr,
     burnIn,
+    textBurnIn,
   }
 }
 
@@ -117,14 +162,23 @@ export function subtitleInputArgs(source: BurnInSource | null): string[] {
 }
 
 /**
- * The subtitle for the filter graph: a stream of the file, or the first
- * subtitle stream of the second input.
+ * The picture subtitle stream for the filter graph: a stream of the file, or
+ * the first subtitle stream of the second input. Text/ASS burn-in uses
+ * `textBurnInOf` instead.
  */
 export function subtitleStream(
   source: BurnInSource | null,
 ): string | undefined {
-  if (!source) return undefined
+  if (!source || source.kind === "text") return undefined
   return source.kind === "stream" ? `0:${source.index}` : "1:s:0"
+}
+
+/** The text/ASS subtitle filter config when burning in text/ASS subtitles. */
+export function textBurnInOf(
+  source: BurnInSource | null,
+): TextBurnIn | undefined {
+  if (source?.kind !== "text") return undefined
+  return { path: source.path, ass: source.ass, fontsDir: source.fontsDir }
 }
 
 export function segmentOptionsFlag(
@@ -137,18 +191,20 @@ export function segmentOptionsFlag(
 }
 
 /**
- * The encode for `request`, or null when the file can't be encoded that
- * way: no such audio track, no video, no known duration, the `original`
- * quality, or nothing to encode with.
+ * The remux or encode for `request`, or null when the file can't be served
+ * that way: no such audio track, no video, no known duration, burn-in with
+ * `original`, or nothing to encode with.
  */
 export async function encodeSpec(
   item: MediaItemRow,
   request: HlsRequest,
 ): Promise<EncodeSpec | null> {
-  const quality = PLAYBACK_QUALITIES.find(
-    (entry) => entry.id === request.quality,
-  )
-  if (!quality) return null
+  const isRemux = request.quality === "original"
+  const quality = isRemux
+    ? null
+    : PLAYBACK_QUALITIES.find((entry) => entry.id === request.quality)
+  if (!isRemux && !quality) return null
+  if (isRemux && request.subtitle) return null
   const info = await stat(item.path).catch(() => null)
   if (!info?.isFile()) return null
   const probe = await currentProbe(item, info)
@@ -158,12 +214,130 @@ export async function encodeSpec(
   if (!probe || !video || !audio || !duration || duration <= 0) return null
 
   const { settings, capabilities } = await currentTranscoding()
+  const sound = buildAudioPipeline(
+    audio,
+    request.audioCodecs,
+    settings,
+    capabilities,
+    // tfdt is unsigned. Clip audio priming before zero, without shifting
+    // either track's later timestamps or rebasing runs after a seek.
+    ["setts=ts=max(TS\\,0)"],
+    request.audioChannels,
+  )
+  const pauseKeys = capabilities.features.pauseKeys
+
+  if (isRemux) {
+    const segmentSeconds = HLS_SEGMENT_S
+    // Safari requires HEVC in fMP4/HLS to carry the hvc1 codec tag.
+    const videoArgs = [
+      "-map",
+      `0:${video.index}`,
+      "-c:v",
+      "copy",
+      ...(video.codec === "hevc" ? ["-tag:v", "hvc1"] : []),
+    ]
+    const key = hlsEncodeKey({
+      mode: "remux",
+      ffmpeg: env.MATINEE_FFMPEG_PATH,
+      path: item.path,
+      size: info.size,
+      modified: info.mtimeMs,
+      segmentSeconds,
+      keepHdr: false,
+      input: [],
+      video: videoArgs,
+      audio: [audio.index, ...sound.args],
+      subtitle: null,
+    })
+    const args = (start: number, dir: string) => {
+      const startSeconds = start * segmentSeconds
+      // Aim slightly past startSeconds with -noaccurate_seek so ffmpeg starts
+      // cleanly on the source keyframe at or before the requested segment.
+      const seek = start > 0 ? startSeconds + 0.2 : 0
+      return [
+        "-hide_banner",
+        "-loglevel",
+        "error",
+        ...(pauseKeys ? [] : ["-nostdin"]),
+        ...(seek > 0 ? ["-noaccurate_seek", "-ss", seek.toFixed(6)] : []),
+        "-i",
+        item.path,
+        ...videoArgs,
+        "-map",
+        `0:${audio.index}`,
+        ...sound.args,
+        "-map_metadata",
+        "-1",
+        "-copyts",
+        "-start_at_zero",
+        "-avoid_negative_ts",
+        "disabled",
+        "-max_muxing_queue_size",
+        "2048",
+        "-f",
+        "hls",
+        "-max_delay",
+        "5000000",
+        "-hls_time",
+        String(segmentSeconds),
+        "-hls_segment_type",
+        "fmp4",
+        "-hls_fmp4_init_filename",
+        `init-${start}.mp4`,
+        "-start_number",
+        String(start),
+        "-hls_segment_filename",
+        join(dir, "%d.m4s"),
+        "-hls_flags",
+        "temp_file",
+        "-hls_playlist_type",
+        "event",
+        "-hls_list_size",
+        "0",
+        segmentOptionsFlag(capabilities),
+        "movflags=+frag_discont+skip_sidx",
+        "-y",
+        join(dir, `run-${start}.m3u8`),
+      ]
+    }
+    return {
+      key,
+      mode: "remux",
+      itemId: item.id,
+      relativePath: item.relativePath,
+      segmentSeconds,
+      targetDuration: Math.max(
+        Math.ceil(segmentSeconds),
+        REMUX_MIN_TARGET_DURATION_S,
+      ),
+      segmentCount: Math.max(
+        1,
+        Math.ceil(duration / segmentSeconds - SHORT_TAIL),
+      ),
+      durationSeconds: duration,
+      plan: streamPlan(probe, audio, "original", null, sound),
+      pauseKeys,
+      args,
+    }
+  }
+
+  if (!quality) return null
   const burnIn = subtitleStream(request.subtitle)
+  const textBurnIn = textBurnInOf(request.subtitle)
   const codec = encodeCodecFor(request.videoCodecs, settings, capabilities)
+  const keepHdr = request.keepHdr ?? false
   const build = (segmentSeconds: number, startSeconds: number) =>
     buildVideoPipeline(
       video,
-      videoTarget(codec, quality, segmentSeconds, startSeconds, burnIn),
+      videoTarget(
+        codec,
+        quality,
+        segmentSeconds,
+        startSeconds,
+        burnIn,
+        textBurnIn,
+        keepHdr,
+      ),
       settings,
       capabilities,
     )
@@ -178,34 +352,20 @@ export async function encodeSpec(
     return null
   }
   const segmentSeconds = template.keyframeSeconds
-  const sound = buildAudioPipeline(
-    audio,
-    request.audioCodecs,
-    settings,
-    capabilities,
-    // tfdt is unsigned. Clip audio priming before zero, without shifting
-    // either track's later timestamps or rebasing runs after a seek.
-    ["setts=ts=max(TS\\,0)"],
-  )
-  const key = createHash("sha256")
-    .update(
-      JSON.stringify({
-        version: FORMAT_VERSION,
-        ffmpeg: env.MATINEE_FFMPEG_PATH,
-        path: item.path,
-        size: info.size,
-        modified: info.mtimeMs,
-        segmentSeconds,
-        input: template.inputArgs,
-        video: pipelineArgs(video, template),
-        audio: [audio.index, ...sound.args],
-        subtitle: request.subtitle,
-      }),
-    )
-    .digest("hex")
-    .slice(0, 32)
+  const key = hlsEncodeKey({
+    mode: "transcode",
+    ffmpeg: env.MATINEE_FFMPEG_PATH,
+    path: item.path,
+    size: info.size,
+    modified: info.mtimeMs,
+    segmentSeconds,
+    keepHdr: template.hdr,
+    input: template.inputArgs,
+    video: pipelineArgs(video, template),
+    audio: [audio.index, ...sound.args],
+    subtitle: request.subtitle,
+  })
 
-  const pauseKeys = capabilities.features.pauseKeys
   // A quarter frame early, so rounding never drops the boundary's frame.
   const slack = 0.25 / (video.frameRate || 25)
   const args = (start: number, dir: string) => {
@@ -229,8 +389,6 @@ export async function encodeSpec(
       `0:${audio.index}`,
       ...sound.args,
       "-map_metadata",
-      "-1",
-      "-map_chapters",
       "-1",
       // Segments keep the file's times, so runs that start in different
       // places fit together.
@@ -275,9 +433,11 @@ export async function encodeSpec(
 
   return {
     key,
+    mode: "transcode",
     itemId: item.id,
     relativePath: item.relativePath,
     segmentSeconds,
+    targetDuration: Math.ceil(segmentSeconds),
     segmentCount: Math.max(
       1,
       Math.ceil(duration / segmentSeconds - SHORT_TAIL),

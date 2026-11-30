@@ -24,14 +24,18 @@ const SECTIONS = [
   { id: "appearance", path: "appearance" },
   { id: "playback", path: "playback" },
   { id: "libraries", path: "admin/libraries" },
+  { id: "metadata", path: "admin/metadata" },
   { id: "users", path: "admin/users" },
   { id: "access", path: "admin/access" },
   { id: "requests", path: "admin/requests" },
   { id: "authentication", path: "admin/authentication" },
   { id: "transcoding", path: "admin/transcoding" },
   { id: "trickplay", path: "admin/trickplay" },
+  { id: "playbackRules", path: "admin/playback-rules" },
   { id: "network", path: "admin/network" },
   { id: "jobs", path: "admin/jobs" },
+  { id: "webhooks", path: "admin/webhooks" },
+  { id: "system", path: "admin/system" },
   { id: "branding", path: "admin/branding" },
 ] as const
 

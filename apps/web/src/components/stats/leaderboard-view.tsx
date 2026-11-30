@@ -18,7 +18,7 @@ import { Icon } from "@/kit/icon"
 import { formatWatchTime } from "@/lib/format"
 import { errorMessage, orpc } from "@/lib/rpc"
 import { useOpenSettings } from "@/lib/settings"
-import { browserTimeZone, rangePhrase } from "@/lib/stats"
+import { browserTimeZone, hasCustomRange, periodPhrase } from "@/lib/stats"
 
 import { StatsEmpty, StatsSection, StatsGrid } from "./stat-blocks"
 import { WatchStatsSkeleton } from "./watch-stats"
@@ -52,11 +52,18 @@ const PODIUM = new Map([
 /** People who share their statistics, ranked on each metric. */
 export function LeaderboardView(props: {
   range: StatsRange
+  from?: string
+  to?: string
   onRange: (range: StatsRange) => void
 }) {
   const board = useQuery(() => ({
     ...orpc.stats.leaderboard.queryOptions({
-      input: { range: props.range, timeZone: TIME_ZONE },
+      input: {
+        range: props.range,
+        from: props.from,
+        to: props.to,
+        timeZone: TIME_ZONE,
+      },
     }),
     placeholderData: keepPreviousData,
   }))
@@ -71,7 +78,13 @@ export function LeaderboardView(props: {
       </Match>
       <Match when={board.isSuccess && board.data}>
         {(data) => (
-          <Boards result={data()} range={props.range} onRange={props.onRange} />
+          <Boards
+            result={data()}
+            range={props.range}
+            from={props.from}
+            to={props.to}
+            onRange={props.onRange}
+          />
         )}
       </Match>
     </Switch>
@@ -81,6 +94,8 @@ export function LeaderboardView(props: {
 function Boards(props: {
   result: Leaderboard
   range: StatsRange
+  from?: string
+  to?: string
   onRange: (range: StatsRange) => void
 }) {
   const openSettings = useOpenSettings()
@@ -96,13 +111,13 @@ function Boards(props: {
       when={!empty()}
       fallback={
         <Show
-          when={props.range === "all"}
+          when={props.range === "all" && !hasCustomRange(props.from, props.to)}
           fallback={
             <StatsEmpty
               compact
               icon={Trophy}
               title={tr("stats.leaderboard.noPlays", {
-                period: rangePhrase(props.range),
+                period: periodPhrase(props.range, props.from, props.to),
               })}
               action={
                 <Button variant="outline" onClick={() => props.onRange("all")}>

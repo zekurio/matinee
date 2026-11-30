@@ -19,7 +19,7 @@ import '../playback_screen.dart'
 import '../playback_session.dart';
 import '../player.dart';
 import '../player_motion.dart';
-import '../player_overlays.dart' show TimedNote;
+import '../player_overlays.dart' show PlayerNote, TimedNote;
 import '../player_panel.dart';
 import '../player_parts.dart';
 import '../player_preferences.dart';
@@ -261,6 +261,7 @@ class _TvPlayerFailureState extends State<TvPlayerFailure> {
 /// settings, which holds the quality, the speed, and how the picture fills the
 /// screen.
 List<PlayerMenu> _menusOf(TvPlayerMenu menu) => switch (menu) {
+  TvPlayerMenu.chapters => const [PlayerMenu.chapters],
   TvPlayerMenu.audio => const [PlayerMenu.audio],
   TvPlayerMenu.subtitles => const [PlayerMenu.subtitles],
   TvPlayerMenu.settings => const [PlayerMenu.quality, PlayerMenu.speed],
@@ -326,6 +327,8 @@ class _TvPlaybackState extends ConsumerState<_TvPlayback> {
   var _segmentFresh = false;
   Timer? _segmentTimer;
   MediaSegment? _skipAwayFrom;
+  MediaSegment? _autoSkipped;
+  var _skipNotes = 0;
   var _leaving = false;
   var _fill = false;
 
@@ -417,14 +420,39 @@ class _TvPlaybackState extends ConsumerState<_TvPlayback> {
         ? null
         : (segment.kind, segment.start, segment.end);
     if (key == _segmentKey) return;
+    if (segment == null) {
+      _segmentKey = null;
+      _segmentTimer?.cancel();
+      _segmentFresh = false;
+      return;
+    }
+    final prefs = ref.read(playerPrefsProvider).value ?? const PlayerPrefs();
+    if (shouldAutoSkipSegment(prefs, segment)) {
+      if (!_session.playback.status.playing ||
+          _scrub != null ||
+          _leaving ||
+          _session.error != null ||
+          _session.busy) {
+        return;
+      }
+      _segmentKey = key;
+      _segmentTimer?.cancel();
+      _segmentFresh = false;
+      _autoSkipped = segment;
+      _skipNotes++;
+      unawaited(_session.skipSegment(segment));
+      return;
+    }
     _segmentKey = key;
     _segmentTimer?.cancel();
-    _segmentFresh = key != null;
-    if (key != null) {
-      _segmentTimer = Timer(_skipShown, () {
-        if (mounted) setState(() => _segmentFresh = false);
-      });
+    if (!shouldPromptSkipSegment(prefs, segment)) {
+      _segmentFresh = false;
+      return;
     }
+    _segmentFresh = true;
+    _segmentTimer = Timer(_skipShown, () {
+      if (mounted) setState(() => _segmentFresh = false);
+    });
   }
 
   Future<void> _play(MediaItem item) async {
@@ -522,7 +550,10 @@ class _TvPlaybackState extends ConsumerState<_TvPlayback> {
         onPressed: () => unawaited(_play(next)),
       );
     }
-    if (_session.segment case final segment? when _segmentFresh || _controls) {
+    final prefs = ref.read(playerPrefsProvider).value ?? const PlayerPrefs();
+    if (_session.segment case final segment?
+        when shouldPromptSkipSegment(prefs, segment) &&
+            (_segmentFresh || _controls)) {
       return (
         label: skipSegmentLabel(l, segment),
         countdown: null,
@@ -685,6 +716,7 @@ class _TvPlaybackState extends ConsumerState<_TvPlayback> {
     if (!mounted) return;
     button.requestFocus();
     final title = switch (menu) {
+      TvPlayerMenu.chapters => l.playerMenuChapters,
       TvPlayerMenu.audio => l.playerMenuAudio,
       TvPlayerMenu.subtitles => l.playerMenuSubtitles,
       TvPlayerMenu.settings => l.playerMenuSettings,
@@ -864,6 +896,22 @@ class _TvPlaybackState extends ConsumerState<_TvPlayback> {
                 null => const SizedBox.shrink(),
               },
             ),
+            TimedNote(
+              key: const ValueKey('skip-note'),
+              token: _skipNotes == 0 ? null : _skipNotes,
+              duration: const Duration(milliseconds: 2200),
+              child: _autoSkipped == null
+                  ? const SizedBox.shrink()
+                  : PlayerNote(
+                      title: skippedSegmentLabel(l, _autoSkipped!),
+                      margin: const EdgeInsets.fromLTRB(
+                        Overscan.horizontal,
+                        Overscan.vertical,
+                        Overscan.horizontal,
+                        0,
+                      ),
+                    ),
+            ),
             if (item != null && names != null)
               PlayerFade(
                 key: const ValueKey('controls'),
@@ -880,6 +928,15 @@ class _TvPlaybackState extends ConsumerState<_TvPlayback> {
                   duration: _session.duration,
                   buffered: _session.buffered,
                   scrubbing: _scrub != null,
+                  hasChapters: _session.chapters.isNotEmpty,
+                  markers: chapterMarkers(_session.chapters, _session.duration),
+                  chapter: switch (chapterAt(
+                    _session.chapters,
+                    (_scrub ?? _session.position).clamp(0, _session.duration),
+                  )) {
+                    final found? => chapterTitle(l, found.chapter, found.index),
+                    null => null,
+                  },
                   back: _session.skipBack,
                   ahead: _session.skipForward,
                   keys: _seekKeys,

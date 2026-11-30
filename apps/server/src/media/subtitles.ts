@@ -38,6 +38,7 @@ import { languageTag, trackLabel } from "./language"
 import { ContainerError, indexedSubtitle } from "./matroska-subtitles"
 import { currentProbe } from "./probe"
 import { processFailureKind, run, runProcess } from "./process"
+import { itemFontsDir } from "./subtitle-fonts"
 import { cleanVtt, decodeText, srtToVtt, vttText } from "./webvtt"
 
 // Display names for ffmpeg's codec names and sidecar extensions.
@@ -801,8 +802,9 @@ export async function openSubtitle(
 }
 
 /**
- * A picture subtitle to burn into an encode: a stream of the file, or a
- * subtitle file read as an input of its own.
+ * A subtitle to burn into an encode: a picture stream of the file, a picture
+ * subtitle file read as an input of its own, or a text/ASS subtitle rendered
+ * onto the video frames by FFmpeg's `subtitles=` / `ass=` filter.
  */
 export type BurnInSource =
   | { kind: "stream"; index: number }
@@ -813,6 +815,16 @@ export type BurnInSource =
       modified: number
       /** The time of its first picture, which ffmpeg reads as its start. */
       startSeconds: number
+    }
+  | {
+      kind: "text"
+      path: string
+      /** True for ASS/SSA (uses `ass=`), false for SRT/WebVTT (`subtitles=`). */
+      ass: boolean
+      /** Extracted font directory passed to libass via `fontsdir=`. */
+      fontsDir: string | null
+      size: number
+      modified: number
     }
 
 const StartTime = t.object({
@@ -848,8 +860,8 @@ async function startSeconds(path: string): Promise<number> {
 }
 
 /**
- * A picture track for an encode to burn in. Null when the item has no
- * such track, it's text, or its file can't be read.
+ * A picture or text/ASS track for an encode to burn in. Null when the item
+ * has no such track, its format isn't supported, or its file can't be read.
  */
 export async function burnInSource(
   item: MediaItemRow,
@@ -859,13 +871,69 @@ export async function burnInSource(
   if (match) {
     const index = Number(match[1])
     const found = await embeddedStream(item, index)
-    return found?.stream.kind === "bitmap" ? { kind: "stream", index } : null
+    if (!found) return null
+    if (found.stream.kind === "bitmap") return { kind: "stream", index }
+    if (found.stream.kind === "text") {
+      const isAss = found.stream.codec === "ass" || found.stream.codec === "ssa"
+      const output: Output = isAss ? "ass" : "vtt"
+      const extracted = await converted(
+        `${item.id}-${index}`,
+        found.info,
+        ["-i", item.path, "-map", `0:${index}`],
+        output,
+        { path: item.path, index },
+      )
+      if (!extracted) return null
+      const fontsDir = isAss ? await itemFontsDir(item).catch(() => null) : null
+      return {
+        kind: "text",
+        path: extracted,
+        ass: isAss,
+        fontsDir,
+        size: found.info.size,
+        modified: found.info.mtimeMs,
+      }
+    }
+    return null
   }
   if (!UUID.test(trackId)) return null
   const row = await sidecarRow(item, trackId)
-  if (!row || sidecarDelivery(row.format) === "webvtt") return null
+  if (!row) return null
   const info = await stat(row.path).catch(() => null)
   if (!info?.isFile()) return null
+  if (sidecarDelivery(row.format) === "webvtt") {
+    const isAss = row.format === "ass" || row.format === "ssa"
+    let textPath: string | null = row.path
+    if (isAss) {
+      textPath = await converted(
+        `file-${row.id}`,
+        info,
+        ["-i", row.path, "-map", "0:s:0"],
+        "ass",
+      )
+    } else {
+      const bytes = await readFile(row.path).catch(() => null)
+      if (!bytes) return null
+      if (legacyText(bytes)) {
+        textPath = await converted(
+          `file-${row.id}`,
+          info,
+          ["-sub_charenc", "WINDOWS-1252", "-i", row.path, "-map", "0:s:0"],
+          "vtt",
+        )
+      }
+    }
+    if (!textPath) return null
+    const fontsDir = isAss ? await itemFontsDir(item).catch(() => null) : null
+    return {
+      kind: "text",
+      path: textPath,
+      ass: isAss,
+      fontsDir,
+      size: info.size,
+      modified: info.mtimeMs,
+    }
+  }
   let start
   try {
     start = await startSeconds(row.path)

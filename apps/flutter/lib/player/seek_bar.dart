@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:intl/intl.dart' show DateFormat;
@@ -27,11 +28,20 @@ class SeekBar extends StatelessWidget {
     this.rate = 1,
     this.advancing = false,
     this.preview,
+    this.markers = const [],
+    this.chapter,
   });
 
   /// The trickplay frame at a time, [previewWidth] wide, shown over the
   /// bar while scrubbing; null without frames.
   final Widget Function(double seconds)? preview;
+
+  /// Normalized chapter tick positions (0..1) drawn along the seek track.
+  final List<double> markers;
+
+  /// Name of the chapter covering [position], shown while scrubbing or above
+  /// the seek track.
+  final String? chapter;
 
   /// How wide the preview above the bar is.
   static const previewWidth = 176.0;
@@ -99,6 +109,22 @@ class SeekBar extends StatelessWidget {
                               child: preview(position),
                             ),
                           ),
+                          if (chapter case final title?)
+                            ConstrainedBox(
+                              constraints: const BoxConstraints(
+                                maxWidth: previewWidth + 40,
+                              ),
+                              child: Text(
+                                title,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                textAlign: TextAlign.center,
+                                style: KitText.xs.style(
+                                  color: MatineeTheme.of(context)
+                                      .mutedForeground,
+                                ),
+                              ),
+                            ),
                           Text(formatClock(position), style: style),
                         ],
                       ),
@@ -112,12 +138,22 @@ class SeekBar extends StatelessWidget {
             SeekClock(seconds: position, duration: length, style: style),
             Expanded(
               child: Center(
-                child: SeekEndsAt(
-                  remaining: length - position,
-                  rate: rate,
-                  advancing: advancing,
-                  style: style,
-                ),
+                child: scrubbing && preview == null && chapter != null
+                    ? Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                        child: Text(
+                          chapter!,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: style,
+                        ),
+                      )
+                    : SeekEndsAt(
+                        remaining: length - position,
+                        rate: rate,
+                        advancing: advancing,
+                        style: style,
+                      ),
               ),
             ),
             SeekClock(
@@ -132,6 +168,7 @@ class SeekBar extends StatelessWidget {
           position: position,
           duration: length,
           buffered: buffered ?? 0,
+          markers: markers,
           back: back,
           ahead: ahead,
           scrubbing: scrubbing,
@@ -285,6 +322,7 @@ class SeekTrack extends StatefulWidget {
     required this.position,
     required this.duration,
     required this.buffered,
+    this.markers = const [],
     required this.back,
     required this.ahead,
     required this.scrubbing,
@@ -298,6 +336,7 @@ class SeekTrack extends StatefulWidget {
   final double position;
   final double duration;
   final double buffered;
+  final List<double> markers;
   final double? back;
   final double? ahead;
   final bool scrubbing;
@@ -443,6 +482,7 @@ class _SeekTrackState extends State<SeekTrack> {
                         painter: _TrackPainter(
                           played: fraction,
                           loaded: loaded,
+                          markers: widget.markers,
                           thumb: thumb,
                           line: colors.foreground,
                           accent: colors.accent,
@@ -464,6 +504,7 @@ class _TrackPainter extends CustomPainter {
   const _TrackPainter({
     required this.played,
     required this.loaded,
+    required this.markers,
     required this.thumb,
     required this.line,
     required this.accent,
@@ -471,6 +512,7 @@ class _TrackPainter extends CustomPainter {
 
   final double played;
   final double loaded;
+  final List<double> markers;
   final double thumb;
   final Color line;
   final Color accent;
@@ -490,6 +532,18 @@ class _TrackPainter extends CustomPainter {
     stroke(size.width * loaded, line.withValues(alpha: .35));
     final at = size.width * played;
     stroke(at, accent);
+    if (markers.isNotEmpty) {
+      final tick = Paint()
+        ..color = line.withValues(alpha: .75)
+        ..strokeWidth = 2
+        ..strokeCap = StrokeCap.round;
+      for (final m in markers) {
+        if (m > 0 && m < 1) {
+          final x = size.width * m;
+          canvas.drawLine(Offset(x, y - 4), Offset(x, y + 4), tick);
+        }
+      }
+    }
     canvas.drawCircle(Offset(at, y), thumb, Paint()..color = accent);
   }
 
@@ -497,6 +551,7 @@ class _TrackPainter extends CustomPainter {
   bool shouldRepaint(_TrackPainter old) =>
       old.played != played ||
       old.loaded != loaded ||
+      !listEquals(old.markers, markers) ||
       old.thumb != thumb ||
       old.line != line ||
       old.accent != accent;

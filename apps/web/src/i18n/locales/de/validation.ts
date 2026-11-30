@@ -13,6 +13,8 @@ export default {
   "validation.imageSize": "Wähle ein Bild unter 25 MB.",
 
   "validation.metadataLanguage": "Verwende einen Sprachcode wie en oder de-DE.",
+  "validation.ratingCountry":
+    "Verwende einen zweibuchstabigen Ländercode wie US oder DE.",
   "validation.absolutePath": "Verwende einen absoluten Pfad.",
   "validation.libraryName": "Gib der Mediathek einen Namen.",
   "validation.libraryFolders": "Füge mindestens einen Ordner hinzu.",
@@ -40,11 +42,22 @@ export default {
     "Nutze eine Adresse oder einen Bereich wie 192.168.0.0/16.",
   "validation.streamLimit": "Erlaube mindestens einen Stream.",
   "validation.groupName": "Gib der Gruppe einen Namen.",
+  "validation.providerGroupName": "Gib den Namen einer Anbietergruppe ein.",
+  "validation.parentalTag": "Gib einen Tag ein.",
   "validation.max256": "Verwende höchstens 256 Zeichen.",
   "validation.inviteToken": "Dieser Einladungslink ist unvollständig.",
+  "validation.recoveryToken":
+    "Dieser Wiederherstellungslink ist unvollständig.",
 
   "validation.timeZone": "Verwende eine IANA-Zeitzone wie Europe/Berlin.",
   "validation.profileName": "Gib einen Benutzernamen ein.",
+  "validation.watchedPercent": "Verwende 50 bis 99.",
+  "validation.resumeMinSeconds": "Verwende 5 bis 600.",
+  "validation.playMinSeconds": "Verwende 10 bis 600.",
+  "validation.cutoffDays": "Verwende 1 bis 3650.",
+  "validation.historyImportEmpty":
+    "Wähle eine Exportdatei zum Importieren aus.",
+  "validation.fileSize25": "Wähle eine Datei unter 25 MB.",
 
   "validation.hexColor": "Verwende #rrggbb.",
 
@@ -58,6 +71,10 @@ export default {
   "validation.usernameMax": "Verwende höchstens 32 Zeichen.",
   "validation.usernameChars":
     "Verwende Buchstaben, Ziffern, Punkte, Bindestriche und Unterstriche.",
+  "validation.usernameRequired": "Gib deinen Benutzernamen ein.",
+  "validation.passwordMin": "Verwende mindestens 8 Zeichen.",
+  "validation.passwordMax": "Verwende höchstens 128 Zeichen.",
+  "validation.passwordRequired": "Gib dein Passwort ein.",
   "validation.max64": "Verwende höchstens 64 Zeichen.",
   "validation.fileEmpty": "Diese Datei ist leer.",
   "validation.avatarSize": "Wähle ein Bild unter 10 MB.",
@@ -65,6 +82,20 @@ export default {
 
   "validation.ageLimitCountry":
     "Verwende einen zweibuchstabigen Ländercode wie DE.",
+  "validation.isoDate": "Verwende ein Datum wie 2024-01-31.",
+  "validation.calendarDate": "Gib ein gültiges Kalenderdatum ein.",
+  "validation.personName": "Gib den Namen einer Person ein.",
+  "validation.trailerUrl": "Gib einen YouTube-Link oder eine Video-ID ein.",
+  "validation.titleName": "Gib dem Titel einen Namen.",
+  "validation.titleSortName": "Gib dem Titel einen Sortiertitel.",
+  "validation.max120": "Verwende höchstens 120 Zeichen.",
+  "validation.episodeEndOrder": "Die Endfolge muss nach der Startfolge liegen.",
+  "validation.mergeSourceIds":
+    "Wähle mindestens einen Titel zum Zusammenführen.",
+
+  "validation.collectionName": "Gib der Sammlung einen Namen.",
+  "validation.collectionSortName": "Gib der Sammlung einen Sortiernamen.",
+  "validation.collectionItems": "Wähle mindestens einen Titel.",
   "validation.browseLanguage":
     "Verwende einen zweibuchstabigen Sprachcode wie de.",
   "validation.browseYears":
@@ -76,6 +107,15 @@ export default {
 
   "validation.browseSortForYou":
     "Sortiere nur unter deinen Empfehlungen nach bester Übereinstimmung.",
+
+  "validation.webhookUrlRequired": "Gib eine Webhook-URL ein.",
+  "validation.webhookUrlHttp": "Gib eine http- oder https-URL ein.",
+  "validation.webhookEventsRequired": "Wähle mindestens ein Ereignis aus.",
+  "validation.streamMessageRequired": "Gib eine Nachricht ein.",
+  "validation.max80": "Verwende höchstens 80 Zeichen.",
+  "validation.max500": "Verwende höchstens 500 Zeichen.",
+  "validation.max512": "Verwende höchstens 512 Zeichen.",
+  "validation.max2048": "Verwende höchstens 2048 Zeichen.",
 
   "validation.invalidValue": "Ungültiger Wert",
   "validation.invalidInput": "Ungültige Eingabe",

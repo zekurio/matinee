@@ -30,6 +30,14 @@ function candidates(
     }
     const url = image(path, SIZES[slot].full)
     if (!url) return []
+    const voteCount =
+      entry.vote_count !== undefined && entry.vote_count > 0
+        ? entry.vote_count
+        : null
+    const voteAverage =
+      entry.vote_average !== undefined && entry.vote_average > 0
+        ? Math.round(entry.vote_average * 10) / 10
+        : null
     return [
       {
         slot,
@@ -40,6 +48,8 @@ function candidates(
         language: entry.iso_639_1 ? languageTag(entry.iso_639_1) : null,
         score: entry.vote_average ?? 0,
         votes: entry.vote_count ?? 0,
+        voteAverage,
+        voteCount,
       },
     ]
   })

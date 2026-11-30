@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
@@ -28,9 +29,9 @@ const _small = 40.0;
 /// other buttons.
 const _play = TvButtons.height;
 
-/// The menus the TV player opens at the right edge: audio, subtitles, and the
-/// rest (quality, speed, and the picture) in one.
-enum TvPlayerMenu { audio, subtitles, settings }
+/// The menus the TV player opens at the right edge: chapters (when present),
+/// audio, subtitles, and the rest (quality, speed, and the picture) in one.
+enum TvPlayerMenu { chapters, audio, subtitles, settings }
 
 /// Where focus goes in the player: the play button, the seek bar, each
 /// menu's button, and the button the player offers by itself, in the
@@ -135,6 +136,9 @@ class TvPlayerOverlay extends StatefulWidget {
     this.action,
     this.episodes,
     this.preview,
+    this.hasChapters = false,
+    this.markers = const [],
+    this.chapter,
   });
 
   final TvPlayerTargets targets;
@@ -167,6 +171,15 @@ class TvPlayerOverlay extends StatefulWidget {
 
   /// The trickplay frame at a time, for the seek bar.
   final Widget Function(double seconds)? preview;
+
+  /// Whether the file has chapters, which shows the Chapters menu button.
+  final bool hasChapters;
+
+  /// Normalized chapter start positions (0..1) drawn along the seek bar.
+  final List<double> markers;
+
+  /// Current or scrubbed chapter title, shown in the focused seek bubble.
+  final String? chapter;
 
   @override
   State<TvPlayerOverlay> createState() => _TvPlayerOverlayState();
@@ -253,6 +266,8 @@ class _TvPlayerOverlayState extends State<TvPlayerOverlay> {
                       keys: widget.keys,
                       onTogglePlay: widget.onTogglePlay,
                       preview: widget.preview,
+                      markers: widget.markers,
+                      chapter: widget.chapter,
                     ),
                   ),
                   const SizedBox(height: 16),
@@ -315,7 +330,13 @@ class _TvPlayerOverlayState extends State<TvPlayerOverlay> {
                         ),
                         const SizedBox(width: 16),
                       ],
-                      for (final (menu, icon, label) in [
+                      for (final (index, (menu, icon, label)) in [
+                        if (widget.hasChapters)
+                          (
+                            TvPlayerMenu.chapters,
+                            Lucide.list,
+                            l.playerMenuChapters,
+                          ),
                         (
                           TvPlayerMenu.audio,
                           Lucide.audioLines,
@@ -331,9 +352,8 @@ class _TvPlayerOverlayState extends State<TvPlayerOverlay> {
                           Lucide.settings,
                           l.playerMenuSettings,
                         ),
-                      ]) ...[
-                        if (menu != TvPlayerMenu.audio)
-                          const SizedBox(width: 12),
+                      ].indexed) ...[
+                        if (index > 0) const SizedBox(width: 12),
                         _MenuButton(
                           icon: icon,
                           label: label,
@@ -544,12 +564,20 @@ class TvSeekBar extends StatelessWidget {
     required this.keys,
     required this.onTogglePlay,
     this.preview,
+    this.markers = const [],
+    this.chapter,
   });
 
   final FocusNode focusNode;
 
   /// The trickplay frame at a time, [tvTrickplayWidth] wide.
   final Widget Function(double seconds)? preview;
+
+  /// Normalized chapter tick positions (0..1) drawn along the track.
+  final List<double> markers;
+
+  /// Name of the chapter at [position], shown beside the time in the bubble.
+  final String? chapter;
 
   /// Where Down goes.
   final FocusNode below;
@@ -625,7 +653,12 @@ class TvSeekBar extends StatelessWidget {
                 focused: focused,
                 fraction: seekFraction(position, length),
                 loaded: seekFraction(buffered ?? 0, length),
-                bubble: focused || scrubbing ? formatClock(position) : null,
+                markers: markers,
+                bubble: focused || scrubbing
+                    ? (chapter == null
+                          ? formatClock(position)
+                          : '${formatClock(position)} · $chapter')
+                    : null,
                 frame: scrubbing ? preview?.call(position) : null,
               ),
             ),
@@ -673,6 +706,7 @@ class _Track extends StatelessWidget {
     required this.focused,
     required this.fraction,
     required this.loaded,
+    required this.markers,
     required this.bubble,
     this.frame,
   });
@@ -680,6 +714,7 @@ class _Track extends StatelessWidget {
   final bool focused;
   final double fraction;
   final double loaded;
+  final List<double> markers;
   final String? bubble;
   final Widget? frame;
 
@@ -700,6 +735,7 @@ class _Track extends StatelessWidget {
                   painter: _TrackPainter(
                     fraction: fraction,
                     loaded: loaded,
+                    markers: markers,
                     thickness: 5 + 3 * t,
                     thumb: 11 * t,
                     played: colors.accent,
@@ -738,6 +774,7 @@ class _Track extends StatelessWidget {
                         ],
                         Container(
                           height: _bubbleHeight,
+                          constraints: const BoxConstraints(maxWidth: 420),
                           padding: const EdgeInsets.symmetric(
                             horizontal: 12,
                             vertical: 4,
@@ -748,6 +785,8 @@ class _Track extends StatelessWidget {
                           ),
                           child: Text(
                             text,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                             style: TvType.title
                                 .style(color: colors.background)
                                 .copyWith(
@@ -799,6 +838,7 @@ class _TrackPainter extends CustomPainter {
   const _TrackPainter({
     required this.fraction,
     required this.loaded,
+    required this.markers,
     required this.thickness,
     required this.thumb,
     required this.played,
@@ -807,6 +847,7 @@ class _TrackPainter extends CustomPainter {
 
   final double fraction;
   final double loaded;
+  final List<double> markers;
   final double thickness;
   final double thumb;
   final Color played;
@@ -826,6 +867,19 @@ class _TrackPainter extends CustomPainter {
     line(size.width, const Color(0x40FFFFFF));
     line(size.width * loaded, const Color(0x73FFFFFF));
     line(size.width * fraction, played);
+    if (markers.isNotEmpty) {
+      final half = thickness / 2 + 2.5;
+      final tick = Paint()
+        ..color = const Color(0xCCFFFFFF)
+        ..strokeWidth = 2
+        ..strokeCap = StrokeCap.round;
+      for (final m in markers) {
+        if (m > 0 && m < 1) {
+          final x = size.width * m;
+          canvas.drawLine(Offset(x, y - half), Offset(x, y + half), tick);
+        }
+      }
+    }
     if (thumb > 0) {
       canvas.drawCircle(
         Offset(size.width * fraction, y),
@@ -839,6 +893,7 @@ class _TrackPainter extends CustomPainter {
   bool shouldRepaint(_TrackPainter old) =>
       old.fraction != fraction ||
       old.loaded != loaded ||
+      !listEquals(old.markers, markers) ||
       old.thickness != thickness ||
       old.thumb != thumb ||
       old.played != played;

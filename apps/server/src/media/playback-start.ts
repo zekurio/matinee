@@ -1,5 +1,6 @@
 import {
   type AudioTrack,
+  type HdrFormat,
   type Keyframes,
   type MediaProbe,
   type PlaybackDevice,
@@ -12,6 +13,7 @@ import {
   type PlaybackStartInput,
   type SubtitleTrack,
   type TrackPicks,
+  type TranscodeVideoCodec,
   type VideoStream,
   PLAYBACK_QUALITIES,
   audioFormatName,
@@ -27,19 +29,16 @@ import {
   originalAllowed,
   type StreamingAccess,
 } from "../access/media"
+import { pickStreamAudioCodec, streamAudioChannels } from "../transcode/audio"
+import { videoBitDepth } from "../transcode/pipeline"
+import { baseLayerRange } from "../transcode/range"
 import { playbackVideoCodec } from "./playback-codec"
+import {
+  resolveSubtitleSelectionMode,
+  selectAudioTrack,
+  selectSubtitleTrack,
+} from "./playback-tracks"
 
-function baseLanguage(tag: string | null): string | null {
-  if (!tag) return null
-  try {
-    return new Intl.Locale(tag).language
-  } catch {
-    return tag.toLowerCase()
-  }
-}
-const sameLanguage = (a: string | null, b: string | null) =>
-  baseLanguage(a) !== null && baseLanguage(a) === baseLanguage(b)
-const commentary = (track: AudioTrack) => /commentary/i.test(track.label)
 const accepts = (list: readonly string[], value: string) =>
   list.includes("*") || list.includes(value)
 
@@ -143,41 +142,14 @@ export function playbackAudio(
     "audio" | "preferences" | "picks" | "originalLanguage"
   >,
 ) {
-  const { device } = input
-  const { preferences, picks } = facts
-  const decodes = (codec: string) => decodesAudio(device, codec)
-  const primary = facts.audio.find((track) => track.primary) ?? facts.audio[0]
-  const language =
-    preferences.audioLanguage === "original"
-      ? facts.originalLanguage
-      : preferences.audioLanguage
-  const inLanguage = facts.audio.filter(
-    (track) => sameLanguage(track.language, language) && !commentary(track),
-  )
-  const wanted =
-    facts.audio.find((track) => track.index === (input.audio ?? picks.audio)) ??
-    inLanguage.find((track) => track === primary) ??
-    inLanguage.toSorted((a, b) => (b.channels ?? 0) - (a.channels ?? 0))[0] ??
-    primary
-  const standIn =
-    input.audio === undefined &&
-    wanted &&
-    !decodes(wanted.codec) &&
-    wanted.language
-      ? facts.audio
-          .filter(
-            (track) =>
-              track !== wanted &&
-              track.language === wanted.language &&
-              decodes(track.codec) &&
-              !commentary(track),
-          )
-          .toSorted((a, b) => (b.channels ?? 0) - (a.channels ?? 0))[0]
-      : undefined
-  return {
-    audio: standIn ?? wanted ?? null,
-    standIn: standIn ? (wanted ?? null) : null,
-  }
+  return selectAudioTrack({
+    tracks: facts.audio,
+    preferredLanguage: facts.preferences.audioLanguage,
+    originalLanguage: facts.originalLanguage,
+    explicitIndex: input.audio,
+    rememberedIndex: facts.picks.audio,
+    decodes: (codec) => decodesAudio(input.device, codec),
+  })
 }
 
 /** Why access, rather than the device, left no way to play. */
@@ -311,72 +283,22 @@ function playbackSubtitle(
   audio: AudioTrack | null,
   file: FilePlayback,
 ) {
-  const { device } = input
-  const { preferences, picks } = facts
-  const { drawable, encodeFailed } = file
-  const shown = facts.subtitles.filter(drawable)
-  const subtitleLanguage = preferences.subtitleLanguage ?? device.language
-  const best = (lang: string | null, forced = false) =>
-    shown
-      .filter(
-        (track) =>
-          track.forced === forced && sameLanguage(track.language, lang),
-      )
-      .toSorted(
-        (a, b) =>
-          (b.language === lang ? 4 : 0) +
-          (b.default ? 2 : 0) +
-          (b.sdh ? 0 : 1) -
-          ((a.language === lang ? 4 : 0) +
-            (a.default ? 2 : 0) +
-            (a.sdh ? 0 : 1)),
-      )[0] ?? null
-  const forced = () =>
-    best(audio?.language ?? null, true) ?? best(subtitleLanguage, true)
-  const defaults = () => {
-    switch (preferences.subtitleMode) {
-      case "off":
-        return null
-      case "forced":
-        return forced()
-      case "always":
-        return best(subtitleLanguage) ?? forced()
-      case "foreign":
-        return audio?.language &&
-          !sameLanguage(audio.language, subtitleLanguage)
-          ? (best(subtitleLanguage) ?? forced())
-          : forced()
-      case "default": {
-        const flagged = shown.filter((track) => track.default)
-        return (
-          forced() ??
-          (shown.length > 1 && flagged.length === shown.length
-            ? null
-            : (flagged[0] ?? null))
-        )
-      }
-    }
-  }
-  const remembered =
-    picks.subtitle?.trackId === null
-      ? null
-      : shown.find((track) => track.id === picks.subtitle?.trackId)
-  const picked = input.subtitlesOn
-    ? (best(subtitleLanguage) ??
-      shown.find((track) => track.default && !track.forced) ??
-      shown.find((track) => !track.forced) ??
-      shown[0] ??
-      null)
-    : input.subtitle
-      ? (facts.subtitles.find(
-          (track) => track.id === input.subtitle?.trackId,
-        ) ?? null)
-      : remembered === undefined
-        ? defaults()
-        : remembered
-  const subtitle = picked && encodeFailed && !drawable(picked) ? null : picked
-  const burn = subtitle !== null && !drawable(subtitle)
-  return { subtitle, burn }
+  return selectSubtitleTrack({
+    tracks: facts.subtitles,
+    drawable: file.drawable,
+    audioLanguage: audio?.language ?? null,
+    preferredLanguage: facts.preferences.subtitleLanguage,
+    deviceLanguage: input.device.language,
+    mode: resolveSubtitleSelectionMode(
+      facts.preferences,
+      input.subtitleSelectionMode,
+    ),
+    explicitPick: input.subtitle,
+    subtitlesOn: input.subtitlesOn,
+    rememberedPick: facts.picks.subtitle,
+    encodeFailed: file.encodeFailed,
+    burnSubtitles: input.burnSubtitles,
+  })
 }
 
 /** The method and quality that play, or null when none is left. */
@@ -430,7 +352,15 @@ function playbackMethod(
   if (method !== "direct" && !audio) return null
   if (method === "transcode" && (!encodeVideo.length || (burn && !device.hls)))
     return null
-  const hls = method === "transcode" && device.hls
+  // Serve remuxes over fMP4 HLS whenever the device speaks HLS and the file
+  // has video with a known duration. This unblocks Safari (which rejects
+  // progressive empty_moov fMP4 pipes) and shares cached remux segments across
+  // viewers and seeks.
+  const canHlsRemux =
+    facts.probe.video !== null && (facts.probe.format.durationSeconds ?? 0) > 0
+  const hls =
+    device.hls &&
+    (method === "transcode" || (method === "remux" && canHlsRemux))
   return { method, quality, reasons, encodeVideo, hls }
 }
 
@@ -453,13 +383,17 @@ export function playbackNotice(
     | "subtitleMode"
   >,
   video: VideoStream | null,
+  outputAudioChannels?: number,
 ): PlaybackNotice | null {
   const audio =
     plan.audio && plan.convertedAudio !== null
       ? {
           from: plan.audio.format,
           codec: audioFormatName(plan.convertedAudio),
-          stereo: plan.audio.channels !== 1,
+          stereo:
+            outputAudioChannels !== undefined
+              ? outputAudioChannels === 2 && plan.audio.channels !== 1
+              : plan.audio.channels !== 1,
         }
       : null
   const encode =
@@ -481,6 +415,34 @@ export function playbackNotice(
   if (plan.method === "remux" && audio)
     return { kind: "audio", video: null, audio }
   return null
+}
+
+/**
+ * Whether a live encode in `outputCodec` should preserve HDR instead of
+ * tone mapping to SDR: the source must have a 10-bit HDR10 or HLG base
+ * layer (Dolby Vision Profile 5 has none), the output codec must support
+ * 10-bit HDR (HEVC or AV1), and the device must declare a 10-bit decoder
+ * for that codec accepting that HDR format.
+ */
+export function shouldKeepHdr(
+  device: PlaybackDevice,
+  video: VideoStream | null,
+  outputCodec: TranscodeVideoCodec | null,
+): boolean {
+  if (!video || !outputCodec || outputCodec === "h264") return false
+  if (videoBitDepth(video) < 10) return false
+  const base = baseLayerRange(video)
+  if (base === null || base === "SDR") return false
+  const format: HdrFormat = base === "HLG" ? "hlg" : "hdr10"
+  return device.video.some(
+    (decoder) =>
+      (decoder.codec === "*" || decoder.codec === outputCodec) &&
+      (decoder.maxBitDepth === null || decoder.maxBitDepth >= 10) &&
+      (decoder.profiles === null ||
+        outputCodec !== "hevc" ||
+        decoder.profiles.includes("Main 10")) &&
+      (decoder.hdr === null || decoder.hdr.includes(format)),
+  )
 }
 
 /** The source and tracks the player loads. */
@@ -508,39 +470,46 @@ function playbackAnswer(
   if (subtitle && subtitleMode === "client" && !external(subtitle)) return null
   if (!subtitle) subtitleMode = null
   const position = input.position ?? facts.resume
+  const maxAudioChannels = device.maxAudioChannels ?? 2
+  const needsAudioConvert =
+    method !== "direct" &&
+    audio !== null &&
+    !device.streamAudio.some((codec) => codec === audio.codec)
+  const convertedAudio = needsAudioConvert
+    ? pickStreamAudioCodec(
+        audio.channels,
+        device.streamAudio,
+        facts.audioCodecs,
+        maxAudioChannels,
+      )
+    : null
+  if (needsAudioConvert && convertedAudio === null) return null
+  const outputAudioChannels =
+    needsAudioConvert && audio
+      ? streamAudioChannels(audio.channels, maxAudioChannels)
+      : undefined
+  const convertedVideo =
+    method === "transcode"
+      ? playbackVideoCodec(encodeVideo, facts.videoCodecs)
+      : null
+  const keepHdr =
+    method === "transcode" &&
+    shouldKeepHdr(device, facts.probe.video, convertedVideo)
   const options = {
     audio: audio?.index ?? 0,
     start: position,
     quality,
     audioCodecs: device.streamAudio,
+    audioChannels: maxAudioChannels,
     videoCodecs: encodeVideo,
     session: input.sessionId,
+    keepHdr,
   }
-  const convertedAudio =
-    method !== "direct" &&
-    audio &&
-    !device.streamAudio.some((codec) => codec === audio.codec)
-      ? (device.streamAudio.find(
-          (codec) =>
-            (codec === "opus" || codec === "aac") &&
-            facts.audioCodecs.includes(codec),
-        ) ?? "aac")
-      : null
-  if (
-    convertedAudio !== null &&
-    (!device.streamAudio.some((codec) => codec === convertedAudio) ||
-      !facts.audioCodecs.includes(convertedAudio))
-  )
-    return null
-  const convertedVideo =
-    method === "transcode"
-      ? playbackVideoCodec(encodeVideo, facts.videoCodecs)
-      : null
   return {
     method,
     url:
       method === "direct"
-        ? mediaStreamPath(input.itemId)
+        ? mediaStreamPath(input.itemId, input.sessionId)
         : hls
           ? mediaHlsPath(input.itemId, {
               ...options,
@@ -583,11 +552,13 @@ function playbackAnswer(
         subtitleMode,
       },
       facts.probe.video,
+      outputAudioChannels,
     ),
     previous: null,
     next: null,
     upNextAt: null,
     segments: [],
+    chapters: facts.probe.chapters ?? [],
   }
 }
 
@@ -614,6 +585,7 @@ export function snapPlayback(
       start: position,
       quality: plan.quality,
       audioCodecs: input.device.streamAudio,
+      audioChannels: input.device.maxAudioChannels,
       videoCodecs: input.device.encodeVideo,
       session: input.sessionId,
     }),
