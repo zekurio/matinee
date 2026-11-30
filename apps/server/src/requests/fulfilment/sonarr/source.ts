@@ -1,7 +1,7 @@
 import { t } from "@matinee/contracts/schema"
 import { ORPCError } from "@orpc/server"
 
-import { call, list, remember } from "../arr/client"
+import { call, list, remember, search, searching } from "../arr/client"
 import {
   destination,
   field,
@@ -338,6 +338,9 @@ export const adapter = {
       // exist, as Seerr does, when the connection searches on approval.
       addOptions: { searchForMissingEpisodes: behaviour.search },
     }
+    if (!existing && behaviour.search)
+      for (const seasonNumber of order.scope?.seasons ?? [])
+        searching(connection, `series:${externalId}:${seasonNumber}`)
     const saved = title.parse(
       await call(
         connection,
@@ -365,7 +368,7 @@ export const adapter = {
       for (const seasonNumber of behaviour.search
         ? (order.scope?.seasons ?? [])
         : []) {
-        await call(connection, "command", object, "POST", {
+        await search(connection, `series:${externalId}:${seasonNumber}`, {
           name: "SeasonSearch",
           seriesId: saved.id,
           seasonNumber,

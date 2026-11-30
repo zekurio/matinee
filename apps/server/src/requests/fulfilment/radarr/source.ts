@@ -1,7 +1,7 @@
 import { t } from "@matinee/contracts/schema"
 import { ORPCError } from "@orpc/server"
 
-import { call, list, remember } from "../arr/client"
+import { call, list, remember, search, searching } from "../arr/client"
 import {
   destination,
   field,
@@ -32,7 +32,6 @@ const options = t.object({
 /** What a film is sent with: the options themselves, Radarr has no anime fields. */
 const sending = options
 
-const object = t.record(t.string(), t.unknown())
 const title = t.object({
   id: t.number(),
   tmdbId: t.number(),
@@ -222,6 +221,8 @@ export const adapter = {
         tags: [...tags],
       })
     }
+    const searchKey = `movie:${externalId}`
+    if (!existing && behaviour.search) searching(connection, searchKey)
     const payload = {
       ...lookup,
       monitored: true,
@@ -238,8 +239,19 @@ export const adapter = {
         payload,
       ),
     )
-    if (existing && behaviour.search)
-      await call(connection, "command", object, "POST", {
+    // A film Radarr already has, is fetching, or can't grab yet gains
+    // nothing from a search. An unreadable queue counts as fetching.
+    if (
+      existing &&
+      behaviour.search &&
+      !saved.hasFile &&
+      saved.isAvailable &&
+      !(await queueRecords(connection).then(
+        (records) => records.some((value) => value.movieId === saved.id),
+        () => true,
+      ))
+    )
+      await search(connection, searchKey, {
         name: "MoviesSearch",
         movieIds: [saved.id],
       })
