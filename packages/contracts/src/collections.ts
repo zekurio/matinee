@@ -1,6 +1,7 @@
 import { oc } from "@orpc/contract"
 
 import { Artwork } from "./artwork"
+import { CatalogTitleSummary } from "./catalog"
 import { del, get, patch, post, put } from "./contract-routes"
 import { t } from "./schema"
 import { TitleSummary } from "./titles"
@@ -40,9 +41,28 @@ export const CollectionItem = t.object({
 })
 export type CollectionItem = t.infer<typeof CollectionItem>
 
-/** A collection with all visible member titles in custom order. */
+/**
+ * One slot in a collection's display order: either a library title in the
+ * collection (`item`) or a missing part of the TMDB film series (`missing`).
+ */
+export const CollectionEntry = t.object({
+  item: CollectionItem.nullable(),
+  missing: CatalogTitleSummary.nullable(),
+})
+export type CollectionEntry = t.infer<typeof CollectionEntry>
+
+/** A collection with all visible member titles and any missing series entries in display order. */
 export const Collection = CollectionSummary.extend({
   items: t.array(CollectionItem),
+  /**
+   * Unified display order combining `items` and any missing parts of a TMDB
+   * film series (each with the viewer's request availability). Matches `items`
+   * for manual collections, complete collections, or viewers without catalog
+   * access.
+   */
+  entries: t.array(CollectionEntry),
+  /** True when missing series entries came from an expired provider cache entry. */
+  stale: t.boolean(),
 })
 export type Collection = t.infer<typeof Collection>
 

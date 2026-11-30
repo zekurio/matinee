@@ -1,23 +1,23 @@
 import type {
   MetadataKeySource,
   MetadataProviderId,
-  MetadataProviderTestResult,
   MetadataSettings,
   MetadataSettingsUpdate,
 } from "@matinee/contracts"
 import { cn } from "@matinee/ui/lib/utils"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/solid-query"
-import { Check, PlugZap, Trash2, Undo2 } from "lucide"
-import { createSignal, Match, Show, Switch } from "solid-js"
+import { PlugZap, Trash2, Undo2 } from "lucide"
+import { Match, Show, Switch } from "solid-js"
 
 import { tr, translateKnown } from "@/i18n"
 import { Badge } from "@/kit/badge"
 import { Button } from "@/kit/button"
+import { FeedbackButton } from "@/kit/feedback-button"
 import { Icon } from "@/kit/icon"
 import { Input } from "@/kit/input"
 import { Skeleton } from "@/kit/skeleton"
-import { Spinner } from "@/kit/spinner"
 import { client, errorMessage, orpc } from "@/lib/rpc"
+import { useActionFeedback } from "@/lib/use-action-feedback"
 
 import { createDraftForm } from "./settings-draft"
 import {
@@ -165,59 +165,14 @@ function SecretKeyRow(props: {
   )
 }
 
-function TestFeedback(props: { result: MetadataProviderTestResult | null }) {
-  return (
-    <Show when={props.result}>
-      {(result) => (
-        <p
-          role="status"
-          class={cn(
-            "text-13px flex items-center gap-1.5",
-            result().ok
-              ? "text-emerald-600 dark:text-emerald-400"
-              : "text-destructive",
-          )}
-        >
-          <Show when={result().ok}>
-            <Icon icon={Check} class="size-3.5 shrink-0" />
-          </Show>
-          <span>{translateKnown(result().message)}</span>
-        </p>
-      )}
-    </Show>
-  )
-}
-
 function MetadataForm(props: { saved: MetadataSettings }) {
   const queryClient = useQueryClient()
-  const [tmdbTest, setTmdbTest] =
-    createSignal<MetadataProviderTestResult | null>(null)
-  const [tvdbTest, setTvdbTest] =
-    createSignal<MetadataProviderTestResult | null>(null)
+  const tmdbTest = useActionFeedback({ successDuration: 2000 })
+  const tvdbTest = useActionFeedback({ successDuration: 2000 })
 
   const save = useMutation(() => ({
     mutationFn: (input: MetadataSettingsUpdate) =>
       client.metadata.updateSettings(input),
-  }))
-
-  const testProvider = useMutation(() => ({
-    mutationFn: (input: {
-      provider: MetadataProviderId
-      apiKey?: string
-      pin?: string | null
-    }) => client.metadata.testProvider(input),
-    onSuccess: (result, variables) => {
-      if (variables.provider === "tmdb") setTmdbTest(result)
-      else setTvdbTest(result)
-    },
-    onError: (error: Error, variables) => {
-      const failure: MetadataProviderTestResult = {
-        ok: false,
-        message: errorMessage(error),
-      }
-      if (variables.provider === "tmdb") setTmdbTest(failure)
-      else setTvdbTest(failure)
-    },
   }))
 
   const form = createDraftForm<Draft>({
@@ -234,8 +189,8 @@ function MetadataForm(props: { saved: MetadataSettings }) {
       const next = await save.mutate(input)
       queryClient.setQueryData(orpc.metadata.settings.queryKey(), next)
       form.reset()
-      setTmdbTest(null)
-      setTvdbTest(null)
+      tmdbTest.reset()
+      tvdbTest.reset()
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: orpc.metadata.key() }),
         queryClient.invalidateQueries({ queryKey: orpc.discover.key() }),
@@ -246,29 +201,32 @@ function MetadataForm(props: { saved: MetadataSettings }) {
     },
   })
 
-  const testingTmdb = () =>
-    testProvider.isPending && testProvider.variables?.provider === "tmdb"
-  const testingTvdb = () =>
-    testProvider.isPending && testProvider.variables?.provider === "tvdb"
-
   const runTest = (provider: MetadataProviderId) => {
     const values = form.values()
     if (provider === "tmdb") {
-      setTmdbTest(null)
       const candidate = values.tmdbApiKey.trim()
-      testProvider.mutate({
-        provider: "tmdb",
-        apiKey: candidate || undefined,
+      void tmdbTest.run(async () => {
+        const result = await client.metadata.testProvider({
+          provider: "tmdb",
+          apiKey: candidate || undefined,
+        })
+        if (!result.ok) throw new Error(translateKnown(result.message))
       })
       return
     }
-    setTvdbTest(null)
     const candidateKey = values.tvdbApiKey.trim()
     const candidatePin = values.tvdbPin.trim()
-    testProvider.mutate({
-      provider: "tvdb",
-      apiKey: candidateKey || undefined,
-      pin: candidatePin ? candidatePin : values.clearTvdbPin ? null : undefined,
+    void tvdbTest.run(async () => {
+      const result = await client.metadata.testProvider({
+        provider: "tvdb",
+        apiKey: candidateKey || undefined,
+        pin: candidatePin
+          ? candidatePin
+          : values.clearTvdbPin
+            ? null
+            : undefined,
+      })
+      if (!result.ok) throw new Error(translateKnown(result.message))
     })
   }
 
@@ -282,18 +240,19 @@ function MetadataForm(props: { saved: MetadataSettings }) {
             <Badge variant={sourceBadgeVariant(props.saved.tmdbSource)}>
               {sourceBadgeLabel(props.saved.tmdbSource)}
             </Badge>
-            <Button
+            <FeedbackButton
               type="button"
               variant="outline"
               size="sm"
-              disabled={testingTmdb()}
+              state={tmdbTest.feedback().state}
+              pendingLabel={tr("metadata.settings.testing")}
+              successLabel={tr("metadata.settings.connected")}
+              errorLabel={tr("metadata.settings.testFailed")}
               onClick={() => runTest("tmdb")}
             >
-              <Show when={testingTmdb()} fallback={<Icon icon={PlugZap} />}>
-                <Spinner class="size-3.5" />
-              </Show>
+              <Icon icon={PlugZap} />
               {tr("metadata.settings.test")}
-            </Button>
+            </FeedbackButton>
           </div>
         }
       >
@@ -310,15 +269,14 @@ function MetadataForm(props: { saved: MetadataSettings }) {
             onValueChange={(next) => {
               form.set("tmdbApiKey", next)
               if (next) form.set("clearTmdb", false)
-              setTmdbTest(null)
+              tmdbTest.reset()
             }}
             onToggleClear={() => {
               form.set("clearTmdb", !form.values().clearTmdb)
-              setTmdbTest(null)
+              tmdbTest.reset()
             }}
           />
         </SettingRows>
-        <TestFeedback result={tmdbTest()} />
       </SettingsSubsection>
 
       <SettingsSubsection
@@ -329,18 +287,19 @@ function MetadataForm(props: { saved: MetadataSettings }) {
             <Badge variant={sourceBadgeVariant(props.saved.tvdbSource)}>
               {sourceBadgeLabel(props.saved.tvdbSource)}
             </Badge>
-            <Button
+            <FeedbackButton
               type="button"
               variant="outline"
               size="sm"
-              disabled={testingTvdb()}
+              state={tvdbTest.feedback().state}
+              pendingLabel={tr("metadata.settings.testing")}
+              successLabel={tr("metadata.settings.connected")}
+              errorLabel={tr("metadata.settings.testFailed")}
               onClick={() => runTest("tvdb")}
             >
-              <Show when={testingTvdb()} fallback={<Icon icon={PlugZap} />}>
-                <Spinner class="size-3.5" />
-              </Show>
+              <Icon icon={PlugZap} />
               {tr("metadata.settings.test")}
-            </Button>
+            </FeedbackButton>
           </div>
         }
       >
@@ -357,11 +316,11 @@ function MetadataForm(props: { saved: MetadataSettings }) {
             onValueChange={(next) => {
               form.set("tvdbApiKey", next)
               if (next) form.set("clearTvdb", false)
-              setTvdbTest(null)
+              tvdbTest.reset()
             }}
             onToggleClear={() => {
               form.set("clearTvdb", !form.values().clearTvdb)
-              setTvdbTest(null)
+              tvdbTest.reset()
             }}
           />
           <SecretKeyRow
@@ -375,23 +334,22 @@ function MetadataForm(props: { saved: MetadataSettings }) {
             onValueChange={(next) => {
               form.set("tvdbPin", next)
               if (next) form.set("clearTvdbPin", false)
-              setTvdbTest(null)
+              tvdbTest.reset()
             }}
             onToggleClear={() => {
               form.set("clearTvdbPin", !form.values().clearTvdbPin)
-              setTvdbTest(null)
+              tvdbTest.reset()
             }}
           />
         </SettingRows>
-        <TestFeedback result={tvdbTest()} />
       </SettingsSubsection>
 
       <SettingsSaveBar
         dirty={form.dirty()}
         onReset={() => {
           form.reset()
-          setTmdbTest(null)
-          setTvdbTest(null)
+          tmdbTest.reset()
+          tvdbTest.reset()
         }}
         onSave={() => form.submit()}
       />

@@ -80,11 +80,13 @@ export async function related(
 
 export const Collection = t.object({
   name: t.string(),
+  overview: t.string().nullable().optional(),
   parts: t.array(FeedItem),
 })
 
 const CollectionPayload = t.object({
   name: t.string(),
+  overview: t.string().nullable().optional(),
   parts: t.array(Result).optional(),
 })
 
@@ -101,6 +103,7 @@ export async function collection(
   )
   return {
     name: data.name,
+    overview: data.overview?.trim() || null,
     parts: feedItems(data.parts ?? []).toSorted(
       (a, b) =>
         Number(!a.releaseDate) - Number(!b.releaseDate) ||

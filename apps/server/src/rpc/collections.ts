@@ -1,22 +1,160 @@
-import type { Artwork, Collection, CollectionSummary } from "@matinee/contracts"
+import type {
+  Artwork,
+  CatalogTitleSummary,
+  Collection,
+  CollectionEntry,
+  CollectionItem,
+  CollectionSummary,
+} from "@matinee/contracts"
+import type { t } from "@matinee/contracts/schema"
 import {
   collection,
   collectionItem,
   type CollectionRow,
   title,
+  type TitleRow,
 } from "@matinee/db"
 import { and, asc, eq, inArray, sql } from "drizzle-orm"
 
 import { can, type Viewer } from "../access/viewer"
 import { visibleTitles } from "../access/visible"
+import { collectionProvider } from "../catalog/cache"
+import { catalogCards } from "../catalog/cards"
 import { db } from "../db"
+import { log } from "../log"
 import { placeholders, toArtwork } from "../media/artwork"
 import { toSummaries } from "../media/items"
 import { sortName } from "../media/title"
 import { cleanNullableText } from "../metadata/edit"
+import { hasTmdbApiKey } from "../metadata/settings"
+import { destinations, lookupLanguage } from "../requests/destinations"
 import { authed, notFound } from "./base"
 
 const COLLECTION_GONE = "Collection not found."
+
+type SeriesEntries = {
+  /** TMDB part ids in release order, interleaved with missing catalog cards. */
+  partOrder: string[] | null
+  missingByTmdbId: Map<string, t.infer<typeof CatalogTitleSummary>>
+  overview: string | null
+  stale: boolean
+}
+
+/**
+ * Resolves the TMDB film series parts in release order and computes request
+ * availability for parts not yet in any library visible to `viewer`. Fails
+ * open when TMDB is unconfigured, unreachable, or the viewer lacks catalog
+ * access.
+ */
+async function loadSeriesEntries(
+  viewer: Viewer,
+  tmdbCollectionId: number | null,
+  memberRows: { title: TitleRow }[],
+): Promise<SeriesEntries> {
+  const empty: SeriesEntries = {
+    partOrder: null,
+    missingByTmdbId: new Map(),
+    overview: null,
+    stale: false,
+  }
+  if (!tmdbCollectionId || !can(viewer, "catalog.read")) return empty
+  if (!(await hasTmdbApiKey())) return empty
+
+  try {
+    const movieDestinations = await destinations(viewer, "movie")
+    const language = lookupLanguage(movieDestinations)
+    const series = await collectionProvider(language, String(tmdbCollectionId))
+    const ownedTmdbIds = new Set<string>()
+    for (const entry of memberRows) {
+      const tmdbId =
+        entry.title.provider === "tmdb"
+          ? entry.title.providerId
+          : entry.title.externalIds.tmdb
+      if (tmdbId) ownedTmdbIds.add(tmdbId)
+    }
+    const candidates = series.value.parts.filter(
+      (part) => !ownedTmdbIds.has(part.id),
+    )
+    const missingByTmdbId = new Map<
+      string,
+      t.infer<typeof CatalogTitleSummary>
+    >()
+    if (candidates.length > 0) {
+      const cards = await catalogCards(viewer, "movie", candidates)
+      for (const { row, card } of cards) {
+        if (card.availability.state === "here") continue
+        missingByTmdbId.set(row.id, {
+          ref: card.ref,
+          name: card.name,
+          year: card.year,
+          poster: card.poster,
+          availability: card.availability,
+        })
+      }
+    }
+    return {
+      partOrder: series.value.parts.map((part) => part.id),
+      missingByTmdbId,
+      overview: series.value.overview ?? null,
+      stale: series.stale,
+    }
+  } catch (cause) {
+    log.warn(`Couldn't load TMDB collection ${tmdbCollectionId}`, cause)
+    return empty
+  }
+}
+
+/**
+ * Interleaves owned collection items and missing TMDB parts in series release
+ * order when there are missing entries. Falls back to the collection's stored
+ * item order for manual or already-complete collections.
+ */
+function buildCollectionEntries(
+  items: CollectionItem[],
+  memberRows: { title: TitleRow }[],
+  series: SeriesEntries,
+): CollectionEntry[] {
+  if (!series.partOrder || series.missingByTmdbId.size === 0) {
+    return items.map((item) => ({ item, missing: null }))
+  }
+
+  const ownedByTmdbId = new Map<string, CollectionItem>()
+  for (const [index, entry] of memberRows.entries()) {
+    const item = items[index]
+    if (!item) continue
+    const tmdbId =
+      entry.title.provider === "tmdb"
+        ? entry.title.providerId
+        : entry.title.externalIds.tmdb
+    if (tmdbId && !ownedByTmdbId.has(tmdbId)) {
+      ownedByTmdbId.set(tmdbId, item)
+    }
+  }
+
+  const placedTitleIds = new Set<string>()
+  const entries: CollectionEntry[] = []
+
+  for (const tmdbId of series.partOrder) {
+    const owned = ownedByTmdbId.get(tmdbId)
+    if (owned) {
+      placedTitleIds.add(owned.title.id)
+      entries.push({ item: owned, missing: null })
+      continue
+    }
+    const missing = series.missingByTmdbId.get(tmdbId)
+    if (missing) {
+      entries.push({ item: null, missing })
+    }
+  }
+
+  for (const item of items) {
+    if (!placedTitleIds.has(item.title.id)) {
+      entries.push({ item, missing: null })
+    }
+  }
+
+  return entries
+}
 
 async function loadCollection(viewer: Viewer, id: string): Promise<Collection> {
   const [row] = await db
@@ -47,12 +185,13 @@ async function loadCollection(viewer: Viewer, id: string): Promise<Collection> {
     .filter((posterId): posterId is string => posterId !== null)
     .slice(0, 4)
 
-  const [summaries, art] = await Promise.all([
+  const [summaries, art, series] = await Promise.all([
     toSummaries(
       memberRows.map((entry) => entry.title),
       viewer.id,
     ),
     placeholders([row.posterId, row.backdropId, ...previewIds]),
+    loadSeriesEntries(viewer, row.tmdbCollectionId, memberRows),
   ])
 
   const previewPosters = previewIds.flatMap((posterId) => {
@@ -60,11 +199,17 @@ async function loadCollection(viewer: Viewer, id: string): Promise<Collection> {
     return resolved ? [resolved] : []
   })
 
+  const items: CollectionItem[] = memberRows.map((entry, index) => ({
+    title: summaries[index]!,
+    position: entry.position,
+    addedAt: entry.addedAt,
+  }))
+
   return {
     id: row.id,
     name: row.name,
     sortName: row.sortName,
-    overview: row.overview,
+    overview: row.overview ?? series.overview,
     poster: toArtwork(row.posterId, art),
     backdrop: toArtwork(row.backdropId, art),
     tmdbCollectionId: row.tmdbCollectionId,
@@ -74,11 +219,9 @@ async function loadCollection(viewer: Viewer, id: string): Promise<Collection> {
     hasTitle: false,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
-    items: memberRows.map((entry, index) => ({
-      title: summaries[index]!,
-      position: entry.position,
-      addedAt: entry.addedAt,
-    })),
+    items,
+    entries: buildCollectionEntries(items, memberRows, series),
+    stale: series.stale,
   }
 }
 

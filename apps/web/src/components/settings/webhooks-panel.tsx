@@ -42,6 +42,7 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from "@/kit/empty"
+import { FeedbackButton } from "@/kit/feedback-button"
 import { Icon } from "@/kit/icon"
 import { Input } from "@/kit/input"
 import {
@@ -56,6 +57,7 @@ import { Switch } from "@/kit/switch"
 import { toast } from "@/kit/toast"
 import { createForm } from "@/lib/form"
 import { client, errorMessage, orpc } from "@/lib/rpc"
+import { useActionFeedback } from "@/lib/use-action-feedback"
 
 import {
   RowIcon,
@@ -100,13 +102,42 @@ function draftFromTarget(target: WebhookTarget): WebhookDraft {
   }
 }
 
+function WebhookTestButton(props: { targetId: string }) {
+  const action = useActionFeedback({
+    successDuration: 2000,
+    failed: tr("webhooks.testFailed"),
+  })
+
+  return (
+    <FeedbackButton
+      type="button"
+      variant="outline"
+      size="sm"
+      state={action.feedback().state}
+      pendingLabel={tr("webhooks.testing")}
+      successLabel={tr("webhooks.testSent")}
+      errorLabel={tr("webhooks.testFailedShort")}
+      onClick={() =>
+        void action.run(async () => {
+          const result = await client.admin.webhooks.test({
+            id: props.targetId,
+          })
+          if (!result.ok) throw new Error(result.message)
+        })
+      }
+    >
+      <Icon icon={Send} />
+      {tr("webhooks.test")}
+    </FeedbackButton>
+  )
+}
+
 /** Outbound webhook management under Settings → Webhooks. */
 export function WebhooksPanel() {
   const queryClient = useQueryClient()
   const list = useQuery(() => orpc.admin.webhooks.list.queryOptions())
   const [editing, setEditing] = createSignal<WebhookTarget | "new" | null>(null)
   const [removing, setRemoving] = createSignal<WebhookTarget | null>(null)
-  const [testingId, setTestingId] = createSignal<string | null>(null)
 
   const invalidate = () =>
     queryClient.invalidateQueries({
@@ -142,28 +173,6 @@ export function WebhooksPanel() {
         description: errorMessage(cause),
       }),
   }))
-
-  const sendTest = async (target: WebhookTarget) => {
-    setTestingId(target.id)
-    try {
-      const result = await client.admin.webhooks.test({ id: target.id })
-      if (result.ok) {
-        toast.success(tr("webhooks.testSuccess"), {
-          description: result.message,
-        })
-      } else {
-        toast.error(tr("webhooks.testFailed"), {
-          description: result.message,
-        })
-      }
-    } catch (cause) {
-      toast.error(tr("webhooks.testFailed"), {
-        description: errorMessage(cause),
-      })
-    } finally {
-      setTestingId(null)
-    }
-  }
 
   return (
     <SettingsSections>
@@ -224,95 +233,81 @@ export function WebhooksPanel() {
             >
               <SettingRows>
                 <For each={targets()} keyed={(target) => target.id}>
-                  {(target) => {
-                    const testing = () => testingId() === target().id
-                    return (
-                      <div class="flex flex-col gap-3 px-4 py-3">
-                        <div class="flex flex-wrap items-start justify-between gap-3">
-                          <div class="flex min-w-0 flex-1 items-start gap-3">
-                            <RowIcon>
-                              <Icon icon={Webhook} />
-                            </RowIcon>
-                            <div class="min-w-0 flex-1">
-                              <div class="flex flex-wrap items-center gap-2">
-                                <p class="truncate text-sm font-medium">
-                                  {target().name}
-                                </p>
-                                <Badge variant="secondary">
-                                  {tr(`webhooks.format.${target().format}`)}
-                                </Badge>
-                                <Show when={target().hasSecret}>
-                                  <Badge variant="outline">
-                                    {tr("webhooks.signed")}
-                                  </Badge>
-                                </Show>
-                                <Show when={!target().enabled}>
-                                  <Badge variant="outline">
-                                    {tr("webhooks.disabled")}
-                                  </Badge>
-                                </Show>
-                              </div>
-                              <p class="text-muted-foreground text-13px mt-0.5 truncate font-mono">
-                                {target().url}
+                  {(target) => (
+                    <div class="flex flex-col gap-3 px-4 py-3">
+                      <div class="flex flex-wrap items-start justify-between gap-3">
+                        <div class="flex min-w-0 flex-1 items-start gap-3">
+                          <RowIcon>
+                            <Icon icon={Webhook} />
+                          </RowIcon>
+                          <div class="min-w-0 flex-1">
+                            <div class="flex flex-wrap items-center gap-2">
+                              <p class="truncate text-sm font-medium">
+                                {target().name}
                               </p>
-                              <div class="mt-2 flex flex-wrap gap-1.5">
-                                <For each={target().events}>
-                                  {(event) => (
-                                    <Badge variant="ghost" class="border">
-                                      {tr(`webhooks.event.${event}`)}
-                                    </Badge>
-                                  )}
-                                </For>
-                              </div>
+                              <Badge variant="secondary">
+                                {tr(`webhooks.format.${target().format}`)}
+                              </Badge>
+                              <Show when={target().hasSecret}>
+                                <Badge variant="outline">
+                                  {tr("webhooks.signed")}
+                                </Badge>
+                              </Show>
+                              <Show when={!target().enabled}>
+                                <Badge variant="outline">
+                                  {tr("webhooks.disabled")}
+                                </Badge>
+                              </Show>
+                            </div>
+                            <p class="text-muted-foreground text-13px mt-0.5 truncate font-mono">
+                              {target().url}
+                            </p>
+                            <div class="mt-2 flex flex-wrap gap-1.5">
+                              <For each={target().events}>
+                                {(event) => (
+                                  <Badge variant="ghost" class="border">
+                                    {tr(`webhooks.event.${event}`)}
+                                  </Badge>
+                                )}
+                              </For>
                             </div>
                           </div>
-                          <div class="flex shrink-0 items-center gap-2">
-                            <Switch
-                              aria-label={tr("webhooks.enabledLabel", {
-                                name: target().name,
-                              })}
-                              checked={target().enabled}
-                              disabled={toggle.isPending}
-                              onCheckedChange={() => toggle.mutate(target())}
-                            />
-                            <Button
-                              type="button"
-                              variant="outline"
-                              size="sm"
-                              disabled={testing()}
-                              onClick={() => void sendTest(target())}
-                            >
-                              <Icon icon={Send} />
-                              {testing()
-                                ? tr("webhooks.testing")
-                                : tr("webhooks.test")}
-                            </Button>
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="icon-sm"
-                              aria-label={tr("webhooks.edit")}
-                              title={tr("webhooks.edit")}
-                              onClick={() => setEditing(target())}
-                            >
-                              <Icon icon={Pencil} />
-                            </Button>
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="icon-sm"
-                              aria-label={tr("webhooks.delete")}
-                              title={tr("webhooks.delete")}
-                              class="text-destructive hover:text-destructive"
-                              onClick={() => setRemoving(target())}
-                            >
-                              <Icon icon={Trash2} />
-                            </Button>
-                          </div>
+                        </div>
+                        <div class="flex shrink-0 items-center gap-2">
+                          <Switch
+                            aria-label={tr("webhooks.enabledLabel", {
+                              name: target().name,
+                            })}
+                            checked={target().enabled}
+                            disabled={toggle.isPending}
+                            onCheckedChange={() => toggle.mutate(target())}
+                          />
+                          <WebhookTestButton targetId={target().id} />
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon-sm"
+                            aria-label={tr("webhooks.edit")}
+                            title={tr("webhooks.edit")}
+                            onClick={() => setEditing(target())}
+                          >
+                            <Icon icon={Pencil} />
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon-sm"
+                            aria-label={tr("webhooks.delete")}
+                            title={tr("webhooks.delete")}
+                            class="text-destructive hover:text-destructive"
+                            onClick={() => setRemoving(target())}
+                          >
+                            <Icon icon={Trash2} />
+                          </Button>
                         </div>
                       </div>
-                    )
-                  }}
+                    </div>
+                  )}
                 </For>
               </SettingRows>
             </Show>

@@ -6,6 +6,7 @@ import type {
   CatalogRef,
   CatalogTitleDetail,
   CatalogTitleSummary,
+  Collection,
   DiscoverRow,
   RelatedRail,
   RelatedTitle,
@@ -177,6 +178,20 @@ export function applyAvailability(
   queryClient.setQueriesData<{ items: RelatedEntry[]; stale: boolean }>(
     { queryKey: orpc.catalog.relatedTitles.key() },
     (old) => old && withAvailability(old, ref, availability),
+  )
+  queryClient.setQueriesData<Collection>(
+    { queryKey: orpc.collections.get.key() },
+    (old) =>
+      old
+        ? {
+            ...old,
+            entries: old.entries.map((entry) =>
+              entry.missing && sameRef(entry.missing.ref, ref)
+                ? { ...entry, missing: { ...entry.missing, availability } }
+                : entry,
+            ),
+          }
+        : old,
   )
   queryClient.setQueriesData<InfiniteData<t.infer<typeof CatalogBrowsePage>>>(
     { queryKey: orpc.discover.browse.key({ type: "infinite" }) },

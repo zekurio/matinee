@@ -12,6 +12,9 @@ export default {
   "metadata.settings.source.env": "Aus Umgebung",
   "metadata.settings.source.none": "Nicht eingerichtet",
   "metadata.settings.test": "Testen",
+  "metadata.settings.testing": "Teste…",
+  "metadata.settings.connected": "Verbunden",
+  "metadata.settings.testFailed": "Fehlgeschlagen",
   "metadata.settings.key.saved": "Gespeichert – zum Ersetzen eingeben",
   "metadata.settings.key.fromEnv":
     "Über {env} gesetzt – zum Überschreiben eingeben",

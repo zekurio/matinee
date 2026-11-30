@@ -6,10 +6,34 @@ export default defineMessages("collections", {
   "collections.empty": "No collections yet.",
   "collections.emptyHint":
     "Group movies and shows into box sets or curated series.",
-  "collections.autoBadge": "Auto",
   "collections.count": plural({
     one: "{count} title",
     other: "{count} titles",
+  }),
+  "collections.progress": "{have} of {total} in library",
+  "collections.watched": "{watched} of {total} watched",
+  "collections.allWatched": "All watched",
+  "collections.askMissing": plural({
+    one: "Request missing",
+    other: "Request {count} missing",
+  }),
+  "collections.addMissing": plural({
+    one: "Add missing",
+    other: "Add {count} missing",
+  }),
+  "collections.requestingMissing": "Requesting…",
+  "collections.addingMissing": "Adding…",
+  "collections.askedMissing": plural({
+    one: "Requested 1 title",
+    other: "Requested {count} titles",
+  }),
+  "collections.addedMissing": plural({
+    one: "Added 1 title",
+    other: "Added {count} titles",
+  }),
+  "collections.partialMissing": plural({
+    one: "Requested 1 title before stopping",
+    other: "Requested {count} titles before stopping",
   }),
   "collections.loadFailed": "Couldn't load collections.",
   "collections.notFound": "Collection not found.",

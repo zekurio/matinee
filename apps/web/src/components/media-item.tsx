@@ -503,17 +503,23 @@ export function PosterArt(
     name: string
     toneKey: string
     poster: ImageSource | null
+    /** Dimmed inside a dashed frame so an item not in the library stands apart from local titles. */
+    absent?: boolean
   }>,
 ) {
   return (
     <span
       class={cn(
-        "group-hover/card:border-foreground/25 relative isolate grid aspect-[2/3] place-items-center overflow-hidden rounded-md border p-3 text-center shadow-[inset_0_1px_0_rgb(255_255_255/0.04)] transition-[border-color] motion-reduce:transition-none",
+        "relative isolate grid aspect-[2/3] place-items-center overflow-hidden rounded-md border p-3 text-center shadow-[inset_0_1px_0_rgb(255_255_255/0.04)] transition-[border-color] motion-reduce:transition-none",
+        props.absent
+          ? "border-dashed border-foreground/45 group-hover/card:border-foreground/65"
+          : "group-hover/card:border-foreground/25",
         tone(props.toneKey),
       )}
     >
       <Picture
         sources={present(props.poster)}
+        class={props.absent ? "opacity-35 grayscale-[35%]" : undefined}
         fallback={
           <span
             aria-hidden="true"

@@ -7,10 +7,34 @@ export default {
   "collections.empty": "Noch keine Sammlungen.",
   "collections.emptyHint":
     "Fasse Filme und Serien in Box-Sets oder eigenen Reihen zusammen.",
-  "collections.autoBadge": "Auto",
   "collections.count": plural({
     one: "{count} Titel",
     other: "{count} Titel",
+  }),
+  "collections.progress": "{have} von {total} in Mediathek",
+  "collections.watched": "{watched} von {total} gesehen",
+  "collections.allWatched": "Alle gesehen",
+  "collections.askMissing": plural({
+    one: "Fehlenden anfragen",
+    other: "{count} fehlende anfragen",
+  }),
+  "collections.addMissing": plural({
+    one: "Fehlenden hinzufügen",
+    other: "{count} fehlende hinzufügen",
+  }),
+  "collections.requestingMissing": "Wird angefragt…",
+  "collections.addingMissing": "Wird hinzugefügt…",
+  "collections.askedMissing": plural({
+    one: "1 Titel angefragt",
+    other: "{count} Titel angefragt",
+  }),
+  "collections.addedMissing": plural({
+    one: "1 Titel hinzugefügt",
+    other: "{count} Titel hinzugefügt",
+  }),
+  "collections.partialMissing": plural({
+    one: "1 Titel angefragt, dann gestoppt",
+    other: "{count} Titel angefragt, dann gestoppt",
   }),
   "collections.loadFailed": "Sammlungen konnten nicht geladen werden.",
   "collections.notFound": "Sammlung nicht gefunden.",
