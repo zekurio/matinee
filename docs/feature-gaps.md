@@ -81,22 +81,15 @@ Matinee's OIDC flow handles PKCE, state, nonce, UserInfo fallback, 6-hour token 
 
 Matinee's scanner already handles multi-folder libraries, inline `{tmdb-*}`, `{tvdb-*}`, and `{imdb-*}` tags, unmounted-share protection, rename tracking, and 90-day `detached_watch_state`. Its biggest weakness compared to Kyoo and Jellyfin is that file-to-title linking is strictly deterministic from `relativePath` in `apps/server/src/library/titles.ts:186-311`, with no manual override layer.
 
-- [ ] **P0** **Unmatched files and titles queue.** Titles with `providerId === null` do not appear in any filter or stat count. You only spot them by opening the title's own page. Add an Unmatched admin view and library filter showing scan errors, one-click Identify, and direct playback of unmatched files, following Kyoo's `/unmatched` view.
-- [ ] **P0** **Manual file-to-metadata linking and episode overrides.** Decouple physical files from logical catalog entries, or add locked override columns on `media_item`, so admins can:
-  - Reassign any file to a different movie, show, season, or episode without renaming files on disk.
-  - Link one file to multiple episodes, or multiple files to one movie or episode.
-  - Lock manual links so subsequent scans leave them alone.
-    Kyoo's many-to-many `entry_video_join` at `api/src/db/schema/videos.ts:45-60` and its per-show video-mapping modal in `front/src/ui/admin/videos-modal/` are the cleanest model for this.
-- [ ] **P1** **Manual merge and split versions, plus sturdier movie grouping.** Done: replaced all-or-nothing `sameMovie` splitting with `partitionMovies()` so unrelated files in a folder do not split matching versions. Remaining: admin Merge Versions and Split Versions actions.
+- [x] **P0** **Unmatched files and titles queue.** Added `TitleFilters.unmatched` and `unmatchedCount` with an "Unmatched only" filter toggle and Settings → Libraries quick-jump links.
+- [x] **P0** **Manual file-to-metadata linking and episode overrides.** Added `media_item.link_locked`, `media.updateLink`, and `FileLinkDialog` to reassign files across titles, seasons, episodes, roles, and editions while preserving locked links across scans.
+- [x] **P1** **Manual merge and split versions, plus sturdier movie grouping.** Added `titles.mergeVersions`, `titles.splitVersion`, `MergeVersionsDialog`, and `partitionMovies()` so unrelated files in a folder do not split matching versions.
 - [x] **P1** **Collapse multi-version episodes in the UI.** Grouped main episode files by `(seasonNumber, episodeNumber)` with version pickers across Web and Flutter mobile/TV.
-- [ ] **P1** **Multi-episode files and multi-part stacked files.** `media_item.episodeNumber` is a single scalar integer, so `S01E01-E02` and `S01E01E02` only match the first episode. There is also no `part` column for `CD1`/`Part 1` multi-part playback. Both Jellyfin via `NamingOptions` and `StackResolver`, and Kyoo via `entry_video_join` and `videos.part`, handle both.
-- [ ] **P1** **Anime, absolute episode numbering, and episode display orders.** `DASH_NUMBER` currently maps `Show - 012.mkv` directly to season 1 episode 12 with no absolute-to-season translation, and TVDB and TMDB both hardcode aired ordering. Add:
-  - Per-show episode display order for Aired, DVD, Absolute, and Story Arc, matching Jellyfin's `Series.DisplayOrder`.
-  - Absolute numbering and anime filename parsing, like Kyoo's `Anime-Lists` XML mapping and Rebulk rules for fansubs, numeric titles like `86`, and `2nd Season` folders.
-  - Interleaving specials inside regular seasons using Jellyfin's `AirsBeforeSeasonNumber` / `AirsBeforeEpisodeNumber` or Kyoo's fractional float `order`.
+- [x] **P1** **Multi-episode files and multi-part stacked files.** Added `episode_end_number` and `part_number` parsing (`S01E01-E02`, `S01E01E02`, `1x01-02`, `CD1`/`Part 1`/`Disc 1`) and UI formatting across Web and Flutter.
+- [ ] **P1** **Anime, absolute episode numbering, and episode display orders.** Done: `title.episode_order` (`aired`, `dvd`, `absolute`) with TVDB/TMDB order fetching, absolute episode remapping, ordinal/OVA folder parsing, and Metadata Editor selector. Remaining: `Anime-Lists` XML cross-mapping and interleaving specials inside regular seasons.
 - [x] **P1** **Filename-suffix extras and local trailers or theme media.** Added Jellyfin-style suffix detection (`-trailer`, `-featurette`, `-deleted`, `-behindthescenes`, `-interview`, `-scene`, `-short`, `-sample`, `-extra`) and an Extras rail on movie and show pages across Web and Flutter.
 - [x] **P1** **`.ignore` and `.nomedia` files.** Added `.gitignore`-style `.ignore` and `.nomedia` support with ancestor inheritance up to library root and file-watcher rescan triggers.
-- [ ] **P1** **NFO metadata read/write and embedded container tags.** Read and optionally write non-destructive Kodi/Jellyfin `.nfo` files that preserve custom tags and `<lockdata>`/`<lockedfields>`, and add opt-in reading of embedded MKV/MP4 tags ignored today in `apps/server/src/media/ffprobe.ts`.
+- [ ] **P1** **NFO metadata read/write and embedded container tags.** Done: zero-dependency `.nfo` parser (`movie.nfo`, `tvshow.nfo`, `<stem>.nfo`) wired into matching, metadata fallback, and `<lockdata>`/`<lockedfields>`, plus embedded `format.tags` fallback. Remaining: writing edits back to `.nfo` files.
 - [ ] **P2** **Mixed-content and home-video libraries.** `library.kind` only accepts `"movies"` or `"shows"`. Add unscraped home-video libraries or per-folder overrides for personal videos, concerts, and stand-up specials.
 
 ---
@@ -107,13 +100,10 @@ Matinee already ships `ImageEditorDialog` and `ImagesScreen` backed by `apps/ser
 
 ### 3.1 Image selection and artwork gaps
 
-- [ ] **P1** **Local sidecar artwork, embedded cover art, and video frame capture.**
-  - Read local images beside media such as `poster.jpg`, `fanart.jpg`, `clearlogo.png`, `season01-poster.jpg`, `<episode>-thumb.jpg`, and `extrafanart/`, protecting them from refresh overwrites like Jellyfin's `LocalImageProvider`. Optionally save chosen artwork next to media via an equivalent to `ImageSaver`.
-  - Extract embedded container cover art where `attached_pic === 1`, currently skipped in `apps/server/src/media/ffprobe.ts:326-329`.
-  - Fall back to FFmpeg frame grabbing at 10% runtime, or a chosen timestamp, for unmatched files and episodes without provider stills.
-- [ ] **P1** **Cross-provider image browsing and additional artwork sources.** `titles.remoteImages` only queries the library's single configured metadata provider. Allow browsing TMDB images on a TVDB library and vice versa, and consider Fanart.tv for clearlogos, clearart, and textless posters.
-- [ ] **P1** **Richer filtering and metadata in the remote image picker.** `ImageEditorDialog` only has an `All languages` boolean toggle and shows `width x height` plus language. Add a specific language picker, provider filter, minimum resolution filter, sort options, community vote score and count on candidates like Jellyfin's `RemoteImageInfo`, and a "Show parent series images" toggle when picking season posters like Jellyfin's `imageDownloader.js`.
-- [ ] **P2** **Person photo editing and extra artwork slots.** `rpc/images.ts` has no person scope, so cast and crew photos cannot be replaced or uploaded. Also consider ordered multiple backdrops with reorder controls and slideshows, plus `thumb` and `banner` slots.
+- [x] **P1** **Local sidecar artwork, embedded cover art, and video frame capture.** Added canonical-path-confined local sidecar discovery and protection, `attached_pic === 1` cover extraction, and 10% duration FFmpeg frame capture fallback for unmatched titles and episodes.
+- [x] **P1** **Cross-provider image browsing and additional artwork sources.** `titles.remoteImages` now queries both TMDB and TheTVDB when configured, deduplicating URLs and interleaving provider scores.
+- [x] **P1** **Richer filtering and metadata in the remote image picker.** Added provider chips, language filter, min-resolution filter, "Show series posters" toggle for seasons, and provider plus community rating/vote badges on Web and Flutter.
+- [ ] **P2** **Person photo editing and extra artwork slots.** Done: `people.uploadPhoto` and `people.resetPhoto` with refresh protection and Web Person page controls. Remaining: ordered multiple backdrops and `thumb`/`banner` slots.
 - [ ] **P2** **Per-user `preferOriginal` artwork mode and multi-language metadata.** Libraries store one `library.metadataLanguage`. Kyoo stores all provider translations per entity, picks the best match from `Accept-Language`, and offers a per-user `preferOriginal` artwork setting that pairs original-language posters with localized logos for multi-lingual households.
 
 ### 3.2 Metadata editing, matching, and refresh
@@ -148,27 +138,24 @@ Matinee tracks wall-clock watch time in `playback_session` capped at session age
 
 ### 5.1 Watch history, rewatches, and portability
 
-- [ ] **P1** **Full chronological watch history log with edit and delete.** `profiles.recent` at `apps/server/src/stats/queries.ts:278-322` deduplicates to one entry per title, caps at 200 items, and omits timestamps, watch durations, and completion flags. Add a paginated `playback_session` log with timestamps, durations, clients, and completion state, plus endpoints to edit timestamps or delete real play sessions. Today, unmarking watched only removes `marked = true` rows, leaving accidental real plays stuck in stats permanently.
-- [ ] **P1** **First-class rewatch support.**
-  - Fix sticky `watch_progress.completed` in `apps/server/src/rpc/playback.ts:81-99` so rewatching a completed movie or show shows up in Continue Watching and advances Next Up. Kyoo handles this with a `rewatching` state and `rewatchStartedAt`, and Jellyfin adds `enableRewatching` on Next Up.
-  - Add a "Log rewatch" action since `markWatched` currently skips already-completed items, and show per-item play count and play history on movie and episode pages.
-  - Mark bulk or imported watched entries with a flag like Kyoo's `history.external` so bulk-marking 8 seasons does not bury organic watch history.
-- [ ] **P1** **Watch history import, export, and scrobbling.** Add JSON and CSV export/import, a migration importer for Jellyfin, Plex, and Trakt exports so switching self-hosters keep their history, and optional live Trakt or Simkl scrobbling.
+- [x] **P1** **Full chronological watch history log with edit and delete.** Added paginated `profiles.history`, `profiles.updateHistoryEntry`, and `profiles.deleteHistoryEntry` with timestamps, watch durations, clients, playback methods, edit-date dialog, and delete confirmation.
+- [x] **P1** **First-class rewatch support.** Mid-rewatch playback now resumes in Continue Watching, advances Next Up on rewatch completion, and movie/episode pages expose play count, play history, and "Log rewatch" (`watched.logRewatch`).
+- [ ] **P1** **Watch history import, export, and scrobbling.** Done: `profiles.exportHistory` (JSON/CSV) and `profiles.importHistory` (Matinee JSON/CSV, Jellyfin JSON, Trakt JSON with external-ID + title/year matching and deduplication). Remaining: live Trakt/Simkl scrobbling.
 
 ### 5.2 Watch time rules and analytics gaps
 
-- [ ] **P1** **Configurable resume and watched thresholds.** `WATCHED_RATIO = 0.92`, `RESUME_MIN_SECONDS = 30`, and `PLAY_MIN_SECONDS = 60` are hardcoded in `apps/server/src/rpc/playback.ts:65, 72` and `apps/server/src/stats/sql.ts:5`. Expose server defaults and optional per-user overrides like Jellyfin's `MinResumePct`, `MaxResumePct`, and `MinResumeDurationSeconds`. Also guard against runaway `watchedSeconds` in looped sittings, which are currently capped only against wall-clock elapsed time and not media duration.
-- [ ] **P1** **Admin per-user stats drill-down.** Clicking a viewer in Admin Activity opens `/profiles/$username`, which returns empty stats if that user disabled `shareStats`. Give `serverStats.read` holders an admin drill-down showing any user's watch time, playback methods, clients, and transcodes.
+- [x] **P1** **Configurable resume and watched thresholds.** Added `admin.playbackRules` (`watchedPercent`, `resumeMinSeconds`, `playMinSeconds`, `continueWatchingCutoffDays`, `nextUpCutoffDays`), Settings → Playback rules UI, and a duration-based runaway watch-time guard (`<= max(duration * 2, 1800)`).
+- [x] **P1** **Admin per-user stats drill-down.** `serverStats.read` holders bypass `shareStats` on profile stats/history and see per-user playback methods, clients, qualities, and transcodes via `stats.userPlayback`.
 - [ ] **P2** **Fill out missing analytics dimensions.**
-  - Surface `currentStreak` and `longestStreak` on user profiles instead of only inside `stats.leaderboard`.
-  - Aggregate `playback_session.quality`, already stored in Postgres, into a quality-tier breakdown.
-  - Add custom start and end date pickers plus a calendar year / Year in Review preset beyond the fixed `7d`, `30d`, `90d`, `365d`, and `all` options.
-  - Add completion and abandonment rates, watched vs unwatched library percentage, per-title watch time outside the top 10, movie vs show watch-time split, per-library activity filters, and bandwidth or peak concurrent stream charts.
+  - [x] Surface `currentStreak` and `longestStreak` on user profiles.
+  - [x] Aggregate `playback_session.quality` into a quality-tier breakdown on Web and Flutter.
+  - [x] Add custom start/end date ranges and a Year in Review preset.
+  - [ ] Done: Movie vs Show watch-time split and library watched percentage (`watchedTitles`, `watchedPercent`). Remaining: completion/abandonment rates, per-library activity filters, and bandwidth/peak concurrent stream charts.
 
 ### 5.3 Continue Watching and Next Up
 
 - [ ] **P1** **Dismiss or hide from Continue Watching and Next Up.** Today the only way to remove an abandoned show or movie from Home is marking it watched or unwatched. Add a non-destructive Hide action that unhides manually or reappears on the next play.
-- [ ] **P1** **Staleness cutoff and `filesAfter` limit fix.** Done: replaced the hardcoded 10-row `filesAfter` cap in `home.nextUp` with uncapped keyset paging. Remaining: configurable max-days staleness cutoff for Next Up and Continue Watching.
+- [x] **P1** **Staleness cutoff and `filesAfter` limit fix.** Replaced the hardcoded 10-row `filesAfter` cap in `home.nextUp` with uncapped keyset paging and added configurable `continueWatchingCutoffDays` and `nextUpCutoffDays` in Settings → Playback rules.
 
 ---
 
