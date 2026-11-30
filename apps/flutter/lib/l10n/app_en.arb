@@ -11860,5 +11860,53 @@
   "webServerPlaybackSegmentDuration": "Segment end time can't exceed the video's duration.",
   "@webServerPlaybackSegmentDuration": {
     "description": "server.playback.segmentDuration"
+  },
+  "webServerPeopleNotFound": "Person not found.",
+  "@webServerPeopleNotFound": {
+    "description": "server.people.notFound"
+  },
+  "webTitleImagesFilterAllProviders": "All",
+  "@webTitleImagesFilterAllProviders": {
+    "description": "title.images.filter.allProviders"
+  },
+  "webTitleImagesFilterAllResolutions": "All sizes",
+  "@webTitleImagesFilterAllResolutions": {
+    "description": "title.images.filter.allResolutions"
+  },
+  "webTitleImagesFilterHd720": "720p+",
+  "@webTitleImagesFilterHd720": {
+    "description": "title.images.filter.hd720"
+  },
+  "webTitleImagesFilterHd1080": "1080p+",
+  "@webTitleImagesFilterHd1080": {
+    "description": "title.images.filter.hd1080"
+  },
+  "webTitleImagesFilterShowSeriesPosters": "Show series posters",
+  "@webTitleImagesFilterShowSeriesPosters": {
+    "description": "title.images.filter.showSeriesPosters"
+  },
+  "webTitleImagesEmptyFiltered": "No images match these filters.",
+  "@webTitleImagesEmptyFiltered": {
+    "description": "title.images.emptyFiltered"
+  },
+  "webTitleImagesVotes": "{p1} ({p2})",
+  "@webTitleImagesVotes": {
+    "description": "title.images.votes",
+    "placeholders": {
+      "p1": {
+        "type": "String"
+      },
+      "p2": {
+        "type": "String"
+      }
+    }
+  },
+  "webTitleImagesProviderTmdb": "TMDB",
+  "@webTitleImagesProviderTmdb": {
+    "description": "title.images.provider.tmdb"
+  },
+  "webTitleImagesProviderTvdb": "TheTVDB",
+  "@webTitleImagesProviderTvdb": {
+    "description": "title.images.provider.tvdb"
   }
 }

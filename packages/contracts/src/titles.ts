@@ -935,7 +935,7 @@ export const ItemImage = t.object({
 })
 export type ItemImage = t.infer<typeof ItemImage>
 
-/** An image the library's provider has for a title, season, or episode. */
+/** An image a metadata provider has for a title, season, or episode. */
 export const RemoteImage = t.object({
   /** Pass it to `titles.setImage` to use the image. */
   id: t.string(),
@@ -949,6 +949,12 @@ export const RemoteImage = t.object({
    * without text, or when the provider doesn't say.
    */
   language: t.string().nullable(),
+  /** Which metadata provider supplied this image. */
+  provider: MetadataProviderId,
+  /** Community vote average or provider score, when available. */
+  voteAverage: t.number().nullable(),
+  /** Community vote count, when available. */
+  voteCount: t.number().int().nullable(),
 })
 export type RemoteImage = t.infer<typeof RemoteImage>
 

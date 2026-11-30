@@ -357,6 +357,22 @@ async function savePlaceholder(id: string, file: Cached): Promise<void> {
   await db.update(artwork).set(placeholder).where(eq(artwork.id, id))
 }
 
+/** Local artwork origin markers stored in `artwork.url` (non-HTTP, non-null). */
+export type LocalArtworkSource = "sidecar" | "embedded" | "frame"
+
+const LOCAL_PREFIX = "local:"
+
+function isRemoteUrl(url: string): boolean {
+  return /^https?:\/\//i.test(url)
+}
+
+function localSourceOf(url: string | null): LocalArtworkSource | null {
+  if (!url?.startsWith(LOCAL_PREFIX)) return null
+  const kind = url.slice(LOCAL_PREFIX.length)
+  if (kind === "sidecar" || kind === "embedded" || kind === "frame") return kind
+  return null
+}
+
 /**
  * The copy for `size`, downloading the original first if need be, and the
  * placeholder the first time.
@@ -369,9 +385,10 @@ async function load({ id, size }: ArtworkJob): Promise<Cached | null> {
   if (!row) return null
   let file = await findResized(id, size)
   if (!file) {
-    // An upload has no URL to fetch again, so without its file it's gone.
+    // Uploads and local captures have no remote URL to download again.
     const original =
-      (await findOriginal(id)) ?? (row.url ? await download(id, row.url) : null)
+      (await findOriginal(id)) ??
+      (row.url && isRemoteUrl(row.url) ? await download(id, row.url) : null)
     if (!original) return null
     file = await resize(id, original, size)
     // Cards ask for `thumb` on screens that show them small, and `small`
@@ -438,6 +455,7 @@ export async function prepareArtwork(id: string): Promise<void> {
  * PNG, or WebP image.
  */
 export async function saveUpload(bytes: Uint8Array): Promise<string | null> {
+  if (bytes.byteLength === 0 || bytes.byteLength > MAX_BYTES) return null
   const format = sniffImage(bytes)
   if (!format) return null
   const id = createHash("sha256").update(bytes).digest("hex").slice(0, 32)
@@ -449,6 +467,59 @@ export async function saveUpload(bytes: Uint8Array): Promise<string | null> {
   await db.insert(artwork).values({ id, url: null }).onConflictDoNothing()
   await prepareArtwork(id)
   return id
+}
+
+/**
+ * Store a locally discovered or extracted image (sidecar file, embedded cover
+ * art, or video frame grab) hashed by its bytes and marked with a non-URL
+ * local origin so it stays distinct from admin uploads (`url: null`) and can
+ * be resized to WebP + BlurHash through the artwork queue.
+ */
+export async function saveLocalArtwork(
+  bytes: Uint8Array,
+  source: LocalArtworkSource,
+  options: { prepare?: boolean } = {},
+): Promise<string | null> {
+  if (bytes.byteLength === 0 || bytes.byteLength > MAX_BYTES) return null
+  const format = sniffImage(bytes)
+  if (!format) return null
+  const id = createHash("sha256").update(bytes).digest("hex").slice(0, 32)
+  if (!(await findOriginal(id))) {
+    await mkdir(dir, { recursive: true })
+    const path = join(dir, `${id}.${format}`)
+    const tmp = `${path}.${randomUUID()}.tmp`
+    await writeFile(tmp, bytes)
+    await rename(tmp, path)
+  }
+  const stale = sql`${artwork.createdAt} < now() - interval '7 days'`
+  await db
+    .insert(artwork)
+    .values({ id, url: `${LOCAL_PREFIX}${source}` })
+    .onConflictDoUpdate({
+      target: artwork.id,
+      set: { createdAt: sql`now()` },
+      where: and(isNotNull(artwork.url), stale),
+    })
+  if (options.prepare) await prepareArtwork(id)
+  return id
+}
+
+/** Local artwork origin (`sidecar`, `embedded`, `frame`) for any matching ids. */
+export async function localArtworkSources(
+  ids: Iterable<string | null>,
+): Promise<Map<string, LocalArtworkSource>> {
+  const wanted = [...new Set(ids)].filter((id): id is string => id !== null)
+  const found = new Map<string, LocalArtworkSource>()
+  if (wanted.length === 0) return found
+  const rows = await db
+    .select({ id: artwork.id, url: artwork.url })
+    .from(artwork)
+    .where(and(anyOf(artwork.id, wanted, "text"), isNotNull(artwork.url)))
+  for (const row of rows) {
+    const source = localSourceOf(row.url)
+    if (source) found.set(row.id, source)
+  }
+  return found
 }
 
 /** Which of `ids` are uploads rather than provider images. */

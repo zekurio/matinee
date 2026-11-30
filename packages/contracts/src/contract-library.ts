@@ -3,9 +3,11 @@ import { eventIterator, oc } from "@orpc/contract"
 import { del, get, patch, post, put } from "./contract-routes"
 import { DownloadResolveInput, DownloadResolution } from "./download-resolve"
 import { Download, DownloadPlan, DownloadSpecInput } from "./downloads"
-import { Person, PersonInput } from "./people"
+import { RemoteImagesInput } from "./images"
+import { Person, PersonInput, PersonPhotoUploadInput } from "./people"
 import { t } from "./schema"
 import {
+  Artwork,
   AudioTrack,
   BrowsedTitles,
   EpisodeInfo,
@@ -105,6 +107,14 @@ export const searchContract = oc.tag("Search").router({
 export const peopleContract = oc.tag("People").router({
   /** Someone in the cast or crew of a title, and everything they're in. */
   get: get("/people/{name}", "title.read").input(PersonInput).output(Person),
+  /** Upload a custom portrait photo for a person in the library. */
+  uploadPhoto: post("/people/{id}/photo", "title.update")
+    .input(PersonPhotoUploadInput)
+    .output(Artwork),
+  /** Clear a custom portrait photo so the provider's photo or fallback shows again. */
+  resetPhoto: del("/people/{id}/photo", "title.update")
+    .input(IdInput)
+    .output(t.void()),
 })
 
 export const titlesContract = oc.tag("Titles").router({
@@ -207,17 +217,12 @@ export const titlesContract = oc.tag("Titles").router({
     .input(ImageTarget)
     .output(t.array(ItemImage)),
   /**
-   * What the library's provider has for one image, best first: in the
-   * library's language, then English, then without text. `allLanguages`
-   * adds the rest. Empty while the title has no match.
+   * What configured metadata providers have for one image, best first: in the
+   * library's language, then English, then without text. Supports provider,
+   * language, minimum width, and parent-series poster filters.
    */
   remoteImages: get("/titles/{id}/images/{slot}/remote", "title.update")
-    .input(
-      ImageTarget.extend({
-        slot: ImageSlot,
-        allLanguages: t.boolean().$default(false),
-      }),
-    )
+    .input(RemoteImagesInput)
     .output(t.array(RemoteImage)),
   /**
    * Use one of `remoteImages`, or no image with null. Fetching the

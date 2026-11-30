@@ -482,6 +482,7 @@ export default {
     "Niemand auf diesem Server hat diesen Benutzernamen.",
   "server.people.noCredits":
     "Kein Film und keine Serie in den Mediatheken führt diese Person auf.",
+  "server.people.notFound": "Person nicht gefunden.",
 
   "server.images.needsSeason": "Gib auch die Staffel der Folge an.",
   "server.images.noSeasons": "Nur Serien haben Staffeln und Folgen.",

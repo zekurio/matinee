@@ -272,6 +272,7 @@ final serverMessages = <ServerMessage>[
   ServerMessage("Segment end time can't exceed the video's duration.", [], (l, values, count) => l.webServerPlaybackSegmentDuration),
   ServerMessage('Nobody on this server has that username.', [], (l, values, count) => l.webServerProfilesNotFound),
   ServerMessage('No movie or show in the libraries credits this person.', [], (l, values, count) => l.webServerPeopleNoCredits),
+  ServerMessage('Person not found.', [], (l, values, count) => l.webServerPeopleNotFound),
   ServerMessage("Give the episode's season too.", [], (l, values, count) => l.webServerImagesNeedsSeason),
   ServerMessage('Only shows have seasons and episodes.', [], (l, values, count) => l.webServerImagesNoSeasons),
   ServerMessage('Movies and shows take a poster, backdrop, or logo, seasons a poster, and episodes a still.', [], (l, values, count) => l.webServerImagesWrongSlot),

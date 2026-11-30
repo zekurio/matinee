@@ -2270,5 +2270,15 @@
   "webValidationPasswordMax": "Verwende höchstens 128 Zeichen.",
   "webValidationPasswordRequired": "Gib dein Passwort ein.",
   "webServerPlaybackSegmentOrder": "Das Ende eines Abschnitts muss nach dem Anfang liegen.",
-  "webServerPlaybackSegmentDuration": "Das Ende eines Abschnitts darf die Videolänge nicht überschreiten."
+  "webServerPlaybackSegmentDuration": "Das Ende eines Abschnitts darf die Videolänge nicht überschreiten.",
+  "webServerPeopleNotFound": "Person nicht gefunden.",
+  "webTitleImagesFilterAllProviders": "Alle",
+  "webTitleImagesFilterAllResolutions": "Alle Größen",
+  "webTitleImagesFilterHd720": "720p+",
+  "webTitleImagesFilterHd1080": "1080p+",
+  "webTitleImagesFilterShowSeriesPosters": "Serienposter anzeigen",
+  "webTitleImagesEmptyFiltered": "Keine Bilder passen zu diesen Filtern.",
+  "webTitleImagesVotes": "{p1} ({p2})",
+  "webTitleImagesProviderTmdb": "TMDB",
+  "webTitleImagesProviderTvdb": "TheTVDB"
 }

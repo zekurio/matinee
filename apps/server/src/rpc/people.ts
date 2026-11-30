@@ -1,4 +1,5 @@
 import {
+  type Artwork,
   CREDIT_KINDS,
   type CreditKind,
   type Person,
@@ -11,10 +12,16 @@ import { visibleTitles } from "../access/visible"
 import { tmdbPerson } from "../catalog/people"
 import { db } from "../db"
 import { log } from "../log"
-import { placeholders, toArtwork } from "../media/artwork"
+import {
+  dropUnusedUploads,
+  placeholders,
+  saveUpload,
+  toArtwork,
+  uploadedArtwork,
+} from "../media/artwork"
 import { titleArtwork, toSummary, viewerStates } from "../media/items"
 import { ProviderError, uniqueNames } from "../metadata/types"
-import { authed, notFound } from "./base"
+import { authed, badRequest, notFound } from "./base"
 import { catalogFailure } from "./catalog-errors"
 
 /** One title and kind of credit, with every part or job in it. */
@@ -75,6 +82,7 @@ export const people = {
           kind: credit.kind,
           role: credit.role,
           position: credit.position,
+          personId: person.id,
           photoId: person.photoId,
           provider: person.provider,
           providerId: person.providerId,
@@ -129,9 +137,26 @@ export const people = {
       }
       const grouped = [...groups.values()]
 
-      // TMDB's portrait, else the one from the credit billed highest, as
-      // search picks it.
+      const uploads = await uploadedArtwork(rows.map((row) => row.photoId))
+      const uploadedRow = rows.find(
+        (row) => row.photoId !== null && uploads.has(row.photoId),
+      )
+      const primaryPerson =
+        uploadedRow ??
+        (input.tmdbId
+          ? rows.find(
+              (row) =>
+                row.provider === "tmdb" && row.providerId === input.tmdbId,
+            )
+          : undefined) ??
+        rows.find((row) => row.provider === "tmdb") ??
+        rows.toSorted((a, b) => a.position - b.position)[0] ??
+        null
+
+      // Admin-uploaded portrait wins over TMDB's, else TMDB's, else the highest-billed credit's.
+      const photoUploaded = uploadedRow?.photoId != null
       const photoId =
+        uploadedRow?.photoId ??
         tmdb?.photoId ??
         rows
           .filter((row) => row.photoId !== null)
@@ -158,6 +183,8 @@ export const people = {
             : null,
       }))
       return {
+        id: primaryPerson?.personId ?? null,
+        photoUploaded,
         name: input.name,
         photo: toArtwork(photoId, art),
         kind:
@@ -172,4 +199,48 @@ export const people = {
       }
     },
   ),
+
+  uploadPhoto: authed.people.uploadPhoto.handler(
+    async ({ context, input }): Promise<Artwork> => {
+      const [existing] = await db
+        .select({ id: person.id, photoId: person.photoId })
+        .from(person)
+        .innerJoin(credit, eq(credit.personId, person.id))
+        .innerJoin(title, eq(title.id, credit.titleId))
+        .where(and(eq(person.id, input.id), visibleTitles(context.user)))
+        .limit(1)
+      if (!existing) throw notFound("Person not found.")
+
+      const id = await saveUpload(
+        new Uint8Array(await input.file.arrayBuffer()),
+      )
+      if (!id) throw badRequest("Pick a JPEG, PNG, or WebP image.")
+
+      await db
+        .update(person)
+        .set({ photoId: id, updatedAt: new Date() })
+        .where(eq(person.id, existing.id))
+      await dropUnusedUploads([existing.photoId])
+
+      const art = await placeholders([id])
+      return toArtwork(id, art) ?? { id, placeholder: null }
+    },
+  ),
+
+  resetPhoto: authed.people.resetPhoto.handler(async ({ context, input }) => {
+    const [existing] = await db
+      .select({ id: person.id, photoId: person.photoId })
+      .from(person)
+      .innerJoin(credit, eq(credit.personId, person.id))
+      .innerJoin(title, eq(title.id, credit.titleId))
+      .where(and(eq(person.id, input.id), visibleTitles(context.user)))
+      .limit(1)
+    if (!existing) throw notFound("Person not found.")
+
+    await db
+      .update(person)
+      .set({ photoId: null, updatedAt: new Date() })
+      .where(eq(person.id, existing.id))
+    await dropUnusedUploads([existing.photoId])
+  }),
 }

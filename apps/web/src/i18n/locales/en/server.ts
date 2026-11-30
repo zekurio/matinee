@@ -451,6 +451,7 @@ export default defineMessages("server", {
   "server.profiles.notFound": "Nobody on this server has that username.",
   "server.people.noCredits":
     "No movie or show in the libraries credits this person.",
+  "server.people.notFound": "Person not found.",
 
   // rpc/images.ts: editing the images of a title, season, or episode.
   "server.images.needsSeason": "Give the episode's season too.",

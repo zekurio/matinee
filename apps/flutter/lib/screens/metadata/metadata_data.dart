@@ -18,6 +18,17 @@ final matchesProvider = serverQueryFamily(
   ),
 );
 
+/// Every configured metadata provider on the server.
+final configuredMetadataProvidersProvider = serverQuery<List<MetadataProvider>>(
+  (api) async {
+    final all = await api.metadata.providers();
+    return [
+      for (final provider in all)
+        if (provider.configured) provider,
+    ];
+  },
+);
+
 /// A title's, a season's, or an episode's images, by where they are.
 typedef ImagesKey = ({String titleId, int? season, int? episode});
 
@@ -29,8 +40,15 @@ final itemImagesProvider = serverQueryFamily(
       api.titles.images(key.titleId, season: key.season, episode: key.episode),
 );
 
-/// What the provider has for one slot, in the library's language or all.
-typedef RemoteImagesKey = ({ImagesKey target, String slot, bool allLanguages});
+/// What configured providers have for one slot, with optional filters.
+typedef RemoteImagesKey = ({
+  ImagesKey target,
+  String slot,
+  bool allLanguages,
+  String? provider,
+  int? minWidth,
+  bool includeParent,
+});
 
 final remoteImagesProvider = serverQueryFamily(
   (api, RemoteImagesKey key) => api.titles.remoteImages(
@@ -39,5 +57,8 @@ final remoteImagesProvider = serverQueryFamily(
     season: key.target.season,
     episode: key.target.episode,
     allLanguages: key.allLanguages,
+    provider: key.provider,
+    minWidth: key.minWidth,
+    includeParent: key.includeParent,
   ),
 );

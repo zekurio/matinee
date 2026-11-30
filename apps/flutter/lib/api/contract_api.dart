@@ -1489,6 +1489,10 @@ final class TitlesApi {
     int? season,
     int? episode,
     bool? allLanguages,
+    String? provider,
+    String? language,
+    int? minWidth,
+    bool? includeParent,
   }) {
     return _transport.call(
       'GET',
@@ -1498,6 +1502,10 @@ final class TitlesApi {
         'season': ?season?.toString(),
         'episode': ?episode?.toString(),
         'allLanguages': ?allLanguages?.toString(),
+        'provider': ?provider,
+        'language': ?language,
+        'minWidth': ?minWidth?.toString(),
+        'includeParent': ?includeParent?.toString(),
       },
     );
   }
@@ -1579,6 +1587,24 @@ final class PeopleApi {
       Person.fromJson,
       query: {'tmdbId': ?tmdbId},
     );
+  }
+
+  /// The account needs the `title.update` permission, and so does an API token.
+  /// `POST /people/{id}/photo`
+  Future<Artwork> uploadPhoto(String id, {required FilePart file}) {
+    final body = MultipartBody(files: {'file': file});
+    return _transport.call(
+      'POST',
+      ['people', id, 'photo'],
+      Artwork.fromJson,
+      body: body,
+    );
+  }
+
+  /// The account needs the `title.update` permission, and so does an API token.
+  /// `DELETE /people/{id}/photo`
+  Future<void> resetPhoto(String id) {
+    return _transport.send('DELETE', ['people', id, 'photo']);
   }
 }
 

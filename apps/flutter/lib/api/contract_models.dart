@@ -3363,6 +3363,29 @@ final class MediaChapter {
   };
 }
 
+final class MediaTags {
+  const MediaTags({
+    required this.title,
+    required this.overview,
+    required this.year,
+  });
+
+  factory MediaTags.fromJson(Object? json) {
+    final fields = json as JsonMap;
+    return MediaTags(
+      title: fields['title'] as String?,
+      overview: fields['overview'] as String?,
+      year: fields['year'] as int?,
+    );
+  }
+
+  final String? title;
+  final String? overview;
+  final int? year;
+
+  JsonMap toJson() => {'title': title, 'overview': overview, 'year': year};
+}
+
 final class DisplayMediaProbe {
   const DisplayMediaProbe({
     required this.format,
@@ -3370,6 +3393,8 @@ final class DisplayMediaProbe {
     required this.audio,
     required this.subtitles,
     this.chapters,
+    this.attachedPicIndex,
+    this.tags,
   });
 
   factory DisplayMediaProbe.fromJson(Object? json) {
@@ -3383,6 +3408,12 @@ final class DisplayMediaProbe {
         fields['chapters'],
         (value) => readList(value, MediaChapter.fromJson),
       ),
+      attachedPicIndex: readExplicit(
+        fields,
+        'attachedPicIndex',
+        (value) => value as int,
+      ),
+      tags: readExplicit(fields, 'tags', MediaTags.fromJson),
     );
   }
 
@@ -3391,6 +3422,8 @@ final class DisplayMediaProbe {
   final List<DisplayAudioStream> audio;
   final List<SubtitleStream> subtitles;
   final List<MediaChapter>? chapters;
+  final Explicit<int>? attachedPicIndex;
+  final Explicit<MediaTags>? tags;
 
   JsonMap toJson() => {
     'format': format.toJson(),
@@ -3398,6 +3431,8 @@ final class DisplayMediaProbe {
     'audio': audio.map((item) => item.toJson()).toList(),
     'subtitles': subtitles.map((item) => item.toJson()).toList(),
     'chapters': ?chapters?.map((item) => item.toJson()).toList(),
+    if (attachedPicIndex case final field?) 'attachedPicIndex': field.value,
+    if (tags case final field?) 'tags': field.value?.toJson(),
   };
 }
 
@@ -8576,6 +8611,8 @@ final class MediaProbe {
     required this.audio,
     required this.subtitles,
     this.chapters,
+    this.attachedPicIndex,
+    this.tags,
   });
 
   factory MediaProbe.fromJson(Object? json) {
@@ -8589,6 +8626,12 @@ final class MediaProbe {
         fields['chapters'],
         (value) => readList(value, MediaChapter.fromJson),
       ),
+      attachedPicIndex: readExplicit(
+        fields,
+        'attachedPicIndex',
+        (value) => value as int,
+      ),
+      tags: readExplicit(fields, 'tags', MediaTags.fromJson),
     );
   }
 
@@ -8597,6 +8640,8 @@ final class MediaProbe {
   final List<AudioStream> audio;
   final List<SubtitleStream> subtitles;
   final List<MediaChapter>? chapters;
+  final Explicit<int>? attachedPicIndex;
+  final Explicit<MediaTags>? tags;
 
   JsonMap toJson() => {
     'format': format.toJson(),
@@ -8604,6 +8649,8 @@ final class MediaProbe {
     'audio': audio.map((item) => item.toJson()).toList(),
     'subtitles': subtitles.map((item) => item.toJson()).toList(),
     'chapters': ?chapters?.map((item) => item.toJson()).toList(),
+    if (attachedPicIndex case final field?) 'attachedPicIndex': field.value,
+    if (tags case final field?) 'tags': field.value?.toJson(),
   };
 }
 
@@ -9702,6 +9749,8 @@ final class Person {
     required this.photo,
     required this.kind,
     required this.titleCount,
+    required this.id,
+    required this.photoUploaded,
     required this.credits,
     required this.profile,
     required this.catalog,
@@ -9715,6 +9764,8 @@ final class Person {
       photo: readNullable(fields['photo'], Artwork.fromJson),
       kind: fields['kind'] as String,
       titleCount: fields['titleCount'] as int,
+      id: fields['id'] as String?,
+      photoUploaded: fields['photoUploaded'] as bool,
       credits: readList(fields['credits'], PersonCredit.fromJson),
       profile: readNullable(fields['profile'], PersonProfile.fromJson),
       catalog: readList(fields['catalog'], PersonCatalogCredit.fromJson),
@@ -9726,6 +9777,8 @@ final class Person {
   final Artwork? photo;
   final String kind;
   final int titleCount;
+  final String? id;
+  final bool photoUploaded;
   final List<PersonCredit> credits;
   final PersonProfile? profile;
   final List<PersonCatalogCredit> catalog;
@@ -9736,6 +9789,8 @@ final class Person {
     'photo': photo?.toJson(),
     'kind': kind,
     'titleCount': titleCount,
+    'id': id,
+    'photoUploaded': photoUploaded,
     'credits': credits.map((item) => item.toJson()).toList(),
     'profile': profile?.toJson(),
     'catalog': catalog.map((item) => item.toJson()).toList(),
@@ -10114,6 +10169,9 @@ final class RemoteImage {
     required this.width,
     required this.height,
     required this.language,
+    required this.provider,
+    required this.voteAverage,
+    required this.voteCount,
   });
 
   factory RemoteImage.fromJson(Object? json) {
@@ -10124,6 +10182,9 @@ final class RemoteImage {
       width: fields['width'] as int?,
       height: fields['height'] as int?,
       language: fields['language'] as String?,
+      provider: fields['provider'] as String,
+      voteAverage: (fields['voteAverage'] as num?)?.toDouble(),
+      voteCount: fields['voteCount'] as int?,
     );
   }
 
@@ -10132,6 +10193,9 @@ final class RemoteImage {
   final int? width;
   final int? height;
   final String? language;
+  final String provider;
+  final double? voteAverage;
+  final int? voteCount;
 
   JsonMap toJson() => {
     'id': id,
@@ -10139,6 +10203,9 @@ final class RemoteImage {
     'width': width,
     'height': height,
     'language': language,
+    'provider': provider,
+    'voteAverage': voteAverage,
+    'voteCount': voteCount,
   };
 }
 

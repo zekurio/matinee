@@ -4,6 +4,7 @@ import { test } from "node:test"
 // ffprobe imports env.ts, which validates DATABASE_URL on load.
 process.env.DATABASE_URL ??= "postgres://localhost/matinee-test"
 const { readProbe } = await import("./ffprobe")
+const { frameCaptureSeekSeconds } = await import("./frame-capture")
 
 const baseStream = {
   index: 0,
@@ -75,4 +76,80 @@ test("readProbe drops invalid, negative, or inverted chapter entries and default
     }),
   )
   assert.deepEqual(withoutChapters.chapters, [])
+  assert.equal(withoutChapters.attachedPicIndex, null)
+  assert.equal(withoutChapters.tags, null)
+})
+
+test("readProbe records attached_pic cover art index and prefers cover/poster stream", () => {
+  const stdout = JSON.stringify({
+    format: { format_name: "matroska,webm", duration: "5400" },
+    streams: [
+      baseStream,
+      {
+        index: 2,
+        codec_type: "video",
+        codec_name: "mjpeg",
+        width: 600,
+        height: 900,
+        disposition: { attached_pic: 1 },
+        tags: { filename: "back.jpg" },
+      },
+      {
+        index: 3,
+        codec_type: "video",
+        codec_name: "png",
+        width: 1000,
+        height: 1500,
+        disposition: { attached_pic: 1 },
+        tags: { filename: "cover.png" },
+      },
+    ],
+  })
+
+  const probe = readProbe(stdout)
+  assert.equal(probe.video?.index, 0)
+  assert.equal(probe.attachedPicIndex, 3)
+})
+
+test("readProbe parses embedded format.tags case-insensitively and ignores creation_time", () => {
+  const stdout = JSON.stringify({
+    format: {
+      format_name: "mov,mp4,m4a,3gp,3g2,mj2",
+      duration: "6000",
+      tags: {
+        TITLE: "  Home Movie  ",
+        DESCRIPTION: "Summer trip footage.",
+        DATE: "2019-07-14",
+        creation_time: "2026-01-01T00:00:00Z",
+      },
+    },
+    streams: [baseStream],
+  })
+
+  const probe = readProbe(stdout)
+  assert.deepEqual(probe.tags, {
+    title: "Home Movie",
+    overview: "Summer trip footage.",
+    year: 2019,
+  })
+
+  const onlyCreationTime = readProbe(
+    JSON.stringify({
+      format: {
+        format_name: "mp4",
+        duration: "600",
+        tags: { creation_time: "2026-01-01T00:00:00Z" },
+      },
+      streams: [baseStream],
+    }),
+  )
+  assert.equal(onlyCreationTime.tags, null)
+})
+
+test("frameCaptureSeekSeconds picks 10% duration or 10s for short/unknown clips", () => {
+  assert.equal(frameCaptureSeekSeconds(null), 10)
+  assert.equal(frameCaptureSeekSeconds(0), 10)
+  assert.equal(frameCaptureSeekSeconds(5), 0.5)
+  assert.equal(frameCaptureSeekSeconds(45), 10)
+  assert.equal(frameCaptureSeekSeconds(3600), 360)
 })

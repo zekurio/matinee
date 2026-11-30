@@ -127,6 +127,10 @@ export type ImageCandidate = {
   score: number
   /** How many rated it, to break ties in `score`. */
   votes: number
+  /** Community vote average or provider score to display, if present. */
+  voteAverage?: number | null
+  /** Community vote count to display, if present. */
+  voteCount?: number | null
 }
 
 /**

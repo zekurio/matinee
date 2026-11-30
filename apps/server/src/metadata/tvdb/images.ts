@@ -50,6 +50,8 @@ async function candidates(
         language: art.language ? languageTag(art.language) : null,
         score: art.score ?? 0,
         votes: 0,
+        voteAverage: art.score && art.score > 0 ? art.score : null,
+        voteCount: null,
       },
     ]
   })

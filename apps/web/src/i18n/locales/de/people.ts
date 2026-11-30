@@ -31,4 +31,9 @@ export default {
   "people.department.crew": "Crew",
   "people.born": "Geboren am {date}",
   "people.died": "Gestorben am {date}",
+  "people.photo.edit": "Foto ändern",
+  "people.photo.reset": "Foto zurücksetzen",
+  "people.photo.saved": "Foto für {name} aktualisiert",
+  "people.photo.resetDone": "Foto für {name} zurückgesetzt",
+  "people.photo.error": "Das Foto konnte nicht geändert werden",
 } satisfies TranslationOf<typeof source>

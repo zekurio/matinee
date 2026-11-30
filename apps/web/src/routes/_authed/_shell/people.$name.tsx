@@ -1,6 +1,8 @@
 import {
   CREDIT_KINDS,
   type CreditKind,
+  IMAGE_TYPES,
+  ImageUpload,
   type Person,
   type PersonCatalogCredit,
   type PersonCredit,
@@ -8,9 +10,9 @@ import {
 } from "@matinee/contracts"
 import { t } from "@matinee/contracts/schema"
 import { cn } from "@matinee/ui/lib/utils"
-import { useQuery } from "@tanstack/solid-query"
+import { useMutation, useQuery, useQueryClient } from "@tanstack/solid-query"
 import { createFileRoute, Link } from "@tanstack/solid-router"
-import { CloudOff } from "lucide"
+import { CloudOff, ImageUp, RotateCcw } from "lucide"
 import { createMemo, createUniqueId, For, Show } from "solid-js"
 
 import { pageGutter } from "@/components/app-shell"
@@ -31,13 +33,16 @@ import { PosterCard } from "@/components/media-item"
 import { useDocumentTitle } from "@/components/page-header"
 import { PhoneTopBar } from "@/components/phone-nav"
 import { HeaderOverview } from "@/components/title/header-overview"
-import { tr } from "@/i18n"
-import { buttonVariants } from "@/kit/button"
+import { tr, translateKnown } from "@/i18n"
+import { Button, buttonVariants } from "@/kit/button"
 import { Icon } from "@/kit/icon"
 import { Skeleton } from "@/kit/skeleton"
+import { Spinner } from "@/kit/spinner"
+import { toast } from "@/kit/toast"
 import { formatDate, parseDay } from "@/lib/format"
+import { can } from "@/lib/permissions"
 import { reloadOnEnter } from "@/lib/route-loading"
-import { errorMessage, orpc } from "@/lib/rpc"
+import { client, errorMessage, orpc } from "@/lib/rpc"
 
 /** Both kinds is the default, so the URL leaves it out. */
 const PersonSearch = t.object({
@@ -125,6 +130,65 @@ function PersonContent() {
 function PersonDetails(props: { person: Person }) {
   const search = Route.useSearch()
   const navigate = Route.useNavigate()
+  const routeContext = Route.useRouteContext()
+  const queryClient = useQueryClient()
+  let photoInput: HTMLInputElement | undefined
+
+  const canEditPhoto = () =>
+    props.person.id !== null && can(routeContext().user, "title.update")
+
+  const refetchPerson = () =>
+    Promise.all([
+      queryClient.invalidateQueries({ queryKey: orpc.people.key() }),
+      queryClient.invalidateQueries({ queryKey: orpc.titles.key() }),
+      queryClient.invalidateQueries({ queryKey: orpc.search.key() }),
+    ])
+
+  const uploadPhoto = useMutation(() => ({
+    mutationFn: (file: File) => {
+      const id = props.person.id
+      if (!id) throw new Error("Person not found.")
+      return client.people.uploadPhoto({ id, file })
+    },
+    onSuccess: async () => {
+      await refetchPerson()
+      toast.success(tr("people.photo.saved", { name: props.person.name }))
+    },
+    onError: (error: Error) =>
+      toast.error(tr("people.photo.error"), {
+        description: errorMessage(error),
+      }),
+  }))
+
+  const resetPhoto = useMutation(() => ({
+    mutationFn: () => {
+      const id = props.person.id
+      if (!id) throw new Error("Person not found.")
+      return client.people.resetPhoto({ id })
+    },
+    onSuccess: async () => {
+      await refetchPerson()
+      toast.success(tr("people.photo.resetDone", { name: props.person.name }))
+    },
+    onError: (error: Error) =>
+      toast.error(tr("people.photo.error"), {
+        description: errorMessage(error),
+      }),
+  }))
+
+  const photoBusy = () => uploadPhoto.isPending || resetPhoto.isPending
+
+  const onPhotoSelected = (file: File) => {
+    const checked = ImageUpload.safeParse(file)
+    if (!checked.success) {
+      toast.error(tr("people.photo.error"), {
+        description: translateKnown(checked.error.issues[0]?.message ?? ""),
+      })
+      return
+    }
+    uploadPhoto.mutate(file)
+  }
+
   const kinds = createMemo(() => creditKinds(props.person))
   const counts = createMemo(() => {
     // Each title once, however many kinds of credit it gives them.
@@ -180,9 +244,56 @@ function PersonDetails(props: { person: Person }) {
           )}
         />
         <div class="min-w-0">
-          <h1 class="text-26px md:text-32px leading-8 font-semibold tracking-tight text-balance break-words md:leading-10">
-            {props.person.name}
-          </h1>
+          <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
+            <h1 class="text-26px md:text-32px leading-8 font-semibold tracking-tight text-balance break-words md:leading-10">
+              {props.person.name}
+            </h1>
+            <Show when={canEditPhoto()}>
+              <div class="flex items-center gap-1.5">
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  disabled={photoBusy()}
+                  onClick={() => photoInput?.click()}
+                >
+                  <Show
+                    when={uploadPhoto.isPending}
+                    fallback={<Icon icon={ImageUp} />}
+                  >
+                    <Spinner />
+                  </Show>
+                  {tr("people.photo.edit")}
+                </Button>
+                <Show when={props.person.photoUploaded || props.person.photo}>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    disabled={photoBusy()}
+                    onClick={() => resetPhoto.mutate()}
+                  >
+                    <Show
+                      when={resetPhoto.isPending}
+                      fallback={<Icon icon={RotateCcw} />}
+                    >
+                      <Spinner />
+                    </Show>
+                    {tr("people.photo.reset")}
+                  </Button>
+                </Show>
+                <input
+                  ref={(element) => (photoInput = element)}
+                  type="file"
+                  accept={IMAGE_TYPES.join(",")}
+                  hidden
+                  onChange={(event) => {
+                    const file = event.currentTarget.files?.[0]
+                    event.currentTarget.value = ""
+                    if (file) onPhotoSelected(file)
+                  }}
+                />
+              </div>
+            </Show>
+          </div>
           <p class="text-muted-foreground mt-1 text-sm">{summary()}</p>
         </div>
         <Show when={below()}>

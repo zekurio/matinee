@@ -123,6 +123,14 @@ export const MediaChapter = t.object({
 })
 export type MediaChapter = t.infer<typeof MediaChapter>
 
+/** Metadata tags stored in the file's container (`format.tags`). */
+export const MediaTags = t.object({
+  title: t.string().nullable(),
+  overview: t.string().nullable(),
+  year: t.number().int().nullable(),
+})
+export type MediaTags = t.infer<typeof MediaTags>
+
 /** What ffprobe read from a file. */
 export const MediaProbe = t.object({
   format: t.object({
@@ -142,6 +150,10 @@ export const MediaProbe = t.object({
   subtitles: t.array(SubtitleStream),
   /** In start-time order. Absent in probes saved before chapters were recorded. */
   chapters: t.array(MediaChapter).optional(),
+  /** Stream index of embedded cover art (`attached_pic === 1`), if present. */
+  attachedPicIndex: StreamIndex.nullable().optional(),
+  /** Container metadata tags (`format.tags`), if any were present. */
+  tags: MediaTags.nullable().optional(),
 })
 export type MediaProbe = t.infer<typeof MediaProbe>
 
