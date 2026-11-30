@@ -80,6 +80,8 @@ const EnvSchema = t.object({
   MATINEE_LOG_LEVEL: LogLevel.$default("info"),
   /** Output format: human-readable lines or single-line JSON. */
   MATINEE_LOG_FORMAT: LogFormat.$default("text"),
+  /** Expose Prometheus metrics at GET /metrics without authentication. */
+  MATINEE_METRICS_ENABLED: flag(false),
   /**
    * Defaults for Settings -> Network. Comma-separated IPs/CIDRs and optional
    * upload bandwidth cap in bps; values saved in Settings override these.

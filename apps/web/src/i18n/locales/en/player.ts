@@ -227,4 +227,6 @@ export default defineMessages("player", {
   "player.error.subtitles": "Couldn't load subtitles",
   "player.error.subtitlesDetail": "Pick another track or turn them off.",
   "player.error.savePreferences": "Couldn't save your playback preferences",
+  "player.adminMessage": "Message from server",
+  "player.stoppedByAdmin": "Playback stopped",
 })

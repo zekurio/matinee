@@ -9,6 +9,7 @@ import 'web_vtt.dart';
 /// ([PlaybackStart.notice]), which goes with it.
 enum PlayerNotice {
   server,
+  adminMessage,
   switchFailed,
   burnInFailed,
   qualityFailed,

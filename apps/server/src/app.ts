@@ -17,6 +17,7 @@ import { type Context, Hono, type Next } from "hono"
 import { csrf } from "hono/csrf"
 import { secureHeaders } from "hono/secure-headers"
 
+import { can, readViewer } from "./access/viewer"
 import { appRoutes } from "./auth/apps"
 import { avatarRoutes } from "./auth/avatars"
 import { oidcRoutes } from "./auth/oidc"
@@ -29,6 +30,7 @@ import { log } from "./log"
 import { artworkRoutes } from "./media/artwork"
 import { downloadRoutes } from "./media/download-routes"
 import { streamRoutes } from "./media/stream"
+import { collectPrometheusMetrics } from "./ops/metrics"
 import type { RpcContext } from "./rpc/base"
 import { logError, mapValidationError } from "./rpc/errors"
 import { contractFingerprint, openapi, openapiSpec } from "./rpc/openapi"
@@ -131,6 +133,19 @@ export function createApp() {
   })
   app.get(HEALTH_PATH, health)
   app.get(READY_PATH, health)
+  app.get("/metrics", async (c) => {
+    let allowed = env.MATINEE_METRICS_ENABLED
+    if (!allowed && c.req.header("authorization")?.startsWith("Bearer ")) {
+      const viewer = await readViewer(c, "serverSettings.read")
+      allowed = viewer !== null && can(viewer, "serverSettings.read")
+    }
+    if (!allowed) return c.body(null, 404)
+    const body = await collectPrometheusMetrics()
+    return c.body(body, 200, {
+      "Content-Type": "text/plain; version=0.0.4; charset=utf-8",
+      "Cache-Control": "no-store",
+    })
+  })
   app.route("/api/auth/oidc", oidcRoutes)
   app.route("/api/auth/app", appRoutes)
   app.route("/api/media", streamRoutes)

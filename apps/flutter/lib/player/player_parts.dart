@@ -50,6 +50,13 @@ import 'seek_bar.dart' show formatClock;
       return (l.playerErrorLost, l.playerUnplayable);
     case PlaybackServerUnavailable():
       return (l.playerErrorLost, l.errorUnreachable);
+    case PlaybackStoppedByAdmin(:final reason):
+      return (
+        l.playerStoppedByAdmin,
+        reason == null || reason.isEmpty
+            ? l.webServerLiveStoppedByAdmin
+            : reason,
+      );
     case DownloadUnplayable():
       return (l.playerErrorLost, l.playerErrorDownload);
     default:
@@ -68,6 +75,11 @@ PlayerNote playbackNoticeNote(
   PlayerNotice.server => _serverNote(
     l,
     detail is PlaybackStart ? detail : null,
+    margin,
+  ),
+  PlayerNotice.adminMessage => _adminMessageNote(
+    l,
+    detail is PlaybackControlEvent ? detail : null,
     margin,
   ),
   PlayerNotice.burnInFailed => PlayerNote(
@@ -90,6 +102,28 @@ PlayerNote playbackNoticeNote(
     title: l.playerErrorSubtitles,
   ),
 };
+
+/// The note for an administrator message sent to a live player.
+PlayerNote _adminMessageNote(
+  AppLocalizations l,
+  PlaybackControlEvent? control,
+  EdgeInsets margin,
+) {
+  final header = control?.header?.value?.trim();
+  final text = control?.text?.value?.trim();
+  if (header != null && header.isNotEmpty) {
+    return PlayerNote(
+      margin: margin,
+      title: header,
+      detail: text != null && text.isNotEmpty ? text : null,
+    );
+  }
+  return PlayerNote(
+    margin: margin,
+    title: l.playerNoticeAdminMessage,
+    detail: text != null && text.isNotEmpty ? text : null,
+  );
+}
 
 /// `Opus stereo`, or `Opus` for a mono track.
 String _audioTo(AppLocalizations l, PlaybackNoticeAudio audio) =>

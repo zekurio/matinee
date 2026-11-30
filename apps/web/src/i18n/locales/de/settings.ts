@@ -72,6 +72,15 @@ export default {
     "Hintergrund-Warteschlangen und geplante Aufgaben",
   "settings.section.jobs.keywords":
     "Warteschlangen, Worker, Parallelität, Geplante Aufgaben, Mediatheken scannen, Metadaten aktualisieren, Medieninfo, ffprobe, Vorschaubilder, Trickplay, Pausieren, Abbrechen, Jetzt ausführen",
+  "settings.section.webhooks.label": "Webhooks",
+  "settings.section.webhooks.description":
+    "Ausgehende Benachrichtigungen für Discord, Ntfy, Gotify und JSON",
+  "settings.section.webhooks.keywords":
+    "Webhooks, Benachrichtigungen, Discord, Ntfy, Gotify, Alarme, HMAC, Signatur-Secret, Ereignisse",
+  "settings.section.system.label": "System",
+  "settings.section.system.description": "Speicherbelegung und Server-Logs",
+  "settings.section.system.keywords":
+    "System, Speicher, Speicherplatz, Freier Speicher, Logs, Server-Logs, Diagnose, Prometheus, Metriken",
   "settings.section.branding.label": "Branding",
   "settings.section.branding.description": "Akzentfarbe und Anmeldeseite",
   "settings.section.branding.keywords":

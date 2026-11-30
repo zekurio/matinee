@@ -18,6 +18,8 @@ const {
 const { assertAllowedGroups, GROUPS_UNVERIFIED, NOT_IN_ALLOWED_GROUPS } =
   await import("./oidc")
 const { buildLogoutUrl, safeEndSessionEndpoint } = await import("./oidc-client")
+const { getRecentOidcClaims, recordRecentOidcClaims, sanitizeOidcClaims } =
+  await import("./oidc-inspector")
 const { matchProviderGroups } = await import("../access/groups")
 
 test("claimValue traverses dotted paths while preferring exact keys and ignoring prototype keys", () => {
@@ -340,4 +342,42 @@ test("RP-initiated logout URL builder validates endpoint safety and appends clie
     ),
     null,
   )
+})
+
+test("sanitizeOidcClaims strips tokens, secrets, and nested sensitive keys while caching recent claims", () => {
+  const sanitized = sanitizeOidcClaims({
+    sub: "user-123",
+    preferred_username: "ada",
+    groups: ["admins", "family"],
+    access_token: "secret-access",
+    id_token: "secret-id",
+    refresh_token: "secret-refresh",
+    client_secret: "shh",
+    at_hash: "hash",
+    nested: {
+      role: "admin",
+      password: "nope",
+      custom_token: "hidden",
+    },
+  })
+
+  assert.equal(sanitized.sub, "user-123")
+  assert.equal(sanitized.preferred_username, "ada")
+  assert.deepEqual(sanitized.groups, ["admins", "family"])
+  assert.equal("access_token" in sanitized, false)
+  assert.equal("id_token" in sanitized, false)
+  assert.equal("refresh_token" in sanitized, false)
+  assert.equal("client_secret" in sanitized, false)
+  assert.equal("at_hash" in sanitized, false)
+  assert.deepEqual(sanitized.nested, { role: "admin" })
+
+  recordRecentOidcClaims("user-123", {
+    sub: "user-123",
+    preferred_username: "ada",
+    access_token: "must-not-persist",
+  })
+  const cached = getRecentOidcClaims("user-123")
+  assert.ok(cached)
+  assert.equal(cached.claims.preferred_username, "ada")
+  assert.equal("access_token" in cached.claims, false)
 })

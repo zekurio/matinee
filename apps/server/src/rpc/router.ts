@@ -6,12 +6,14 @@ import { adminGroups } from "./admin-groups"
 import { adminInvites } from "./admin-invites"
 import { adminJobs } from "./admin-jobs"
 import { adminNetwork } from "./admin-network"
+import { adminOps } from "./admin-ops"
 import { adminPlaybackRules } from "./admin-playback-rules"
 import { adminRequests } from "./admin-requests"
 import { adminSetup } from "./admin-setup"
 import { adminTranscoding } from "./admin-transcoding"
 import { adminTrickplay } from "./admin-trickplay"
 import { adminUsers } from "./admin-users"
+import { adminWebhooks } from "./admin-webhooks"
 import { auth } from "./auth"
 import { pub } from "./base"
 import { catalog } from "./catalog"
@@ -74,10 +76,12 @@ export const procedures = {
     invites: adminInvites,
     jobs: adminJobs,
     network: adminNetwork,
+    ops: adminOps,
     setup: adminSetup,
     transcoding: adminTranscoding,
     trickplay: adminTrickplay,
     users: adminUsers,
+    webhooks: adminWebhooks,
   },
 }
 

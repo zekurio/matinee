@@ -134,6 +134,32 @@ export default defineMessages("stats", {
   "stats.live.toneMapped": "tone mapped by {mapper}",
   "stats.live.mono": "mono",
   "stats.live.stereo": "stereo",
+  "stats.live.local": "LAN",
+  "stats.live.remote": "WAN",
+  "stats.live.sendMessage": "Send message",
+  "stats.live.stopStream": "Stop stream",
+  "stats.live.messageDialog.title": "Send message to {user}",
+  "stats.live.messageDialog.description":
+    "Displays a notification over their player immediately.",
+  "stats.live.messageDialog.header": "Heading",
+  "stats.live.messageDialog.headerPlaceholder": "Optional heading",
+  "stats.live.messageDialog.text": "Message",
+  "stats.live.messageDialog.textPlaceholder":
+    "Server maintenance in 5 minutes…",
+  "stats.live.messageDialog.send": "Send",
+  "stats.live.messageDialog.sending": "Sending…",
+  "stats.live.messageDialog.sent": "Message sent to {user}",
+  "stats.live.messageDialog.failed": "Couldn't send message",
+  "stats.live.stopDialog.title": "Stop {user}'s stream?",
+  "stats.live.stopDialog.description":
+    "Playback stops immediately and their stream is blocked from resuming.",
+  "stats.live.stopDialog.reason": "Reason",
+  "stats.live.stopDialog.reasonPlaceholder":
+    "Optional message shown to the viewer",
+  "stats.live.stopDialog.confirm": "Stop stream",
+  "stats.live.stopDialog.stopping": "Stopping…",
+  "stats.live.stopDialog.stopped": "Stopped {user}'s stream",
+  "stats.live.stopDialog.failed": "Couldn't stop stream",
 
   // The Library view.
   "stats.library.empty": "The libraries are empty",

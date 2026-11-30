@@ -121,6 +121,31 @@ export default {
   "stats.live.toneMapped": "Tone-Mapping per {mapper}",
   "stats.live.mono": "Mono",
   "stats.live.stereo": "Stereo",
+  "stats.live.local": "LAN",
+  "stats.live.remote": "WAN",
+  "stats.live.sendMessage": "Nachricht senden",
+  "stats.live.stopStream": "Stream stoppen",
+  "stats.live.messageDialog.title": "Nachricht an {user} senden",
+  "stats.live.messageDialog.description":
+    "Zeigt sofort eine Benachrichtigung im Player an.",
+  "stats.live.messageDialog.header": "Überschrift",
+  "stats.live.messageDialog.headerPlaceholder": "Optionale Überschrift",
+  "stats.live.messageDialog.text": "Nachricht",
+  "stats.live.messageDialog.textPlaceholder": "Serverwartung in 5 Minuten…",
+  "stats.live.messageDialog.send": "Senden",
+  "stats.live.messageDialog.sending": "Sendet…",
+  "stats.live.messageDialog.sent": "Nachricht an {user} gesendet",
+  "stats.live.messageDialog.failed": "Nachricht konnte nicht gesendet werden",
+  "stats.live.stopDialog.title": "Stream von {user} stoppen?",
+  "stats.live.stopDialog.description":
+    "Die Wiedergabe bricht sofort ab und dieser Stream kann nicht fortgesetzt werden.",
+  "stats.live.stopDialog.reason": "Grund",
+  "stats.live.stopDialog.reasonPlaceholder":
+    "Optionale Nachricht für den Zuschauer",
+  "stats.live.stopDialog.confirm": "Stream stoppen",
+  "stats.live.stopDialog.stopping": "Stoppt…",
+  "stats.live.stopDialog.stopped": "Stream von {user} gestoppt",
+  "stats.live.stopDialog.failed": "Stream konnte nicht gestoppt werden",
 
   "stats.library.empty": "Die Mediatheken sind leer",
   "stats.library.emptyAdmin":

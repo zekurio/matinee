@@ -1,3 +1,4 @@
+import { SubtitleSelectionMode } from "./preferences"
 import { t } from "./schema"
 import { PlaybackMethod } from "./stats"
 import {
@@ -135,6 +136,10 @@ export const PlaybackStartInput = t.object({
    * server picks by what was remembered and the preferences.
    */
   subtitle: SubtitlePick.optional(),
+  /** Optional per-request subtitle selection mode override. */
+  subtitleSelectionMode: SubtitleSelectionMode.optional(),
+  /** Request server-side subtitle burn-in on HLS transcode even for text/ASS tracks. */
+  burnSubtitles: t.boolean().optional(),
   /** Left out, `original`. */
   quality: PlaybackQuality.optional(),
   /**

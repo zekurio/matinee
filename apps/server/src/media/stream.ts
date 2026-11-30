@@ -17,7 +17,14 @@ import { can, readViewer } from "../access/viewer"
 import { itemFor } from "../access/visible"
 import type { SessionUser } from "../auth/session"
 import { log } from "../log"
-import { streamsBusy } from "../stats/live"
+import { connectionOf } from "../network/connection"
+import { networkRules } from "../network/settings"
+import {
+  isSessionTerminated,
+  onSessionTerminated,
+  recordSessionTelemetry,
+  streamsBusy,
+} from "../stats/live"
 import {
   addEncodeSeconds,
   admitStream,
@@ -197,6 +204,16 @@ const PlayQuery = t.object({
  */
 const playerStreams = new Map<string, AbortController>()
 
+onSessionTerminated((sessionId) => {
+  const suffix = `:${sessionId}`
+  for (const [key, controller] of playerStreams) {
+    if (key.endsWith(suffix)) {
+      controller.abort()
+      playerStreams.delete(key)
+    }
+  }
+})
+
 /**
  * Count the session as playing before its stream starts, or the 429 that
  * refuses it, with `playback.start`'s `PLAYBACK_BUSY` error as its body,
@@ -236,6 +253,10 @@ streamRoutes.get("/:id/play", async (c) => {
   )
     return c.body(null, 403)
   const sessionId = query.data.session ?? null
+  if (sessionId) {
+    if (isSessionTerminated(sessionId)) return c.body(null, 410)
+    recordSessionTelemetry(sessionId, connectionOf(c, await networkRules()))
+  }
   const owner: SessionOwner | null = sessionId
     ? {
         id: sessionId,
@@ -291,7 +312,7 @@ streamRoutes.get("/:id/play", async (c) => {
 })
 
 const HlsQuery = PlayQuery.extend({
-  /** A picture subtitle track to burn in, by its id (transcode only). */
+  /** A subtitle track (picture or text/ASS) to burn in, by its id (transcode only). */
   subtitle: t.string().min(1).max(64).optional(),
 })
 
@@ -374,6 +395,13 @@ streamRoutes.get("/:id/hls/main.m3u8", async (c) => {
   if (query.data.quality === "original" && query.data.subtitle)
     return c.body(null, 400)
 
+  if (query.data.session) {
+    if (isSessionTerminated(query.data.session)) return c.body(null, 410)
+    recordSessionTelemetry(
+      query.data.session,
+      connectionOf(c, await networkRules()),
+    )
+  }
   const item = await itemFor(viewer, id)
   if (!item) return c.body(null, 404)
   if (!(await hlsAllowed(viewer.access, item, query.data.quality)))
@@ -416,6 +444,8 @@ streamRoutes.get("/:id/hls/:key/:name", async (c) => {
   if (!query.success) return c.body(null, 400)
   if (query.data.quality === "original" && query.data.subtitle)
     return c.body(null, 400)
+  if (query.data.session && isSessionTerminated(query.data.session))
+    return c.body(null, 410)
 
   const item = await itemFor(viewer, id)
   if (!item) return c.body(null, 404)
@@ -541,6 +571,11 @@ streamRoutes.on(["GET", "HEAD"], "/:id/stream", async (c) => {
   if (!viewer) return c.body(null, 401)
   const id = c.req.param("id")
   if (!/^[0-9a-f-]{36}$/i.test(id)) return c.body(null, 404)
+  const sessionId = c.req.query("session")
+  if (sessionId && /^[0-9a-f-]{36}$/i.test(sessionId)) {
+    if (isSessionTerminated(sessionId)) return c.body(null, 410)
+    recordSessionTelemetry(sessionId, connectionOf(c, await networkRules()))
+  }
 
   const item = await itemFor(viewer, id)
   if (!item) return c.body(null, 404)

@@ -2,7 +2,6 @@ import {
   DEFAULT_PLAYBACK_PREFERENCES,
   PlaybackPreferences,
   type SubtitlePick,
-  type SubtitleTrack,
   type TrackPicks,
 } from "@matinee/contracts"
 import {
@@ -15,6 +14,10 @@ import { and, eq, or } from "drizzle-orm"
 
 import { db } from "../db"
 import { listAudio } from "./playback"
+import {
+  matchSeriesAudioTrack,
+  matchSeriesSubtitleTrack,
+} from "./playback-tracks"
 import { listSubtitles } from "./subtitles"
 
 /*
@@ -23,65 +26,6 @@ import { listSubtitles } from "./subtitles"
  * the next episode, gets the track most like their latest pick in another
  * file of the same title. The preferences' languages decide the rest.
  */
-
-/** What matching compares of an audio or subtitle track. */
-type Comparable = {
-  language: string | null
-  title: string | null
-  /** The codec or format. */
-  kind: string
-}
-
-// Jellyfin's bar: a language and a codec, or a title and a place, say
-// it's the same track; a codec and a place alone don't.
-const MATCH_SCORE = 3
-
-/**
- * How alike a track is to the one picked: the same language or title
- * counts 2, the same codec or format and the same place among the file's
- * tracks 1 each.
- */
-function likeness(
-  picked: Comparable,
-  pickedAt: number,
-  track: Comparable,
-  at: number,
-): number {
-  let score = 0
-  if (picked.language !== null && picked.language === track.language) {
-    score += 2
-  }
-  if (picked.title && picked.title === track.title) score += 2
-  if (picked.kind === track.kind) score += 1
-  if (pickedAt === at) score += 1
-  return score
-}
-
-/**
- * The track in `tracks` most like `from[pickedAt]`, if one is alike
- * enough. `fits` rules tracks out, and `bonus` adds to a track's score.
- */
-function closest<T extends Comparable>(
-  from: readonly T[],
-  pickedAt: number,
-  tracks: readonly T[],
-  fits: (picked: T, track: T) => boolean = () => true,
-  bonus: (picked: T, track: T) => number = () => 0,
-): T | undefined {
-  const picked = from[pickedAt]
-  if (!picked) return undefined
-  let best: T | undefined
-  let bestScore = MATCH_SCORE - 1
-  tracks.forEach((track, at) => {
-    if (!fits(picked, track)) return
-    const score = likeness(picked, pickedAt, track, at) + bonus(picked, track)
-    if (score > bestScore) {
-      best = track
-      bestScore = score
-    }
-  })
-  return best
-}
 
 /** The preferences of a user, or the defaults when they never set any. */
 function preferencesOf(user: UserRow): PlaybackPreferences {
@@ -117,22 +61,12 @@ async function matchAudio(
   item: MediaItemRow,
 ): Promise<number | null> {
   const [before, now] = await Promise.all([listAudio(from), listAudio(item)])
-  const comparable = (track: (typeof before)[number]) => ({
-    ...track,
-    kind: track.codec,
-  })
-  const match = closest(
-    before.map(comparable),
-    before.findIndex((track) => track.index === index),
-    now.map(comparable),
-  )
-  return match?.index ?? null
+  return matchSeriesAudioTrack(before, index, now)?.index ?? null
 }
 
 /**
  * The subtitle pick in `item` most like the one picked in `from`. Off
- * stays off. A forced track never stands in for a full one, nor the other
- * way around, and a track the player can't draw by itself never comes up.
+ * stays off. Matched by `(language, forced, sdh)` across episodes.
  */
 async function matchSubtitle(
   from: MediaItemRow,
@@ -144,20 +78,7 @@ async function matchSubtitle(
     listSubtitles(from),
     listSubtitles(item),
   ])
-  const comparable = (track: SubtitleTrack) => ({
-    ...track,
-    kind: track.format,
-  })
-  const match = closest(
-    before.tracks.map(comparable),
-    before.tracks.findIndex((track) => track.id === trackId),
-    now.tracks.map(comparable),
-    (picked, track) =>
-      picked.forced === track.forced &&
-      (track.delivery === "webvtt" || track.delivery === "pgs"),
-    (picked, track) => (picked.sdh === track.sdh ? 1 : 0),
-  )
-  return match ? { trackId: match.id } : null
+  return matchSeriesSubtitleTrack(before.tracks, trackId, now.tracks)
 }
 
 /** The tracks `item` starts with from `user`'s picks. See `TrackPicks`. */

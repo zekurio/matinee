@@ -1,3 +1,4 @@
+import type { PlaybackControlEvent } from "@matinee/contracts"
 import { onSettled } from "solid-js"
 
 import { client, refused } from "@/lib/rpc"
@@ -11,13 +12,13 @@ const MAX_RETRY_MS = 5000
  * presence connection drops, so the player holds one for as long as it
  * shows the session, paused or not.
  *
- * The server ends the stream every few minutes, and the next one opens
- * from that end itself rather than on a timer: a hidden tab's timers run
- * as seldom as once a minute, longer than the server waits. Only a
- * stream that failed waits before the next. One the server turns down
- * isn't asked for again, and the reports carry the session as before.
+ * Also receives live admin control events (on-screen messages and stream
+ * termination) over the same SSE stream.
  */
-export function usePresence(sessionId: string) {
+export function usePresence(
+  sessionId: string,
+  onControl?: (event: PlaybackControlEvent) => void,
+) {
   onSettled(() => {
     const closing = new AbortController()
     const wait = (ms: number) =>
@@ -46,6 +47,10 @@ export function usePresence(sessionId: string) {
           let opened = false
           for await (const presence of stream) {
             opened = presence.graceSeconds > 0
+            if (presence.control) {
+              onControl?.(presence.control)
+              if (presence.control.kind === "stop") return
+            }
           }
           ended = opened
         } catch (cause) {

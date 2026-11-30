@@ -46,6 +46,10 @@ import {
 import { signInMethods } from "../auth/users"
 import { db } from "../db"
 import {
+  selectionToSubtitleMode,
+  subtitleModeToSelection,
+} from "../media/playback-tracks"
+import {
   authed,
   badRequest,
   notFound,
@@ -154,9 +158,17 @@ export const account = {
   playback: {
     setPreferences: authed.account.playback.setPreferences.handler(
       async ({ context, input }) => {
+        const selectionMode =
+          input.subtitleSelectionMode ??
+          subtitleModeToSelection(input.subtitleMode)
+        const normalized = {
+          ...input,
+          subtitleMode: selectionToSubtitleMode(selectionMode),
+          subtitleSelectionMode: selectionMode,
+        }
         const [row] = await db
           .update(user)
-          .set({ playbackPreferences: input })
+          .set({ playbackPreferences: normalized })
           .where(eq(user.id, context.user.id))
           .returning()
         if (!row) throw notFound("Account not found.")

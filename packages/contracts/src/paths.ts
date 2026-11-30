@@ -35,8 +35,9 @@ export const OPENAPI_DOCS_PATH = `${OPENAPI_PATH}/docs`
 export const HEALTH_PATH = "/api/health"
 
 /** Byte-range video stream of one media item. */
-export function mediaStreamPath(id: string): string {
-  return `/api/media/${encodeURIComponent(id)}/stream`
+export function mediaStreamPath(id: string, session?: string): string {
+  const path = `/api/media/${encodeURIComponent(id)}/stream`
+  return session ? `${path}?session=${encodeURIComponent(session)}` : path
 }
 
 /**
@@ -108,10 +109,10 @@ export function mediaPlaybackPath(
  * `session` work as in `mediaPlaybackPath`, the 429 too; the playlist
  * checks it, the segments don't.
  *
- * `subtitle` burns a picture-based subtitle track into the video: the id
- * of a track from `media.subtitles` whose `delivery` is `pgs` or
- * `burn-in`. 404 when the file has no such track; requires a non-`original`
- * quality.
+ * `subtitle` burns a subtitle track (picture-based PGS/VobSub/DVB or text
+ * ASS/SSA/SRT/WebVTT) into the video: the id of a track from
+ * `media.subtitles`. 404 when the file has no such track; requires a
+ * non-`original` quality.
  */
 export function mediaHlsPath(
   id: string,

@@ -34,6 +34,8 @@ const SECTIONS = [
   { id: "playbackRules", path: "admin/playback-rules" },
   { id: "network", path: "admin/network" },
   { id: "jobs", path: "admin/jobs" },
+  { id: "webhooks", path: "admin/webhooks" },
+  { id: "system", path: "admin/system" },
   { id: "branding", path: "admin/branding" },
 ] as const
 

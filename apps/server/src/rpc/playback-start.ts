@@ -23,7 +23,15 @@ import { currentProbe } from "../media/probe"
 import { playerSegments } from "../media/segments"
 import { listSubtitles } from "../media/subtitles"
 import { rememberedTracks } from "../media/track-picks"
-import { otherLiveSessions, streamsBusy } from "../stats/live"
+import { connectionOf } from "../network/connection"
+import { networkRules } from "../network/settings"
+import {
+  isSessionTerminated,
+  otherLiveSessions,
+  recordSessionTelemetry,
+  streamsBusy,
+  terminatedReason,
+} from "../stats/live"
 import { encodableStreamAudioCodecs } from "../transcode/audio"
 import { currentTranscoding } from "../transcode/capabilities"
 import { encodableVideoCodecs } from "../transcode/pipeline"
@@ -100,6 +108,17 @@ export const startPlayback = authed.playback.start.handler(
   async ({ context, input }) => {
     const item = await itemFor(context.user, input.itemId)
     if (!item) throw notFound("This title isn't in any library.")
+    if (isSessionTerminated(input.sessionId)) {
+      throw new ORPCError("FORBIDDEN", {
+        message:
+          terminatedReason(input.sessionId) ??
+          "Playback was stopped by an administrator.",
+      })
+    }
+    recordSessionTelemetry(
+      input.sessionId,
+      connectionOf(context.hono, await networkRules()),
+    )
     const limit = context.user.access.maxStreams
     if (limit !== null) {
       const playing = await otherLiveSessions(context.user.id, input.sessionId)

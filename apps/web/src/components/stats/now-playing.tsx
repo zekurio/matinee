@@ -1,6 +1,7 @@
 import type { NowPlaying, StreamHandling } from "@matinee/contracts"
-import { Link } from "@tanstack/solid-router"
-import { Film, Pause, TvMinimalPlay } from "lucide"
+import { useMutation } from "@tanstack/solid-query"
+import { Link, useRouteContext } from "@tanstack/solid-router"
+import { Film, MessageSquare, OctagonX, Pause, TvMinimalPlay } from "lucide"
 import {
   createEffect,
   createMemo,
@@ -15,12 +16,26 @@ import { ItemLink } from "@/components/media-item"
 import { Picture, tone } from "@/components/picture"
 import { UserAvatar } from "@/components/user-avatar"
 import { tr } from "@/i18n"
+import { Badge } from "@/kit/badge"
+import { Button } from "@/kit/button"
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/kit/dialog"
 import { Icon } from "@/kit/icon"
+import { Input } from "@/kit/input"
 import { Skeleton } from "@/kit/skeleton"
+import { Textarea } from "@/kit/textarea"
+import { toast } from "@/kit/toast"
 import { formatSpan, formatWatchTime } from "@/lib/format"
 import { liveData, useLiveQuery } from "@/lib/live-query"
 import { art, channelLayout, itemLabel, present } from "@/lib/media"
-import { errorMessage, liveQuery, orpc } from "@/lib/rpc"
+import { can } from "@/lib/permissions"
+import { client, errorMessage, liveQuery, orpc } from "@/lib/rpc"
 import { qualityName } from "@/lib/stats"
 
 import { SectionHeading, StatsEmpty } from "./stat-blocks"
@@ -49,6 +64,11 @@ function useNow(running: () => boolean): () => number {
  * playing rows count on from the player's last report.
  */
 export function WatchingNow() {
+  const context = useRouteContext({ from: "/_authed" })
+  const canStop = () => can(context().user, "adminSession.delete")
+  const [messaging, setMessaging] = createSignal<NowPlaying | null>(null)
+  const [stopping, setStopping] = createSignal<NowPlaying | null>(null)
+
   const live = useLiveQuery(() => ({
     ...orpc.stats.live.experimental_liveOptions(),
     ...liveQuery,
@@ -99,16 +119,14 @@ export function WatchingNow() {
               }
             >
               <ul class={rowsGrid}>
-                <For
-                  each={list()}
-                  keyed={(session) =>
-                    `${session.user.id}:${session.startedAt.getTime()}`
-                  }
-                >
+                <For each={list()} keyed={(session) => session.sessionId}>
                   {(session) => (
                     <NowPlayingRow
                       session={session()}
                       position={estimate(session())}
+                      canStop={canStop()}
+                      onMessage={() => setMessaging(session())}
+                      onStop={() => setStopping(session())}
                     />
                   )}
                 </For>
@@ -122,6 +140,22 @@ export function WatchingNow() {
           </p>
         </Match>
       </Switch>
+      <Show when={messaging()} keyed>
+        {(target) => (
+          <MessageStreamDialog
+            session={target}
+            onClose={() => setMessaging(null)}
+          />
+        )}
+      </Show>
+      <Show when={stopping()} keyed>
+        {(target) => (
+          <StopStreamDialog
+            session={target}
+            onClose={() => setStopping(null)}
+          />
+        )}
+      </Show>
     </section>
   )
 }
@@ -254,6 +288,9 @@ function NowPlayingRow(props: {
   session: NowPlaying
   /** Seconds into the file, estimated for now. */
   position: number
+  canStop: boolean
+  onMessage: () => void
+  onStop: () => void
 }) {
   const item = () => props.session.item
   const user = () => props.session.user
@@ -364,7 +401,221 @@ function NowPlayingRow(props: {
         <For each={facts().lines} keyed={(line) => line.kind}>
           {(line) => <StreamRow line={line()} />}
         </For>
+        <div class="mt-1.5 flex flex-wrap items-center justify-between gap-2">
+          <div class="flex min-w-0 items-center gap-1.5">
+            <Show when={props.session.isLocal !== null}>
+              <Badge variant={props.session.isLocal ? "secondary" : "outline"}>
+                {props.session.isLocal
+                  ? tr("stats.live.local")
+                  : tr("stats.live.remote")}
+              </Badge>
+            </Show>
+            <Show when={props.session.clientIp}>
+              {(ip) => (
+                <span class="text-muted-foreground truncate font-mono text-xs">
+                  {ip()}
+                </span>
+              )}
+            </Show>
+          </div>
+          <div class="flex shrink-0 items-center gap-1">
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              aria-label={tr("stats.live.sendMessage")}
+              title={tr("stats.live.sendMessage")}
+              onClick={props.onMessage}
+            >
+              <Icon icon={MessageSquare} class="size-3.5" />
+            </Button>
+            <Show when={props.canStop}>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                class="text-destructive hover:text-destructive"
+                aria-label={tr("stats.live.stopStream")}
+                title={tr("stats.live.stopStream")}
+                onClick={props.onStop}
+              >
+                <Icon icon={OctagonX} class="size-3.5" />
+              </Button>
+            </Show>
+          </div>
+        </div>
       </div>
     </li>
+  )
+}
+
+function MessageStreamDialog(props: {
+  session: NowPlaying
+  onClose: () => void
+}) {
+  const [header, setHeader] = createSignal("")
+  const [text, setText] = createSignal("")
+  const [error, setError] = createSignal<string | null>(null)
+  const viewerName = () =>
+    props.session.user.displayName ?? props.session.user.username
+
+  const send = useMutation(() => ({
+    mutationFn: () =>
+      client.stats.messageStream({
+        sessionId: props.session.sessionId,
+        header: header().trim() || undefined,
+        text: text().trim(),
+      }),
+    onSuccess: () => {
+      toast.success(tr("stats.live.messageDialog.sent", { user: viewerName() }))
+      props.onClose()
+    },
+    onError: (cause) => setError(errorMessage(cause)),
+  }))
+
+  return (
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open) props.onClose()
+      }}
+    >
+      <DialogContent class="sm:max-w-md">
+        <form
+          class="flex flex-col gap-4"
+          onSubmit={(event) => {
+            event.preventDefault()
+            if (!text().trim()) {
+              setError(tr("validation.streamMessageRequired"))
+              return
+            }
+            setError(null)
+            send.mutate()
+          }}
+        >
+          <DialogHeader>
+            <DialogTitle>
+              {tr("stats.live.messageDialog.title", { user: viewerName() })}
+            </DialogTitle>
+            <DialogDescription>
+              {tr("stats.live.messageDialog.description")}
+            </DialogDescription>
+          </DialogHeader>
+          <div class="flex flex-col gap-3">
+            <label class="flex flex-col gap-1.5 text-sm font-medium">
+              <span>{tr("stats.live.messageDialog.header")}</span>
+              <Input
+                value={header()}
+                maxlength={120}
+                placeholder={tr("stats.live.messageDialog.headerPlaceholder")}
+                onValueChange={setHeader}
+              />
+            </label>
+            <label class="flex flex-col gap-1.5 text-sm font-medium">
+              <span>{tr("stats.live.messageDialog.text")}</span>
+              <Textarea
+                value={text()}
+                rows={3}
+                maxlength={500}
+                placeholder={tr("stats.live.messageDialog.textPlaceholder")}
+                onValueChange={setText}
+              />
+            </label>
+            <Show when={error()}>
+              {(message) => (
+                <p role="alert" class="text-destructive text-sm">
+                  {message()}
+                </p>
+              )}
+            </Show>
+          </div>
+          <DialogFooter showCancelButton>
+            <Button type="submit" disabled={send.isPending}>
+              {send.isPending
+                ? tr("stats.live.messageDialog.sending")
+                : tr("stats.live.messageDialog.send")}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+function StopStreamDialog(props: { session: NowPlaying; onClose: () => void }) {
+  const [reason, setReason] = createSignal("")
+  const [error, setError] = createSignal<string | null>(null)
+  const viewerName = () =>
+    props.session.user.displayName ?? props.session.user.username
+
+  const stop = useMutation(() => ({
+    mutationFn: () =>
+      client.stats.stopStream({
+        sessionId: props.session.sessionId,
+        reason: reason().trim() || undefined,
+      }),
+    onSuccess: () => {
+      toast.success(tr("stats.live.stopDialog.stopped", { user: viewerName() }))
+      props.onClose()
+    },
+    onError: (cause) => setError(errorMessage(cause)),
+  }))
+
+  return (
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open) props.onClose()
+      }}
+    >
+      <DialogContent class="sm:max-w-md">
+        <form
+          class="flex flex-col gap-4"
+          onSubmit={(event) => {
+            event.preventDefault()
+            setError(null)
+            stop.mutate()
+          }}
+        >
+          <DialogHeader>
+            <DialogTitle>
+              {tr("stats.live.stopDialog.title", { user: viewerName() })}
+            </DialogTitle>
+            <DialogDescription>
+              {tr("stats.live.stopDialog.description")}
+            </DialogDescription>
+          </DialogHeader>
+          <div class="flex flex-col gap-3">
+            <label class="flex flex-col gap-1.5 text-sm font-medium">
+              <span>{tr("stats.live.stopDialog.reason")}</span>
+              <Input
+                value={reason()}
+                maxlength={256}
+                placeholder={tr("stats.live.stopDialog.reasonPlaceholder")}
+                onValueChange={setReason}
+              />
+            </label>
+            <Show when={error()}>
+              {(message) => (
+                <p role="alert" class="text-destructive text-sm">
+                  {message()}
+                </p>
+              )}
+            </Show>
+          </div>
+          <DialogFooter showCancelButton>
+            <Button
+              type="submit"
+              variant="destructive"
+              disabled={stop.isPending}
+            >
+              {stop.isPending
+                ? tr("stats.live.stopDialog.stopping")
+                : tr("stats.live.stopDialog.confirm")}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
   )
 }

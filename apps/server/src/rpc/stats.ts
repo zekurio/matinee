@@ -2,9 +2,11 @@ import { user } from "@matinee/db"
 import { sql } from "drizzle-orm"
 
 import { db } from "../db"
+import { log } from "../log"
 import { follow } from "../realtime/follow"
 import { leaderboard } from "../stats/leaderboard"
 import { libraryStats } from "../stats/library"
+import { sendStreamMessage, stopLiveStream } from "../stats/live"
 import { liveActivity, serverStats } from "../stats/queries"
 import { userPlaybackStats } from "../stats/server"
 import { authed, notFound } from "./base"
@@ -41,5 +43,22 @@ export const stats = {
       id: context.user.id,
       shareStats: context.user.shareStats,
     }),
+  ),
+  stopStream: authed.stats.stopStream.handler(async ({ context, input }) => {
+    await stopLiveStream(input.sessionId, input.reason, context.user.username)
+    log.info(
+      `Playback session ${input.sessionId} stopped by ${context.user.username}`,
+    )
+  }),
+  messageStream: authed.stats.messageStream.handler(
+    async ({ context, input }) => {
+      await sendStreamMessage(input.sessionId, {
+        header: input.header,
+        text: input.text,
+      })
+      log.info(
+        `Admin message sent to playback session ${input.sessionId} by ${context.user.username}`,
+      )
+    },
   ),
 }

@@ -4,6 +4,7 @@ import {
   Database,
   Film,
   GalleryHorizontalEnd,
+  HardDrive,
   Inbox,
   KeyRound,
   LibraryBig,
@@ -16,6 +17,7 @@ import {
   TvMinimalPlay,
   UserRound,
   Users,
+  Webhook,
 } from "lucide"
 import { type Accessor, type Component, createMemo } from "solid-js"
 
@@ -37,9 +39,11 @@ import { NetworkPanel } from "./network-panel"
 import { PlaybackPanel } from "./playback-panel"
 import { PlaybackRulesPanel } from "./playback-rules-panel"
 import { RequestsPanel } from "./requests-panel"
+import { SystemPanel } from "./system-panel"
 import { TranscodingPanel } from "./transcoding-panel"
 import { TrickplayPanel } from "./trickplay-panel"
 import { UsersPanel } from "./users-panel"
+import { WebhooksPanel } from "./webhooks-panel"
 
 type SettingsGroup = "account" | "admin"
 
@@ -223,6 +227,28 @@ const SECTIONS: SectionEntry[] = [
     Panel: NetworkPanel,
     prefetch: (queryClient) =>
       void queryClient.prefetchQuery(orpc.admin.network.get.queryOptions()),
+  },
+  {
+    id: "webhooks",
+    group: "admin",
+    needsAll: ["serverSettings.read", "serverSettings.update"],
+    icon: Webhook,
+    Panel: WebhooksPanel,
+    prefetch: (queryClient) =>
+      void queryClient.prefetchQuery(orpc.admin.webhooks.list.queryOptions()),
+  },
+  {
+    id: "system",
+    group: "admin",
+    needs: ["serverSettings.read"],
+    icon: HardDrive,
+    Panel: SystemPanel,
+    prefetch: (queryClient) => {
+      void queryClient.prefetchQuery(orpc.admin.ops.storage.queryOptions())
+      void queryClient.prefetchQuery(
+        orpc.admin.ops.logs.queryOptions({ input: { limit: 200 } }),
+      )
+    },
   },
   {
     id: "branding",

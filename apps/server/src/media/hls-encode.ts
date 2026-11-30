@@ -23,7 +23,11 @@ import {
   encodeCodecFor,
   videoMapArgs,
 } from "../transcode/pipeline"
-import type { VideoPipeline, VideoTarget } from "../transcode/video/types"
+import type {
+  TextBurnIn,
+  VideoPipeline,
+  VideoTarget,
+} from "../transcode/video/types"
 import { streamPlan } from "./playback"
 import { currentProbe } from "./probe"
 import type { BurnInSource } from "./subtitles"
@@ -122,6 +126,7 @@ function videoTarget(
   segmentSeconds: number,
   startSeconds: number,
   burnIn: string | undefined,
+  textBurnIn: TextBurnIn | undefined,
   keepHdr: boolean,
 ): VideoTarget {
   return {
@@ -133,6 +138,7 @@ function videoTarget(
     startSeconds,
     keepHdr,
     burnIn,
+    textBurnIn,
   }
 }
 
@@ -156,14 +162,23 @@ export function subtitleInputArgs(source: BurnInSource | null): string[] {
 }
 
 /**
- * The subtitle for the filter graph: a stream of the file, or the first
- * subtitle stream of the second input.
+ * The picture subtitle stream for the filter graph: a stream of the file, or
+ * the first subtitle stream of the second input. Text/ASS burn-in uses
+ * `textBurnInOf` instead.
  */
 export function subtitleStream(
   source: BurnInSource | null,
 ): string | undefined {
-  if (!source) return undefined
+  if (!source || source.kind === "text") return undefined
   return source.kind === "stream" ? `0:${source.index}` : "1:s:0"
+}
+
+/** The text/ASS subtitle filter config when burning in text/ASS subtitles. */
+export function textBurnInOf(
+  source: BurnInSource | null,
+): TextBurnIn | undefined {
+  if (source?.kind !== "text") return undefined
+  return { path: source.path, ass: source.ass, fontsDir: source.fontsDir }
 }
 
 export function segmentOptionsFlag(
@@ -308,6 +323,7 @@ export async function encodeSpec(
 
   if (!quality) return null
   const burnIn = subtitleStream(request.subtitle)
+  const textBurnIn = textBurnInOf(request.subtitle)
   const codec = encodeCodecFor(request.videoCodecs, settings, capabilities)
   const keepHdr = request.keepHdr ?? false
   const build = (segmentSeconds: number, startSeconds: number) =>
@@ -319,6 +335,7 @@ export async function encodeSpec(
         segmentSeconds,
         startSeconds,
         burnIn,
+        textBurnIn,
         keepHdr,
       ),
       settings,

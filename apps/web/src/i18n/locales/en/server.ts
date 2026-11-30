@@ -584,4 +584,18 @@ export default defineMessages("server", {
   "server.transcoding.deviceMissing": "{path} doesn't exist or isn't readable.",
   "server.transcoding.otherEncoder":
     "Matinee would encode with {encoder} instead of this device, so this device isn't used.",
+
+  // notifications/webhooks.ts, stats/live.ts, auth/oidc-inspector.ts.
+  "server.webhooks.notFound": "Webhook target not found.",
+  "server.webhooks.invalidUrl": "Enter a valid http or https webhook URL.",
+  "server.webhooks.schemeOnly": "Webhook URLs must use http or https.",
+  "server.webhooks.missingHost": "Webhook URL must include a host name.",
+  "server.webhooks.noCredentials":
+    "Webhook URLs must not include embedded credentials.",
+  "server.webhooks.hostBlocked": "That webhook host isn't allowed.",
+  "server.webhooks.addressBlocked": "That webhook address isn't allowed.",
+  "server.live.sessionInactive": "That playback session isn't active.",
+  "server.live.stoppedByAdmin": "Playback was stopped by an administrator.",
+  "server.oidc.invalidInspectClaims":
+    "Claims must be a JSON object with valid JSON values.",
 })

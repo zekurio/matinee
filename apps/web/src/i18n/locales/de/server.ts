@@ -586,4 +586,21 @@ export default {
     "{path} gibt es nicht oder ist nicht lesbar.",
   "server.transcoding.otherEncoder":
     "Matinee würde mit {encoder} statt mit diesem Gerät kodieren, daher wird dieses Gerät nicht verwendet.",
+
+  "server.webhooks.notFound": "Webhook-Ziel nicht gefunden.",
+  "server.webhooks.invalidUrl":
+    "Gib eine gültige http- oder https-Webhook-URL ein.",
+  "server.webhooks.schemeOnly":
+    "Webhook-URLs müssen http oder https verwenden.",
+  "server.webhooks.missingHost":
+    "Die Webhook-URL muss einen Hostnamen enthalten.",
+  "server.webhooks.noCredentials":
+    "Webhook-URLs dürfen keine eingebetteten Zugangsdaten enthalten.",
+  "server.webhooks.hostBlocked": "Dieser Webhook-Host ist nicht erlaubt.",
+  "server.webhooks.addressBlocked": "Diese Webhook-Adresse ist nicht erlaubt.",
+  "server.live.sessionInactive": "Diese Wiedergabesitzung ist nicht aktiv.",
+  "server.live.stoppedByAdmin":
+    "Die Wiedergabe wurde von einem Administrator gestoppt.",
+  "server.oidc.invalidInspectClaims":
+    "Claims müssen ein JSON-Objekt mit gültigen JSON-Werten sein.",
 } satisfies TranslationOf<typeof source>

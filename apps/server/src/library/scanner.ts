@@ -9,6 +9,7 @@ import { queueSegments } from "../media/segments"
 import { prepareMissingSubtitles } from "../media/subtitles"
 import { queueTrickplay } from "../media/trickplay"
 import { queueRefresh } from "../metadata/refresh"
+import { emitWebhookEvent } from "../notifications/webhooks"
 import { libraryChanged } from "../requests/arrival"
 import { reattachWatchState } from "./detached"
 import {
@@ -215,6 +216,24 @@ async function runScan(
     )
   }
   libraryChanged(libraryId)
+  if (counts.written > 0) {
+    const added = counts.written
+    emitWebhookEvent("media.added", () => ({
+      title: `Media added to ${lib.name}`,
+      message: `${added} new or updated ${added === 1 ? "file" : "files"} added to ${lib.name}.`,
+      timestamp: new Date().toISOString(),
+      fields: [
+        { name: "Library", value: lib.name },
+        { name: "Files", value: String(added) },
+      ],
+      details: {
+        libraryId: lib.id,
+        libraryName: lib.name,
+        libraryKind: lib.kind,
+        written: added,
+      },
+    }))
+  }
   if (!request.targets) {
     await db
       .update(library)

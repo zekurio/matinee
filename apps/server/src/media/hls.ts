@@ -14,6 +14,7 @@ import { join } from "node:path"
 
 import { env } from "../env"
 import { log } from "../log"
+import { onSessionTerminated } from "../stats/live"
 import {
   addEncodeSeconds,
   type SessionOwner,
@@ -671,15 +672,22 @@ function releaseRun(job: Job, run: Run, now: number, graceMs: number): void {
  * Sooner than an orphan that may only be between requests: the player
  * said it's gone, so only a quick reload would come back for it.
  */
-export function releaseSession(session: string): void {
+export function releaseSession(
+  session: string,
+  graceMs = CLOSED_GRACE_MS,
+): void {
   const now = Date.now()
   for (const job of jobs.values()) {
     const viewer = job.viewers.get(session)
     if (!viewer) continue
     job.viewers.delete(session)
-    if (viewer.run) releaseRun(job, viewer.run, now, CLOSED_GRACE_MS)
+    if (viewer.run) releaseRun(job, viewer.run, now, graceMs)
   }
 }
+
+onSessionTerminated((sessionId) => {
+  releaseSession(sessionId, 0)
+})
 
 /** Stop every run, for shutdown. */
 export function stopEncodes(): void {

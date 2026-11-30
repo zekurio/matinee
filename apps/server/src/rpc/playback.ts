@@ -7,6 +7,7 @@ import {
   watchlistEntry,
   watchProgress,
 } from "@matinee/db"
+import { ORPCError } from "@orpc/server"
 import {
   and,
   asc,
@@ -60,9 +61,16 @@ import {
 import { getItemSegments, setItemSegments } from "../media/segments"
 import { rememberedTracks, savePick } from "../media/track-picks"
 import { logRewatch, markUnwatched, markWatched } from "../media/watched"
+import { connectionOf } from "../network/connection"
+import { networkRules } from "../network/settings"
 import { events } from "../realtime/events"
 import { follow } from "../realtime/follow"
-import { streamsBusy } from "../stats/live"
+import {
+  isSessionTerminated,
+  recordSessionTelemetry,
+  streamsBusy,
+  terminatedReason,
+} from "../stats/live"
 import { holdPresence } from "../stats/presence"
 import { sessionStream } from "../stats/queries"
 import { recordOfflinePlay, recordReport } from "../stats/sessions"
@@ -169,6 +177,31 @@ export const playback = {
       null
     const completed = isWatchedPosition(input.positionSeconds, duration, rules)
 
+    if (input.sessionId) {
+      recordSessionTelemetry(
+        input.sessionId,
+        connectionOf(context.hono, await networkRules()),
+      )
+      if (isSessionTerminated(input.sessionId) && !input.closed) {
+        if (
+          completed ||
+          input.positionSeconds >= resumeThreshold(duration, rules)
+        ) {
+          await saveProgress(
+            context.user.id,
+            item.id,
+            item.titleId,
+            input.positionSeconds,
+            completed,
+          )
+        }
+        throw new ORPCError("FORBIDDEN", {
+          message:
+            terminatedReason(input.sessionId) ??
+            "Playback was stopped by an administrator.",
+        })
+      }
+    }
     if (input.sessionId && input.closed) releaseSession(input.sessionId)
     // A session refused its place still keeps where the person got to.
     const refused =

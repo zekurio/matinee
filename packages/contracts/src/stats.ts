@@ -420,6 +420,8 @@ export type LiveAudioStream = t.infer<typeof LiveAudioStream>
  * the last two minutes when paused, and hasn't closed.
  */
 export const NowPlaying = t.object({
+  /** The playback session id, for admin stream control. */
+  sessionId: t.uuid(),
   user: ProfileUser,
   /** Null when the file is gone from the library. */
   item: MediaItem.nullable(),
@@ -452,6 +454,10 @@ export const NowPlaying = t.object({
    * `Matinee Android TV`. Null when it didn't say.
    */
   client: t.string().nullable(),
+  /** Whether the player connects from a configured local network, if known. */
+  isLocal: t.boolean().nullable(),
+  /** Client IP address resolved via trusted proxies, if known. */
+  clientIp: t.string().nullable(),
   startedAt: t.date(),
   /** ffmpeg is running for it right now. */
   streaming: t.boolean(),
@@ -463,6 +469,39 @@ export const NowPlaying = t.object({
   audio: LiveAudioStream.nullable(),
 })
 export type NowPlaying = t.infer<typeof NowPlaying>
+
+/** Admin control command delivered to a live player over `playback.presence`. */
+export const PLAYBACK_CONTROL_KINDS = ["stop", "message"] as const
+export const PlaybackControlKind = t.enum(PLAYBACK_CONTROL_KINDS)
+export type PlaybackControlKind = t.infer<typeof PlaybackControlKind>
+
+export const PlaybackControlEvent = t.object({
+  kind: PlaybackControlKind,
+  /** Optional heading for `message` controls. */
+  header: t.string().nullable().optional(),
+  /** Body text for `message` controls. */
+  text: t.string().nullable().optional(),
+  /** Optional reason shown when an admin stops the stream. */
+  reason: t.string().nullable().optional(),
+})
+export type PlaybackControlEvent = t.infer<typeof PlaybackControlEvent>
+
+export const StopStreamInput = t.object({
+  sessionId: t.uuid(),
+  reason: t.string().trim().max(300, "Use at most 300 characters.").optional(),
+})
+export type StopStreamInput = t.infer<typeof StopStreamInput>
+
+export const MessageStreamInput = t.object({
+  sessionId: t.uuid(),
+  header: t.string().trim().max(120, "Use at most 120 characters.").optional(),
+  text: t
+    .string()
+    .trim()
+    .min(1, "Enter a message.")
+    .max(500, "Use at most 500 characters."),
+})
+export type MessageStreamInput = t.infer<typeof MessageStreamInput>
 
 /**
  * What the server does for one of the viewer's own player sessions, for
@@ -493,6 +532,8 @@ export type SessionStream = t.infer<typeof SessionStream>
  */
 export const PlaybackPresence = t.object({
   graceSeconds: t.number().int().positive(),
+  /** Live admin control command (stop stream or on-screen message), when sent. */
+  control: PlaybackControlEvent.optional(),
 })
 export type PlaybackPresence = t.infer<typeof PlaybackPresence>
 

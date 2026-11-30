@@ -129,6 +129,16 @@ export default defineMessages("validation", {
   "validation.browseSortForYou":
     "Sort by best match only among your recommendations.",
 
+  // webhooks.ts and stats.ts: webhooks and stream control messages.
+  "validation.webhookUrlRequired": "Enter a webhook URL.",
+  "validation.webhookUrlHttp": "Enter an http or https URL.",
+  "validation.webhookEventsRequired": "Select at least one event.",
+  "validation.streamMessageRequired": "Enter a message.",
+  "validation.max80": "Use at most 80 characters.",
+  "validation.max500": "Use at most 500 characters.",
+  "validation.max512": "Use at most 512 characters.",
+  "validation.max2048": "Use at most 2048 characters.",
+
   // schema.ts: the messages the schema builder writes for a schema that
   // gives none of its own.
   "validation.invalidValue": "Invalid value",

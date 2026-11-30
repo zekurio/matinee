@@ -102,7 +102,12 @@ let
       && tmpfiles plain == [ ];
     "discovery is on without opening the firewall by default" =
       (env plain).MATINEE_DISCOVERY_ENABLED == "true"
+      && (env plain).MATINEE_METRICS_ENABLED == "false"
       && !lib.elem 8421 plain.networking.firewall.allowedUDPPorts;
+    "enabling metrics sets MATINEE_METRICS_ENABLED" =
+      (env (server {
+        metrics.enable = true;
+      })).MATINEE_METRICS_ENABLED == "true";
     "openFirewall opens HTTP and discovery" =
       let
         opened = server { openFirewall = true; };

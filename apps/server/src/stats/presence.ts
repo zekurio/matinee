@@ -1,11 +1,21 @@
-import type { PlaybackPresence } from "@matinee/contracts"
+import type { PlaybackControlEvent, PlaybackPresence } from "@matinee/contracts"
 import { playbackSession } from "@matinee/db"
 import { and, eq, isNotNull, isNull } from "drizzle-orm"
 
 import { db } from "../db"
 import { log } from "../log"
-import { events, shuttingDown, streamSignal } from "../realtime/events"
-import { LEFT_GRACE_SECONDS, mayGoLive } from "./live"
+import {
+  events,
+  shuttingDown,
+  streamSignal,
+  type Topics,
+} from "../realtime/events"
+import {
+  isSessionTerminated,
+  LEFT_GRACE_SECONDS,
+  mayGoLive,
+  terminatedReason,
+} from "./live"
 
 /*
  * Players hold a `playback.presence` stream open while they show a
@@ -90,6 +100,19 @@ export async function* holdPresence(
   limit: number | null,
   request: AbortSignal | undefined,
 ): AsyncGenerator<PlaybackPresence, void, void> {
+  if (isSessionTerminated(sessionId)) {
+    yield {
+      graceSeconds: LEFT_GRACE_SECONDS,
+      control: {
+        kind: "stop",
+        header: null,
+        text:
+          terminatedReason(sessionId) ??
+          "Playback was stopped by an administrator.",
+      },
+    }
+    return
+  }
   const signal = streamSignal(request)
   const key = `${userId}:${sessionId}`
   let entry = presences.get(key)
@@ -99,16 +122,43 @@ export async function* holdPresence(
   }
   entry.open++
   if (entry.open === 1) sync(key, entry, userId, sessionId, limit)
-  let stop: (() => void) | undefined
+
+  const pending: PlaybackControlEvent[] = []
+  let wake: (() => void) | null = null
+  const onControl = (msg: Topics["playbackControl"]) => {
+    if (msg.sessionId !== sessionId) return
+    pending.push(msg.event)
+    wake?.()
+  }
+  const onAbort = () => wake?.()
+  const unsubscribe = events.subscribe("playbackControl", onControl)
+  signal.addEventListener("abort", onAbort, { once: true })
+
   try {
     yield { graceSeconds: LEFT_GRACE_SECONDS }
-    await new Promise<void>((resolve) => {
-      stop = () => resolve()
-      if (signal.aborted) resolve()
-      else signal.addEventListener("abort", stop, { once: true })
-    })
+    while (!signal.aborted) {
+      if (pending.length === 0) {
+        await new Promise<void>((resolve) => {
+          if (pending.length > 0 || signal.aborted) {
+            resolve()
+            return
+          }
+          wake = () => {
+            wake = null
+            resolve()
+          }
+        })
+      }
+      while (pending.length > 0) {
+        const control = pending.shift()
+        if (!control) continue
+        yield { graceSeconds: LEFT_GRACE_SECONDS, control }
+        if (control.kind === "stop") return
+      }
+    }
   } finally {
-    if (stop) signal.removeEventListener("abort", stop)
+    unsubscribe()
+    signal.removeEventListener("abort", onAbort)
     entry.open--
     if (entry.open === 0) sync(key, entry, userId, sessionId, limit)
   }

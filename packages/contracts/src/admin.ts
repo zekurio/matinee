@@ -1,7 +1,7 @@
-import { ProviderGroupList, UserAccess } from "./access"
+import { AccessOverride, ProviderGroupList, UserAccess } from "./access"
 import { CreatedRecoveryLink } from "./auth"
 import { t } from "./schema"
-import { DisplayName, Password, User, Username } from "./schemas"
+import { DisplayName, Password, User, Username, UserRole } from "./schemas"
 import { Presence } from "./sessions"
 
 /**
@@ -273,3 +273,45 @@ export const AdminUserStatusInput = t.object({
   expiresAt: t.date().nullable().optional(),
 })
 export type AdminUserStatusInput = t.infer<typeof AdminUserStatusInput>
+
+/** Raw sanitized OIDC claims payload used for dry-run inspection. */
+export const OidcClaimsPayload = t.record(t.string(), t.unknown())
+export type OidcClaimsPayload = t.infer<typeof OidcClaimsPayload>
+
+/** Dry-run claim evaluation input: optional claims and optional draft OIDC settings. */
+export const OidcInspectInput = t.object({
+  /** Raw claims to evaluate. Omit to use the calling admin's last OIDC sign-in claims. */
+  claims: OidcClaimsPayload.optional(),
+  /** Optional draft OIDC settings overrides to evaluate without saving first. */
+  settings: OidcSettingsInput.partial().optional(),
+})
+export type OidcInspectInput = t.infer<typeof OidcInspectInput>
+
+export const OidcMatchedGroup = t.object({
+  id: t.uuid(),
+  name: t.string(),
+})
+export type OidcMatchedGroup = t.infer<typeof OidcMatchedGroup>
+
+export const OidcInspectResolved = t.object({
+  username: t.string().nullable(),
+  displayName: t.string().nullable(),
+  role: UserRole.nullable(),
+  groups: t.array(t.string()).nullable(),
+  allowed: t.boolean(),
+  refusedReason: t.string().nullable(),
+  matchedAccessGroups: t.array(OidcMatchedGroup),
+  policyOverride: AccessOverride.nullable(),
+})
+export type OidcInspectResolved = t.infer<typeof OidcInspectResolved>
+
+export const OidcInspectSource = t.enum(["provided", "recent", "none"])
+export type OidcInspectSource = t.infer<typeof OidcInspectSource>
+
+export const OidcInspectResult = t.object({
+  source: OidcInspectSource,
+  capturedAt: t.date().nullable(),
+  claims: OidcClaimsPayload.nullable(),
+  resolved: OidcInspectResolved.nullable(),
+})
+export type OidcInspectResult = t.infer<typeof OidcInspectResult>

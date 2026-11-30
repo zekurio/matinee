@@ -68,8 +68,10 @@ const webOnlyAreas = new Set([
   "profile",
   "search",
   "shell",
+  "system",
   "ui",
   "watchlist",
+  "webhooks",
 ])
 
 const sharedAreas = new Set(areas)

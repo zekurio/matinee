@@ -1,4 +1,8 @@
-import type { MediaItem, SubtitlePick } from "@matinee/contracts"
+import type {
+  MediaItem,
+  PlaybackControlEvent,
+  SubtitlePick,
+} from "@matinee/contracts"
 import {
   ArrowLeft,
   Captions,
@@ -21,9 +25,11 @@ import { sourceOf } from "@/components/playback-source"
 import { formatDelay } from "@/components/player-format"
 import { tr } from "@/i18n"
 import { Icon } from "@/kit/icon"
+import { toast } from "@/kit/toast"
 import { formatPercent } from "@/lib/format"
 import type { FirstStart } from "@/lib/playback-start"
 import { usePlaybackPreferences } from "@/lib/playback-sync"
+import { ShownError } from "@/lib/shown-error"
 import { cueStyle } from "@/lib/subtitle-look"
 import { subtitleLabel } from "@/lib/subtitles"
 import { mediaQuery } from "@/lib/viewport"
@@ -140,9 +146,6 @@ export function VideoPlayer(props: VideoPlayerProps) {
     volume: saved.volume,
     muted: saved.muted,
   })
-  // The server takes this playback for gone when its presence stream drops,
-  // so the player holds one open for as long as it shows the session.
-  usePresence(sessionId)
   // What the server does for the first answer, said once it plays.
   onSettled(() => playbackNotice(plan))
   return (
@@ -177,6 +180,30 @@ function Player(props: VideoPlayerProps & { store: PlayerStore }) {
   let container: HTMLDivElement | undefined
   let video: HTMLVideoElement | undefined
   let pgsLayer: HTMLDivElement | undefined
+
+  const handleControl = (control: PlaybackControlEvent) => {
+    if (control.kind === "message") {
+      toast.info(control.header ?? tr("player.adminMessage"), {
+        description: control.text ?? undefined,
+        position: "top-center",
+        duration: 10_000,
+      })
+      return
+    }
+    if (video) {
+      video.pause()
+      video.removeAttribute("src")
+      video.load()
+    }
+    const reason = control.reason ?? control.text ?? tr("player.stoppedByAdmin")
+    toast.error(tr("player.stoppedByAdmin"), {
+      description: control.reason ?? control.text ?? undefined,
+      position: "top-center",
+      duration: 8000,
+    })
+    props.onFailed(new ShownError(reason))
+  }
+  usePresence(props.start.sessionId, handleControl)
   // What the subtitles rise above: the seek bar, and the times over it.
   let controls: HTMLDivElement | undefined
   const getVideo = () => video

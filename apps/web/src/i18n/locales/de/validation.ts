@@ -109,6 +109,15 @@ export default {
   "validation.browseSortForYou":
     "Sortiere nur unter deinen Empfehlungen nach bester Übereinstimmung.",
 
+  "validation.webhookUrlRequired": "Gib eine Webhook-URL ein.",
+  "validation.webhookUrlHttp": "Gib eine http- oder https-URL ein.",
+  "validation.webhookEventsRequired": "Wähle mindestens ein Ereignis aus.",
+  "validation.streamMessageRequired": "Gib eine Nachricht ein.",
+  "validation.max80": "Verwende höchstens 80 Zeichen.",
+  "validation.max500": "Verwende höchstens 500 Zeichen.",
+  "validation.max512": "Verwende höchstens 512 Zeichen.",
+  "validation.max2048": "Verwende höchstens 2048 Zeichen.",
+
   "validation.invalidValue": "Ungültiger Wert",
   "validation.invalidInput": "Ungültige Eingabe",
   "validation.invalidUrl": "Ungültige URL",

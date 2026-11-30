@@ -2712,6 +2712,36 @@ final class StatsApi {
       query: {'range': ?range, 'timeZone': ?timeZone, 'from': ?from, 'to': ?to},
     );
   }
+
+  /// The account needs the `adminSession.delete` permission, and so does an API token.
+  /// `POST /stats/live/{sessionId}/stop`
+  Future<void> stopStream(String sessionId, {String? reason}) {
+    final input = StatsStopStreamInput(reason: reason);
+    final body = JsonBody(input.toJson());
+    return _transport.send('POST', [
+      'stats',
+      'live',
+      sessionId,
+      'stop',
+    ], body: body);
+  }
+
+  /// The account needs the `serverStats.read` permission, and so does an API token.
+  /// `POST /stats/live/{sessionId}/message`
+  Future<void> messageStream(
+    String sessionId, {
+    String? header,
+    required String text,
+  }) {
+    final input = StatsMessageStreamInput(header: header, text: text);
+    final body = JsonBody(input.toJson());
+    return _transport.send('POST', [
+      'stats',
+      'live',
+      sessionId,
+      'message',
+    ], body: body);
+  }
 }
 
 final class AdminApi {
@@ -2726,10 +2756,12 @@ final class AdminApi {
       invites = AdminInvitesApi._(transport),
       jobs = AdminJobsApi._(transport),
       network = AdminNetworkApi._(transport),
+      ops = AdminOpsApi._(transport),
       setup = AdminSetupApi._(transport),
       transcoding = AdminTranscodingApi._(transport),
       trickplay = AdminTrickplayApi._(transport),
-      users = AdminUsersApi._(transport);
+      users = AdminUsersApi._(transport),
+      webhooks = AdminWebhooksApi._(transport);
 
   final ApiTransport _transport;
   final AdminRequestsApi requests;
@@ -2741,10 +2773,12 @@ final class AdminApi {
   final AdminInvitesApi invites;
   final AdminJobsApi jobs;
   final AdminNetworkApi network;
+  final AdminOpsApi ops;
   final AdminSetupApi setup;
   final AdminTranscodingApi transcoding;
   final AdminTrickplayApi trickplay;
   final AdminUsersApi users;
+  final AdminWebhooksApi webhooks;
 
   /// The account needs the `folder.read` permission, and so does an API token.
   /// `GET /admin/browse`
@@ -3183,6 +3217,18 @@ final class AdminAuthApi {
       body: body,
     );
   }
+
+  /// Only an admin calls this, and an API token needs the `all` permission.
+  /// `POST /admin/auth/oidc/inspect`
+  Future<OidcInspectResult> inspectOidc(OidcInspectInput oidcInspectInput) {
+    final body = JsonBody(oidcInspectInput.toJson());
+    return _transport.call(
+      'POST',
+      ['admin', 'auth', 'oidc', 'inspect'],
+      OidcInspectResult.fromJson,
+      body: body,
+    );
+  }
 }
 
 final class AdminBrandingApi {
@@ -3458,6 +3504,33 @@ final class AdminNetworkApi {
   }
 }
 
+final class AdminOpsApi {
+  AdminOpsApi._(this._transport);
+
+  final ApiTransport _transport;
+
+  /// The account needs the `serverSettings.read` permission, and so does an API token.
+  /// `GET /admin/ops/storage`
+  Future<StorageOverview> storage() {
+    return _transport.call('GET', [
+      'admin',
+      'ops',
+      'storage',
+    ], StorageOverview.fromJson);
+  }
+
+  /// The account needs the `serverSettings.read` permission, and so does an API token.
+  /// `GET /admin/ops/logs`
+  Future<LogsResponse> logs({String? level, String? query, int? limit}) {
+    return _transport.call(
+      'GET',
+      ['admin', 'ops', 'logs'],
+      LogsResponse.fromJson,
+      query: {'level': ?level, 'query': ?query, 'limit': ?limit?.toString()},
+    );
+  }
+}
+
 final class AdminSetupApi {
   AdminSetupApi._(this._transport);
 
@@ -3677,5 +3750,77 @@ final class AdminUsersApi {
       'oidc',
       'sync',
     ], AdminUser.fromJson);
+  }
+}
+
+final class AdminWebhooksApi {
+  AdminWebhooksApi._(this._transport);
+
+  final ApiTransport _transport;
+
+  /// The account needs the `serverSettings.read` permission, and so does an API token.
+  /// `GET /admin/webhooks`
+  Future<List<WebhookTarget>> list() {
+    return _transport.call('GET', [
+      'admin',
+      'webhooks',
+    ], (value) => readList(value, WebhookTarget.fromJson));
+  }
+
+  /// The account needs the `serverSettings.update` permission, and so does an API token.
+  /// `POST /admin/webhooks`
+  Future<WebhookTarget> create(WebhookTargetInput webhookTargetInput) {
+    final body = JsonBody(webhookTargetInput.toJson());
+    return _transport.call(
+      'POST',
+      ['admin', 'webhooks'],
+      WebhookTarget.fromJson,
+      body: body,
+    );
+  }
+
+  /// The account needs the `serverSettings.update` permission, and so does an API token.
+  /// `PUT /admin/webhooks/{id}`
+  Future<WebhookTarget> update(
+    String id, {
+    required String name,
+    required String url,
+    String? format,
+    required List<String> events,
+    Explicit<String>? secret,
+    bool? enabled,
+  }) {
+    final input = AdminWebhooksUpdateInput(
+      name: name,
+      url: url,
+      format: format,
+      events: events,
+      secret: secret,
+      enabled: enabled,
+    );
+    final body = JsonBody(input.toJson());
+    return _transport.call(
+      'PUT',
+      ['admin', 'webhooks', id],
+      WebhookTarget.fromJson,
+      body: body,
+    );
+  }
+
+  /// The account needs the `serverSettings.update` permission, and so does an API token.
+  /// `DELETE /admin/webhooks/{id}`
+  Future<void> remove(String id) {
+    return _transport.send('DELETE', ['admin', 'webhooks', id]);
+  }
+
+  /// The account needs the `serverSettings.update` permission, and so does an API token.
+  /// `POST /admin/webhooks/{id}/test`
+  Future<WebhookTestResult> test(String id) {
+    return _transport.call('POST', [
+      'admin',
+      'webhooks',
+      id,
+      'test',
+    ], WebhookTestResult.fromJson);
   }
 }

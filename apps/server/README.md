@@ -422,7 +422,9 @@ Browsers that draw ASS get it as authored, through JASSUB with the file's
 attached fonts, at most 32 fonts and 24 MiB. PGS goes to the browser for
 [libpgs](https://github.com/Arcus92/libpgs-js), and everything else as
 WebVTT. VobSub and DVB can only be burned in, which takes an encode, and
-other clients ask for PGS burn-in with `subtitle` in `mediaHlsPath()`.
+clients can also ask for PGS or text/ASS burn-in (rendered with libass and
+extracted font attachments) with `subtitle` in `mediaHlsPath()` or
+`burnSubtitles: true` in `playback.start`.
 
 The default track is your last language if you had subtitles on, then a
 forced track in the audio language, then the file's default. C toggles
@@ -909,6 +911,11 @@ Browsers use the session cookie, apps send a bearer token from
 `info.version`, so a generated client can tell it's talking to a server on
 another version.
 
+`/metrics` serves Prometheus metrics (`matinee_active_streams`, per-queue
+job gauges/counters, process RSS, and uptime) when
+`MATINEE_METRICS_ENABLED=true` or when called with a Bearer API token that
+holds `serverSettings.read`; otherwise it returns 404.
+
 ### Signing in apps
 
 Apps get a session of their own, apart from the browser's. Both flows are
@@ -993,6 +1000,5 @@ in to a server just because it answered.
 
 - Copied streams in Safari. Encodes work there.
 - Surround audio in streams. Converted audio is always stereo.
-- Text subtitle burn-in for devices that can't render ASS.
 - NFO metadata, local artwork, absolute episode numbers for anime, and
   setting provider keys in Settings.

@@ -104,4 +104,31 @@ export default {
   "oidc.advanced.hide": "Ausblenden",
   "oidc.scopes.description":
     "Durch Leerzeichen getrennt. Muss openid enthalten.",
+
+  "oidc.inspector.title": "Claims prüfen / testen",
+  "oidc.inspector.description":
+    "Teste deine gespeicherten oder ungespeicherten Claim-Zuordnungen anhand deiner letzten OIDC-Anmeldung oder einer eingefügten JSON-Struktur, ohne Konten zu ändern.",
+  "oidc.inspector.useLast": "Letzte Anmeldung verwenden",
+  "oidc.inspector.loadExample": "Beispiel laden",
+  "oidc.inspector.test": "Claims testen",
+  "oidc.inspector.testing": "Teste…",
+  "oidc.inspector.claimsLabel": "Claims-JSON",
+  "oidc.inspector.claimsPlaceholder":
+    "Füge ein ID-Token-/UserInfo-JSON-Objekt ein oder klicke auf „Letzte Anmeldung verwenden“.",
+  "oidc.inspector.invalidJson": "Claims müssen ein gültiges JSON-Objekt sein.",
+  "oidc.inspector.noRecent":
+    "Für dein Konto sind keine kürzlichen OIDC-Anmelde-Claims zwischengespeichert (Claims verfallen nach 30 Minuten). Melde dich per OIDC an oder füge oben Beispiel-JSON ein.",
+  "oidc.inspector.sourceRecent": "Aus deiner letzten OIDC-Anmeldung ({when})",
+  "oidc.inspector.sourceProvided": "Aus eingefügtem JSON",
+  "oidc.inspector.allowed": "Erlaubt",
+  "oidc.inspector.refused": "Abgelehnt",
+  "oidc.inspector.username": "Benutzername",
+  "oidc.inspector.displayName": "Anzeigename",
+  "oidc.inspector.role": "Rolle",
+  "oidc.inspector.roleUnchanged": "Unverändert",
+  "oidc.inspector.groups": "Übermittelte Gruppen",
+  "oidc.inspector.matchedGroups": "Passende Zugriffsgruppen",
+  "oidc.inspector.policyOverride": "Richtlinien-Überschreibung",
+  "oidc.inspector.none": "Keine",
+  "oidc.inspector.rawClaims": "Bereinigte Claims",
 } satisfies TranslationOf<typeof source>

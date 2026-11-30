@@ -110,6 +110,11 @@ export function resolveOidcRole(
  */
 export type AllowedGroupsResult = "allowed" | "denied" | "unknown"
 
+export const NOT_IN_ALLOWED_GROUPS =
+  "Your account isn't in a group allowed to sign in to Matinee. Ask an admin for access."
+export const GROUPS_UNVERIFIED =
+  "Couldn't verify your group membership with the sign-in provider. Try again, or ask an admin to check the groups claim."
+
 export function checkAllowedGroups(
   identity: Pick<OidcIdentity, "groups" | "role">,
   settings: Pick<OidcSettings, "allowedGroups" | "adminGroups">,

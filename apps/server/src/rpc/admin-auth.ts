@@ -20,6 +20,7 @@ import * as client from "openid-client"
 
 import { discover, InsecureIssuerError, WrongIssuerError } from "../auth/oidc"
 import { discoveredEndSessionEndpoint } from "../auth/oidc-client"
+import { inspectOidcClaims } from "../auth/oidc-inspector"
 import {
   environmentSecretFits,
   isActive,
@@ -463,4 +464,8 @@ export const adminAuth = {
     )
     return describe(saved, passwords, passkeys)
   }),
+
+  inspectOidc: authed.admin.auth.inspectOidc.handler(({ context, input }) =>
+    inspectOidcClaims(context.user.id, input),
+  ),
 }

@@ -197,4 +197,6 @@ export default {
     "Wähle eine andere Spur oder schalte sie aus.",
   "player.error.savePreferences":
     "Deine Wiedergabeeinstellungen konnten nicht gespeichert werden",
+  "player.adminMessage": "Nachricht vom Server",
+  "player.stoppedByAdmin": "Wiedergabe gestoppt",
 } satisfies TranslationOf<typeof source>

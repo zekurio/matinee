@@ -13,6 +13,8 @@ import {
   AdminUserStatusInput,
   AuthSettingsInput,
   CreatedAdminUser,
+  OidcInspectInput,
+  OidcInspectResult,
 } from "./admin"
 import { Branding, LoginBackdropArtwork, LoginBackdropTiles } from "./branding"
 import { del, get, post, put } from "./contract-routes"
@@ -25,6 +27,7 @@ import {
   TaskInput,
 } from "./jobs"
 import { AdminNetworkSettings, NetworkSettings } from "./network"
+import { LogsQueryInput, LogsResponse, StorageOverview } from "./ops"
 import { t } from "./schema"
 import {
   CreatedInvite,
@@ -38,6 +41,12 @@ import {
 } from "./schemas"
 import { AdminTranscodingSettings, TranscodingSettings } from "./transcoding"
 import { AdminTrickplaySettings, TrickplaySettings } from "./trickplay"
+import {
+  WebhookTarget,
+  WebhookTargetInput,
+  WebhookTargetUpdateInput,
+  WebhookTestResult,
+} from "./webhooks"
 
 export const adminContract = oc.tag("Admin").router({
   /** List directories on the server, for picking library folders. */
@@ -79,6 +88,13 @@ export const adminContract = oc.tag("Admin").router({
     update: put("/admin/auth", "all")
       .input(AuthSettingsInput)
       .output(AdminAuthSettings),
+    /**
+     * Inspect the calling admin's most recent OIDC sign-in claims (or a
+     * supplied claims payload) against current or draft OIDC settings.
+     */
+    inspectOidc: post("/admin/auth/oidc/inspect", "all")
+      .input(OidcInspectInput)
+      .output(OidcInspectResult),
   },
   /**
    * Background work: the job queues and the scheduled tasks that fill
@@ -285,5 +301,35 @@ export const adminContract = oc.tag("Admin").router({
     revoke: del("/admin/invites/{id}", "invite.delete")
       .input(IdInput)
       .output(t.void()),
+  },
+  /**
+   * Outbound webhook targets for streams, library additions, requests, and job
+   * failures. Secrets are write-only and never returned to clients.
+   */
+  webhooks: {
+    list: get("/admin/webhooks", "serverSettings.read").output(
+      t.array(WebhookTarget),
+    ),
+    create: post("/admin/webhooks", "serverSettings.update")
+      .input(WebhookTargetInput)
+      .output(WebhookTarget),
+    update: put("/admin/webhooks/{id}", "serverSettings.update")
+      .input(WebhookTargetUpdateInput)
+      .output(WebhookTarget),
+    remove: del("/admin/webhooks/{id}", "serverSettings.update")
+      .input(IdInput)
+      .output(t.void()),
+    test: post("/admin/webhooks/{id}/test", "serverSettings.update")
+      .input(IdInput)
+      .output(WebhookTestResult),
+  },
+  /** Operational diagnostics: storage usage and recent structured logs. */
+  ops: {
+    storage: get("/admin/ops/storage", "serverSettings.read").output(
+      StorageOverview,
+    ),
+    logs: get("/admin/ops/logs", "serverSettings.read")
+      .input(LogsQueryInput)
+      .output(LogsResponse),
   },
 })

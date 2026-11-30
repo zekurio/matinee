@@ -1,6 +1,8 @@
 import {
   DEFAULT_PLAYBACK_PREFERENCES,
   type PlaybackPreferences,
+  type SubtitleMode,
+  type SubtitleSelectionMode,
   type User,
 } from "@matinee/contracts"
 import { useQuery } from "@tanstack/solid-query"
@@ -50,15 +52,46 @@ export function usePlaybackPreferences() {
     DEFAULT_PLAYBACK_PREFERENCES
 }
 
+const MODE_TO_SELECTION = new Map<SubtitleMode, SubtitleSelectionMode>([
+  ["default", "default"],
+  ["foreign", "smart"],
+  ["always", "always"],
+  ["forced", "onlyForced"],
+  ["off", "none"],
+])
+
+const SELECTION_TO_MODE = new Map<SubtitleSelectionMode, SubtitleMode>([
+  ["default", "default"],
+  ["smart", "foreign"],
+  ["always", "always"],
+  ["onlyForced", "forced"],
+  ["none", "off"],
+])
+
 /** Change some of the preferences. They apply at once and save shortly. */
 export function updatePlaybackPreferences(
   change: Partial<PlaybackPreferences>,
 ): void {
   const current = currentPlaybackPreferences()
-  const next = { ...current, ...change }
+  const synced: Partial<PlaybackPreferences> = { ...change }
+  if (
+    change.subtitleSelectionMode !== undefined &&
+    change.subtitleMode === undefined
+  ) {
+    synced.subtitleMode =
+      SELECTION_TO_MODE.get(change.subtitleSelectionMode) ?? "default"
+  } else if (
+    change.subtitleMode !== undefined &&
+    change.subtitleSelectionMode === undefined
+  ) {
+    synced.subtitleSelectionMode =
+      MODE_TO_SELECTION.get(change.subtitleMode) ?? "default"
+  }
+  const next = { ...current, ...synced }
   if (
     next.audioLanguage === current.audioLanguage &&
     next.subtitleMode === current.subtitleMode &&
+    next.subtitleSelectionMode === current.subtitleSelectionMode &&
     next.subtitleLanguage === current.subtitleLanguage &&
     next.rememberSubtitles === current.rememberSubtitles &&
     next.rememberAudio === current.rememberAudio &&

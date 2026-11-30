@@ -177,6 +177,16 @@ in
       '';
     };
 
+    metrics.enable = mkOption {
+      type = types.bool;
+      default = false;
+      description = ''
+        Expose Prometheus metrics at `GET /metrics` without authentication.
+        When false, `/metrics` still answers requests carrying a Bearer API
+        token with `serverSettings.read` and returns 404 otherwise.
+      '';
+    };
+
     logging = {
       level = mkOption {
         type = nullOr (
@@ -670,6 +680,7 @@ in
         HOST = cfg.host;
         PORT = cfg.port;
         MATINEE_DISCOVERY_ENABLED = cfg.discovery.enable;
+        MATINEE_METRICS_ENABLED = cfg.metrics.enable;
         MATINEE_DATA_DIR = toString cfg.dataDir;
         MATINEE_TRANSCODE_DIR = toString cfg.transcodeDir;
         MATINEE_FFMPEG_PATH = lib.getExe' cfg.ffmpegPackage "ffmpeg";

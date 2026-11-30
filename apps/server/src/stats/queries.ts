@@ -24,7 +24,7 @@ import {
   viewerStates,
 } from "../media/items"
 import { playbackRules } from "../media/playback-rules"
-import { liveSessions } from "./live"
+import { getSessionTelemetry, liveSessions } from "./live"
 import { liveAudio, liveDuration, liveVideo, streamNames } from "./now-playing"
 import { activityOf, bucketsOf, dated, knownZone, scopeOf } from "./range"
 import { watchScaleTop } from "./scale"
@@ -248,7 +248,9 @@ export async function liveActivity(viewer: Viewer): Promise<LiveActivity> {
       const item = session.mediaItemId
         ? (items.get(session.mediaItemId) ?? null)
         : null
+      const network = getSessionTelemetry(session.id)
       return {
+        sessionId: session.id,
         user: profileUser(owner),
         item,
         method: session.method,
@@ -273,6 +275,8 @@ export async function liveActivity(viewer: Viewer): Promise<LiveActivity> {
         durationSeconds: liveDuration(item),
         video: liveVideo(session, item),
         audio: liveAudio(session, item),
+        isLocal: network.isLocal,
+        clientIp: network.clientIp,
       }
     }),
     streams: running.total,

@@ -30,12 +30,19 @@ import {
   syncRole,
   takePicture,
 } from "./oidc-accounts"
-import { checkAllowedGroups, claimValue, readOidcIdentity } from "./oidc-claims"
+import {
+  checkAllowedGroups,
+  claimValue,
+  GROUPS_UNVERIFIED,
+  NOT_IN_ALLOWED_GROUPS,
+  readOidcIdentity,
+} from "./oidc-claims"
 import {
   InsecureIssuerError,
   oidcConfig,
   WrongIssuerError,
 } from "./oidc-client"
+import { recordRecentOidcClaims } from "./oidc-inspector"
 import { linkPagePath, savePendingLink } from "./oidc-pending"
 import { passkeysEnabled } from "./passkey-settings"
 import { passwordsEnabled } from "./password-settings"
@@ -45,11 +52,7 @@ import { accountInactiveMessage, accountInactiveReason } from "./status"
 import { findUserByUsernameHint } from "./users"
 
 export { discover, InsecureIssuerError, WrongIssuerError } from "./oidc-client"
-
-export const NOT_IN_ALLOWED_GROUPS =
-  "Your account isn't in a group allowed to sign in to Matinee. Ask an admin for access."
-export const GROUPS_UNVERIFIED =
-  "Couldn't verify your group membership with the sign-in provider. Try again, or ask an admin to check the groups claim."
+export { GROUPS_UNVERIFIED, NOT_IN_ALLOWED_GROUPS } from "./oidc-claims"
 
 /** Enforce `allowedGroups` on interactive sign-in and account creation. */
 export function assertAllowedGroups(
@@ -313,6 +316,7 @@ export const oidcRoutes = new Hono()
         await linkOidcAccount(current.id, identity, {
           syncProfile: provider.settings.syncProfile,
         })
+        recordRecentOidcClaims(current.id, claims)
         return c.redirect(redirect)
       }
 
@@ -337,6 +341,7 @@ export const oidcRoutes = new Hono()
           await syncProfile(linked, identity)
         }
         await takePicture(linked, identity)
+        recordRecentOidcClaims(linked, claims)
         await signIn(c, linked)
         return c.redirect(redirect)
       }
@@ -395,6 +400,7 @@ export const oidcRoutes = new Hono()
         markSetupDone()
         endSetupAccess(c)
       }
+      recordRecentOidcClaims(created.id, claims)
       await signIn(c, created.id)
       return c.redirect(redirect)
     } catch (cause) {

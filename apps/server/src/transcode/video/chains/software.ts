@@ -5,6 +5,7 @@ import {
   swDeinterlaceFilter,
   swScaleFilter,
   swTonemapFilter,
+  textSubtitleFilter,
 } from "../filters"
 import { isHardwareEncoder, swTonemapAvailable } from "../support"
 import type { Chain, Decoder, Plan } from "../types"
@@ -43,6 +44,10 @@ export function softwareChain(plan: Plan, decoder: Decoder | null): Chain {
   if (plan.target.burnIn) {
     overlayAt = filters.length
     // The overlay leaves its own format; back to the encoder's.
+    filters.push(`format=${format}`)
+  } else if (plan.target.textBurnIn) {
+    filters.push(textSubtitleFilter(plan.target.textBurnIn))
+    // libass renders in RGB/YUV; restore the encoder's expected pixel format.
     filters.push(`format=${format}`)
   }
   // The legacy VAAPI pipeline uploads for the encoder.

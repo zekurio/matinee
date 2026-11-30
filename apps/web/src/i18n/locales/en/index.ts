@@ -34,6 +34,7 @@ import server from "./server"
 import settings from "./settings"
 import shell from "./shell"
 import stats from "./stats"
+import system from "./system"
 import title from "./title"
 import transcoding from "./transcoding"
 import trickplay from "./trickplay"
@@ -41,6 +42,7 @@ import ui from "./ui"
 import users from "./users"
 import validation from "./validation"
 import watchlist from "./watchlist"
+import webhooks from "./webhooks"
 
 /*
  * The source catalog: every message the interface shows, in English, one
@@ -94,4 +96,6 @@ export default {
   ...collections,
   ...playlists,
   ...watchlist,
+  ...webhooks,
+  ...system,
 }

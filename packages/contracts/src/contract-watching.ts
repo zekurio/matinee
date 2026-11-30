@@ -23,6 +23,7 @@ import {
   Leaderboard,
   LibraryStats,
   LiveActivity,
+  MessageStreamInput,
   PlaybackPresence,
   PlaybackRules,
   Profile,
@@ -30,6 +31,7 @@ import {
   ServerStats,
   SessionStream,
   StatsInput,
+  StopStreamInput,
   UpdateHistoryEntryInput,
   UserPlaybackStats,
   WatchedEntry,
@@ -422,6 +424,14 @@ export const statsContract = oc.tag("Statistics").router({
   live: get("/stats/live", "serverStats.read").output(
     eventIterator(LiveActivity),
   ),
+  /** Terminate an active playback session immediately and notify its player. */
+  stopStream: post("/stats/live/{sessionId}/stop", "adminSession.delete")
+    .input(StopStreamInput)
+    .output(t.void()),
+  /** Display an on-screen admin message on an active playback session's player. */
+  messageStream: post("/stats/live/{sessionId}/message", "serverStats.read")
+    .input(MessageStreamInput)
+    .output(t.void()),
   /** What the libraries hold, and how they grew over the range. */
   library: get("/stats/library", "stats.read")
     .input(StatsInput)

@@ -112,4 +112,32 @@ export default defineMessages("oidc", {
   "oidc.advanced.hide": "Hide",
   // Shown by the Android app under the scopes field.
   "oidc.scopes.description": "Separated by spaces. Must include openid.",
+
+  // Claim inspector and dry-run tester.
+  "oidc.inspector.title": "Inspect / test claims",
+  "oidc.inspector.description":
+    "Dry-run your saved or unsaved claim mappings against your last OIDC sign-in or a pasted JSON payload without modifying any account.",
+  "oidc.inspector.useLast": "Use my last sign-in",
+  "oidc.inspector.loadExample": "Load example",
+  "oidc.inspector.test": "Test claims",
+  "oidc.inspector.testing": "Testing…",
+  "oidc.inspector.claimsLabel": "Claims JSON",
+  "oidc.inspector.claimsPlaceholder":
+    "Paste an ID token / userinfo JSON object, or click “Use my last sign-in”.",
+  "oidc.inspector.invalidJson": "Claims must be a valid JSON object.",
+  "oidc.inspector.noRecent":
+    "No recent OIDC sign-in claims are cached for your account (claims expire after 30 minutes). Sign in with OIDC or paste sample JSON above.",
+  "oidc.inspector.sourceRecent": "From your last OIDC sign-in ({when})",
+  "oidc.inspector.sourceProvided": "From pasted JSON",
+  "oidc.inspector.allowed": "Allowed",
+  "oidc.inspector.refused": "Refused",
+  "oidc.inspector.username": "Username",
+  "oidc.inspector.displayName": "Display name",
+  "oidc.inspector.role": "Role",
+  "oidc.inspector.roleUnchanged": "Unchanged",
+  "oidc.inspector.groups": "Claimed groups",
+  "oidc.inspector.matchedGroups": "Matched access groups",
+  "oidc.inspector.policyOverride": "Policy override",
+  "oidc.inspector.none": "None",
+  "oidc.inspector.rawClaims": "Sanitized claims",
 })

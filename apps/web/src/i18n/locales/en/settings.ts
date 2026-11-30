@@ -72,6 +72,15 @@ export default defineMessages("settings", {
   "settings.section.jobs.description": "Background queues and scheduled tasks",
   "settings.section.jobs.keywords":
     "Queues, Workers, Concurrency, Scheduled tasks, Scan libraries, Refresh metadata, Media info, ffprobe, Thumbnails, Trickplay, Pause, Cancel, Run now",
+  "settings.section.webhooks.label": "Webhooks",
+  "settings.section.webhooks.description":
+    "Outbound notifications for Discord, Ntfy, Gotify, and JSON",
+  "settings.section.webhooks.keywords":
+    "Webhooks, Notifications, Discord, Ntfy, Gotify, Alerts, HMAC, Signing secret, Events",
+  "settings.section.system.label": "System",
+  "settings.section.system.description": "Storage usage and live server logs",
+  "settings.section.system.keywords":
+    "System, Storage, Disk space, Free space, Logs, Server logs, Diagnostics, Prometheus, Metrics",
   "settings.section.branding.label": "Branding",
   "settings.section.branding.description": "Accent color and login screen",
   "settings.section.branding.keywords":

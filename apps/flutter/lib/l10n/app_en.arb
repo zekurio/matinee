@@ -2909,6 +2909,10 @@
   "@playerNextEpisode": {
     "description": "strings.xml"
   },
+  "playerNoticeAdminMessage": "Message from administrator",
+  "@playerNoticeAdminMessage": {
+    "description": "Default heading for an administrator message sent to a live player."
+  },
   "playerNoticeAudio": "{p1} audio to {p2}",
   "@playerNoticeAudio": {
     "description": "player.notice.audio: a codec, like TrueHD, and what it converts to, like Opus stereo",
@@ -3323,6 +3327,10 @@
   "playerStatsSoftware": "Software (CPU)",
   "@playerStatsSoftware": {
     "description": "A stats decoder."
+  },
+  "playerStoppedByAdmin": "Playback stopped",
+  "@playerStoppedByAdmin": {
+    "description": "Heading shown when an administrator stops an active stream."
   },
   "playerStatsEncoder": "Encoder",
   "@playerStatsEncoder": {
@@ -12044,5 +12052,77 @@
   "webValidationWatchlistScore": "Pick a rating from 1 to 10.",
   "@webValidationWatchlistScore": {
     "description": "validation.watchlistScore"
+  },
+  "webServerWebhooksNotFound": "Webhook target not found.",
+  "@webServerWebhooksNotFound": {
+    "description": "server.webhooks.notFound"
+  },
+  "webServerWebhooksInvalidUrl": "Enter a valid http or https webhook URL.",
+  "@webServerWebhooksInvalidUrl": {
+    "description": "server.webhooks.invalidUrl"
+  },
+  "webServerWebhooksSchemeOnly": "Webhook URLs must use http or https.",
+  "@webServerWebhooksSchemeOnly": {
+    "description": "server.webhooks.schemeOnly"
+  },
+  "webServerWebhooksMissingHost": "Webhook URL must include a host name.",
+  "@webServerWebhooksMissingHost": {
+    "description": "server.webhooks.missingHost"
+  },
+  "webServerWebhooksNoCredentials": "Webhook URLs must not include embedded credentials.",
+  "@webServerWebhooksNoCredentials": {
+    "description": "server.webhooks.noCredentials"
+  },
+  "webServerWebhooksHostBlocked": "That webhook host isn't allowed.",
+  "@webServerWebhooksHostBlocked": {
+    "description": "server.webhooks.hostBlocked"
+  },
+  "webServerWebhooksAddressBlocked": "That webhook address isn't allowed.",
+  "@webServerWebhooksAddressBlocked": {
+    "description": "server.webhooks.addressBlocked"
+  },
+  "webServerLiveSessionInactive": "That playback session isn't active.",
+  "@webServerLiveSessionInactive": {
+    "description": "server.live.sessionInactive"
+  },
+  "webServerLiveStoppedByAdmin": "Playback was stopped by an administrator.",
+  "@webServerLiveStoppedByAdmin": {
+    "description": "server.live.stoppedByAdmin"
+  },
+  "webServerOidcInvalidInspectClaims": "Claims must be a JSON object with valid JSON values.",
+  "@webServerOidcInvalidInspectClaims": {
+    "description": "server.oidc.invalidInspectClaims"
+  },
+  "webValidationWebhookUrlRequired": "Enter a webhook URL.",
+  "@webValidationWebhookUrlRequired": {
+    "description": "validation.webhookUrlRequired"
+  },
+  "webValidationWebhookUrlHttp": "Enter an http or https URL.",
+  "@webValidationWebhookUrlHttp": {
+    "description": "validation.webhookUrlHttp"
+  },
+  "webValidationWebhookEventsRequired": "Select at least one event.",
+  "@webValidationWebhookEventsRequired": {
+    "description": "validation.webhookEventsRequired"
+  },
+  "webValidationStreamMessageRequired": "Enter a message.",
+  "@webValidationStreamMessageRequired": {
+    "description": "validation.streamMessageRequired"
+  },
+  "webValidationMax80": "Use at most 80 characters.",
+  "@webValidationMax80": {
+    "description": "validation.max80"
+  },
+  "webValidationMax500": "Use at most 500 characters.",
+  "@webValidationMax500": {
+    "description": "validation.max500"
+  },
+  "webValidationMax512": "Use at most 512 characters.",
+  "@webValidationMax512": {
+    "description": "validation.max512"
+  },
+  "webValidationMax2048": "Use at most 2048 characters.",
+  "@webValidationMax2048": {
+    "description": "validation.max2048"
   }
 }
