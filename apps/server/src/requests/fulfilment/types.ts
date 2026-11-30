@@ -50,6 +50,14 @@ export type FulfilmentOrder = {
   options: FulfilmentValues
   /** Who asked for it first, for tagging the request with them. */
   requester: { id: string; username: string } | null
+  /**
+   * What `submit` returned the last time this request went out, or null
+   * if it never has. A title is searched for once, on its first send, and
+   * a show's season on the send that first asks for it. Later sends only
+   * keep the order in place: the connection's RSS sync and its handling
+   * of failed downloads go on looking without Matinee.
+   */
+  sent: RemoteRef | null
 }
 
 /** A sent request to ask about, with the reference `submit` returned for it. */

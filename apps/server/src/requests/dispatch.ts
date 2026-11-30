@@ -171,6 +171,7 @@ export const dispatch = defineQueue({
                   : null,
               options,
               requester: requester ?? null,
+              sent: row.remoteRef ? RemoteRef.parse(row.remoteRef) : null,
             }),
           )
           // A scope edit during submission must remain queued for another

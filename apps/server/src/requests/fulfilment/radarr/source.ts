@@ -222,13 +222,16 @@ export const adapter = {
       })
     }
     const searchKey = `movie:${externalId}`
-    if (!existing && behaviour.search) searching(connection, searchKey)
+    if (!existing && behaviour.search && !order.sent)
+      searching(connection, searchKey)
     const payload = {
       ...lookup,
       monitored: true,
       // Radarr searches a new movie after the refresh that follows the add,
       // when the connection searches on approval.
-      addOptions: { searchForMovie: !existing && behaviour.search },
+      addOptions: {
+        searchForMovie: !existing && behaviour.search && !order.sent,
+      },
     }
     const saved = title.parse(
       await call(
@@ -239,13 +242,13 @@ export const adapter = {
         payload,
       ),
     )
-    // A film Radarr already has, is fetching, or can't grab yet gains
-    // nothing from a search. An unreadable queue counts as fetching.
+    // Searched once, on the first send. A film Radarr already has or is
+    // fetching gains nothing from it; an unreadable queue counts as fetching.
     if (
       existing &&
       behaviour.search &&
+      !order.sent &&
       !saved.hasFile &&
-      saved.isAvailable &&
       !(await queueRecords(connection).then(
         (records) => records.some((value) => value.movieId === saved.id),
         () => true,
