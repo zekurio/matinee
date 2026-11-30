@@ -32,7 +32,6 @@ import {
   StatsInput,
   StopStreamInput,
   UpdateHistoryEntryInput,
-  UserPlaybackStats,
   WatchedEntry,
   WatchHistoryEntry,
   WatchHistoryPage,
@@ -396,10 +395,6 @@ export const statsContract = oc.tag("Statistics").router({
       }),
     )
     .output(PlaybackActivityPage),
-  /** How the server played one user's sessions. Admins only. */
-  userPlayback: get("/stats/users/{username}", "serverStats.read")
-    .input(StatsInput.extend({ username: ProfileName }))
-    .output(UserPlaybackStats),
   /**
    * Who is watching right now, as a stream: the current state first, then
    * again whenever it changes. Over REST it's server-sent events. The

@@ -1,7 +1,3 @@
-import { user } from "@matinee/db"
-import { sql } from "drizzle-orm"
-
-import { db } from "../db"
 import { log } from "../log"
 import { follow } from "../realtime/follow"
 import { serverPlaybackActivity } from "../stats/history"
@@ -9,8 +5,7 @@ import { leaderboard } from "../stats/leaderboard"
 import { libraryStats } from "../stats/library"
 import { sendStreamMessage, stopLiveStream } from "../stats/live"
 import { liveActivity, serverStats } from "../stats/queries"
-import { userPlaybackStats } from "../stats/server"
-import { authed, notFound } from "./base"
+import { authed } from "./base"
 
 // Sessions drop out of "watching now" when they stop reporting, which no
 // event announces, so the stream looks again this often.
@@ -23,14 +18,6 @@ export const stats = {
   activity: authed.stats.activity.handler(({ context, input }) =>
     serverPlaybackActivity(input, context.user),
   ),
-  userPlayback: authed.stats.userPlayback.handler(async ({ input }) => {
-    const [row] = await db
-      .select()
-      .from(user)
-      .where(sql`lower(${user.username}) = lower(${input.username})`)
-    if (!row) throw notFound("Nobody on this server has that username.")
-    return userPlaybackStats(input, row)
-  }),
   live: authed.stats.live.handler(({ context, signal }) =>
     follow({
       topics: ["playback"],

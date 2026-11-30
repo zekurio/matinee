@@ -2507,23 +2507,6 @@ final class StatsApi {
   }
 
   /// The account needs the `serverStats.read` permission, and so does an API token.
-  /// `GET /stats/users/{username}`
-  Future<UserPlaybackStats> userPlayback(
-    String username, {
-    String? range,
-    String? timeZone,
-    String? from,
-    String? to,
-  }) {
-    return _transport.call(
-      'GET',
-      ['stats', 'users', username],
-      UserPlaybackStats.fromJson,
-      query: {'range': ?range, 'timeZone': ?timeZone, 'from': ?from, 'to': ?to},
-    );
-  }
-
-  /// The account needs the `serverStats.read` permission, and so does an API token.
   /// `GET /stats/live`
   Stream<LiveActivity> live() {
     return _transport.events('GET', ['stats', 'live'], LiveActivity.fromJson);

@@ -12920,45 +12920,6 @@ final class UpdateHistoryEntryInput {
   };
 }
 
-final class UserPlaybackStats {
-  const UserPlaybackStats({
-    required this.user,
-    required this.range,
-    required this.methods,
-    required this.transcoding,
-    required this.clients,
-    required this.qualities,
-  });
-
-  factory UserPlaybackStats.fromJson(Object? json) {
-    final fields = json as JsonMap;
-    return UserPlaybackStats(
-      user: ProfileUser.fromJson(fields['user']),
-      range: fields['range'] as String,
-      methods: readList(fields['methods'], MethodStat.fromJson),
-      transcoding: TranscodingStats.fromJson(fields['transcoding']),
-      clients: readList(fields['clients'], NamedCount.fromJson),
-      qualities: readList(fields['qualities'], NamedCount.fromJson),
-    );
-  }
-
-  final ProfileUser user;
-  final String range;
-  final List<MethodStat> methods;
-  final TranscodingStats transcoding;
-  final List<NamedCount> clients;
-  final List<NamedCount> qualities;
-
-  JsonMap toJson() => {
-    'user': user.toJson(),
-    'range': range,
-    'methods': methods.map((item) => item.toJson()).toList(),
-    'transcoding': transcoding.toJson(),
-    'clients': clients.map((item) => item.toJson()).toList(),
-    'qualities': qualities.map((item) => item.toJson()).toList(),
-  };
-}
-
 final class WatchHistoryEntry {
   const WatchHistoryEntry({
     required this.id,

@@ -52,7 +52,6 @@ export default defineMessages("profile", {
   "profile.adminView": "Admin view",
   "profile.adminViewHint":
     "Visible to you because your account can read server statistics.",
-  "profile.playbackBreakdown": "Playback and transcoding",
 
   // Chronological watch history.
   "profile.history.title": "Watch history",

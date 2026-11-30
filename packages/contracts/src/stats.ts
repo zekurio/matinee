@@ -345,17 +345,6 @@ export const ServerStats = WatchStats.extend({
 })
 export type ServerStats = t.infer<typeof ServerStats>
 
-/** How the server played one user's sessions, for admin drill-down. */
-export const UserPlaybackStats = t.object({
-  user: ProfileUser,
-  range: StatsRange,
-  methods: t.array(MethodStat),
-  transcoding: TranscodingStats,
-  clients: t.array(NamedCount),
-  qualities: t.array(NamedCount),
-})
-export type UserPlaybackStats = t.infer<typeof UserPlaybackStats>
-
 /**
  * A video encoder of ffmpeg's, named for people. Product and format names,
  * the same in every language; a client words "on the CPU" itself.
