@@ -41,6 +41,8 @@ export default {
   "filters.ratingRow.movie": "Filme · {country}",
   "filters.ratingRow.show": "Serien · {country}",
   "filters.progress": "Fortschritt",
+  "filters.metadata": "Metadaten",
+  "filters.unmatchedOnly": "Nur nicht zugeordnete",
   "filters.watch.unwatched": "Ungesehen",
   "filters.watch.inProgress": "Angefangen",
   "filters.watch.watched": "Gesehen",

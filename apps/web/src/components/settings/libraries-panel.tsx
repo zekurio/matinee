@@ -1,8 +1,9 @@
 import type { Library } from "@matinee/contracts"
 import { cn } from "@matinee/ui/lib/utils"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/solid-query"
-import { useRouteContext } from "@tanstack/solid-router"
+import { Link, useRouteContext } from "@tanstack/solid-router"
 import {
+  CircleAlert,
   CloudDownload,
   Ellipsis,
   Pencil,
@@ -150,6 +151,7 @@ function LibraryRow(props: { library: Library; onEdit: () => void }) {
   const mayScan = () => can(context().user, "library.scan")
   const mayEdit = () =>
     can(context().user, "library.update") && can(context().user, "folder.read")
+  const mayMatch = () => can(context().user, "title.update")
   const mayRemove = () => can(context().user, "library.delete")
   const [confirming, setConfirming] = createSignal(false)
   const providers = useQuery(() => orpc.metadata.providers.queryOptions())
@@ -237,6 +239,27 @@ function LibraryRow(props: { library: Library; onEdit: () => void }) {
           </p>
         </Show>
       </div>
+      <Show
+        when={
+          mayMatch() &&
+          props.library.metadataProvider !== null &&
+          props.library.unmatchedCount > 0
+        }
+      >
+        <Link
+          to="/libraries/$libraryId"
+          params={{ libraryId: props.library.id }}
+          search={{ unmatched: true }}
+          class={buttonVariants({
+            variant: "outline",
+            size: "xs",
+            className: "shrink-0 gap-1.5",
+          })}
+        >
+          <Icon icon={CircleAlert} class="size-3.5" />
+          {tr("libraries.unmatched", { count: props.library.unmatchedCount })}
+        </Link>
+      </Show>
       <DropdownMenu>
         <DropdownMenuTrigger
           class={rowMenuButton}

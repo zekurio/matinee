@@ -63,10 +63,20 @@ export type ItemLabel = {
 /** Add interface words to the server's label. */
 export function itemLabel(item: MediaItem): ItemLabel {
   const { episodeNumber, ...label } = item.label
+  const multi =
+    episodeNumber !== null &&
+    item.episodeEndNumber !== null &&
+    item.episodeEndNumber > episodeNumber
   return {
     ...label,
     title:
-      label.title ?? tr("media.episode", { number: String(episodeNumber) }),
+      label.title ??
+      (multi
+        ? tr("media.episodeRange", {
+            start: String(episodeNumber),
+            end: String(item.episodeEndNumber),
+          })
+        : tr("media.episode", { number: String(episodeNumber) })),
     groupLabel: label.groupLabel.map((folder) =>
       folder.seasonNumber === null
         ? (folder.name ?? "")
@@ -75,11 +85,25 @@ export function itemLabel(item: MediaItem): ItemLabel {
   }
 }
 
-/** "S2, E5", the way episode codes read in running text. */
+/** "S2, E5" (or "S2, E5–6"), the way episode codes read in running text. */
 export function episodeCode(item: MediaItem): string | null {
   if (item.seasonNumber === null || item.episodeNumber === null) return null
-  return item.seasonNumber === 0
-    ? tr("media.special", { number: String(item.episodeNumber) })
+  const multi =
+    item.episodeEndNumber !== null && item.episodeEndNumber > item.episodeNumber
+  if (item.seasonNumber === 0) {
+    return multi
+      ? tr("media.specialRange", {
+          start: String(item.episodeNumber),
+          end: String(item.episodeEndNumber),
+        })
+      : tr("media.special", { number: String(item.episodeNumber) })
+  }
+  return multi
+    ? tr("media.episodeCodeRange", {
+        season: String(item.seasonNumber),
+        start: String(item.episodeNumber),
+        end: String(item.episodeEndNumber),
+      })
     : tr("media.episodeCode", {
         season: String(item.seasonNumber),
         episode: String(item.episodeNumber),

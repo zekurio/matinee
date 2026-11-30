@@ -21,6 +21,8 @@ import {
   Library,
   LibraryInput,
   MediaItem,
+  MediaLinkUpdate,
+  MergeVersionsInput,
   MetadataLanguageChoice,
   MetadataMatch,
   MetadataProvider,
@@ -208,6 +210,14 @@ export const titlesContract = oc.tag("Titles").router({
   refresh: post("/titles/{id}/refresh", "title.update")
     .input(TitleRefreshInput)
     .output(Title),
+  /** Merge one or more duplicate titles' files into this title as locked versions. */
+  mergeVersions: post("/titles/{id}/merge", "title.update")
+    .input(MergeVersionsInput)
+    .output(Title),
+  /** Split a file out of a multi-file title into its own standalone title with a locked link. */
+  splitVersion: post("/media/{id}/split", "title.update")
+    .input(IdInput)
+    .output(Title),
   /**
    * The images of the title, of one of its seasons, or of one of its
    * episodes, and which of them an admin chose. A movie or show has a
@@ -272,6 +282,10 @@ export const mediaContract = oc.tag("Media").router({
     )
     .output(t.object({ items: t.array(MediaItem), total: t.number().int() })),
   get: get("/media/{id}", "media.read").input(IdInput).output(MediaItem),
+  /** Manually link or override a file's title, season/episode, part, role, or edition. */
+  updateLink: patch("/media/{id}/link", "title.update")
+    .input(MediaLinkUpdate)
+    .output(MediaItem),
   /**
    * A file's subtitle tracks: files beside it and streams inside it.
    * A file the background probe hasn't reached yet is probed first, so

@@ -18,6 +18,10 @@ export default {
     "Deine Dateien liegen weiterhin auf der Festplatte.",
   "libraries.removeFailed": "{name} konnte nicht entfernt werden",
   "libraries.scanning": "Wird gescannt…",
+  "libraries.unmatched": plural({
+    one: "{count} nicht zugeordnet",
+    other: "{count} nicht zugeordnet",
+  }),
   "libraries.fetchingFrom": "Metadaten werden von {provider} abgerufen…",
   "libraries.fetchingFromProvider": "Metadaten werden vom Anbieter abgerufen…",
   "libraries.actions": "Aktionen für {name}",

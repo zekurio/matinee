@@ -127,9 +127,10 @@ async function moveFiles(
           when not v.changed and ${mediaItem.probeError} is null
           then ${mediaItem.probedAt}
         end,
-        -- The regroup after the scan sets it. If the scan stops first, a
-        -- file without a title makes the next one regroup everything.
-        title_id = null
+        -- The regroup after the scan sets it, unless an admin locked the link.
+        -- If the scan stops first, an unlocked file without a title makes the
+        -- next scan regroup everything.
+        title_id = case when ${mediaItem.linkLocked} then ${mediaItem.titleId} else null end
       from (values ${sql.join(values, sql`, `)})
         as v(id, folder_id, path, relative_path, title, container, size_bytes,
           modified_at, file_created_at, changed)

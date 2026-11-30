@@ -339,6 +339,11 @@ function EpisodeHeader(props: { item: MediaItem }) {
         </Show>
         {/* The episode's own score, never its show's. */}
         <Score score={props.item.episode?.rating ?? null} />
+        <Show when={props.item.partNumber !== null}>
+          <span class="bg-foreground/10 text-foreground/90 rounded px-1.5 text-xs leading-5 font-medium">
+            {tr("title.part", { number: String(props.item.partNumber) })}
+          </span>
+        </Show>
         <Show when={props.item.edition}>
           {(edition) => (
             <span class="bg-foreground/10 text-foreground/90 rounded px-1.5 text-xs leading-5 font-medium">
@@ -612,9 +617,16 @@ function EpisodeHeading(props: { item: MediaItem }) {
           )}
         </Show>
         {" · "}
-        {tr("title.episode.number", {
-          number: String(props.item.episodeNumber),
-        })}
+        {props.item.episodeEndNumber !== null &&
+        props.item.episodeNumber !== null &&
+        props.item.episodeEndNumber > props.item.episodeNumber
+          ? tr("title.episode.numberRange", {
+              start: String(props.item.episodeNumber),
+              end: String(props.item.episodeEndNumber),
+            })
+          : tr("title.episode.number", {
+              number: String(props.item.episodeNumber),
+            })}
       </p>
     </Show>
   )

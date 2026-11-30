@@ -12,6 +12,9 @@ export function createTitleActionsStore() {
   const [editingImages, setEditingImages] = createSignal(false)
   const [segmentsFile, setSegmentsFile] = createSignal<MediaItem | null>(null)
   const [editingSegments, setEditingSegments] = createSignal(false)
+  const [linkFile, setLinkFile] = createSignal<MediaItem | null>(null)
+  const [editingLink, setEditingLink] = createSignal(false)
+  const [mergingVersions, setMergingVersions] = createSignal(false)
 
   return {
     file,
@@ -23,6 +26,9 @@ export function createTitleActionsStore() {
     editingImages,
     segmentsFile,
     editingSegments,
+    linkFile,
+    editingLink,
+    mergingVersions,
     setFile,
     setDownloading,
     setTitleId,
@@ -32,5 +38,8 @@ export function createTitleActionsStore() {
     setEditingImages,
     setSegmentsFile,
     setEditingSegments,
+    setLinkFile,
+    setEditingLink,
+    setMergingVersions,
   }
 }

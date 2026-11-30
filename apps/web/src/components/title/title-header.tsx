@@ -274,6 +274,16 @@ function TitleFacts(props: { title: Title; file: MediaItem | null }) {
         </span>
       </Show>
       <Score score={props.title.rating} />
+      <Show
+        when={
+          props.file?.partNumber !== null &&
+          props.file?.partNumber !== undefined
+        }
+      >
+        <span class="bg-foreground/10 text-foreground/90 rounded px-1.5 text-xs leading-5 font-medium">
+          {tr("title.part", { number: String(props.file?.partNumber) })}
+        </span>
+      </Show>
       <Show when={props.file?.edition}>
         {(edition) => (
           <span class="bg-foreground/10 text-foreground/90 rounded px-1.5 text-xs leading-5 font-medium">

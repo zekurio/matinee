@@ -46,6 +46,9 @@ JsonMap itemJson(
   String? edition,
   int? season,
   int? episode,
+  int? episodeEnd,
+  int? part,
+  bool linkLocked = false,
   double? duration = 3600,
   double? position,
   bool completed = false,
@@ -74,6 +77,9 @@ JsonMap itemJson(
     'edition': edition,
     'seasonNumber': season,
     'episodeNumber': episode,
+    'episodeEndNumber': episodeEnd,
+    'partNumber': part,
+    'linkLocked': linkLocked,
     'episode': season == null
         ? null
         : {

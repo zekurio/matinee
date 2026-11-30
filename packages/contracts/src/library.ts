@@ -110,6 +110,8 @@ export const Library = t.object({
   itemCount: t.number().int(),
   /** Movies or shows found. */
   titleCount: t.number().int(),
+  /** Titles in this library without a metadata provider match. */
+  unmatchedCount: t.number().int(),
   metadataProvider: MetadataProviderId.nullable(),
   metadataLanguage: t.string(),
   lastScannedAt: t.date().nullable(),

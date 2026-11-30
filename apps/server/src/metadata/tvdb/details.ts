@@ -1,3 +1,5 @@
+import type { EpisodeOrder } from "@matinee/contracts"
+
 import { languageTag } from "../../media/language"
 import { showStatus } from "../status"
 import { rankTrailers, youTubeId } from "../trailers"
@@ -85,18 +87,78 @@ async function seasonOverview(season: SeasonRecord, lang: string) {
   return null
 }
 
-/** The seasons in the series' default order, each number once. */
-function seriesSeasons(series: Series, lang: string): Promise<SeasonDetails[]> {
+/** TVDB v4 season-type slug for a show's `episodeOrder`. */
+export function tvdbSeasonType(
+  order: EpisodeOrder | null | undefined,
+): "default" | "dvd" | "absolute" {
+  switch (order) {
+    case "dvd":
+      return "dvd"
+    case "absolute":
+      return "absolute"
+    case "aired":
+    case null:
+    case undefined:
+      return "default"
+  }
+}
+
+/**
+ * Convert multi-season episodes to season 1 absolute numbering (keeping
+ * specials in season 0 intact), used when `"absolute"` order is requested on
+ * a series whose provider lacks a dedicated absolute list.
+ */
+export function normalizeAbsoluteEpisodes(list: readonly Episode[]): Episode[] {
+  const regular = list
+    .filter((ep) => ep.seasonNumber > 0)
+    .toSorted((a, b) => a.seasonNumber - b.seasonNumber || a.number - b.number)
+  const specials = list.filter((ep) => ep.seasonNumber === 0)
+  const used = new Set<number>()
+  let nextNumber = 1
+  const mappedRegular = regular.map((ep) => {
+    let number =
+      ep.absoluteNumber && ep.absoluteNumber > 0 && !used.has(ep.absoluteNumber)
+        ? ep.absoluteNumber
+        : nextNumber
+    while (used.has(number)) number++
+    used.add(number)
+    nextNumber = Math.max(nextNumber, number + 1)
+    return { ...ep, seasonNumber: 1, number }
+  })
+  return [...specials, ...mappedRegular]
+}
+
+/** The seasons matching the requested episode order, falling back to official/default. */
+function seriesSeasons(
+  series: Series,
+  lang: string,
+  order: EpisodeOrder | null | undefined,
+): Promise<SeasonDetails[]> {
+  const all = series.seasons ?? []
+  const wantedType =
+    order === "dvd"
+      ? "dvd"
+      : order === "absolute"
+        ? "absolute"
+        : order === "aired"
+          ? "official"
+          : null
+  const matching = wantedType
+    ? all.filter((season) => season.type?.type === wantedType)
+    : []
+  const chosen =
+    matching.length > 0
+      ? matching
+      : all.filter(
+          (season) =>
+            season.type?.id === series.defaultSeasonType ||
+            season.type?.type === "official",
+        )
   return Promise.all(
-    (series.seasons ?? [])
+    chosen
       .filter(
-        (season) =>
-          season.type?.id === series.defaultSeasonType ||
-          season.type?.type === "official",
-      )
-      .filter(
-        (season, i, all) =>
-          all.findIndex((s) => s.number === season.number) === i,
+        (season, i, list) =>
+          list.findIndex((s) => s.number === season.number) === i,
       )
       .map(async (season) => ({
         number: season.number,
@@ -108,13 +170,17 @@ function seriesSeasons(series: Series, lang: string): Promise<SeasonDetails[]> {
   )
 }
 
-/** Every episode in the default order, translated where TVDB can. */
-async function episodes(id: number, lang: string): Promise<Episode[]> {
-  const fetchAll = async (language: string) => {
+/** Every episode in the requested order, translated where TVDB can. */
+async function episodes(
+  id: number,
+  lang: string,
+  order: EpisodeOrder | null | undefined,
+): Promise<Episode[]> {
+  const fetchByType = async (seasonType: string, language: string) => {
     const all: Episode[] = []
     for (let page = 0; page < 50; page++) {
       const res = await request<{ episodes?: Episode[] }>(
-        `/series/${id}/episodes/default/${language}`,
+        `/series/${id}/episodes/${seasonType}/${language}`,
         { page },
       )
       all.push(...(res.data.episodes ?? []))
@@ -122,11 +188,38 @@ async function episodes(id: number, lang: string): Promise<Episode[]> {
     }
     return all
   }
-  const list = await fetchAll(lang)
+
+  let seasonType: string = tvdbSeasonType(order)
+  let fellBack = false
+  let list: Episode[]
+  try {
+    list = await fetchByType(seasonType, lang)
+  } catch (error) {
+    if (
+      seasonType !== "default" &&
+      error instanceof ProviderError &&
+      error.status === 404
+    ) {
+      seasonType = "default"
+      fellBack = true
+      list = await fetchByType("default", lang)
+    } else {
+      throw error
+    }
+  }
+  if (seasonType !== "default" && list.length === 0) {
+    seasonType = "default"
+    fellBack = true
+    list = await fetchByType("default", lang)
+  }
+
   // Untranslated episodes come back nameless. Fill them in from English.
   if (lang !== "eng" && list.some((episode) => !episode.name)) {
     const english = new Map(
-      (await fetchAll("eng")).map((e) => [`${e.seasonNumber}x${e.number}`, e]),
+      (await fetchByType(seasonType, "eng")).map((e) => [
+        `${e.seasonNumber}x${e.number}`,
+        e,
+      ]),
     )
     for (const episode of list) {
       const fallback = english.get(`${episode.seasonNumber}x${episode.number}`)
@@ -134,10 +227,20 @@ async function episodes(id: number, lang: string): Promise<Episode[]> {
       episode.overview ||= fallback?.overview ?? null
     }
   }
+  if (
+    order === "absolute" &&
+    (fellBack || list.some((episode) => episode.seasonNumber > 1))
+  ) {
+    return normalizeAbsoluteEpisodes(list)
+  }
   return list
 }
 
-export async function seriesDetails(id: string, language: string) {
+export async function seriesDetails(
+  id: string,
+  language: string,
+  episodeOrder?: EpisodeOrder | null,
+) {
   const lang = tvdbLanguage(language)
   const { data: series } = await request<Series>(
     `/series/${encodeURIComponent(id)}/extended`,
@@ -147,12 +250,12 @@ export async function seriesDetails(id: string, language: string) {
     artworkType("series", "poster"),
     artworkType("series", "background"),
     artworkType("series", "clearlogo"),
-    episodes(series.id, lang),
+    episodes(series.id, lang, episodeOrder),
     seriesStudios(series.companies),
   ])
   const names = translated(series.translations, lang)
   const name = names.name ?? series.name
-  const seasons = await seriesSeasons(series, lang)
+  const seasons = await seriesSeasons(series, lang, episodeOrder)
   return {
     id: String(series.id),
     name,

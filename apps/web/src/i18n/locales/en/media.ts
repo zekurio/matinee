@@ -6,9 +6,12 @@ export default defineMessages("media", {
   "media.specials": "Specials",
   "media.otherFiles": "Other files",
   "media.episode": "Episode {number}",
+  "media.episodeRange": "Episodes {start}–{end}",
   "media.special": "Special {number}",
+  "media.specialRange": "Specials {start}–{end}",
   // An episode's code in running text, like "S2, E5".
   "media.episodeCode": "S{season}, E{episode}",
+  "media.episodeCodeRange": "S{season}, E{start}–{end}",
   "media.codeTitle": "{code}: {title}",
   "media.showCodeTitle": "{show}, {code}: {title}",
   "media.timeLeft": "{minutes} min left",

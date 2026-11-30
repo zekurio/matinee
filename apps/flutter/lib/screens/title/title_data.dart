@@ -76,7 +76,8 @@ String episodeGroupKey(MediaItem item) {
   if (item.role == MediaItemRole.main &&
       item.seasonNumber != null &&
       item.episodeNumber != null) {
-    return '${item.seasonNumber}:${item.episodeNumber}';
+    final base = '${item.seasonNumber}:${item.episodeNumber}';
+    return item.partNumber == null ? base : '$base#p${item.partNumber}';
   }
   return 'id:${item.id}';
 }

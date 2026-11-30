@@ -31,6 +31,14 @@ export const TITLE_STATUSES = ["continuing", "ended", "unreleased"] as const
 export const TitleStatus = t.enum(TITLE_STATUSES)
 export type TitleStatus = t.infer<typeof TitleStatus>
 
+/**
+ * How a show's episodes are numbered when fetching metadata and matching
+ * absolute-numbered files. Null on a title means the default (`aired`).
+ */
+export const EPISODE_ORDERS = ["aired", "dvd", "absolute"] as const
+export const EpisodeOrder = t.enum(EPISODE_ORDERS)
+export type EpisodeOrder = t.infer<typeof EpisodeOrder>
+
 /** The images of a movie or show itself, as in `Images`. */
 export const TITLE_IMAGE_SLOTS = ["poster", "backdrop", "logo"] as const
 export const TitleImageSlot = t.enum(TITLE_IMAGE_SLOTS)
@@ -221,6 +229,12 @@ export const MediaItem = t.object({
   /** From the file name or its season folder. */
   seasonNumber: t.number().int().nullable(),
   episodeNumber: t.number().int().nullable(),
+  /** Ending episode for multi-episode files like `S01E01-E02`. */
+  episodeEndNumber: t.number().int().nullable(),
+  /** Part number for stacked multi-part files like `CD1` or `Part 2`. */
+  partNumber: t.number().int().nullable(),
+  /** Manual file-to-title link is locked against scanner overwrites. */
+  linkLocked: t.boolean(),
   /** Null for movies and episodes the provider doesn't know. */
   episode: EpisodeInfo.nullable(),
   /** Path below the library folder, for display. */
@@ -492,6 +506,8 @@ export const TitleFilters = t
     runtimeMax: filterRuntime,
     /** Where the signed-in viewer is with it. */
     watched: WatchFilter.nullable().$default(null),
+    /** Only titles without a metadata provider match (`providerId` is null). */
+    unmatched: t.boolean().$default(false),
   })
   .refine((value) => ordered(value.yearFrom, value.yearTo), {
     path: ["yearTo"],
@@ -521,6 +537,7 @@ export const NO_TITLE_FILTERS: TitleFilters = {
   runtimeMin: null,
   runtimeMax: null,
   watched: null,
+  unmatched: false,
 }
 
 /** A list of titles: what it holds, in which order, and which page. */
@@ -614,6 +631,8 @@ export const TitleFilterOptions = t.object({
   }),
   /** Titles in the scope. */
   total: t.number().int(),
+  /** Titles in the scope without a metadata provider match. */
+  unmatchedCount: t.number().int(),
   /** The sorts there is something to order by: no score sort where no title has a score. */
   sorts: t.array(TitleSort),
 })
@@ -672,6 +691,8 @@ export const Title = TitleSummary.extend({
    * says something the server doesn't map.
    */
   status: TitleStatus.nullable(),
+  /** Episode numbering order for shows (`aired`, `dvd`, `absolute`). Null means `aired`. */
+  episodeOrder: EpisodeOrder.nullable(),
   /** The folder or file below the library folder that makes this title. */
   path: t.string(),
   /** Null when the library has no provider or nothing matched. */
@@ -847,6 +868,7 @@ export const TitleMetadataUpdate = t.object({
   rating: t.number().min(0).max(10).nullable().optional(),
   releaseDate: IsoDate.nullable().optional(),
   status: TitleStatus.nullable().optional(),
+  episodeOrder: EpisodeOrder.nullable().optional(),
   runtimeMinutes: t.number().int().min(0).max(10000).nullable().optional(),
   trailers: t.array(TitleTrailerInput).max(20).optional(),
   externalIds: t
@@ -900,6 +922,52 @@ export const EpisodeMetadataUpdate = t.object({
   lockAll: t.boolean().optional(),
 })
 export type EpisodeMetadataUpdate = t.infer<typeof EpisodeMetadataUpdate>
+
+/**
+ * Manually link a media file to a title, season/episode range, part, role, or
+ * edition, or unlock it (`linkLocked: false`) so the scanner re-assigns it.
+ */
+export const MediaLinkUpdate = t
+  .object({
+    id: t.uuid(),
+    titleId: t.uuid().optional(),
+    seasonNumber: t.number().int().min(0).max(9999).nullable().optional(),
+    episodeNumber: t.number().int().min(0).max(99999).nullable().optional(),
+    episodeEndNumber: t.number().int().min(0).max(99999).nullable().optional(),
+    partNumber: t.number().int().min(1).max(99).nullable().optional(),
+    role: MediaItemRole.optional(),
+    edition: t
+      .string()
+      .trim()
+      .max(120, "Use at most 120 characters.")
+      .nullable()
+      .optional(),
+    /** Setting `false` unlocks the file and re-runs path assignment for it. */
+    linkLocked: t.boolean().optional(),
+  })
+  .refine(
+    (value) =>
+      value.episodeEndNumber === undefined ||
+      value.episodeEndNumber === null ||
+      value.episodeNumber === undefined ||
+      value.episodeNumber === null ||
+      value.episodeEndNumber > value.episodeNumber,
+    {
+      path: ["episodeEndNumber"],
+      message: "The ending episode must be after the starting episode.",
+    },
+  )
+export type MediaLinkUpdate = t.infer<typeof MediaLinkUpdate>
+
+/** Merge one or more source titles' files into a target title as locked versions. */
+export const MergeVersionsInput = t.object({
+  id: t.uuid(),
+  sourceTitleIds: t
+    .array(t.uuid())
+    .min(1, "Pick at least one title to merge.")
+    .max(50),
+})
+export type MergeVersionsInput = t.infer<typeof MergeVersionsInput>
 
 /**
  * Every kind of image there is to edit: a title's, a season's poster, and

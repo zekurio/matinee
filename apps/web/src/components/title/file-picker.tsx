@@ -16,9 +16,15 @@ import { Icon } from "@/kit/icon"
 import { formatBytes } from "@/lib/format"
 import { channelLayout, itemLabel, timeLeft } from "@/lib/media"
 
+function partLabel(item: MediaItem): string | null {
+  return item.partNumber !== null
+    ? tr("title.part", { number: String(item.partNumber) })
+    : null
+}
+
 /**
  * Technical specs of a file: picture, main audio, and size, falling back
- * to the server's title when unprobed and without an edition.
+ * to the server's title when unprobed and without an edition or part label.
  */
 function fileSpecs(item: MediaItem): string {
   const video = item.probe?.video
@@ -28,7 +34,8 @@ function fileSpecs(item: MediaItem): string {
     .filter(Boolean)
     .join(" · ")
   return [
-    picture || (item.edition ? null : itemLabel(item).title),
+    picture ||
+      (item.edition || item.partNumber !== null ? null : itemLabel(item).title),
     main ? channelLayout(main.layout, main.channels) : null,
     formatBytes(item.sizeBytes),
   ]
@@ -36,15 +43,22 @@ function fileSpecs(item: MediaItem): string {
     .join(" · ")
 }
 
-/** One file in a line, including its edition when set. */
+/** One file in a line, including its part and edition when set. */
 export function fileLine(item: MediaItem): string {
-  return [item.edition, fileSpecs(item)].filter(Boolean).join(" · ")
+  return [partLabel(item), item.edition, fileSpecs(item)]
+    .filter(Boolean)
+    .join(" · ")
 }
 
 /** Short pill label for compact episode version pickers. */
 function compactLabel(item: MediaItem, count: number): string {
   const video = item.probe?.video
-  const lead = [item.edition, video?.resolution, video?.dynamicRange]
+  const lead = [
+    partLabel(item),
+    item.edition,
+    video?.resolution,
+    video?.dynamicRange,
+  ]
     .filter(Boolean)
     .join(" · ")
   return lead || tr("title.versions", { count })
@@ -111,6 +125,13 @@ export function FilePicker(props: {
           }
         >
           <Icon icon={Film} />
+          <Show when={partLabel(props.selected)}>
+            {(part) => (
+              <span class="bg-foreground/10 text-foreground shrink-0 rounded px-1.5 text-xs leading-5 font-medium">
+                {part()}
+              </span>
+            )}
+          </Show>
           <Show when={props.selected.edition}>
             {(edition) => (
               <span class="bg-foreground/10 text-foreground shrink-0 rounded px-1.5 text-xs leading-5 font-medium">
@@ -136,6 +157,13 @@ export function FilePicker(props: {
               <DropdownMenuRadioItem value={file().id} closeOnSelect>
                 <span class="flex min-w-0 flex-col gap-0.5">
                   <span class="flex min-w-0 items-center gap-1.5">
+                    <Show when={partLabel(file())}>
+                      {(part) => (
+                        <span class="bg-foreground/10 text-foreground shrink-0 rounded px-1.5 text-xs leading-4 font-medium">
+                          {part()}
+                        </span>
+                      )}
+                    </Show>
                     <Show when={file().edition}>
                       {(edition) => (
                         <span class="bg-foreground/10 text-foreground shrink-0 rounded px-1.5 text-xs leading-4 font-medium">

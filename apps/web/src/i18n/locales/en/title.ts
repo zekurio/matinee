@@ -36,6 +36,7 @@ export default defineMessages("title", {
   "title.trailerHint": "Watch the trailer on YouTube",
   // A movie or episode with several files: the button and menu that pick the one Play starts.
   "title.filePick": "Choose a file",
+  "title.part": "Part {number}",
   "title.versions": plural({
     one: "{count} version",
     other: "{count} versions",
@@ -60,6 +61,8 @@ export default defineMessages("title", {
   // Also in the season's and the episode's menus.
   "title.menu.editImages": "Edit images",
   "title.menu.editSegments": "Edit segments",
+  "title.menu.editFileLink": "Edit file link",
+  "title.menu.mergeVersions": "Merge versions",
   // segment-editor-dialog.tsx
   "title.segments.title": "Edit segments",
   "title.segments.description":
@@ -172,6 +175,12 @@ export default defineMessages("title", {
   "title.editor.originalLanguage": "Original language",
   "title.editor.status": "Status",
   "title.editor.statusNone": "None",
+  "title.editor.episodeOrder": "Episode order",
+  "title.editor.episodeOrderHint":
+    "Changes how episodes are numbered when metadata is refreshed.",
+  "title.editor.episodeOrder.aired": "Aired",
+  "title.editor.episodeOrder.dvd": "DVD",
+  "title.editor.episodeOrder.absolute": "Absolute",
   "title.editor.genres": "Genres",
   "title.editor.genresPlaceholder": "Add a genre, comma-separated",
   "title.editor.studios": "Studios",
@@ -307,4 +316,54 @@ export default defineMessages("title", {
   "title.episode.specials": "Specials",
   "title.episode.season": "Season {number}",
   "title.episode.number": "Episode {number}",
+  "title.episode.numberRange": "Episodes {start}–{end}",
+
+  // file-link-dialog.tsx
+  "title.fileLink.title": "Edit file link",
+  "title.fileLink.lockedBadge": "Locked",
+  "title.fileLink.targetTitle": "Title",
+  "title.fileLink.searchTitles": "Search titles in this library",
+  "title.fileLink.noTitles": "No matching titles in this library.",
+  "title.fileLink.current": "Current",
+  "title.fileLink.role": "Role",
+  "title.fileLink.roleMain": "Main feature",
+  "title.fileLink.edition": "Edition",
+  "title.fileLink.editionPlaceholder": "e.g. Director's Cut, Extended",
+  "title.fileLink.season": "Season",
+  "title.fileLink.episode": "Episode",
+  "title.fileLink.episodeEnd": "Through episode",
+  "title.fileLink.optional": "Optional",
+  "title.fileLink.part": "Part",
+  "title.fileLink.partPlaceholder": "e.g. 1, 2",
+  "title.fileLink.lockLabel": "Lock link on scans",
+  "title.fileLink.lockHint":
+    "Keeps this assignment when the library scans again. Turn off to re-assign from the file path.",
+  "title.fileLink.split": "Split into title",
+  "title.fileLink.splitConfirmTitle": "Split file into its own title?",
+  "title.fileLink.splitConfirmDescription":
+    "Moves this file into a separate title entry and locks its link so scans don't merge it back.",
+  "title.fileLink.splitDone": "Split into {name}",
+  "title.fileLink.save": "Save",
+  "title.fileLink.unlockAndReassign": "Unlock and re-assign",
+  "title.fileLink.saved": "Saved file link",
+  "title.fileLink.unlocked": "Unlocked and re-assigned file",
+
+  // merge-versions-dialog.tsx
+  "title.merge.title": "Merge versions",
+  "title.merge.description":
+    "Pick other titles in this library to combine into {name}. Their files move here and stay locked.",
+  "title.merge.searchPlaceholder": "Search titles in this library",
+  "title.merge.selected": plural({
+    one: "{count} selected",
+    other: "{count} selected",
+  }),
+  "title.merge.empty": "No other titles in this library match.",
+  "title.merge.submit": plural({
+    one: "Merge {count} title",
+    other: "Merge {count} titles",
+  }),
+  "title.merge.done": plural({
+    one: "Merged {count} title into {name}",
+    other: "Merged {count} titles into {name}",
+  }),
 })

@@ -52,6 +52,7 @@ export const titleListSearch = {
   runtime: number,
   runtimeMax: number,
   watched: WatchFilter.optional().catch(undefined),
+  unmatched: t.boolean().optional().catch(undefined),
   sort: UrlSort.optional().catch(undefined),
   /** Left out for the sort's usual way. */
   order: SortOrder.optional().catch(undefined),
@@ -73,6 +74,7 @@ export const NO_LIST_SEARCH = {
   runtime: undefined,
   runtimeMax: undefined,
   watched: undefined,
+  unmatched: undefined,
 } satisfies Partial<TitleListSearch>
 
 /** Whether the URL asks for any filter, which waits for what's offered. */
@@ -93,6 +95,7 @@ const FILTER_PARAMS = [
   "runtime",
   "runtimeMax",
   "watched",
+  "unmatched",
 ] as const satisfies (keyof TitleListSearch)[]
 
 /** A sort and its way, as the API takes them. */
@@ -189,6 +192,7 @@ export function filtersFrom(
     runtimeMin,
     runtimeMax,
     watched: search.watched ?? null,
+    unmatched: search.unmatched === true,
   }
 }
 
@@ -218,6 +222,7 @@ export function filterSearch(filters: TitleFilters) {
     runtime: filters.runtimeMin ?? undefined,
     runtimeMax: filters.runtimeMax ?? undefined,
     watched: filters.watched ?? undefined,
+    unmatched: filters.unmatched ? true : undefined,
   } satisfies Partial<TitleListSearch>
 }
 
@@ -232,7 +237,8 @@ export function titleFilterCount(filters: TitleFilters): number {
     Number(filters.showRating !== null) +
     Number(filters.language !== null) +
     Number(filters.runtimeMin !== null || filters.runtimeMax !== null) +
-    Number(filters.watched !== null)
+    Number(filters.watched !== null) +
+    Number(filters.unmatched)
   )
 }
 

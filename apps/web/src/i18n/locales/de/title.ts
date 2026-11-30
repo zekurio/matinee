@@ -26,6 +26,7 @@ export default {
   "title.trailer": "Trailer",
   "title.trailerHint": "Trailer auf YouTube ansehen",
   "title.filePick": "Datei wählen",
+  "title.part": "Teil {number}",
   "title.versions": plural({
     one: "{count} Version",
     other: "{count} Versionen",
@@ -45,6 +46,8 @@ export default {
   "title.menu.editMetadata": "Metadaten bearbeiten",
   "title.menu.editImages": "Bilder bearbeiten",
   "title.menu.editSegments": "Abschnitte bearbeiten",
+  "title.menu.editFileLink": "Dateizuordnung bearbeiten",
+  "title.menu.mergeVersions": "Versionen zusammenführen",
   "title.segments.title": "Abschnitte bearbeiten",
   "title.segments.description":
     "Lege Intro-, Rückblick-, Abspann- und Vorschauzeiten für {name} fest. Manuelle Änderungen bleiben bei späteren Scans erhalten.",
@@ -155,6 +158,12 @@ export default {
   "title.editor.originalLanguage": "Originalsprache",
   "title.editor.status": "Status",
   "title.editor.statusNone": "Keiner",
+  "title.editor.episodeOrder": "Folgenreihenfolge",
+  "title.editor.episodeOrderHint":
+    "Legt fest, wie Folgen beim Aktualisieren der Metadaten nummeriert werden.",
+  "title.editor.episodeOrder.aired": "Ausstrahlung",
+  "title.editor.episodeOrder.dvd": "DVD",
+  "title.editor.episodeOrder.absolute": "Absolut",
   "title.editor.genres": "Genres",
   "title.editor.genresPlaceholder": "Genre hinzufügen, kommagetrennt",
   "title.editor.studios": "Studios",
@@ -268,4 +277,52 @@ export default {
   "title.episode.specials": "Specials",
   "title.episode.season": "Staffel {number}",
   "title.episode.number": "Folge {number}",
+  "title.episode.numberRange": "Folgen {start}–{end}",
+
+  "title.fileLink.title": "Dateizuordnung bearbeiten",
+  "title.fileLink.lockedBadge": "Gesperrt",
+  "title.fileLink.targetTitle": "Titel",
+  "title.fileLink.searchTitles": "Titel in dieser Mediathek suchen",
+  "title.fileLink.noTitles": "Keine passenden Titel in dieser Mediathek.",
+  "title.fileLink.current": "Aktuell",
+  "title.fileLink.role": "Rolle",
+  "title.fileLink.roleMain": "Hauptinhalt",
+  "title.fileLink.edition": "Fassung",
+  "title.fileLink.editionPlaceholder": "z. B. Director’s Cut, Extended",
+  "title.fileLink.season": "Staffel",
+  "title.fileLink.episode": "Folge",
+  "title.fileLink.episodeEnd": "Bis Folge",
+  "title.fileLink.optional": "Optional",
+  "title.fileLink.part": "Teil",
+  "title.fileLink.partPlaceholder": "z. B. 1, 2",
+  "title.fileLink.lockLabel": "Zuordnung bei Scans sperren",
+  "title.fileLink.lockHint":
+    "Behält diese Zuordnung bei späteren Scans bei. Ausschalten, um anhand des Dateipfads neu zuzuordnen.",
+  "title.fileLink.split": "Als eigenen Titel trennen",
+  "title.fileLink.splitConfirmTitle": "Datei als eigenen Titel trennen?",
+  "title.fileLink.splitConfirmDescription":
+    "Verschiebt diese Datei in einen eigenen Titeleintrag und sperrt ihre Zuordnung, damit Scans sie nicht wieder zusammenführen.",
+  "title.fileLink.splitDone": "In {name} getrennt",
+  "title.fileLink.save": "Speichern",
+  "title.fileLink.unlockAndReassign": "Entsperren und neu zuordnen",
+  "title.fileLink.saved": "Dateizuordnung gespeichert",
+  "title.fileLink.unlocked": "Datei entsperrt und neu zugeordnet",
+
+  "title.merge.title": "Versionen zusammenführen",
+  "title.merge.description":
+    "Wähle andere Titel in dieser Mediathek, um sie mit {name} zusammenzuführen. Ihre Dateien werden hierher verschoben und bleiben gesperrt.",
+  "title.merge.searchPlaceholder": "Titel in dieser Mediathek suchen",
+  "title.merge.selected": plural({
+    one: "{count} ausgewählt",
+    other: "{count} ausgewählt",
+  }),
+  "title.merge.empty": "Keine anderen passenden Titel in dieser Mediathek.",
+  "title.merge.submit": plural({
+    one: "{count} Titel zusammenführen",
+    other: "{count} Titel zusammenführen",
+  }),
+  "title.merge.done": plural({
+    one: "{count} Titel in {name} zusammengeführt",
+    other: "{count} Titel in {name} zusammengeführt",
+  }),
 } satisfies TranslationOf<typeof source>

@@ -1,5 +1,6 @@
 import type {
   CreditKind,
+  EpisodeOrder,
   ImageSlot,
   MetadataProviderId,
   TitleStatus,
@@ -17,6 +18,8 @@ export type Lookup = {
   kind: MatchKind
   /** `en`, `de-DE`, and so on. Providers map it to their own codes. */
   language: string
+  /** Episode numbering order for shows (`aired`, `dvd`, `absolute`). Null/omitted uses `aired`. */
+  episodeOrder?: EpisodeOrder | null
 }
 
 export type SearchQuery = Lookup & { name: string; year: number | null }

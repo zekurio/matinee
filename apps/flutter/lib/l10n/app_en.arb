@@ -11908,5 +11908,45 @@
   "webTitleImagesProviderTvdb": "TheTVDB",
   "@webTitleImagesProviderTvdb": {
     "description": "title.images.provider.tvdb"
+  },
+  "webServerTitlesFileNotFound": "This file isn't in any library.",
+  "@webServerTitlesFileNotFound": {
+    "description": "server.titles.fileNotFound"
+  },
+  "webServerTitlesSameLibrary": "Pick a title in the same library.",
+  "@webServerTitlesSameLibrary": {
+    "description": "server.titles.sameLibrary"
+  },
+  "webServerTitlesMergePickOther": "Pick at least one other title to merge.",
+  "@webServerTitlesMergePickOther": {
+    "description": "server.titles.mergePickOther"
+  },
+  "webServerTitlesMergeNotFound": "One of those titles isn't in any library.",
+  "@webServerTitlesMergeNotFound": {
+    "description": "server.titles.mergeNotFound"
+  },
+  "webServerTitlesMergeSameKindAndLibrary": "You can only merge titles of the same type in the same library.",
+  "@webServerTitlesMergeSameKindAndLibrary": {
+    "description": "server.titles.mergeSameKindAndLibrary"
+  },
+  "webServerTitlesSplitNoTitle": "This file doesn't belong to a title yet.",
+  "@webServerTitlesSplitNoTitle": {
+    "description": "server.titles.splitNoTitle"
+  },
+  "webServerTitlesSplitOnlyFile": "This file is already the only file in its title.",
+  "@webServerTitlesSplitOnlyFile": {
+    "description": "server.titles.splitOnlyFile"
+  },
+  "webValidationMax120": "Use at most 120 characters.",
+  "@webValidationMax120": {
+    "description": "validation.max120"
+  },
+  "webValidationEpisodeEndOrder": "The ending episode must be after the starting episode.",
+  "@webValidationEpisodeEndOrder": {
+    "description": "validation.episodeEndOrder"
+  },
+  "webValidationMergeSourceIds": "Pick at least one title to merge.",
+  "@webValidationMergeSourceIds": {
+    "description": "validation.mergeSourceIds"
   }
 }

@@ -1,17 +1,26 @@
 import { basename, dirname } from "node:path"
 
-import type { LibraryKind, MediaItemRole, TitleKind } from "@matinee/contracts"
-import { mediaItem, title } from "@matinee/db"
+import type {
+  EpisodeOrder,
+  LibraryKind,
+  MediaItemRole,
+  TitleKind,
+} from "@matinee/contracts"
+import { episode, mediaItem, title, type TitleRow } from "@matinee/db"
 import { and, type Column, eq, inArray, sql } from "drizzle-orm"
 
 import { db } from "../db"
 import { videoContainer } from "../media/mime"
 import {
   episodeNumbers,
+  mapAbsoluteEpisode,
   type ParsedName,
   parseName,
+  parsePartNumber,
+  type SeasonEpisodeRef,
   sortName,
   stem,
+  stripPartSuffix,
 } from "../media/title"
 
 const BATCH_SIZE = 500
@@ -114,12 +123,14 @@ export function parseEdition(fileStem: string): string | null {
 export function localName(path: string, kind: TitleKind): ParsedName {
   const last = basename(path)
   if (!videoContainer(last)) return parseName(last)
+  const fileStem = stem(last)
   // A lone episode file names its show before the episode code.
-  const base =
-    kind === "show"
-      ? stem(last).replace(/[\s._-]*\bS\d{1,3}E\d{1,4}\b.*$/i, "")
-      : stem(last)
-  return parseName(base || stem(last))
+  if (kind === "show") {
+    const base = fileStem.replace(/[\s._-]*\bS\d{1,3}E\d{1,4}\b.*$/i, "")
+    return parseName(base || fileStem)
+  }
+  const part = stripPartSuffix(fileStem)
+  return parseName(part?.base ? part.base : fileStem)
 }
 
 type Place = {
@@ -162,7 +173,11 @@ function normalized(name: string): string {
 type MovieIdentity = { norm: string; year: number | null }
 
 function movieIdentity(raw: string): MovieIdentity {
-  const parsed = parseName(raw.replace(EDITION, " "))
+  const withoutEdition = raw.replace(EDITION, " ")
+  const part = stripPartSuffix(withoutEdition)
+  const source = part ? part.base : withoutEdition
+  if (!source) return { norm: "", year: null }
+  const parsed = parseName(source)
   return { norm: normalized(parsed.name), year: parsed.year }
 }
 
@@ -232,7 +247,9 @@ function partitionMovies(
 ): MovieGroup[] {
   const byNorm = new Map<string, { path: string; year: number | null }[]>()
   for (const path of paths) {
-    const id = movieIdentity(stem(basename(path)))
+    const rawId = movieIdentity(stem(basename(path)))
+    // Files named purely `CD1.mkv` / `Part 1.mkv` inside a movie folder belong to that folder.
+    const id = !rawId.norm && folderId ? folderId : rawId
     const bucket = byNorm.get(id.norm)
     if (bucket) bucket.push({ path, year: id.year })
     else byNorm.set(id.norm, [{ path, year: id.year }])
@@ -291,6 +308,8 @@ export type Placement = {
   edition: string | null
   season: number | null
   episode: number | null
+  episodeEnd: number | null
+  part: number | null
 }
 
 /**
@@ -372,12 +391,15 @@ export function placeFiles(
     return resolved.map((file) => {
       const edition = parseEdition(file.fileStem)
       const numbers = file.role === "main" ? episodeNumbers(file.path) : null
+      const part = file.role === "main" ? parsePartNumber(file.fileStem) : null
       return {
         key: topLevelKey(file.path),
         role: file.role,
         edition,
         season: numbers?.season ?? null,
         episode: numbers?.episode ?? null,
+        episodeEnd: numbers?.episodeEnd ?? null,
+        part,
       }
     })
   }
@@ -463,7 +485,214 @@ export function placeFiles(
     edition: parseEdition(file.fileStem),
     season: null,
     episode: null,
+    episodeEnd: null,
+    part: file.role === "main" ? parsePartNumber(file.fileStem) : null,
   }))
+}
+
+/**
+ * Adjust a show file's parsed `(season, episode, episodeEnd)` for the show's
+ * `episodeOrder` and fetched episodes:
+ * - On an `"absolute"` show, absolute-numbered files stay in season 1, and
+ *   season-folder files without `SxxEyy` fall back to season 1 when that
+ *   episode exists only in season 1.
+ * - On `"aired"` (default) or `"dvd"` shows, an absolute-numbered file whose
+ *   `(season, episode)` doesn't exist directly is mapped by absolute index into
+ *   the show's regular episodes (season > 0).
+ */
+export type ResolvedEpisodeNumbers = {
+  season: number | null
+  episode: number | null
+  episodeEnd: number | null
+}
+
+export function resolveEpisodeOrderNumbers(
+  relativePath: string,
+  role: MediaItemRole,
+  episodeOrder: EpisodeOrder | null,
+  showEpisodes: readonly SeasonEpisodeRef[],
+): ResolvedEpisodeNumbers {
+  if (role !== "main") return { season: null, episode: null, episodeEnd: null }
+  const parsed = episodeNumbers(relativePath)
+  if (!parsed) return { season: null, episode: null, episodeEnd: null }
+  if (showEpisodes.length === 0) {
+    return {
+      season: parsed.season,
+      episode: parsed.episode,
+      episodeEnd: parsed.episodeEnd,
+    }
+  }
+  const hasEpisode = (season: number, ep: number) =>
+    showEpisodes.some(
+      (entry) => entry.season === season && entry.episode === ep,
+    )
+
+  if (episodeOrder === "absolute") {
+    if (
+      parsed.season > 0 &&
+      !hasEpisode(parsed.season, parsed.episode) &&
+      hasEpisode(1, parsed.episode)
+    ) {
+      return {
+        season: 1,
+        episode: parsed.episode,
+        episodeEnd: parsed.episodeEnd,
+      }
+    }
+    return {
+      season: parsed.season,
+      episode: parsed.episode,
+      episodeEnd: parsed.episodeEnd,
+    }
+  }
+
+  if (parsed.absolute && !hasEpisode(parsed.season, parsed.episode)) {
+    const mapped = mapAbsoluteEpisode(parsed.episode, showEpisodes)
+    if (mapped) {
+      const mappedEnd =
+        parsed.episodeEnd !== null
+          ? mapAbsoluteEpisode(parsed.episodeEnd, showEpisodes)
+          : null
+      const episodeEnd =
+        mappedEnd &&
+        mappedEnd.season === mapped.season &&
+        mappedEnd.episode > mapped.episode
+          ? mappedEnd.episode
+          : null
+      return {
+        season: mapped.season,
+        episode: mapped.episode,
+        episodeEnd,
+      }
+    }
+  }
+
+  return {
+    season: parsed.season,
+    episode: parsed.episode,
+    episodeEnd: parsed.episodeEnd,
+  }
+}
+
+export type AssignableItem = {
+  id: string
+  relativePath: string
+  createdAt: Date
+  titleId: string | null
+  seasonNumber: number | null
+  episodeNumber: number | null
+  episodeEndNumber: number | null
+  partNumber: number | null
+  role: MediaItemRole
+  edition: string | null
+  linkLocked: boolean
+}
+
+export type ItemAssignmentUpdate = {
+  id: string
+  titleId: string
+  season: number | null
+  episode: number | null
+  episodeEnd: number | null
+  part: number | null
+  role: MediaItemRole
+  edition: string | null
+}
+
+/**
+ * Pure planner for `assignTitles`: builds title groups and item updates from
+ * unlocked items only (never overwriting `linkLocked = true` items), and never
+ * marks a title stale while any locked item still points to it.
+ */
+export type TitleAssignmentPlan = {
+  groups: Map<string, Date>
+  updates: ItemAssignmentUpdate[]
+}
+
+export function planTitleAssignments(options: {
+  items: readonly AssignableItem[]
+  placements: readonly Placement[]
+  titleIdsByPath: ReadonlyMap<string, string>
+  kind: TitleKind
+  episodeOrderByTitle?: ReadonlyMap<string, EpisodeOrder | null>
+  episodesByTitle?: ReadonlyMap<string, readonly SeasonEpisodeRef[]>
+}): TitleAssignmentPlan {
+  const {
+    items,
+    placements,
+    titleIdsByPath,
+    kind,
+    episodeOrderByTitle,
+    episodesByTitle,
+  } = options
+  const groups = new Map<string, Date>()
+  items.forEach((item, i) => {
+    if (item.linkLocked) return
+    const key = placements[i]?.key
+    if (key === undefined) return
+    const latest = groups.get(key)
+    if (!latest || item.createdAt > latest) groups.set(key, item.createdAt)
+  })
+
+  const updates: ItemAssignmentUpdate[] = []
+  items.forEach((item, i) => {
+    if (item.linkLocked) return
+    const placement = placements[i]
+    const titleId = placement && titleIdsByPath.get(placement.key)
+    if (!placement || !titleId) return
+    let season = placement.season
+    let ep = placement.episode
+    let epEnd = placement.episodeEnd
+    if (kind === "show" && placement.role === "main") {
+      const resolved = resolveEpisodeOrderNumbers(
+        item.relativePath,
+        placement.role,
+        episodeOrderByTitle?.get(titleId) ?? null,
+        episodesByTitle?.get(titleId) ?? [],
+      )
+      season = resolved.season
+      ep = resolved.episode
+      epEnd = resolved.episodeEnd
+    }
+    const same =
+      item.titleId === titleId &&
+      item.seasonNumber === season &&
+      item.episodeNumber === ep &&
+      item.episodeEndNumber === epEnd &&
+      item.partNumber === placement.part &&
+      item.role === placement.role &&
+      item.edition === placement.edition
+    if (!same) {
+      updates.push({
+        id: item.id,
+        titleId,
+        season,
+        episode: ep,
+        episodeEnd: epEnd,
+        part: placement.part,
+        role: placement.role,
+        edition: placement.edition,
+      })
+    }
+  })
+
+  return { groups, updates }
+}
+
+/**
+ * Find stale titles among `existing`: omits any path created by unlocked
+ * placements and any title id still referenced by a `linkLocked` item.
+ */
+export function staleTitleIds(
+  existing: readonly { id: string; path: string }[],
+  activePaths: ReadonlySet<string>,
+  protectedTitleIds: ReadonlySet<string>,
+): string[] {
+  return existing
+    .filter(
+      (row) => !activePaths.has(row.path) && !protectedTitleIds.has(row.id),
+    )
+    .map((row) => row.id)
 }
 
 /** A show is its top-level folder; a loose file stands alone. */
@@ -492,7 +721,7 @@ export async function assignTitles(
 ): Promise<void> {
   const kind = KINDS[libraryKind]
   const scope = topLevels ? [...topLevels] : null
-  const items = await db
+  const items: AssignableItem[] = await db
     .select({
       id: mediaItem.id,
       relativePath: mediaItem.relativePath,
@@ -500,8 +729,11 @@ export async function assignTitles(
       titleId: mediaItem.titleId,
       seasonNumber: mediaItem.seasonNumber,
       episodeNumber: mediaItem.episodeNumber,
+      episodeEndNumber: mediaItem.episodeEndNumber,
+      partNumber: mediaItem.partNumber,
       role: mediaItem.role,
       edition: mediaItem.edition,
+      linkLocked: mediaItem.linkLocked,
     })
     .from(mediaItem)
     .where(
@@ -515,12 +747,11 @@ export async function assignTitles(
     items.map((item) => item.relativePath),
     kind,
   )
-  const groups = new Map<string, Date>()
-  items.forEach((item, i) => {
-    const key = placements[i]?.key
-    if (key === undefined) return
-    const latest = groups.get(key)
-    if (!latest || item.createdAt > latest) groups.set(key, item.createdAt)
+  const { groups } = planTitleAssignments({
+    items,
+    placements,
+    titleIdsByPath: new Map(),
+    kind,
   })
 
   const ids = new Map<string, string>()
@@ -541,6 +772,7 @@ export async function assignTitles(
   const unmatched = sql`${title.providerId} is null`
   const unlocked = (field: string) =>
     sql`not (${field} = any(${title.lockedFields}))`
+  const episodeOrderByTitle = new Map<string, EpisodeOrder | null>()
   for (let i = 0; i < rows.length; i += BATCH_SIZE) {
     const saved = await db
       .insert(title)
@@ -549,45 +781,75 @@ export async function assignTitles(
         target: [title.libraryId, title.path],
         set: {
           kind: sql`excluded.kind`,
-          addedAt: sql`excluded.added_at`,
+          addedAt: sql`greatest(${title.addedAt}, excluded.added_at)`,
           name: sql`case when ${unmatched} and ${unlocked("name")} then excluded.name else ${title.name} end`,
           sortName: sql`case when ${unmatched} and ${unlocked("sortName")} and ${unlocked("name")} then excluded.sort_name else ${title.sortName} end`,
           year: sql`case when ${unmatched} and ${unlocked("year")} then excluded.year else ${title.year} end`,
           externalIds: sql`case when ${unmatched} and ${unlocked("externalIds")} then excluded.external_ids else ${title.externalIds} end`,
         },
       })
-      .returning({ id: title.id, path: title.path })
-    for (const row of saved) ids.set(row.path, row.id)
+      .returning({
+        id: title.id,
+        path: title.path,
+        episodeOrder: title.episodeOrder,
+      })
+    for (const row of saved) {
+      ids.set(row.path, row.id)
+      episodeOrderByTitle.set(row.id, row.episodeOrder)
+    }
   }
 
-  const changed = items.flatMap((item, i) => {
-    const placement = placements[i]
-    const titleId = placement && ids.get(placement.key)
-    if (!placement || !titleId) return []
-    const same =
-      item.titleId === titleId &&
-      item.seasonNumber === placement.season &&
-      item.episodeNumber === placement.episode &&
-      item.role === placement.role &&
-      item.edition === placement.edition
-    return same ? [] : [{ ...placement, id: item.id, titleId }]
+  const episodesByTitle = new Map<string, SeasonEpisodeRef[]>()
+  if (kind === "show" && ids.size > 0) {
+    const targetTitleIds = [...ids.values()]
+    for (let i = 0; i < targetTitleIds.length; i += BATCH_SIZE) {
+      const epRows = await db
+        .select({
+          titleId: episode.titleId,
+          season: episode.seasonNumber,
+          episode: episode.episodeNumber,
+        })
+        .from(episode)
+        .where(
+          inArray(episode.titleId, targetTitleIds.slice(i, i + BATCH_SIZE)),
+        )
+      for (const epRow of epRows) {
+        const list = episodesByTitle.get(epRow.titleId)
+        if (list) list.push({ season: epRow.season, episode: epRow.episode })
+        else
+          episodesByTitle.set(epRow.titleId, [
+            { season: epRow.season, episode: epRow.episode },
+          ])
+      }
+    }
+  }
+
+  const { updates: changed } = planTitleAssignments({
+    items,
+    placements,
+    titleIdsByPath: ids,
+    kind,
+    episodeOrderByTitle,
+    episodesByTitle,
   })
   for (let i = 0; i < changed.length; i += BATCH_SIZE) {
     const values = changed
       .slice(i, i + BATCH_SIZE)
       .map(
         (row) =>
-          sql`(${row.id}::uuid, ${row.titleId}::uuid, ${row.season}::int, ${row.episode}::int, ${row.role}::text, ${row.edition}::text)`,
+          sql`(${row.id}::uuid, ${row.titleId}::uuid, ${row.season}::int, ${row.episode}::int, ${row.episodeEnd}::int, ${row.part}::int, ${row.role}::text, ${row.edition}::text)`,
       )
     await db.execute(sql`
       update ${mediaItem} set
         title_id = v.title_id,
         season_number = v.season,
         episode_number = v.episode,
+        episode_end_number = v.episode_end,
+        part_number = v.part,
         role = v.role,
         edition = v.edition
-      from (values ${sql.join(values, sql`, `)}) as v(id, title_id, season, episode, role, edition)
-      where ${mediaItem.id} = v.id
+      from (values ${sql.join(values, sql`, `)}) as v(id, title_id, season, episode, episode_end, part, role, edition)
+      where ${mediaItem.id} = v.id and not ${mediaItem.linkLocked}
     `)
   }
 
@@ -600,16 +862,96 @@ export async function assignTitles(
         scope ? inTopLevels(title.path, scope) : undefined,
       ),
     )
-  const stale = existing.filter((row) => !groups.has(row.path))
+  const lockedTitleIds = new Set(
+    items.flatMap((item) =>
+      item.linkLocked && item.titleId ? [item.titleId] : [],
+    ),
+  )
+  const stale = staleTitleIds(existing, new Set(groups.keys()), lockedTitleIds)
   for (let i = 0; i < stale.length; i += BATCH_SIZE) {
     await db.delete(title).where(
       and(
         eq(title.libraryId, libraryId),
-        inArray(
-          title.id,
-          stale.slice(i, i + BATCH_SIZE).map((row) => row.id),
-        ),
+        inArray(title.id, stale.slice(i, i + BATCH_SIZE)),
+        // Never drop a title that still has any attached (e.g. manually linked) files.
+        sql`not exists (select 1 from ${mediaItem} where ${mediaItem.titleId} = ${title.id})`,
       ),
     )
+  }
+}
+
+/**
+ * Re-evaluate unlocked main episode files of a show against its current
+ * `episodeOrder` and fetched `episode` rows (e.g. right after a metadata
+ * refresh or an episode-order change). Locked files are never touched.
+ */
+export async function remapShowAbsoluteItems(
+  show: Pick<TitleRow, "id" | "kind" | "episodeOrder">,
+): Promise<void> {
+  if (show.kind !== "show") return
+  const [items, epRows] = await Promise.all([
+    db
+      .select({
+        id: mediaItem.id,
+        relativePath: mediaItem.relativePath,
+        role: mediaItem.role,
+        seasonNumber: mediaItem.seasonNumber,
+        episodeNumber: mediaItem.episodeNumber,
+        episodeEndNumber: mediaItem.episodeEndNumber,
+      })
+      .from(mediaItem)
+      .where(
+        and(
+          eq(mediaItem.titleId, show.id),
+          eq(mediaItem.role, "main"),
+          eq(mediaItem.linkLocked, false),
+        ),
+      ),
+    db
+      .select({
+        season: episode.seasonNumber,
+        episode: episode.episodeNumber,
+      })
+      .from(episode)
+      .where(eq(episode.titleId, show.id)),
+  ])
+  if (items.length === 0 || epRows.length === 0) return
+
+  const changed: {
+    id: string
+    season: number | null
+    episode: number | null
+    episodeEnd: number | null
+  }[] = []
+  for (const item of items) {
+    const resolved = resolveEpisodeOrderNumbers(
+      item.relativePath,
+      item.role,
+      show.episodeOrder,
+      epRows,
+    )
+    if (
+      item.seasonNumber !== resolved.season ||
+      item.episodeNumber !== resolved.episode ||
+      item.episodeEndNumber !== resolved.episodeEnd
+    ) {
+      changed.push({ id: item.id, ...resolved })
+    }
+  }
+  for (let i = 0; i < changed.length; i += BATCH_SIZE) {
+    const values = changed
+      .slice(i, i + BATCH_SIZE)
+      .map(
+        (row) =>
+          sql`(${row.id}::uuid, ${row.season}::int, ${row.episode}::int, ${row.episodeEnd}::int)`,
+      )
+    await db.execute(sql`
+      update ${mediaItem} set
+        season_number = v.season,
+        episode_number = v.episode,
+        episode_end_number = v.episode_end
+      from (values ${sql.join(values, sql`, `)}) as v(id, season, episode, episode_end)
+      where ${mediaItem.id} = v.id and not ${mediaItem.linkLocked}
+    `)
   }
 }

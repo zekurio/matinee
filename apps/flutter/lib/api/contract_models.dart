@@ -3509,6 +3509,9 @@ final class MediaItem {
     required this.edition,
     required this.seasonNumber,
     required this.episodeNumber,
+    required this.episodeEndNumber,
+    required this.partNumber,
+    required this.linkLocked,
     required this.episode,
     required this.relativePath,
     required this.container,
@@ -3533,6 +3536,9 @@ final class MediaItem {
       edition: fields['edition'] as String?,
       seasonNumber: fields['seasonNumber'] as int?,
       episodeNumber: fields['episodeNumber'] as int?,
+      episodeEndNumber: fields['episodeEndNumber'] as int?,
+      partNumber: fields['partNumber'] as int?,
+      linkLocked: fields['linkLocked'] as bool,
       episode: readNullable(fields['episode'], EpisodeInfo.fromJson),
       relativePath: fields['relativePath'] as String,
       container: fields['container'] as String,
@@ -3555,6 +3561,9 @@ final class MediaItem {
   final String? edition;
   final int? seasonNumber;
   final int? episodeNumber;
+  final int? episodeEndNumber;
+  final int? partNumber;
+  final bool linkLocked;
   final EpisodeInfo? episode;
   final String relativePath;
   final String container;
@@ -3576,6 +3585,9 @@ final class MediaItem {
     'edition': edition,
     'seasonNumber': seasonNumber,
     'episodeNumber': episodeNumber,
+    'episodeEndNumber': episodeEndNumber,
+    'partNumber': partNumber,
+    'linkLocked': linkLocked,
     'episode': episode?.toJson(),
     'relativePath': relativePath,
     'container': container,
@@ -7218,6 +7230,14 @@ final class EpisodeMetadataUpdate {
   };
 }
 
+abstract final class EpisodeOrder {
+  static const aired = 'aired';
+  static const dvd = 'dvd';
+  static const absolute = 'absolute';
+
+  static const all = <String>[aired, dvd, absolute];
+}
+
 final class Facet {
   const Facet({required this.name, required this.titleCount});
 
@@ -7743,6 +7763,7 @@ final class Library {
     required this.paths,
     required this.itemCount,
     required this.titleCount,
+    required this.unmatchedCount,
     required this.metadataProvider,
     required this.metadataLanguage,
     required this.lastScannedAt,
@@ -7760,6 +7781,7 @@ final class Library {
       paths: readList(fields['paths'], (value) => value as String),
       itemCount: fields['itemCount'] as int,
       titleCount: fields['titleCount'] as int,
+      unmatchedCount: fields['unmatchedCount'] as int,
       metadataProvider: fields['metadataProvider'] as String?,
       metadataLanguage: fields['metadataLanguage'] as String,
       lastScannedAt: fields['lastScannedAt'] as String?,
@@ -7775,6 +7797,7 @@ final class Library {
   final List<String> paths;
   final int itemCount;
   final int titleCount;
+  final int unmatchedCount;
   final String? metadataProvider;
   final String metadataLanguage;
   final String? lastScannedAt;
@@ -7789,6 +7812,7 @@ final class Library {
     'paths': paths,
     'itemCount': itemCount,
     'titleCount': titleCount,
+    'unmatchedCount': unmatchedCount,
     'metadataProvider': metadataProvider,
     'metadataLanguage': metadataLanguage,
     'lastScannedAt': lastScannedAt,
@@ -8496,6 +8520,89 @@ final class LoginBackdropTiles {
   final List<LoginBackdropTile> tiles;
 
   JsonMap toJson() => {'tiles': tiles.map((item) => item.toJson()).toList()};
+}
+
+final class MediaLinkUpdate {
+  const MediaLinkUpdate({
+    required this.id,
+    this.titleId,
+    this.seasonNumber,
+    this.episodeNumber,
+    this.episodeEndNumber,
+    this.partNumber,
+    this.role,
+    this.edition,
+    this.linkLocked,
+  });
+
+  factory MediaLinkUpdate.fromJson(Object? json) {
+    final fields = json as JsonMap;
+    return MediaLinkUpdate(
+      id: fields['id'] as String,
+      titleId: fields['titleId'] as String?,
+      seasonNumber: readExplicit(
+        fields,
+        'seasonNumber',
+        (value) => value as int,
+      ),
+      episodeNumber: readExplicit(
+        fields,
+        'episodeNumber',
+        (value) => value as int,
+      ),
+      episodeEndNumber: readExplicit(
+        fields,
+        'episodeEndNumber',
+        (value) => value as int,
+      ),
+      partNumber: readExplicit(fields, 'partNumber', (value) => value as int),
+      role: fields['role'] as String?,
+      edition: readExplicit(fields, 'edition', (value) => value as String),
+      linkLocked: fields['linkLocked'] as bool?,
+    );
+  }
+
+  final String id;
+  final String? titleId;
+  final Explicit<int>? seasonNumber;
+  final Explicit<int>? episodeNumber;
+  final Explicit<int>? episodeEndNumber;
+  final Explicit<int>? partNumber;
+  final String? role;
+  final Explicit<String>? edition;
+  final bool? linkLocked;
+
+  JsonMap toJson() => {
+    'id': id,
+    'titleId': ?titleId,
+    if (seasonNumber case final field?) 'seasonNumber': field.value,
+    if (episodeNumber case final field?) 'episodeNumber': field.value,
+    if (episodeEndNumber case final field?) 'episodeEndNumber': field.value,
+    if (partNumber case final field?) 'partNumber': field.value,
+    'role': ?role,
+    if (edition case final field?) 'edition': field.value,
+    'linkLocked': ?linkLocked,
+  };
+}
+
+final class MergeVersionsInput {
+  const MergeVersionsInput({required this.id, required this.sourceTitleIds});
+
+  factory MergeVersionsInput.fromJson(Object? json) {
+    final fields = json as JsonMap;
+    return MergeVersionsInput(
+      id: fields['id'] as String,
+      sourceTitleIds: readList(
+        fields['sourceTitleIds'],
+        (value) => value as String,
+      ),
+    );
+  }
+
+  final String id;
+  final List<String> sourceTitleIds;
+
+  JsonMap toJson() => {'id': id, 'sourceTitleIds': sourceTitleIds};
 }
 
 final class VideoStream {
@@ -10847,6 +10954,7 @@ final class Title {
     required this.tagline,
     required this.releaseDate,
     required this.status,
+    required this.episodeOrder,
     required this.path,
     required this.provider,
     required this.providerId,
@@ -10885,6 +10993,7 @@ final class Title {
       tagline: fields['tagline'] as String?,
       releaseDate: fields['releaseDate'] as String?,
       status: fields['status'] as String?,
+      episodeOrder: fields['episodeOrder'] as String?,
       path: fields['path'] as String,
       provider: fields['provider'] as String?,
       providerId: fields['providerId'] as String?,
@@ -10924,6 +11033,7 @@ final class Title {
   final String? tagline;
   final String? releaseDate;
   final String? status;
+  final String? episodeOrder;
   final String path;
   final String? provider;
   final String? providerId;
@@ -10959,6 +11069,7 @@ final class Title {
     'tagline': tagline,
     'releaseDate': releaseDate,
     'status': status,
+    'episodeOrder': episodeOrder,
     'path': path,
     'provider': provider,
     'providerId': providerId,
@@ -11045,6 +11156,7 @@ final class TitleMetadataUpdate {
     this.rating,
     this.releaseDate,
     this.status,
+    this.episodeOrder,
     this.runtimeMinutes,
     this.trailers,
     this.externalIds,
@@ -11096,6 +11208,11 @@ final class TitleMetadataUpdate {
         (value) => value as String,
       ),
       status: readExplicit(fields, 'status', (value) => value as String),
+      episodeOrder: readExplicit(
+        fields,
+        'episodeOrder',
+        (value) => value as String,
+      ),
       runtimeMinutes: readExplicit(
         fields,
         'runtimeMinutes',
@@ -11135,6 +11252,7 @@ final class TitleMetadataUpdate {
   final Explicit<double>? rating;
   final Explicit<String>? releaseDate;
   final Explicit<String>? status;
+  final Explicit<String>? episodeOrder;
   final Explicit<int>? runtimeMinutes;
   final List<TitleTrailerInput>? trailers;
   final Map<String, String>? externalIds;
@@ -11157,6 +11275,7 @@ final class TitleMetadataUpdate {
     if (rating case final field?) 'rating': field.value,
     if (releaseDate case final field?) 'releaseDate': field.value,
     if (status case final field?) 'status': field.value,
+    if (episodeOrder case final field?) 'episodeOrder': field.value,
     if (runtimeMinutes case final field?) 'runtimeMinutes': field.value,
     'trailers': ?trailers?.map((item) => item.toJson()).toList(),
     'externalIds': ?externalIds,
@@ -11256,6 +11375,7 @@ final class TitleFilters {
     this.runtimeMin,
     this.runtimeMax,
     this.watched,
+    this.unmatched,
   });
 
   factory TitleFilters.fromJson(Object? json) {
@@ -11279,6 +11399,7 @@ final class TitleFilters {
       runtimeMin: fields['runtimeMin'] as int?,
       runtimeMax: fields['runtimeMax'] as int?,
       watched: fields['watched'] as String?,
+      unmatched: fields['unmatched'] as bool?,
     );
   }
 
@@ -11294,6 +11415,7 @@ final class TitleFilters {
   final int? runtimeMin;
   final int? runtimeMax;
   final String? watched;
+  final bool? unmatched;
 
   JsonMap toJson() => {
     'genres': ?genres,
@@ -11308,6 +11430,7 @@ final class TitleFilters {
     'runtimeMin': ?runtimeMin,
     'runtimeMax': ?runtimeMax,
     'watched': ?watched,
+    'unmatched': ?unmatched,
   };
 }
 
@@ -11419,6 +11542,7 @@ final class TitleFilterOptions {
     required this.runtime,
     required this.watched,
     required this.total,
+    required this.unmatchedCount,
     required this.sorts,
   });
 
@@ -11434,6 +11558,7 @@ final class TitleFilterOptions {
       runtime: readNullable(fields['runtime'], FilterRange.fromJson),
       watched: TitleFilterOptionsWatched.fromJson(fields['watched']),
       total: fields['total'] as int,
+      unmatchedCount: fields['unmatchedCount'] as int,
       sorts: readList(fields['sorts'], (value) => value as String),
     );
   }
@@ -11447,6 +11572,7 @@ final class TitleFilterOptions {
   final FilterRange? runtime;
   final TitleFilterOptionsWatched watched;
   final int total;
+  final int unmatchedCount;
   final List<String> sorts;
 
   JsonMap toJson() => {
@@ -11459,6 +11585,7 @@ final class TitleFilterOptions {
     'runtime': runtime?.toJson(),
     'watched': watched.toJson(),
     'total': total,
+    'unmatchedCount': unmatchedCount,
     'sorts': sorts,
   };
 }
@@ -12873,6 +13000,7 @@ final class TitlesUpdateInput {
     this.rating,
     this.releaseDate,
     this.status,
+    this.episodeOrder,
     this.runtimeMinutes,
     this.trailers,
     this.externalIds,
@@ -12923,6 +13051,11 @@ final class TitlesUpdateInput {
         (value) => value as String,
       ),
       status: readExplicit(fields, 'status', (value) => value as String),
+      episodeOrder: readExplicit(
+        fields,
+        'episodeOrder',
+        (value) => value as String,
+      ),
       runtimeMinutes: readExplicit(
         fields,
         'runtimeMinutes',
@@ -12961,6 +13094,7 @@ final class TitlesUpdateInput {
   final Explicit<double>? rating;
   final Explicit<String>? releaseDate;
   final Explicit<String>? status;
+  final Explicit<String>? episodeOrder;
   final Explicit<int>? runtimeMinutes;
   final List<TitleTrailerInput>? trailers;
   final Map<String, String>? externalIds;
@@ -12982,6 +13116,7 @@ final class TitlesUpdateInput {
     if (rating case final field?) 'rating': field.value,
     if (releaseDate case final field?) 'releaseDate': field.value,
     if (status case final field?) 'status': field.value,
+    if (episodeOrder case final field?) 'episodeOrder': field.value,
     if (runtimeMinutes case final field?) 'runtimeMinutes': field.value,
     'trailers': ?trailers?.map((item) => item.toJson()).toList(),
     'externalIds': ?externalIds,
@@ -13135,6 +13270,24 @@ final class TitlesRefreshInput {
   JsonMap toJson() => {'mode': ?mode, 'season': ?season, 'episode': ?episode};
 }
 
+final class TitlesMergeVersionsInput {
+  const TitlesMergeVersionsInput({required this.sourceTitleIds});
+
+  factory TitlesMergeVersionsInput.fromJson(Object? json) {
+    final fields = json as JsonMap;
+    return TitlesMergeVersionsInput(
+      sourceTitleIds: readList(
+        fields['sourceTitleIds'],
+        (value) => value as String,
+      ),
+    );
+  }
+
+  final List<String> sourceTitleIds;
+
+  JsonMap toJson() => {'sourceTitleIds': sourceTitleIds};
+}
+
 final class TitlesSetImageInput {
   const TitlesSetImageInput({this.season, this.episode, required this.imageId});
 
@@ -13192,6 +13345,65 @@ final class MediaListOutput {
   JsonMap toJson() => {
     'items': items.map((item) => item.toJson()).toList(),
     'total': total,
+  };
+}
+
+final class MediaUpdateLinkInput {
+  const MediaUpdateLinkInput({
+    this.titleId,
+    this.seasonNumber,
+    this.episodeNumber,
+    this.episodeEndNumber,
+    this.partNumber,
+    this.role,
+    this.edition,
+    this.linkLocked,
+  });
+
+  factory MediaUpdateLinkInput.fromJson(Object? json) {
+    final fields = json as JsonMap;
+    return MediaUpdateLinkInput(
+      titleId: fields['titleId'] as String?,
+      seasonNumber: readExplicit(
+        fields,
+        'seasonNumber',
+        (value) => value as int,
+      ),
+      episodeNumber: readExplicit(
+        fields,
+        'episodeNumber',
+        (value) => value as int,
+      ),
+      episodeEndNumber: readExplicit(
+        fields,
+        'episodeEndNumber',
+        (value) => value as int,
+      ),
+      partNumber: readExplicit(fields, 'partNumber', (value) => value as int),
+      role: fields['role'] as String?,
+      edition: readExplicit(fields, 'edition', (value) => value as String),
+      linkLocked: fields['linkLocked'] as bool?,
+    );
+  }
+
+  final String? titleId;
+  final Explicit<int>? seasonNumber;
+  final Explicit<int>? episodeNumber;
+  final Explicit<int>? episodeEndNumber;
+  final Explicit<int>? partNumber;
+  final String? role;
+  final Explicit<String>? edition;
+  final bool? linkLocked;
+
+  JsonMap toJson() => {
+    'titleId': ?titleId,
+    if (seasonNumber case final field?) 'seasonNumber': field.value,
+    if (episodeNumber case final field?) 'episodeNumber': field.value,
+    if (episodeEndNumber case final field?) 'episodeEndNumber': field.value,
+    if (partNumber case final field?) 'partNumber': field.value,
+    'role': ?role,
+    if (edition case final field?) 'edition': field.value,
+    'linkLocked': ?linkLocked,
   };
 }
 

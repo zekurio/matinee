@@ -38,7 +38,7 @@ import {
   importLocalArtwork,
   type LocalMediaFile,
 } from "../library/local-artwork"
-import { localName } from "../library/titles"
+import { localName, remapShowAbsoluteItems } from "../library/titles"
 import { log } from "../log"
 import {
   localArtworkSources,
@@ -102,6 +102,7 @@ function lookupFor(row: TitleRow, lib: LibraryRow): Lookup {
   return {
     kind: row.kind,
     language: lib.metadataLanguage,
+    episodeOrder: row.kind === "show" ? row.episodeOrder : null,
   }
 }
 
@@ -1815,6 +1816,7 @@ async function refreshTitle(
     return
   }
   if (!(await save(row, source.id, filled, local.ids, mode, preloaded))) return
+  if (row.kind === "show") await remapShowAbsoluteItems(row)
   // Files that replaced others take back what users had on those.
   await reattachWatchState(eq(mediaItem.titleId, row.id))
   libraryChanged(row.libraryId)

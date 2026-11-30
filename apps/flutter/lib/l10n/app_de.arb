@@ -2280,5 +2280,15 @@
   "webTitleImagesEmptyFiltered": "Keine Bilder passen zu diesen Filtern.",
   "webTitleImagesVotes": "{p1} ({p2})",
   "webTitleImagesProviderTmdb": "TMDB",
-  "webTitleImagesProviderTvdb": "TheTVDB"
+  "webTitleImagesProviderTvdb": "TheTVDB",
+  "webServerTitlesFileNotFound": "Diese Datei ist in keiner Mediathek.",
+  "webServerTitlesSameLibrary": "Wähle einen Titel aus derselben Mediathek.",
+  "webServerTitlesMergePickOther": "Wähle mindestens einen anderen Titel zum Zusammenführen.",
+  "webServerTitlesMergeNotFound": "Einer dieser Titel ist in keiner Mediathek.",
+  "webServerTitlesMergeSameKindAndLibrary": "Du kannst nur Titel desselben Typs in derselben Mediathek zusammenführen.",
+  "webServerTitlesSplitNoTitle": "Diese Datei gehört noch zu keinem Titel.",
+  "webServerTitlesSplitOnlyFile": "Diese Datei ist bereits die einzige Datei dieses Titels.",
+  "webValidationMax120": "Verwende höchstens 120 Zeichen.",
+  "webValidationEpisodeEndOrder": "Die Endfolge muss nach der Startfolge liegen.",
+  "webValidationMergeSourceIds": "Wähle mindestens einen Titel zum Zusammenführen."
 }

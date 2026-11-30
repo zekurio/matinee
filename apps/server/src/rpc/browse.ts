@@ -18,6 +18,7 @@ import {
   eq,
   gte,
   ilike,
+  isNull,
   lte,
   not,
   or,
@@ -125,6 +126,7 @@ export function titleWhere(
       : undefined,
     ...[...limits].map(([kind, allowed]) => ratedWithin(kind, allowed)),
     filters?.watched ? watchedWhere(filters.watched, viewer.id) : undefined,
+    filters?.unmatched ? isNull(title.providerId) : undefined,
     query
       ? or(
           looselyContains(title.name, query),

@@ -47,6 +47,8 @@ export default defineMessages("filters", {
   "filters.ratingRow.movie": "Movies · {country}",
   "filters.ratingRow.show": "Shows · {country}",
   "filters.progress": "Progress",
+  "filters.metadata": "Metadata",
+  "filters.unmatchedOnly": "Unmatched only",
   "filters.watch.unwatched": "Unwatched",
   "filters.watch.inProgress": "In progress",
   "filters.watch.watched": "Watched",

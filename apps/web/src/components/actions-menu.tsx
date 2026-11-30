@@ -5,8 +5,10 @@ import { getRouteApi, useNavigate } from "@tanstack/solid-router"
 import {
   Ellipsis,
   EyeOff,
+  GitMerge,
   Image,
   Info,
+  Link2,
   Pencil,
   RefreshCw,
   RotateCcw,
@@ -27,11 +29,13 @@ import {
 import { titleActionButton } from "@/components/favorite-button"
 import { IdentifyDialog } from "@/components/identify-dialog"
 import { PartyMenuItem } from "@/components/party/party-menu-item"
+import { FileLinkDialog } from "@/components/title/file-link-dialog"
 import {
   ImageEditorDialog,
   type ImageOwner,
 } from "@/components/title/image-editor"
 import { useLibraryProvider } from "@/components/title/library-provider"
+import { MergeVersionsDialog } from "@/components/title/merge-versions-dialog"
 import {
   MetadataEditorDialog,
   type MetadataOwner,
@@ -267,6 +271,13 @@ type MenuPlan = {
     | { kind: "file"; item: MediaItem }
     | { kind: "movie"; title: TitleSummary }
     | null
+  /** Whether an admin can edit the manual file link for this file or movie. */
+  fileLink:
+    | { kind: "file"; item: MediaItem }
+    | { kind: "movie"; title: TitleSummary }
+    | null
+  /** Whether an admin can merge duplicate titles into this title. */
+  merge: boolean
   /** "Not interested", for a recommended title. */
   dismiss: (() => void) | null
   look: MenuLook
@@ -319,12 +330,12 @@ export function ActionsMenu(props: {
     const party = role()
     const item = props.target.kind === "item" ? props.target.item : null
     const show = !props.here && item?.title?.kind === "show" ? item.title : null
-    const segments: MenuPlan["segments"] = !admin
+    const fileTarget = !admin
       ? null
       : file
-        ? { kind: "file", item: file }
+        ? ({ kind: "file", item: file } as const)
         : props.target.kind === "title" && props.target.title.kind === "movie"
-          ? { kind: "movie", title: props.target.title }
+          ? ({ kind: "movie", title: props.target.title } as const)
           : null
     return {
       scope,
@@ -334,7 +345,9 @@ export function ActionsMenu(props: {
       admin,
       images: admin && scope.title ? scope.images : null,
       metadata: admin && scope.title ? scope.metadata : null,
-      segments,
+      segments: fileTarget,
+      fileLink: fileTarget,
+      merge: admin && props.target.kind === "title" && scope.title !== null,
       dismiss: props.dismiss ?? null,
       look: props.look,
     }
@@ -351,6 +364,8 @@ export function ActionsMenu(props: {
       current.images ||
       current.metadata ||
       current.segments ||
+      current.fileLink ||
+      current.merge ||
       current.dismiss,
     )
   }
@@ -511,11 +526,33 @@ function MountedActionsMenu(props: {
       loadFailed(target.title, cause)
     }
   }
+  const startEditLink = async () => {
+    const target = props.plan.fileLink
+    if (!target) return
+    if (target.kind === "file") {
+      store.setLinkFile(target.item)
+      store.setEditingLink(true)
+      return
+    }
+    try {
+      const found = (await load(target.title)).next
+      if (!found) {
+        toast.error(tr("media.noFiles", { name: target.title.name }))
+        return
+      }
+      store.setLinkFile(found)
+      store.setEditingLink(true)
+    } catch (cause) {
+      loadFailed(target.title, cause)
+    }
+  }
   const adminItems = () =>
     adminProvider() !== null ||
     props.plan.images !== null ||
     props.plan.metadata !== null ||
-    props.plan.segments !== null
+    props.plan.segments !== null ||
+    props.plan.fileLink !== null ||
+    props.plan.merge
   const playItems = () => Boolean(props.plan.restart || props.plan.party)
   const episodeItems = () => props.plan.episode !== null
   return (
@@ -644,6 +681,24 @@ function MountedActionsMenu(props: {
               {tr("title.menu.editSegments")}
             </DropdownMenuItem>
           </Show>
+          <Show when={props.plan.fileLink}>
+            <DropdownMenuItem onSelect={() => void startEditLink()}>
+              <Icon icon={Link2} />
+              {tr("title.menu.editFileLink")}
+            </DropdownMenuItem>
+          </Show>
+          <Show when={props.plan.merge && owner()}>
+            {(title) => (
+              <DropdownMenuItem
+                onSelect={() =>
+                  void withTitle(title(), store.setMergingVersions)
+                }
+              >
+                <Icon icon={GitMerge} />
+                {tr("title.menu.mergeVersions")}
+              </DropdownMenuItem>
+            )}
+          </Show>
           <Show when={props.plan.dismiss}>
             {(dismiss) => (
               <>
@@ -752,6 +807,24 @@ function MountedActionsMenu(props: {
             name={props.plan.scope.name}
             open={store.editingSegments()}
             onOpenChange={store.setEditingSegments}
+          />
+        )}
+      </Show>
+      <Show when={store.linkFile()}>
+        {(file) => (
+          <FileLinkDialog
+            item={file()}
+            open={store.editingLink()}
+            onOpenChange={store.setEditingLink}
+          />
+        )}
+      </Show>
+      <Show when={props.plan.merge && fullTitle()}>
+        {(title) => (
+          <MergeVersionsDialog
+            title={title()}
+            open={store.mergingVersions()}
+            onOpenChange={store.setMergingVersions}
           />
         )}
       </Show>

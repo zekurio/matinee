@@ -17,6 +17,7 @@ import {
   desc,
   eq,
   isNotNull,
+  isNull,
   max,
   min,
   type SQL,
@@ -260,6 +261,10 @@ export async function filterOptions(
         finished: sql<number>`count(*) filter (where ${finished})`.mapWith(
           Number,
         ),
+        unmatched:
+          sql<number>`count(*) filter (where ${isNull(title.providerId)})`.mapWith(
+            Number,
+          ),
       })
       .from(title)
       .where(where),
@@ -294,6 +299,7 @@ export async function filterOptions(
       watched: finishedCount,
     },
     total,
+    unmatchedCount: totals?.unmatched ?? 0,
     sorts: TITLE_SORTS.filter((sort) =>
       sort === "year"
         ? (totals?.dated ?? 0) > 0

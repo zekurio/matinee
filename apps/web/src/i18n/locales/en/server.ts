@@ -439,6 +439,15 @@ export default defineMessages("server", {
   "server.titles.notFound": "This title isn't in any library.",
   "server.titles.gone": "This title isn't in any library. Reload the page.",
   "server.titles.fileGone": "This file isn't in any library. Reload the page.",
+  "server.titles.fileNotFound": "This file isn't in any library.",
+  "server.titles.sameLibrary": "Pick a title in the same library.",
+  "server.titles.mergePickOther": "Pick at least one other title to merge.",
+  "server.titles.mergeNotFound": "One of those titles isn't in any library.",
+  "server.titles.mergeSameKindAndLibrary":
+    "You can only merge titles of the same type in the same library.",
+  "server.titles.splitNoTitle": "This file doesn't belong to a title yet.",
+  "server.titles.splitOnlyFile":
+    "This file is already the only file in its title.",
   "server.titles.invalidTrailer": "Enter a valid YouTube link or video ID.",
   "server.favorites.notShow": "Only a show has seasons.",
   "server.favorites.seasonGone":

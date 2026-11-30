@@ -99,6 +99,10 @@ export default defineMessages("validation", {
   "validation.trailerUrl": "Enter a YouTube link or video ID.",
   "validation.titleName": "Give the title a name.",
   "validation.titleSortName": "Give the title a sort name.",
+  "validation.max120": "Use at most 120 characters.",
+  "validation.episodeEndOrder":
+    "The ending episode must be after the starting episode.",
+  "validation.mergeSourceIds": "Pick at least one title to merge.",
 
   // discover.ts: browsing the catalog with filters.
   "validation.browseLanguage": "Use a two-letter language code like en.",

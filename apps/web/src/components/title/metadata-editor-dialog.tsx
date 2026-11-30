@@ -2,9 +2,11 @@ import {
   CREDIT_KINDS,
   type CreditKind,
   EPISODE_LOCKABLE_FIELDS,
+  EPISODE_ORDERS,
   type EpisodeInfo,
   type EpisodeLockableField,
   EpisodeMetadataUpdate,
+  type EpisodeOrder,
   SEASON_LOCKABLE_FIELDS,
   type Season,
   type SeasonLockableField,
@@ -106,6 +108,17 @@ function statusLabel(status: TitleStatus | "none"): string {
       return tr("metadata.status.unreleased")
     case "none":
       return tr("title.editor.statusNone")
+  }
+}
+
+function episodeOrderLabel(order: EpisodeOrder): string {
+  switch (order) {
+    case "aired":
+      return tr("title.editor.episodeOrder.aired")
+    case "dvd":
+      return tr("title.editor.episodeOrder.dvd")
+    case "absolute":
+      return tr("title.editor.episodeOrder.absolute")
   }
 }
 
@@ -419,6 +432,9 @@ function TitleMetadataForm(props: {
   const [status, setStatus] = createSignal<TitleStatus | "none">(
     seed.status ?? "none",
   )
+  const [episodeOrder, setEpisodeOrder] = createSignal<EpisodeOrder>(
+    seed.episodeOrder ?? "aired",
+  )
   const [genres, setGenres] = createSignal<string[]>([...seed.genres])
   const [studios, setStudios] = createSignal<string[]>([...seed.studios])
   let nextRowId = 1
@@ -570,6 +586,7 @@ function TitleMetadataForm(props: {
             ? null
             : status()
           : undefined,
+      episodeOrder: seed.kind === "show" ? episodeOrder() : undefined,
       runtimeMinutes: parsedRuntime,
       trailers: trailerInputs,
       externalIds: externalMap,
@@ -592,6 +609,11 @@ function TitleMetadataForm(props: {
     { value: "none" as const, label: statusLabel("none") },
     ...TITLE_STATUSES.map((value) => ({ value, label: statusLabel(value) })),
   ]
+
+  const episodeOrderOptions = EPISODE_ORDERS.map((value) => ({
+    value,
+    label: episodeOrderLabel(value),
+  }))
 
   const creditKindOptions = CREDIT_KINDS.map((value) => ({
     value,
@@ -841,37 +863,69 @@ function TitleMetadataForm(props: {
           </div>
 
           <Show when={seed.kind === "show"}>
-            <LockedField
-              id="meta-status"
-              label={tr("title.editor.status")}
-              locked={isLocked("status")}
-              onToggleLock={() => toggleLock("status")}
-              class="sm:max-w-xs"
-            >
-              <Select<TitleStatus | "none">
-                items={statusOptions}
-                value={status()}
-                onValueChange={(next) => {
-                  if (next !== null) {
-                    setStatus(next)
-                    autoLock("status")
-                  }
-                }}
+            <div class="grid gap-4 sm:grid-cols-2">
+              <LockedField
+                id="meta-status"
+                label={tr("title.editor.status")}
+                locked={isLocked("status")}
+                onToggleLock={() => toggleLock("status")}
               >
-                <SelectTrigger id="meta-status" class="w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <For each={statusOptions}>
-                    {(option) => (
-                      <SelectItem<TitleStatus | "none"> value={option.value}>
-                        {option.label}
-                      </SelectItem>
-                    )}
-                  </For>
-                </SelectContent>
-              </Select>
-            </LockedField>
+                <Select<TitleStatus | "none">
+                  items={statusOptions}
+                  value={status()}
+                  onValueChange={(next) => {
+                    if (next !== null) {
+                      setStatus(next)
+                      autoLock("status")
+                    }
+                  }}
+                >
+                  <SelectTrigger id="meta-status" class="w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <For each={statusOptions}>
+                      {(option) => (
+                        <SelectItem<TitleStatus | "none"> value={option.value}>
+                          {option.label}
+                        </SelectItem>
+                      )}
+                    </For>
+                  </SelectContent>
+                </Select>
+              </LockedField>
+              <div class="flex flex-col gap-1.5">
+                <label
+                  for="meta-episode-order"
+                  class="text-muted-foreground text-13px leading-6 font-medium"
+                >
+                  {tr("title.editor.episodeOrder")}
+                </label>
+                <Select<EpisodeOrder>
+                  items={episodeOrderOptions}
+                  value={episodeOrder()}
+                  onValueChange={(next) => {
+                    if (next !== null) setEpisodeOrder(next)
+                  }}
+                >
+                  <SelectTrigger id="meta-episode-order" class="w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <For each={episodeOrderOptions}>
+                      {(option) => (
+                        <SelectItem<EpisodeOrder> value={option.value}>
+                          {option.label}
+                        </SelectItem>
+                      )}
+                    </For>
+                  </SelectContent>
+                </Select>
+                <p class="text-muted-foreground text-xs">
+                  {tr("title.editor.episodeOrderHint")}
+                </p>
+              </div>
+            </div>
           </Show>
         </Show>
 

@@ -87,7 +87,9 @@ export const tmdb: MetadataSource = {
   configured: () => isTmdbConfigured(),
   search,
   lookup,
-  details: (id, { kind, language }) =>
-    kind === "movie" ? movieDetails(id, language) : showDetails(id, language),
+  details: (id, { kind, language, episodeOrder }) =>
+    kind === "movie"
+      ? movieDetails(id, language)
+      : showDetails(id, language, episodeOrder),
   images: tmdbImages,
 }

@@ -1,7 +1,9 @@
 import {
   CREDIT_KINDS,
   type CreditKind,
+  EPISODE_ORDERS,
   type EpisodeLockableField,
+  type EpisodeOrder,
   LIBRARY_KINDS,
   type LibraryKind,
   METADATA_PROVIDERS,
@@ -155,6 +157,8 @@ export const title = pgTable(
     contentRating: text(),
     releaseDate: date({ mode: "string" }),
     status: text().$type<TitleStatus>(),
+    /** Show episode display order (`aired`, `dvd`, `absolute`). Null means `aired`. */
+    episodeOrder: text().$type<EpisodeOrder>(),
     runtimeMinutes: integer(),
     /** Production companies, in the provider's order. */
     studios: text()
@@ -227,6 +231,10 @@ export const title = pgTable(
     ),
     check("title_kind_check", inValues(t.kind, TITLE_KINDS)),
     check("title_status_check", nullableInValues(t.status, TITLE_STATUSES)),
+    check(
+      "title_episode_order_check",
+      nullableInValues(t.episodeOrder, EPISODE_ORDERS),
+    ),
     // Not paired with `providerId`: a title the provider found no match
     // for keeps the provider with a null id.
     check(

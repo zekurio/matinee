@@ -439,6 +439,16 @@ export default {
     "Dieser Titel ist in keiner Mediathek. Lade die Seite neu.",
   "server.titles.fileGone":
     "Diese Datei ist in keiner Mediathek. Lade die Seite neu.",
+  "server.titles.fileNotFound": "Diese Datei ist in keiner Mediathek.",
+  "server.titles.sameLibrary": "Wähle einen Titel aus derselben Mediathek.",
+  "server.titles.mergePickOther":
+    "Wähle mindestens einen anderen Titel zum Zusammenführen.",
+  "server.titles.mergeNotFound": "Einer dieser Titel ist in keiner Mediathek.",
+  "server.titles.mergeSameKindAndLibrary":
+    "Du kannst nur Titel desselben Typs in derselben Mediathek zusammenführen.",
+  "server.titles.splitNoTitle": "Diese Datei gehört noch zu keinem Titel.",
+  "server.titles.splitOnlyFile":
+    "Diese Datei ist bereits die einzige Datei dieses Titels.",
   "server.titles.invalidTrailer":
     "Gib einen gültigen YouTube-Link oder eine Video-ID ein.",
   "server.favorites.notShow": "Nur Serien haben Staffeln.",

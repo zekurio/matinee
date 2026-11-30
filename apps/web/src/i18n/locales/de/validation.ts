@@ -78,6 +78,10 @@ export default {
   "validation.trailerUrl": "Gib einen YouTube-Link oder eine Video-ID ein.",
   "validation.titleName": "Gib dem Titel einen Namen.",
   "validation.titleSortName": "Gib dem Titel einen Sortiertitel.",
+  "validation.max120": "Verwende höchstens 120 Zeichen.",
+  "validation.episodeEndOrder": "Die Endfolge muss nach der Startfolge liegen.",
+  "validation.mergeSourceIds":
+    "Wähle mindestens einen Titel zum Zusammenführen.",
   "validation.browseLanguage":
     "Verwende einen zweibuchstabigen Sprachcode wie de.",
   "validation.browseYears":

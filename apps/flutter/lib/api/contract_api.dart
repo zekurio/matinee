@@ -1313,6 +1313,7 @@ final class TitlesApi {
     Explicit<double>? rating,
     Explicit<String>? releaseDate,
     Explicit<String>? status,
+    Explicit<String>? episodeOrder,
     Explicit<int>? runtimeMinutes,
     List<TitleTrailerInput>? trailers,
     Map<String, String>? externalIds,
@@ -1334,6 +1335,7 @@ final class TitlesApi {
       rating: rating,
       releaseDate: releaseDate,
       status: status,
+      episodeOrder: episodeOrder,
       runtimeMinutes: runtimeMinutes,
       trailers: trailers,
       externalIds: externalIds,
@@ -1468,6 +1470,28 @@ final class TitlesApi {
       Title.fromJson,
       body: body,
     );
+  }
+
+  /// The account needs the `title.update` permission, and so does an API token.
+  /// `POST /titles/{id}/merge`
+  Future<Title> mergeVersions(
+    String id, {
+    required List<String> sourceTitleIds,
+  }) {
+    final input = TitlesMergeVersionsInput(sourceTitleIds: sourceTitleIds);
+    final body = JsonBody(input.toJson());
+    return _transport.call(
+      'POST',
+      ['titles', id, 'merge'],
+      Title.fromJson,
+      body: body,
+    );
+  }
+
+  /// The account needs the `title.update` permission, and so does an API token.
+  /// `POST /media/{id}/split`
+  Future<Title> splitVersion(String id) {
+    return _transport.call('POST', ['media', id, 'split'], Title.fromJson);
   }
 
   /// The account needs the `title.update` permission, and so does an API token.
@@ -1669,6 +1693,38 @@ final class MediaApi {
   /// `GET /media/{id}`
   Future<MediaItem> get(String id) {
     return _transport.call('GET', ['media', id], MediaItem.fromJson);
+  }
+
+  /// The account needs the `title.update` permission, and so does an API token.
+  /// `PATCH /media/{id}/link`
+  Future<MediaItem> updateLink(
+    String id, {
+    String? titleId,
+    Explicit<int>? seasonNumber,
+    Explicit<int>? episodeNumber,
+    Explicit<int>? episodeEndNumber,
+    Explicit<int>? partNumber,
+    String? role,
+    Explicit<String>? edition,
+    bool? linkLocked,
+  }) {
+    final input = MediaUpdateLinkInput(
+      titleId: titleId,
+      seasonNumber: seasonNumber,
+      episodeNumber: episodeNumber,
+      episodeEndNumber: episodeEndNumber,
+      partNumber: partNumber,
+      role: role,
+      edition: edition,
+      linkLocked: linkLocked,
+    );
+    final body = JsonBody(input.toJson());
+    return _transport.call(
+      'PATCH',
+      ['media', id, 'link'],
+      MediaItem.fromJson,
+      body: body,
+    );
   }
 
   /// The account needs the `media.read` permission, and so does an API token.

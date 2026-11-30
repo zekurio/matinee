@@ -19,6 +19,11 @@ function file(
   episode: number | null,
   role: MediaItemRole = "main",
   edition: string | null = null,
+  extra?: {
+    episodeEnd?: number | null
+    part?: number | null
+    linkLocked?: boolean
+  },
 ): MediaItemRow {
   return {
     id,
@@ -32,6 +37,9 @@ function file(
     edition,
     seasonNumber: season,
     episodeNumber: episode,
+    episodeEndNumber: extra?.episodeEnd ?? null,
+    partNumber: extra?.part ?? null,
+    linkLocked: extra?.linkLocked ?? false,
     container: "mkv",
     sizeBytes: 1,
     modifiedAt: at,
@@ -156,6 +164,7 @@ function titleRow(
     contentRating: null,
     releaseDate: null,
     status: null,
+    episodeOrder: null,
     runtimeMinutes: null,
     studios: [],
     trailers: [],
@@ -279,6 +288,7 @@ test("itemLabel strips inline edition tags from episode names and appends editio
     edition: "Extended",
     seasonNumber: 1,
     episodeNumber: 1,
+    episodeEndNumber: null,
     episode: null,
     title: {
       id: "show",
@@ -299,4 +309,77 @@ test("itemLabel strips inline edition tags from episode names and appends editio
   })
   assert.equal(label.title, "Pilot · Extended")
   assert.equal(label.code, "S01E01")
+})
+
+test("multi-part episode files step sequentially instead of collapsing as versions", () => {
+  const p1 = file(
+    "p1",
+    "Show/Season 1/S01E01 - Part 1.mkv",
+    1,
+    1,
+    "main",
+    null,
+    {
+      part: 1,
+    },
+  )
+  const p2 = file(
+    "p2",
+    "Show/Season 1/S01E01 - Part 2.mkv",
+    1,
+    1,
+    "main",
+    null,
+    {
+      part: 2,
+    },
+  )
+  const e2 = file("e2", "Show/Season 1/S01E02.mkv", 1, 2)
+  const list = [p1, p2, e2]
+  assert.deepEqual(neighbours(p1, shows, list), {
+    previous: undefined,
+    next: "p2",
+  })
+  assert.deepEqual(neighbours(p2, shows, list), {
+    previous: "p1",
+    next: "e2",
+  })
+})
+
+test("toItem exposes episodeEndNumber, partNumber, linkLocked and formats multi-episode codes", () => {
+  const showTitle = titleRow("show", "show", "Lost", 2004)
+  const details = {
+    progress: new Map(),
+    favorites: new Set<string>(),
+    titles: new Map([[showTitle.id, showTitle]]),
+    episodes: new Map(),
+    art: new Map(),
+    states: new Map(),
+  }
+  const doubleEp = toItem(
+    {
+      ...file(
+        "dbl",
+        "Lost/Season 1/Lost - S01E01-E02 - Pilot.mkv",
+        1,
+        1,
+        "main",
+        null,
+        {
+          episodeEnd: 2,
+          part: 1,
+          linkLocked: true,
+        },
+      ),
+      titleId: showTitle.id,
+      title: "Pilot",
+    },
+    details,
+  )
+  assert.equal(doubleEp.episodeNumber, 1)
+  assert.equal(doubleEp.episodeEndNumber, 2)
+  assert.equal(doubleEp.partNumber, 1)
+  assert.equal(doubleEp.linkLocked, true)
+  assert.equal(doubleEp.label.code, "S01E01-E02")
+  assert.equal(doubleEp.label.shortCode, "E01-E02")
 })

@@ -15,6 +15,10 @@ export default defineMessages("libraries", {
   "libraries.removed.description": "Your files are still on disk.",
   "libraries.removeFailed": "Couldn't remove {name}",
   "libraries.scanning": "Scanning…",
+  "libraries.unmatched": plural({
+    one: "{count} unmatched",
+    other: "{count} unmatched",
+  }),
   "libraries.fetchingFrom": "Fetching metadata from {provider}…",
   "libraries.fetchingFromProvider": "Fetching metadata from the provider…",
   "libraries.actions": "{name} actions",

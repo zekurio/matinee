@@ -124,6 +124,27 @@ export type Show = ShowResult & {
   keywords?: { results?: Keyword[] }
 }
 
+export type EpisodeGroupSummary = {
+  id: string
+  name: string
+  /** TMDB types: 1 = Original air date, 2 = Absolute, 3 = DVD. */
+  type: number
+}
+
+export type EpisodeGroupList = {
+  results?: EpisodeGroupSummary[]
+}
+
+export type EpisodeGroupDetail = {
+  id: string
+  type: number
+  groups?: {
+    order: number
+    name?: string
+    episodes?: (Episode & { order?: number })[]
+  }[]
+}
+
 export type Found = {
   movie_results: { id: number }[]
   tv_results: { id: number }[]

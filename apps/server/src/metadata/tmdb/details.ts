@@ -1,3 +1,4 @@
+import type { EpisodeOrder } from "@matinee/contracts"
 import type { ExternalIds } from "@matinee/db"
 
 import { languageTag } from "../../media/language"
@@ -15,6 +16,8 @@ import {
 import { image, request } from "./client"
 import { billed, credit, movieCrew, showCast, showCrew } from "./credits"
 import type {
+  EpisodeGroupDetail,
+  EpisodeGroupList,
   Image,
   Keyword,
   Movie,
@@ -224,7 +227,92 @@ async function showSeasons(path: string, language: string, show: Show) {
   return { seasons, episodes }
 }
 
-export async function showDetails(id: string, language: string) {
+/** Renumber non-special episodes sequentially into season 1 for absolute order. */
+export function toAbsoluteEpisodeDetails(
+  episodes: readonly EpisodeDetails[],
+): EpisodeDetails[] {
+  const specials = episodes.filter((ep) => ep.season === 0)
+  const regular = episodes
+    .filter((ep) => ep.season > 0)
+    .toSorted((a, b) => a.season - b.season || a.episode - b.episode)
+    .map((ep, index) => ({ ...ep, season: 1, episode: index + 1 }))
+  return [...specials, ...regular]
+}
+
+/** Fetch an alternate TMDB episode group (`dvd` = 3, `absolute` = 2) if available. */
+async function alternateGroupSeasons(
+  path: string,
+  language: string,
+  order: "dvd" | "absolute",
+  aired: { seasons: SeasonDetails[]; episodes: EpisodeDetails[] },
+): Promise<{ seasons: SeasonDetails[]; episodes: EpisodeDetails[] } | null> {
+  const wantedType = order === "absolute" ? 2 : 3
+  try {
+    const groups = await request<EpisodeGroupList>(`${path}/episode_groups`, {})
+    const match = groups.results?.find((entry) => entry.type === wantedType)
+    if (!match) return null
+    const detail = await request<EpisodeGroupDetail>(
+      `/tv/episode_group/${encodeURIComponent(match.id)}`,
+      { language },
+    )
+    const parts = (detail.groups ?? []).toSorted((a, b) => a.order - b.order)
+    if (parts.length === 0) return null
+
+    const airedSeasonByNumber = new Map(
+      aired.seasons.map((season) => [season.number, season]),
+    )
+    const seasons: SeasonDetails[] = []
+    const episodes: EpisodeDetails[] = []
+    let absoluteIndex = 1
+
+    for (const part of parts) {
+      const seasonNumber = order === "absolute" ? 1 : part.order
+      if (!seasons.some((s) => s.number === seasonNumber)) {
+        const baseSeason = airedSeasonByNumber.get(seasonNumber)
+        seasons.push({
+          number: seasonNumber,
+          overview: baseSeason?.overview ?? null,
+          poster: baseSeason?.poster ?? null,
+          rating: baseSeason?.rating ?? null,
+        })
+      }
+      const ordered = (part.episodes ?? []).toSorted(
+        (a, b) => (a.order ?? a.episode_number) - (b.order ?? b.episode_number),
+      )
+      ordered.forEach((ep, index) => {
+        const epNumber = order === "absolute" ? absoluteIndex++ : index + 1
+        episodes.push({
+          season: seasonNumber,
+          episode: epNumber,
+          name: text(ep.name),
+          overview: text(ep.overview),
+          airDate: isoDate(ep.air_date),
+          runtimeMinutes: ep.runtime || null,
+          rating: rating(ep.vote_average, ep.vote_count),
+          still: image(ep.still_path, "original"),
+        })
+      })
+    }
+
+    // Preserve season 0 specials from aired order when the group omits them.
+    if (!seasons.some((s) => s.number === 0)) {
+      const specialsSeason = airedSeasonByNumber.get(0)
+      if (specialsSeason) seasons.unshift(specialsSeason)
+      const specialsEpisodes = aired.episodes.filter((ep) => ep.season === 0)
+      if (specialsEpisodes.length > 0) episodes.unshift(...specialsEpisodes)
+    }
+
+    return episodes.length > 0 ? { seasons, episodes } : null
+  } catch {
+    return null
+  }
+}
+
+export async function showDetails(
+  id: string,
+  language: string,
+  episodeOrder?: EpisodeOrder | null,
+) {
   const { lang, region } = languageParts(language)
   const path = `/tv/${encodeURIComponent(id)}`
   const show = await request<Show>(path, {
@@ -234,7 +322,23 @@ export async function showDetails(id: string, language: string) {
     include_image_language: `${lang},en,null`,
     include_video_language: `${lang},en,null`,
   })
-  const { seasons, episodes } = await showSeasons(path, language, show)
+  const aired = await showSeasons(path, language, show)
+  let { seasons, episodes } = aired
+  if (episodeOrder === "dvd" || episodeOrder === "absolute") {
+    const alternate = await alternateGroupSeasons(
+      path,
+      language,
+      episodeOrder,
+      aired,
+    )
+    if (alternate) {
+      seasons = alternate.seasons
+      episodes = alternate.episodes
+    } else if (episodeOrder === "absolute") {
+      episodes = toAbsoluteEpisodeDetails(aired.episodes)
+      seasons = aired.seasons.filter((s) => s.number === 0 || s.number === 1)
+    }
+  }
 
   const ageRating =
     show.content_ratings?.results.find((r) => r.iso_3166_1 === region) ??

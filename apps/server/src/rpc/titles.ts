@@ -14,6 +14,8 @@ import {
 import {
   credit,
   episode,
+  favorite,
+  favoriteSeason,
   library,
   mediaItem,
   person,
@@ -22,15 +24,22 @@ import {
   type TitleRow,
 } from "@matinee/db"
 import { ORPCError } from "@orpc/server"
-import { and, asc, count, eq, sql } from "drizzle-orm"
+import { and, asc, count, eq, inArray, sql } from "drizzle-orm"
 
-import { libraryFor, type Seer, titleFor } from "../access/visible"
+import {
+  libraryFor,
+  type Seer,
+  titleFor,
+  visibleItems,
+  visibleTitles,
+} from "../access/visible"
 import type { SessionUser } from "../auth/session"
 import { db } from "../db"
+import { localName, remapShowAbsoluteItems } from "../library/titles"
 import { log } from "../log"
 import { placeholders, saveArtwork, toArtwork } from "../media/artwork"
 import {
-  episodeOrder,
+  fileDisplayOrder,
   inSeason,
   isExtraFile,
   isMainFile,
@@ -218,6 +227,7 @@ async function toTitle(row: TitleRow, viewer: SessionUser): Promise<Title> {
     tagline: row.tagline,
     releaseDate: row.releaseDate,
     status: row.status,
+    episodeOrder: row.episodeOrder,
     path: row.path,
     provider: row.provider,
     providerId: row.providerId,
@@ -436,7 +446,7 @@ export const titles = {
       .where(
         and(eq(mediaItem.titleId, row.id), roleFilter, inSeason(input.season)),
       )
-      .orderBy(...episodeOrder)
+      .orderBy(...fileDisplayOrder)
     return withEpisodeLocks(await publicItems(rows, context.user.id))
   }),
 
@@ -498,6 +508,7 @@ export const titles = {
       }
     }
 
+    let orderChanged = false
     await db.transaction(async (tx) => {
       // ACCESS: The title was checked for viewer access by loadRow above.
       const [current] = await tx
@@ -560,6 +571,13 @@ export const titles = {
         set.status = current.kind === "show" ? input.status : null
         edited.push("status")
       }
+      if (input.episodeOrder !== undefined) {
+        const nextOrder = current.kind === "show" ? input.episodeOrder : null
+        set.episodeOrder = nextOrder
+        if ((current.episodeOrder ?? "aired") !== (nextOrder ?? "aired")) {
+          orderChanged = true
+        }
+      }
       if (input.runtimeMinutes !== undefined) {
         set.runtimeMinutes = input.runtimeMinutes
         edited.push("runtimeMinutes")
@@ -609,6 +627,29 @@ export const titles = {
         await saveManualCredits(tx, visible.id, input.credits)
       }
     })
+
+    if (orderChanged && visible.kind === "show") {
+      await loadMetadataSettings()
+      const updated = await loadRow(context.user, input.id)
+      // ACCESS: The library belongs to the visible title loaded above.
+      const [lib] = await db
+        .select()
+        .from(library)
+        .where(eq(library.id, updated.libraryId))
+        .limit(1)
+      const source = lib ? sourceFor(lib) : null
+      if (lib && source && source.configured() && updated.providerId) {
+        try {
+          await refreshTitleNow(updated, lib)
+        } catch (cause) {
+          log.warn(
+            `Couldn't refresh ${updated.path} after changing episode order`,
+            cause,
+          )
+        }
+      }
+      await remapShowAbsoluteItems(updated)
+    }
 
     libraryChanged(visible.libraryId)
     return toTitle(await loadRow(context.user, input.id), context.user)
@@ -834,4 +875,217 @@ export const titles = {
     }).catch((cause: unknown) => providerFailure(source.name, cause))
     return toTitle(await loadRow(context.user, input.id), context.user)
   }),
+
+  mergeVersions: authed.titles.mergeVersions.handler(
+    async ({ context, input }) => {
+      const sourceIds = [...new Set(input.sourceTitleIds)].filter(
+        (sourceId) => sourceId !== input.id,
+      )
+      if (sourceIds.length === 0) {
+        throw badRequest("Pick at least one other title to merge.")
+      }
+
+      const target = await loadRow(context.user, input.id)
+      const sources = await db
+        .select()
+        .from(title)
+        .where(and(visibleTitles(context.user), inArray(title.id, sourceIds)))
+      if (sources.length !== sourceIds.length) {
+        throw notFound("One of those titles isn't in any library.")
+      }
+      if (
+        sources.some(
+          (row) =>
+            row.libraryId !== target.libraryId || row.kind !== target.kind,
+        )
+      ) {
+        throw badRequest(
+          "You can only merge titles of the same type in the same library.",
+        )
+      }
+
+      const allIds = [target.id, ...sourceIds].toSorted()
+      await db.transaction(async (tx) => {
+        // Lock all involved titles in deterministic order to avoid deadlocks.
+        // ACCESS: Target and source titles were checked via visibleTitles above.
+        const locked = await tx
+          .select({ id: title.id, addedAt: title.addedAt })
+          .from(title)
+          .where(inArray(title.id, allIds))
+          .orderBy(asc(title.id))
+          .for("update")
+        if (locked.length !== allIds.length) {
+          throw notFound("One of those titles isn't in any library.")
+        }
+
+        // Move files onto target with linkLocked so scans keep them merged;
+        // watch_progress, favorite_item, and track_pick stay keyed by media_item.id.
+        await tx
+          .update(mediaItem)
+          .set({ titleId: target.id, linkLocked: true })
+          .where(inArray(mediaItem.titleId, sourceIds))
+
+        const sourceFavorites = await tx
+          .select({
+            userId: favorite.userId,
+            createdAt: favorite.createdAt,
+          })
+          .from(favorite)
+          .where(inArray(favorite.titleId, sourceIds))
+        if (sourceFavorites.length > 0) {
+          await tx
+            .insert(favorite)
+            .values(
+              sourceFavorites.map((row) => ({
+                userId: row.userId,
+                titleId: target.id,
+                createdAt: row.createdAt,
+              })),
+            )
+            .onConflictDoNothing()
+        }
+
+        if (target.kind === "show") {
+          const sourceSeasonFavorites = await tx
+            .select({
+              userId: favoriteSeason.userId,
+              seasonNumber: favoriteSeason.seasonNumber,
+              createdAt: favoriteSeason.createdAt,
+            })
+            .from(favoriteSeason)
+            .where(inArray(favoriteSeason.titleId, sourceIds))
+          if (sourceSeasonFavorites.length > 0) {
+            await tx
+              .insert(favoriteSeason)
+              .values(
+                sourceSeasonFavorites.map((row) => ({
+                  userId: row.userId,
+                  titleId: target.id,
+                  seasonNumber: row.seasonNumber,
+                  createdAt: row.createdAt,
+                })),
+              )
+              .onConflictDoNothing()
+          }
+        }
+
+        const latestAdded = locked.reduce(
+          (latest, row) => (row.addedAt > latest ? row.addedAt : latest),
+          target.addedAt,
+        )
+        if (latestAdded > target.addedAt) {
+          await tx
+            .update(title)
+            .set({ addedAt: latestAdded })
+            .where(eq(title.id, target.id))
+        }
+
+        await tx
+          .delete(title)
+          .where(
+            and(
+              inArray(title.id, sourceIds),
+              sql`not exists (select 1 from ${mediaItem} where ${mediaItem.titleId} = ${title.id})`,
+            ),
+          )
+      })
+
+      libraryChanged(target.libraryId)
+      return toTitle(await loadRow(context.user, target.id), context.user)
+    },
+  ),
+
+  splitVersion: authed.titles.splitVersion.handler(
+    async ({ context, input }) => {
+      const [item] = await db
+        .select()
+        .from(mediaItem)
+        .where(and(visibleItems(context.user), eq(mediaItem.id, input.id)))
+        .limit(1)
+      if (!item) throw notFound("This file isn't in any library.")
+      if (!item.titleId) {
+        throw badRequest("This file doesn't belong to a title yet.")
+      }
+
+      const [parent] = await db
+        .select()
+        .from(title)
+        .where(and(visibleTitles(context.user), eq(title.id, item.titleId)))
+        .limit(1)
+      if (!parent) throw notFound("This title isn't in any library.")
+
+      const createdId = await db.transaction(async (tx) => {
+        // ACCESS: Parent title was checked via visibleTitles above.
+        const [lockedParent] = await tx
+          .select()
+          .from(title)
+          .where(eq(title.id, parent.id))
+          .for("update")
+        if (!lockedParent) throw notFound("This title isn't in any library.")
+
+        // ACCESS: Files belong to the visible parent title locked above.
+        const [itemCount] = await tx
+          .select({ n: count() })
+          .from(mediaItem)
+          .where(eq(mediaItem.titleId, parent.id))
+        if ((itemCount?.n ?? 0) <= 1) {
+          throw badRequest("This file is already the only file in its title.")
+        }
+
+        // ACCESS: Checking path uniqueness inside the visible parent title's library.
+        const [conflict] = await tx
+          .select({ id: title.id })
+          .from(title)
+          .where(
+            and(
+              eq(title.libraryId, parent.libraryId),
+              eq(title.path, item.relativePath),
+            ),
+          )
+          .limit(1)
+        const newPath = conflict
+          ? `${item.relativePath}#${item.id.slice(0, 8)}`
+          : item.relativePath
+        const local = localName(item.relativePath, parent.kind)
+
+        const [created] = await tx
+          .insert(title)
+          .values({
+            libraryId: parent.libraryId,
+            kind: parent.kind,
+            path: newPath,
+            name: local.name,
+            sortName: sortName(local.name),
+            year: local.year,
+            externalIds: local.ids,
+            addedAt: item.createdAt,
+          })
+          .returning({ id: title.id })
+        if (!created) throw new Error("Could not create the split title.")
+
+        await tx
+          .update(mediaItem)
+          .set({
+            titleId: created.id,
+            role: "main",
+            linkLocked: true,
+          })
+          .where(eq(mediaItem.id, item.id))
+
+        // If the parent's path came from the split file (e.g. a shared folder),
+        // lock its remaining files so scans keep them on the original title.
+        if (lockedParent.path === item.relativePath) {
+          await tx
+            .update(mediaItem)
+            .set({ linkLocked: true })
+            .where(eq(mediaItem.titleId, parent.id))
+        }
+
+        return created.id
+      })
+
+      libraryChanged(parent.libraryId)
+      return toTitle(await loadRow(context.user, createdId), context.user)
+    },
+  ),
 }

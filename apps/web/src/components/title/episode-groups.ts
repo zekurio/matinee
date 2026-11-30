@@ -17,11 +17,15 @@ export type EpisodeGroup = {
 }
 
 export function episodeGroupKey(item: MediaItem): string {
-  return item.role === "main" &&
+  if (
+    item.role === "main" &&
     item.seasonNumber !== null &&
     item.episodeNumber !== null
-    ? `${item.seasonNumber}x${item.episodeNumber}`
-    : `file:${item.id}`
+  ) {
+    const base = `${item.seasonNumber}x${item.episodeNumber}`
+    return item.partNumber !== null ? `${base}#p${item.partNumber}` : base
+  }
+  return `file:${item.id}`
 }
 
 function latestByProgress(items: readonly MediaItem[]): MediaItem | undefined {

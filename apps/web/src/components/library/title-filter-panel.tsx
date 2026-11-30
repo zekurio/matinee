@@ -7,8 +7,10 @@ import {
   type TitleKind,
   WATCH_STATES,
 } from "@matinee/contracts"
+import { getRouteApi } from "@tanstack/solid-router"
 import { For, Show } from "solid-js"
 
+import { chipClass } from "@/components/chips"
 import {
   ChoiceChips,
   FilterPanel,
@@ -24,8 +26,16 @@ import {
 } from "@/components/filters/ranges"
 import { titleFilterCount } from "@/components/library/title-filter-params"
 import { tr } from "@/i18n"
-import { formatRegion, formatRuntime, formatScore } from "@/lib/format"
+import {
+  formatCount,
+  formatRegion,
+  formatRuntime,
+  formatScore,
+} from "@/lib/format"
 import { languageName } from "@/lib/languages"
+import { can } from "@/lib/permissions"
+
+const authed = getRouteApi("/_authed")
 
 type Change = (patch: Partial<TitleFilters>) => void
 
@@ -44,6 +54,9 @@ export function TitleFilterPanel(props: {
   trigger?: "chip" | "button"
   align?: "start" | "end"
 }) {
+  const context = authed.useRouteContext()
+  const mayManageMetadata = () => can(context().user, "title.update")
+
   return (
     <FilterPanel
       active={titleFilterCount(props.filters)}
@@ -99,6 +112,42 @@ export function TitleFilterPanel(props: {
               value={props.filters.watched}
               onChange={(watched) => props.change({ watched })}
             />
+          )}
+        </Section>
+      </Show>
+      <Show
+        when={
+          mayManageMetadata() &&
+          (props.options.unmatchedCount > 0 || props.filters.unmatched)
+        }
+      >
+        <Section label={tr("filters.metadata")}>
+          {(labelId) => (
+            <div
+              role="group"
+              aria-labelledby={labelId}
+              class="flex flex-wrap gap-1.5"
+            >
+              <button
+                type="button"
+                aria-pressed={props.filters.unmatched ? "true" : "false"}
+                class={chipClass(props.filters.unmatched)}
+                onClick={() =>
+                  props.change({ unmatched: !props.filters.unmatched })
+                }
+              >
+                {tr("filters.unmatchedOnly")}
+                <span
+                  class={
+                    props.filters.unmatched
+                      ? "text-background/70"
+                      : "text-muted-foreground"
+                  }
+                >
+                  {formatCount(props.options.unmatchedCount)}
+                </span>
+              </button>
+            </div>
           )}
         </Section>
       </Show>

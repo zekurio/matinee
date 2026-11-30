@@ -69,7 +69,9 @@ export const tvdb: MetadataSource = {
   configured: () => isTvdbConfigured(),
   search,
   lookup,
-  details: (id, { kind, language }) =>
-    kind === "movie" ? movieDetails(id, language) : seriesDetails(id, language),
+  details: (id, { kind, language, episodeOrder }) =>
+    kind === "movie"
+      ? movieDetails(id, language)
+      : seriesDetails(id, language, episodeOrder),
   images: tvdbImages,
 }

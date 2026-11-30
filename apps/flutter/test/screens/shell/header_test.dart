@@ -88,6 +88,7 @@ MatineeApi _libraryApi() {
       watched: 0,
     ),
     total: 36,
+    unmatchedCount: 0,
     sorts: const [TitleSort.name, TitleSort.recent],
   ).toJson();
   final titles = const BrowsedTitles(

@@ -47,6 +47,20 @@ export const episodeOrder = [
 ]
 
 /**
+ * Files in display order for a title: features/episodes before extras, then
+ * season, episode, stacked part number, folder depth, then path.
+ * Keep `episodeOrder` unchanged for keyset pagination in `playback.ts`.
+ */
+export const fileDisplayOrder = [
+  sql`${extrasLast} asc`,
+  sql`${mediaItem.seasonNumber} asc nulls last`,
+  sql`${mediaItem.episodeNumber} asc nulls last`,
+  sql`${mediaItem.partNumber} asc nulls first`,
+  sql`${depth} asc`,
+  asc(mediaItem.relativePath),
+]
+
+/**
  * `episodeOrder` backwards. Files marked watched together share a time, and
  * this makes the last of them the latest.
  */
@@ -123,9 +137,10 @@ const hidesSpecials = sql`exists (select 1 from ${user} where ${user.id} = ${arg
  */
 const watchedAs = sql`case
   when not ${isMainFile} then ${mediaItem.id}::text
-  when ${title.kind} = 'movie' then ''
+  when ${title.kind} = 'movie'
+    then coalesce('p' || ${mediaItem.partNumber}::text, '')
   when ${mediaItem.episodeNumber} is not null
-    then ${mediaItem.seasonNumber} || 'x' || ${mediaItem.episodeNumber}
+    then ${mediaItem.seasonNumber} || 'x' || ${mediaItem.episodeNumber} || coalesce(':p' || ${mediaItem.partNumber}::text, '')
   else ${mediaItem.id}::text
 end`
 
@@ -304,6 +319,9 @@ export function toItem(row: MediaItemRow, details: ItemDetails): MediaItem {
     edition: row.edition,
     seasonNumber: row.seasonNumber,
     episodeNumber: row.episodeNumber,
+    episodeEndNumber: row.episodeEndNumber,
+    partNumber: row.partNumber,
+    linkLocked: row.linkLocked,
     episode: info
       ? {
           name: info.name,
@@ -393,7 +411,7 @@ const titleFiles = db
   .select()
   .from(mediaItem)
   .where(eq(mediaItem.titleId, arg("titleId")))
-  .orderBy(...episodeOrder)
+  .orderBy(...fileDisplayOrder)
   .prepare("title_files")
 
 /**
@@ -427,11 +445,16 @@ export function playedFiles(
  * numbers, or the file itself without them.
  */
 export function episodeOf(file: MediaItemRow): string {
-  return file.role === "main" &&
+  if (
+    file.role === "main" &&
     file.seasonNumber !== null &&
     file.episodeNumber !== null
-    ? `${file.seasonNumber}x${file.episodeNumber}`
-    : `file:${file.id}`
+  ) {
+    return file.partNumber !== null
+      ? `${file.seasonNumber}x${file.episodeNumber}:p${file.partNumber}`
+      : `${file.seasonNumber}x${file.episodeNumber}`
+  }
+  return `file:${file.id}`
 }
 
 /**
@@ -522,7 +545,11 @@ export async function nextItem(
   ).filter((p) => ids.has(p.id))
   const latest = progress[0]
   const partOf = (file: MediaItemRow) =>
-    row.kind === "movie" && file.role === "main" ? "movie" : episodeOf(file)
+    row.kind === "movie" && file.role === "main"
+      ? file.partNumber !== null
+        ? `movie:p${file.partNumber}`
+        : "movie"
+      : episodeOf(file)
   let pick = files[0]
   if (latest) {
     const index = files.findIndex((file) => file.id === latest.id)
