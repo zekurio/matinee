@@ -3,20 +3,16 @@ import {
   type MethodStat,
   type NamedCount,
   PLAYBACK_METHODS,
-  type StatsInput,
   type TranscodingStats,
-  type UserPlaybackStats,
   type UserStat,
 } from "@matinee/contracts"
-import { playbackSession, user, type UserRow } from "@matinee/db"
+import { playbackSession, user } from "@matinee/db"
 import { and, count, desc, eq, isNotNull, type SQL, sql } from "drizzle-orm"
 import type { AnyPgColumn } from "drizzle-orm/pg-core"
 
 import { profileUser } from "../auth/session"
 import { db } from "../db"
-import { playbackRules } from "../media/playback-rules"
 import { encoderCounts } from "./names"
-import { knownZone, scopeOf } from "./range"
 import { shareOf } from "./scale"
 import { isPlayFor, playCountFor, watchedSum } from "./sql"
 
@@ -166,30 +162,4 @@ export async function usersOf(
       watchSeconds: entry.watchSeconds,
       plays: entry.plays,
     }))
-}
-
-/** How the server played one user's sessions, for admin drill-down. */
-export async function userPlaybackStats(
-  input: StatsInput,
-  target: UserRow,
-): Promise<UserPlaybackStats> {
-  const [zone, rules] = await Promise.all([
-    knownZone(input.timeZone),
-    playbackRules(),
-  ])
-  const where = scopeOf(input, zone, target.id)
-  const [methods, transcoding, clients, qualities] = await Promise.all([
-    methodsOf(where, rules.playMinSeconds),
-    transcodingOf(where, rules.playMinSeconds),
-    namedCounts(playbackSession.client, where, rules.playMinSeconds),
-    qualitiesOf(where, rules.playMinSeconds),
-  ])
-  return {
-    user: profileUser(target),
-    range: input.range,
-    methods,
-    transcoding,
-    clients,
-    qualities,
-  }
 }

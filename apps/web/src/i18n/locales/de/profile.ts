@@ -50,7 +50,6 @@ export default {
   "profile.adminView": "Admin-Ansicht",
   "profile.adminViewHint":
     "Für dich sichtbar, da dein Konto Serverstatistiken lesen darf.",
-  "profile.playbackBreakdown": "Wiedergabe und Transkodierung",
 
   "profile.history.title": "Wiedergabeverlauf",
   "profile.history.viewAll": "Gesamter Verlauf",

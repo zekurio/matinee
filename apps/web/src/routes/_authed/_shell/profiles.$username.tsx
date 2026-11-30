@@ -31,12 +31,6 @@ import { PartyDialog } from "@/components/party/party-panel"
 import { phoneBarButton, PhoneTopBar } from "@/components/phone-nav"
 import { Rail, RailItem } from "@/components/rail"
 import { RangePicker } from "@/components/stats/range-picker"
-import {
-  Clients,
-  Methods,
-  Qualities,
-  TranscodingSections,
-} from "@/components/stats/server-panels"
 import { ActivitySection, StandingSection } from "@/components/stats/standing"
 import {
   PrivateNote,
@@ -644,96 +638,29 @@ function Statistics(props: { profile: Profile; adminStats: boolean }) {
                 />
               }
             >
-              <div class="flex flex-col gap-6 pt-1">
-                <div class="flex flex-col gap-4">
-                  <WatchOverview
-                    stats={data()}
-                    figures={watchFigures(data())}
-                    from={from()}
-                    to={to()}
-                  />
-                  <StatsGrid>
-                    <TopTitlesSection stats={data()} />
-                    <GenresSection stats={data()} />
-                    {/* Where you stand among the people sharing their
-                        statistics, only on your own profile since the board
-                        is the viewer's. */}
-                    <Show when={props.profile.self}>
-                      <StandingSection
-                        range={range()}
-                        from={from()}
-                        to={to()}
-                      />
-                    </Show>
-                    <ActivitySection stats={data()} />
-                  </StatsGrid>
-                </div>
-                <Show when={props.adminStats}>
-                  <UserPlaybackSection
-                    username={props.profile.user.username}
-                    range={range()}
-                    from={from()}
-                    to={to()}
-                  />
-                </Show>
+              <div class="flex flex-col gap-4 pt-1">
+                <WatchOverview
+                  stats={data()}
+                  figures={watchFigures(data())}
+                  from={from()}
+                  to={to()}
+                />
+                <StatsGrid>
+                  <TopTitlesSection stats={data()} />
+                  <GenresSection stats={data()} />
+                  {/* Where you stand among the people sharing their
+                      statistics, only on your own profile since the board
+                      is the viewer's. */}
+                  <Show when={props.profile.self}>
+                    <StandingSection range={range()} from={from()} to={to()} />
+                  </Show>
+                  <ActivitySection stats={data()} />
+                </StatsGrid>
               </div>
             </Show>
           )}
         </Match>
       </Switch>
     </section>
-  )
-}
-
-/** Per-user playback methods, qualities, clients, and transcoding for admins. */
-function UserPlaybackSection(props: {
-  username: string
-  range: StatsRange
-  from?: string
-  to?: string
-}) {
-  const playback = useQuery(() => ({
-    ...orpc.stats.userPlayback.queryOptions({
-      input: {
-        username: props.username,
-        range: props.range,
-        from: props.from,
-        to: props.to,
-        timeZone: browserTimeZone(),
-      },
-    }),
-    placeholderData: keepPreviousData,
-  }))
-  const hasAny = () => {
-    const data = playback.data
-    if (!data) return false
-    return (
-      data.methods.some((entry) => entry.plays > 0) ||
-      data.clients.length > 0 ||
-      data.qualities.length > 0
-    )
-  }
-  return (
-    <Show when={playback.isSuccess && hasAny() && playback.data}>
-      {(data) => (
-        <section aria-label={tr("profile.playbackBreakdown")}>
-          <SectionHeading title={tr("profile.playbackBreakdown")} />
-          <StatsGrid>
-            <Methods methods={data().methods} />
-            <Qualities qualities={data().qualities} />
-            <Clients stats={data()} />
-            <Show
-              when={
-                data().transcoding.videoTranscodes > 0 ||
-                data().transcoding.audioConversions > 0 ||
-                data().transcoding.encodeSeconds > 0
-              }
-            >
-              <TranscodingSections stats={data()} />
-            </Show>
-          </StatsGrid>
-        </section>
-      )}
-    </Show>
   )
 }
