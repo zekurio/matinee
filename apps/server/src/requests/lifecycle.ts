@@ -256,6 +256,8 @@ export async function ask(
     const status = approved ? "approved" : "asked"
     // One whose connection was deleted takes the one it would go to now.
     const replanned = !row.connectionId && plan
+    const queued =
+      approved && (inserted || changed || row.status !== "approved")
     await tx
       .update(request)
       .set({
@@ -263,11 +265,11 @@ export async function ask(
         ...(replanned && {
           connectionId: plan.connection.id,
           options: plan.options,
+          // What the deleted connection made of it means nothing to the
+          // new one, which takes it as a first send, search included.
+          ...(queued && { remoteRef: null }),
         }),
-        fulfilmentState:
-          approved && (inserted || changed || row.status !== "approved")
-            ? "queued"
-            : row.fulfilmentState,
+        fulfilmentState: queued ? "queued" : row.fulfilmentState,
         approvedAt: approved ? (row.approvedAt ?? new Date()) : null,
         updatedAt: new Date(),
       })
@@ -1159,6 +1161,7 @@ export async function moderate(
           ...(replan && {
             connectionId: replan.connection.id,
             options: replan.options,
+            remoteRef: null,
           }),
           approvedAt: row.approvedAt ?? new Date(),
           updatedAt: new Date(),
