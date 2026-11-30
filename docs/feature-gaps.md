@@ -18,7 +18,7 @@ Matinee already stores or computes the underlying data for these items. They mos
 - [x] **P0** **Map OIDC group names directly to admin.** `claimRole` at `apps/server/src/auth/oidc-claims.ts:60-66` only accepts literal `"admin"` or `"user"`. Accept configured OIDC group names as admin so admins do not need custom claim mappers.
 - [x] **P0** **Scope `followProviderGroup` to the active OIDC issuer.** `apps/server/src/access/groups.ts:375` queries `oidc_account` without filtering by the configured issuer, so stale links from a previous provider can match.
 - [x] **P1** **Expose `edition` and `role` in `MediaItem`.** The scanner already parses `{edition-...}` and extras folders into `media_item`, but `toItem()` at `apps/server/src/media/items.ts:286-329` drops both fields. `FilePicker` never displays edition names, show extras are invisible, and movie extras leak into `FilePicker` unlabeled because `titles.items` at `apps/server/src/rpc/titles.ts:271-281` does not filter `isMainFile`.
-- [ ] **P1** **Build a metadata editor over existing `lockedFields` columns.** `TITLE_LOCKABLE_FIELDS`, `SEASON_LOCKABLE_FIELDS`, `EPISODE_LOCKABLE_FIELDS`, and `metadata/choices.ts` already protect locked columns during refresh, yet only `rpc/images.ts` ever writes to them.
+- [x] **P1** **Build a metadata editor over existing `lockedFields` columns.** Added `titles.update`, `titles.updateSeason`, `titles.updateEpisode`, `titles.unmatch`, lockable `credits` and `externalIds`, and `MetadataEditorDialog`.
 - [x] **P1** **Render the five dropped `TranscodingStats` fields.** The server already computes and returns `videoTranscodes`, `hardwareEncodes`, `audioConversions`, `toneMapped`, and `encodeSeconds`. Both Web at `apps/web/src/components/stats/server-panels.tsx:104-124` and Flutter at `apps/flutter/lib/screens/statistics/statistics_sections.dart:80-135` ignore them.
 - [x] **P1** **Enable `keepHdr` on live transcodes for HDR-capable clients.** All five video pipelines already implement 10-bit `keepHdr`, yet `apps/server/src/media/playback.ts:249` and `apps/server/src/media/hls-encode.ts:95` hardcode `keepHdr: false`.
 
@@ -30,13 +30,10 @@ Matinee already stores or computes the underlying data for these items. They mos
 
 Matinee supports Passkeys and one OIDC provider, with no password login. That blocks homelabs running over LAN IP or plain HTTP without an external IdP, and it turns a lost passkey into a destructive problem.
 
-- [ ] **P0** **Local username and password authentication.** Add Argon2id password auth, as in Kyoo's Keibi `auth/users.go` and Jellyfin's `UserController`, toggleable alongside passkeys and OIDC. Passkeys break on `http://192.168.1.50:8420` because non-loopback HTTP is not a Secure Context. Even with HTTPS on a bare IP, WebAuthn rejects IP literals as `rpId`, and `apps/server/src/auth/passkeys.ts:20` pins `RP_ID` to `PUBLIC_URL`'s hostname. Setting `residentKey: "required"` and `userVerification: "required"` at lines 62-65, 132, and 224 also rejects older FIDO keys and Linux browser setups without a UV authenticator.
-- [ ] **P0** **Support invite links without passkeys.** `admin.invites.create`, `auth.invite.check`, and `InvitePage` all call `requirePasskeys()`. Invite links should onboard users via passwords, passkeys, or OIDC while keeping the invite's pre-assigned access groups.
-- [ ] **P0** **Account recovery and lockout safety.** If a non-OIDC user loses their passkey device today, the admin has no way to re-enroll them and must delete the account, wiping watch progress, favorites, and play history. If OIDC breaks while passkeys are disabled, recovery requires running `delete from setting where key = 'passkeys'` in Postgres. Add:
-  - Admin-generated one-time recovery or re-enrollment links for existing accounts.
-  - CLI recovery subcommands on the server binary to reset a password, promote an admin, or re-enable local login, or a local-disk PIN reset like Jellyfin's `DefaultPasswordResetProvider`.
-  - Optional backup codes for passkey-only users.
-- [ ] **P1** **Clear WebAuthn preflight errors on `/setup` and `/login`.** Warn on `/setup` when `!window.isSecureContext` or the host is an IP literal, and map `SecurityError` and `WebAuthnError` in `apps/web/src/lib/rpc.ts:139-151` instead of showing `common.error.unknown`.
+- [x] **P0** **Local username and password authentication.** Added zero-dependency Node 24 Argon2id password auth (`MATINEE_PASSWORDS_ENABLED`, default `true`) across setup, sign-in, sign-up, account password management, Web, and Flutter.
+- [x] **P0** **Support invite links without passkeys.** Invites now work with passwords, passkeys, and OIDC sign-up while preserving pre-assigned access groups.
+- [ ] **P0** **Account recovery and lockout safety.** Done: admin-generated one-time `/recover` links for password or passkey re-enrollment, plus server `recover` CLI subcommands (`enable-local-auth`, `promote-admin`, `reset-password`, `create-link`). Remaining: user backup codes for passkey-only accounts.
+- [x] **P1** **Clear WebAuthn preflight errors on `/setup` and `/login`.** Added `!window.isSecureContext` and IP-literal preflight warnings plus `SecurityError` and `WebAuthnError` error mapping.
 - [ ] **P2** **Managed household and kids sub-profiles with TV PINs.** On a shared TV today, every family member needs a separate account with a passkey or OIDC identity. Add lightweight sub-profiles under one account with an optional PIN lock on adult profiles.
 - [ ] **P2** **Optional guest mode.** Like Kyoo's `GUEST_CLAIMS`, allow opting into unauthenticated catalog browsing or LAN-only guest playback for home kiosks.
 
@@ -51,21 +48,21 @@ Matinee's OIDC flow handles PKCE, state, nonce, UserInfo fallback, 6-hour token 
 - [x] **P1** **OIDC auto-redirect.** When local login methods are off and OIDC is enabled, add an auto-redirect toggle on `/login` so users skip clicking a single button, with a `?local=1` escape hatch for recovery.
 - [x] **P1** **Sync profile attributes after account creation.** `username`, `displayName`, and `oidc_account.label` are written once on creation at `oidc-accounts.ts:123-128` and never updated on subsequent logins or refreshes. Make attribute sync configurable and optionally store `email`. (Done: configurable `syncProfile` for `displayName` and `oidc_account.label`; `email` storage still optional.)
 - [ ] **P1** **RP-initiated and back-channel logout, plus API token revocation.** Done: `rpInitiatedLogout` via `end_session_endpoint` and API token revocation on `signOutRefused`. Remaining: OIDC back-channel logout endpoint.
-- [ ] **P1** **Fix local-to-OIDC linking when passkeys are off, and add admin controls.** Done: admin single-user OIDC sync and unlink in Settings → Users on Web and Flutter. Remaining: signed-out local-to-OIDC linking when passkeys are disabled.
+- [x] **P1** **Fix local-to-OIDC linking when passkeys are off, and add admin controls.** Added password-verified signed-out OIDC linking alongside admin single-user OIDC sync and unlink in Settings → Users on Web and Flutter.
 - [ ] **P2** **Multi-provider OIDC, custom button icon, auth method override, and secret encryption.** Support multiple OIDC providers as in Kyoo, a configurable button icon, a `token_endpoint_auth_method` selector for `client_secret_basic` vs `client_secret_post`, and encrypted-at-rest storage for DB-saved `oidc_client_secret` and `oidc_account.refresh_token`, both currently stored as plaintext in Postgres.
 
 ### 1.3 Access control and parental controls
 
 - [ ] **P1** **Server-enforced parental controls.** `title.contentRating` and TMDB certification ordering exist only as an optional client browse filter in `apps/server/src/rpc/title-filters.ts:57-119`, while `access/visible.ts` scopes visibility strictly by `libraryId`. Add max content rating, per-type block-unrated flags, and tag allow/block lists to `AccessPolicy`, enforced across libraries, search, Discover, and Requests like Jellyfin's `UserPolicy`.
-- [ ] **P1** **Disable or suspend users without deleting them.** Add `user.disabled` and optional `expiresAt` so admins can revoke access without wiping watch history and favorites via cascade deletes.
-- [ ] **P1** **Admin user creation and per-session revocation.** Let admins pre-create local accounts, list individual sessions of another user, and revoke single sessions instead of only signing out every device at once.
+- [x] **P1** **Disable or suspend users without deleting them.** Added `user.disabledAt` and `user.expiresAt`, enforced across sessions, API tokens, and sign-in, with admin toggle in Web and Flutter.
+- [ ] **P1** **Admin user creation and per-session revocation.** Done: `admin.users.create` with password or recovery link in Settings → Users. Remaining: listing and revoking individual sessions of another user.
 - [ ] **P2** **Per-library enable/disable and user-level hide.** Add `library.enabled` so admins can pause a library without deleting it, and let users hide accessible libraries from their own Home and sidebar views.
 - [ ] **P2** **Access schedules.** Optional day-of-week and time-of-day viewing windows on groups or accounts, as in Jellyfin's `AccessSchedule`.
 
 ### 1.4 Deployment, configuration, and operations
 
 - [x] **P0** **Official container packaging.** Added `Dockerfile`, `.dockerignore`, and `docker-compose.yml` with `cpu`, `vaapi`, `qsv`, and `nvidia` Compose profiles plus `jellyfin-ffmpeg7`.
-- [ ] **P0** **Configure metadata provider API keys in Settings UI.** `MATINEE_TMDB_API_KEY`, `MATINEE_TVDB_API_KEY`, and `MATINEE_TVDB_PIN` are env-only in `apps/server/src/env.ts:137-140` and require a restart. Without a TMDB key, Discover, Recommendations, community ratings, and age filters all stay off. Also hot-reload `*_FILE` secrets instead of reading them once at startup in `env.ts:148-163`.
+- [x] **P0** **Configure metadata provider API keys in Settings UI.** Added Settings → Metadata on Web and Flutter with live-reloaded `setting` overrides, hot-reloaded `*_FILE` secret reads, env fallback, and live connection tests for TMDB and TVDB.
 - [x] **P0** **Env vars and NixOS options for Network settings.** Added `MATINEE_TRUSTED_PROXIES`, `MATINEE_LOCAL_NETWORKS`, and `MATINEE_UPLOAD_BITRATE` plus typed `services.matinee.network.*` NixOS options with DB override semantics.
 - [ ] **P1** **Multi-origin access and subpath hosting.** `apps/server/src/app.ts:110` pins CSRF to a single exact `PUBLIC_URL`, and server and web routes hardcode `/`. Support additional trusted origins for dual LAN and domain access, as in Jellyfin's `PublishedServerUriBySubnet`, plus optional `BASE_PATH` subpath hosting.
 - [ ] **P1** **Admin stream control and richer live telemetry.** `WatchingNow` via `stats.live` is read-only. Let admins stop an active stream or send an on-screen message to a player like Jellyfin's `SessionController`, and show client IP, LAN/WAN status, live bitrate, and transcode speed/fps.
@@ -121,10 +118,10 @@ Matinee already ships `ImageEditorDialog` and `ImagesScreen` backed by `apps/ser
 
 ### 3.2 Metadata editing, matching, and refresh
 
-- [ ] **P0** **Full metadata editor API and UI.** Add `titles.update` along with season and episode edit endpoints on top of `lockedFields` in `packages/contracts/src/titles.ts:671-705`. Support editing title, sort title, original title, overview, tagline, release or air dates, year, runtime, genres, studios, content rating, community rating, status, trailers, and external IDs, with per-field locks and a whole-item lock switch.
-- [ ] **P1** **Editable and lockable cast, crew, and external IDs.** `saveCredits` in `apps/server/src/metadata/refresh.ts:289` deletes and replaces all credits on every refresh, and neither `credits` nor `externalIds` is in `TITLE_LOCKABLE_FIELDS`. Add both to lockable fields and support editing people and roles like Jellyfin's `personEditor`.
-- [ ] **P1** **Direct provider ID lookup and Unmatch in Fix Match.** `IdentifyDialog` only searches by name and year. Let admins paste a TMDB, TVDB, or IMDb ID directly, switch a single title's provider, or unmatch a title back to local-only.
-- [ ] **P1** **Refresh modes and per-season or per-episode refresh.** Clicking Refresh on a season or episode currently refreshes the entire show, with no mode picker. Add per-season and per-episode refresh plus modes for "Fill missing metadata only", "Replace unlocked fields", "Replace all including locked", "Refresh images only", and "Regenerate trickplay", matching Jellyfin's `RefreshDialog`.
+- [x] **P0** **Full metadata editor API and UI.** Added `titles.update`, `titles.updateSeason`, and `titles.updateEpisode` over `lockedFields`, plus `MetadataEditorDialog` with per-field lock toggles, Lock all, tag chips, trailers, external IDs, and credits.
+- [x] **P1** **Editable and lockable cast, crew, and external IDs.** Added `credits` and `externalIds` to `TITLE_LOCKABLE_FIELDS` with refresh preservation and editor UI.
+- [x] **P1** **Direct provider ID lookup and Unmatch in Fix Match.** Added direct `tmdb:`, `tvdb:`, `imdb:`, bare `tt...`, URL, and numeric ID matching in `titles.findMatches` plus `titles.unmatch` in `IdentifyDialog`.
+- [x] **P1** **Refresh modes and per-season or per-episode refresh.** Added `mode` (`missing`, `unlocked`, `all`, `images`) and optional `season` / `episode` scope to `titles.refresh` with `RefreshDialog`.
 - [ ] **P2** **Parent-to-child metadata cascades.** Propagate edits to content rating, tags, or full lock on a show or season down to unlocked child seasons and episodes, as in Jellyfin's `ItemUpdateController.UpdateItem`.
 - [ ] **P2** **Per-library provider priority chains.** Allow a primary and fallback provider order per library and item type instead of one fixed provider, combining ideas from Kyoo's `CompositeProvider` and Jellyfin's `TypeOptions`.
 
@@ -179,8 +176,8 @@ Matinee tracks wall-clock watch time in `playback_session` capped at session age
 
 ### 6.1 Transcoding, audio, and streaming
 
-- [ ] **P1** **Surround audio in streams and AC-3 / E-AC-3 encoding.** `apps/server/src/transcode/audio.ts:101` hardcodes `MAX_CHANNELS = 2` for streaming and only encodes Opus at 192 kbps or AAC at 256 kbps, even though downloads already support 5.1. Any TrueHD, DTS, or PCM track currently downmixes to stereo on home theaters. Add 5.1/7.1 streaming and AC-3 / E-AC-3 encoding, plus real HDMI bitstream passthrough via `audio-spdif` in Flutter's `MpvEngine.kt`.
-- [ ] **P1** **HLS remux for Safari and cleaner seeking.** `playback-start.ts:433` only uses HLS for full video transcodes. Remux is always a progressive `empty_moov` fMP4 pipe without byte ranges, forcing Safari into full video transcodes and spawning a fresh ffmpeg process on every out-of-buffer seek. Serving remuxes as fMP4 HLS segments, as Kyoo's Gocoder does, fixes Safari and shares cached remux segments across viewers.
+- [x] **P1** **Surround audio in streams and AC-3 / E-AC-3 encoding.** Added `maxAudioChannels` on `PlaybackDevice`, 5.1 streaming audio transcoding with AC-3 and E-AC-3 encoding, and Android mpv surround reporting.
+- [x] **P1** **HLS remux for Safari and cleaner seeking.** Enabled fMP4 HLS remux (`-c:v copy`) for HLS-capable clients with distinct cache keys, unblocking Safari remux without full video transcoding.
 - [ ] **P2** **Adaptive Bitrate HLS.** Generate multi-variant master playlists so mobile players can drop quality automatically on weak connections instead of stalling until the user picks a lower preset manually.
 - [ ] **P2** **Additional GPU backends and rotation handling.** Add AMD AMF, Rockchip MPP, Windows D3D11, and video rotation metadata handling in `apps/server/src/transcode/pipeline.ts`.
 
@@ -193,19 +190,19 @@ Matinee tracks wall-clock watch time in `playback_session` capped at session age
 
 ### 6.3 Chapters, segments, player UX, and casting
 
-- [ ] **P1** **Full chapter support.** Keep chapters in `MediaProbe` instead of passing `-map_chapters -1` in `playback.ts:372` and `hls-encode.ts:233`. Add seek-bar chapter markers, chapter next/prev skipping, a chapter picker, and optional chapter thumbnails.
-- [ ] **P1** **Skip segment controls and manual editor.** Add per-segment-type auto-skip settings (`none`, `ask`, `autoSkip`, and Kyoo's `autoSkipExceptFirstAppearance` so viewers watch a new opening once before auto-skip kicks in), a manual admin editor to add or fix segment timestamps, and credits/post-credits detection for movies, currently restricted to `title.kind === "show"`.
+- [x] **P1** **Full chapter support.** Preserved chapters in `MediaProbe` and playback streams, with seekbar markers, chapter next/prev skipping, and chapter menus across Web and Flutter.
+- [x] **P1** **Skip segment controls and manual editor.** Added `manual` segment overrides preserved across re-analysis, `playback.getSegments`/`setSegments`, `SegmentEditorDialog`, movie credits detection, `firstAppearance`, and per-segment auto-skip modes across Web and Flutter.
 - [ ] **P1** **Casting, remote session control, and external players.**
   - Add Chromecast support and an explicit in-app AirPlay route picker on iOS.
   - Add remote control between Matinee clients so a phone can cast, queue, pause, or seek on a living-room TV, plus attaching co-watchers to a TV session like Jellyfin's `SessionController`.
   - Add an "Open in external player" action for VLC, mpv, Infuse, and MX Player.
 - [ ] **P2** **Player conveniences.**
-  - In-player multi-version and edition switcher without exiting back to the title page.
-  - Sleep timer, "Are you still watching?" binge guard, and account-synced configurable auto-play countdown.
-  - Web Picture-in-Picture button calling `requestPictureInPicture()`.
-  - Background audio-only playback toggle on mobile, where `PlayerBridge` currently pauses on backgrounding outside PiP.
-  - Proactive next-episode preparation at 50% or 75% progress to warm subtitles, trickplay, and fingerprints early, as in Kyoo.
-  - Smart downloads on mobile: auto-download the next N unwatched episodes, auto-delete after watched, and a configurable storage cap.
+  - [x] In-player multi-version and edition switcher on Web.
+  - [ ] Done: Sleep timer on Web. Remaining: "Are you still watching?" binge guard and account-synced configurable auto-play countdown.
+  - [x] Web Picture-in-Picture button calling `requestPictureInPicture()`.
+  - [ ] Background audio-only playback toggle on mobile, where `PlayerBridge` currently pauses on backgrounding outside PiP.
+  - [ ] Proactive next-episode preparation at 50% or 75% progress to warm subtitles, trickplay, and fingerprints early, as in Kyoo.
+  - [ ] Smart downloads on mobile: auto-download the next N unwatched episodes, auto-delete after watched, and a configurable storage cap.
 
 ### 6.4 Notifications, webhooks, and client parity
 
