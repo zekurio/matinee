@@ -3,7 +3,6 @@ import { MetadataProviderId } from "./library"
 import { LanguageTag } from "./preferences"
 import { t } from "./schema"
 import { DisplayMediaProbe } from "./streams"
-import { WatchlistState } from "./watchlist-state"
 
 export const Images = t.object({
   /** Portrait cover, 2:3. */
@@ -730,6 +729,8 @@ export const Title = TitleSummary.extend({
   providerId: t.string().nullable(),
   /** Ids at other sites, such as `imdb`, `tmdb`, or `tvdb`. */
   externalIds: t.record(t.string(), t.string()),
+  /** Age certifications by ISO 3166-1 alpha-2 country code (e.g. `{ DE: "16", US: "TV-MA" }`). */
+  contentRatings: t.record(t.string(), t.string()),
   /** Fields an admin locked so metadata refreshes leave them alone. */
   lockedFields: t.array(TitleLockableField),
   refreshedAt: t.date().nullable(),
@@ -737,8 +738,6 @@ export const Title = TitleSummary.extend({
   studios: t.array(t.string()),
   /** Custom user/admin tags assigned to the title. */
   tags: t.array(t.string()),
-  /** The signed-in user's watchlist status, explicit rating, and home dismissal state. */
-  watchlist: WatchlistState.nullable(),
   /** Cast in billing order, then crew. */
   credits: t.array(Credit),
   /**
@@ -906,6 +905,9 @@ export const TitleMetadataUpdate = t.object({
     .nullable()
     .optional(),
   rating: t.number().min(0).max(10).nullable().optional(),
+  contentRatings: t
+    .record(t.string().trim().min(2).max(2), t.string().trim().min(1).max(32))
+    .optional(),
   releaseDate: IsoDate.nullable().optional(),
   status: TitleStatus.nullable().optional(),
   episodeOrder: EpisodeOrder.nullable().optional(),

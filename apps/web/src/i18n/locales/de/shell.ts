@@ -16,8 +16,6 @@ export default {
   "shell.movies": "Filme",
   "shell.shows": "Serien",
   "shell.collections": "Sammlungen",
-  "shell.playlists": "Playlists",
-  "shell.watchlist": "Merkliste",
   "shell.explore": "Entdecken",
   "shell.admin": "Admin",
   "shell.account": "Konto: {name}",

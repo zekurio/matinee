@@ -364,10 +364,15 @@ export function looserParental(
  */
 export type ResolvedParental = {
   policy: ParentalPolicy
-  /** Allowed movie content ratings when `maxContentRating` is set; null if no ceiling. */
+  /** Uppercase ISO 3166-1 alpha-2 country of `policy.maxContentRating`, or null. */
+  ratingCountry: string | null
+  /** Allowed movie content ratings within `ratingCountry` when `maxContentRating` is set; null if no ceiling. */
   allowedMovieRatings: readonly string[] | null
-  /** Allowed show content ratings when `maxContentRating` is set; null if no ceiling. */
+  /** Allowed show content ratings within `ratingCountry` when `maxContentRating` is set; null if no ceiling. */
   allowedShowRatings: readonly string[] | null
+  /** Cross-country fallback allowed ratings when a title lacks an entry in `ratingCountry`. */
+  fallbackMovieRatings: readonly string[] | null
+  fallbackShowRatings: readonly string[] | null
   /** Lowercased blocked tags for case-insensitive matching. */
   blockedTagsLower: readonly string[]
   /** Lowercased allowed tags for case-insensitive matching. */
@@ -430,6 +435,51 @@ function allowedRatingsForKind(
   return [...allowed]
 }
 
+/**
+ * Cross-country fallback ratings allowed when a title has no certification in
+ * `limit.country`: includes `countryAllowed` plus tier-equivalent ratings from
+ * other built-in ladders without ever weakening `limit.country`'s own ladder.
+ */
+function fallbackRatingsForKind(
+  limit: AgeLimit,
+  kind: TitleKind,
+  countryAllowed: readonly string[],
+  tmdb: TmdbCertificationTable | null,
+): string[] {
+  const country = limit.country.toUpperCase()
+  const allowedUpper = new Set(
+    countryAllowed.map((rating) => rating.trim().toUpperCase()),
+  )
+  const forbiddenInCountry = new Set<string>()
+  const live = tmdb?.[kind].get(country)
+  if (live) {
+    for (const rating of live.keys()) {
+      const upper = rating.trim().toUpperCase()
+      if (!allowedUpper.has(upper)) forbiddenInCountry.add(upper)
+    }
+  }
+  const builtinOwn = BUILTIN_LADDERS.get(country)?.[kind]
+  if (builtinOwn) {
+    for (const entry of builtinOwn) {
+      const upper = entry.rating.trim().toUpperCase()
+      if (!allowedUpper.has(upper)) forbiddenInCountry.add(upper)
+    }
+  }
+
+  const tier = ratingMaturityTier(limit, tmdb)
+  const fallback = new Set<string>(countryAllowed)
+  for (const [otherCountry, ladders] of BUILTIN_LADDERS) {
+    if (otherCountry === country) continue
+    for (const entry of ladders[kind]) {
+      const upper = entry.rating.trim().toUpperCase()
+      if (entry.tier <= tier && !forbiddenInCountry.has(upper)) {
+        fallback.add(entry.rating)
+      }
+    }
+  }
+  return [...fallback]
+}
+
 /** Resolve a `ParentalPolicy` into exact allowed rating lists and normalized tags. */
 export function resolveParental(
   policy: ParentalPolicy | null | undefined,
@@ -438,14 +488,25 @@ export function resolveParental(
   const normalized = normalizeParental(policy)
   if (!normalized) return null
   const limit = normalized.maxContentRating
+  const allowedMovieRatings = limit
+    ? allowedRatingsForKind(limit, "movie", tmdb)
+    : null
+  const allowedShowRatings = limit
+    ? allowedRatingsForKind(limit, "show", tmdb)
+    : null
   return {
     policy: normalized,
-    allowedMovieRatings: limit
-      ? allowedRatingsForKind(limit, "movie", tmdb)
-      : null,
-    allowedShowRatings: limit
-      ? allowedRatingsForKind(limit, "show", tmdb)
-      : null,
+    ratingCountry: limit ? limit.country.toUpperCase() : null,
+    allowedMovieRatings,
+    allowedShowRatings,
+    fallbackMovieRatings:
+      limit && allowedMovieRatings
+        ? fallbackRatingsForKind(limit, "movie", allowedMovieRatings, tmdb)
+        : null,
+    fallbackShowRatings:
+      limit && allowedShowRatings
+        ? fallbackRatingsForKind(limit, "show", allowedShowRatings, tmdb)
+        : null,
     blockedTagsLower: normalized.blockedTags.map((tag) => tag.toLowerCase()),
     allowedTagsLower: normalized.allowedTags.map((tag) => tag.toLowerCase()),
   }
@@ -460,6 +521,7 @@ export function allowsTitleByParental(
   item: {
     kind: TitleKind
     contentRating: string | null
+    contentRatings?: Readonly<Record<string, string>> | null
     tags: readonly string[]
   },
 ): boolean {
@@ -483,24 +545,39 @@ export function allowsTitleByParental(
     }
   }
 
-  // 2. Unrated & content rating rules.
+  // 2. Unrated & content rating rules: exact policy country first, else fallback.
+  const blockUnrated =
+    item.kind === "movie" ? policy.blockUnratedMovies : policy.blockUnratedShows
+  const allowedExact =
+    item.kind === "movie"
+      ? resolved.allowedMovieRatings
+      : resolved.allowedShowRatings
+  const allowedFallback =
+    item.kind === "movie"
+      ? resolved.fallbackMovieRatings
+      : resolved.fallbackShowRatings
+
+  const countryRating =
+    resolved.ratingCountry && item.contentRatings
+      ? (item.contentRatings[resolved.ratingCountry] ?? null)
+      : null
+  if (!isUnratedContentRating(countryRating)) {
+    if (allowedExact !== null) {
+      const normalized = countryRating?.trim().toUpperCase() ?? ""
+      return allowedExact.some(
+        (allowed) => allowed.trim().toUpperCase() === normalized,
+      )
+    }
+    return true
+  }
+
   const unrated = isUnratedContentRating(item.contentRating)
-  if (item.kind === "movie") {
-    if (unrated) return !policy.blockUnratedMovies
-    if (resolved.allowedMovieRatings !== null) {
-      const rating = item.contentRating?.trim().toUpperCase() ?? ""
-      return resolved.allowedMovieRatings.some(
-        (allowed) => allowed.trim().toUpperCase() === rating,
-      )
-    }
-  } else {
-    if (unrated) return !policy.blockUnratedShows
-    if (resolved.allowedShowRatings !== null) {
-      const rating = item.contentRating?.trim().toUpperCase() ?? ""
-      return resolved.allowedShowRatings.some(
-        (allowed) => allowed.trim().toUpperCase() === rating,
-      )
-    }
+  if (unrated) return !blockUnrated
+  if (allowedFallback !== null) {
+    const normalized = item.contentRating?.trim().toUpperCase() ?? ""
+    return allowedFallback.some(
+      (allowed) => allowed.trim().toUpperCase() === normalized,
+    )
   }
   return true
 }

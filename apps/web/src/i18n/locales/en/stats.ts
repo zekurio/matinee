@@ -112,6 +112,7 @@ export default defineMessages("stats", {
   "stats.server.viewers": "Viewers",
   "stats.server.clients": "Browsers and apps",
   "stats.server.qualities": "Quality tiers",
+  "stats.server.activity": "Playback activity",
 
   // Watching now.
   "stats.live.title": "Watching now",

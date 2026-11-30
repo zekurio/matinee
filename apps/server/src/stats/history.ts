@@ -1,6 +1,8 @@
 import type {
   ItemHistory,
   ItemHistoryEntry,
+  PlaybackActivityPage,
+  StatsInput,
   UpdateHistoryEntryInput,
   WatchHistoryEntry,
   WatchHistoryPage,
@@ -10,6 +12,7 @@ import {
   playbackSession,
   type PlaybackSessionRow,
   title,
+  user,
   watchProgress,
 } from "@matinee/db"
 import {
@@ -25,12 +28,14 @@ import {
 
 import { can, type Viewer } from "../access/viewer"
 import { visibleItems, visibleTitles } from "../access/visible"
+import { profileUser } from "../auth/session"
 import { db } from "../db"
 import { ShownError } from "../errors"
 import { publicItems, toSummaries } from "../media/items"
 import { playbackRules } from "../media/playback-rules"
 import { events } from "../realtime/events"
 import { queueRecommendations } from "../recommendations/enqueue"
+import { knownZone, scopeOf } from "./range"
 import { isPlayFor } from "./sql"
 
 // Allow small client clock drift when editing a watch date.
@@ -173,6 +178,71 @@ export async function watchHistory(
     total: totals?.total ?? 0,
     limit: options.limit,
     offset: options.offset,
+  }
+}
+
+/**
+ * Paginated server-wide playback activity across all users in the chosen date
+ * window, newest first, excluding manually marked plays.
+ */
+export async function serverPlaybackActivity(
+  input: StatsInput & { limit: number; offset: number },
+  viewer: Viewer,
+): Promise<PlaybackActivityPage> {
+  const [zone, { playMinSeconds }] = await Promise.all([
+    knownZone(input.timeZone),
+    playbackRules(),
+  ])
+  const scope = scopeOf(input, zone, undefined)
+  const buildWhere = () =>
+    and(
+      scope,
+      eq(playbackSession.marked, false),
+      isPlayFor(playMinSeconds),
+      or(
+        and(isNotNull(mediaItem.id), visibleItems(viewer)),
+        and(isNull(mediaItem.id), isNotNull(title.id), visibleTitles(viewer)),
+        and(
+          isNull(playbackSession.mediaItemId),
+          isNull(playbackSession.titleId),
+        ),
+      ),
+    )
+
+  const [rows, [totals]] = await Promise.all([
+    // ACCESS: buildWhere filters mediaItem with visibleItems(viewer) and title with visibleTitles(viewer).
+    db
+      .select({ session: playbackSession, user })
+      .from(playbackSession)
+      .innerJoin(user, eq(user.id, playbackSession.userId))
+      .leftJoin(mediaItem, eq(mediaItem.id, playbackSession.mediaItemId))
+      .leftJoin(title, eq(title.id, playbackSession.titleId))
+      .where(buildWhere())
+      .orderBy(desc(playbackSession.startedAt), desc(playbackSession.id))
+      .limit(input.limit)
+      .offset(input.offset),
+    // ACCESS: buildWhere filters mediaItem with visibleItems(viewer) and title with visibleTitles(viewer).
+    db
+      .select({ total: count() })
+      .from(playbackSession)
+      .innerJoin(user, eq(user.id, playbackSession.userId))
+      .leftJoin(mediaItem, eq(mediaItem.id, playbackSession.mediaItemId))
+      .leftJoin(title, eq(title.id, playbackSession.titleId))
+      .where(buildWhere()),
+  ])
+
+  const hydrated = await hydrateHistory(
+    rows.map((row) => row.session),
+    viewer,
+  )
+  return {
+    entries: hydrated.flatMap((entry, index) => {
+      const row = rows[index]
+      return row ? [{ ...entry, user: profileUser(row.user) }] : []
+    }),
+    total: totals?.total ?? 0,
+    limit: input.limit,
+    offset: input.offset,
   }
 }
 

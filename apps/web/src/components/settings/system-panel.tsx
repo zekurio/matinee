@@ -4,7 +4,7 @@ import {
   type StorageLocation,
 } from "@matinee/contracts"
 import { cn } from "@matinee/ui/lib/utils"
-import { useQuery } from "@tanstack/solid-query"
+import { keepPreviousData, useQuery } from "@tanstack/solid-query"
 import { HardDrive, RefreshCw, Search, Terminal } from "lucide"
 import { createSignal, For, Show } from "solid-js"
 
@@ -196,6 +196,7 @@ function LogsSection() {
         },
       }),
       refetchInterval: autoRefresh() ? 5000 : false,
+      placeholderData: keepPreviousData,
     }
   })
 

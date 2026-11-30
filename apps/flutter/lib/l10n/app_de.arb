@@ -1620,7 +1620,6 @@
   "webTranscodingEncodingPreset": "Encoder-Preset",
   "webTranscodingEncodingTitle": "Kodierung",
   "webTranscodingFfmpegDetect": "Erneut erkennen",
-  "webTranscodingFfmpegDetected": "{p1}, erkannt am {p2}.",
   "webTranscodingFfmpegDetecting": "Wird erkannt…",
   "webTranscodingFfmpegFailed": "ffmpeg ließ sich nicht starten, daher kann nichts transkodiert werden.",
   "webTranscodingFfmpegUnknownVersion": "unbekannt",
@@ -2306,15 +2305,10 @@
   "webValidationHistoryImportEmpty": "Wähle eine Exportdatei zum Importieren aus.",
   "webValidationFileSize25": "Wähle eine Datei unter 25 MB.",
   "webServerCollectionsNotFound": "Sammlung nicht gefunden.",
-  "webServerPlaylistsNotFound": "Playlist nicht gefunden.",
-  "webServerPlaylistsOwnerOnly": "Nur der Eigentümer kann diese Playlist ändern.",
   "webValidationParentalTag": "Gib einen Tag ein.",
   "webValidationCollectionName": "Gib der Sammlung einen Namen.",
   "webValidationCollectionSortName": "Gib der Sammlung einen Sortiernamen.",
   "webValidationCollectionItems": "Wähle mindestens einen Titel.",
-  "webValidationPlaylistName": "Gib der Playlist einen Namen.",
-  "webValidationPlaylistItems": "Wähle mindestens einen Eintrag.",
-  "webValidationWatchlistScore": "Wähle eine Bewertung von 1 bis 10.",
   "webServerWebhooksNotFound": "Webhook-Ziel nicht gefunden.",
   "webServerWebhooksInvalidUrl": "Gib eine gültige http- oder https-Webhook-URL ein.",
   "webServerWebhooksSchemeOnly": "Webhook-URLs müssen http oder https verwenden.",
@@ -2346,5 +2340,6 @@
   "webTitleUpcomingDownloading": "Wird geladen",
   "webTitleUpcomingDownloadingPercent": "Wird geladen · {p1}",
   "webTitleUpcomingShowMore": "{count, plural, one{{count} weitere zeigen} other{{count} weitere zeigen}}",
-  "webTitleUpcomingShowLess": "Weniger zeigen"
+  "webTitleUpcomingShowLess": "Weniger zeigen",
+  "webValidationRatingCountry": "Verwende einen zweibuchstabigen Ländercode wie US oder DE."
 }

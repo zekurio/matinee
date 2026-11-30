@@ -45,6 +45,7 @@ const freshTitle = {
   genres: ["Action", "Science Fiction"],
   rating: 8.7,
   contentRating: "R",
+  contentRatings: { US: "R", DE: "16" },
   releaseDate: "1999-03-31",
   status: null,
   runtimeMinutes: 136,

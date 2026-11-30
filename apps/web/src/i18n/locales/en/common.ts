@@ -29,6 +29,10 @@ export default defineMessages("common", {
   "common.error.pageDescription":
     "The page couldn't be shown. Try again, or go back home.",
   "common.error.retry": "Try again",
+  "common.error.showDetails": "Show details",
+  "common.error.hideDetails": "Hide details",
+  "common.error.copyDetails": "Copy",
+  "common.error.copied": "Copied",
   "common.notFound.title": "Page not found",
   "common.notFound.description":
     "The address may be mistyped, or the page may have moved.",

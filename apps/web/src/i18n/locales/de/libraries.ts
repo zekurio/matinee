@@ -47,6 +47,10 @@ export default {
   "libraries.dialog.noProvider": "Keine",
   "libraries.dialog.needsKey": "Braucht einen API-Schlüssel",
   "libraries.dialog.language": "Sprache",
+  "libraries.dialog.ratingCountry": "Land für Altersfreigaben",
+  "libraries.dialog.ratingCountryMatch": "Wie Metadatensprache",
+  "libraries.dialog.ratingCountryHint":
+    "Welches Landes Altersfreigaben für Titel in dieser Mediathek angezeigt werden.",
   "libraries.dialog.noProviderHint":
     "Titel tragen die Namen ihrer Ordner und Dateien, ohne Artwork.",
   "libraries.dialog.folders": "Ausgewählte Ordner",

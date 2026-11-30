@@ -29,6 +29,10 @@ export default {
   "common.error.pageDescription":
     "Die Seite konnte nicht angezeigt werden. Versuch es erneut oder geh zurück zur Startseite.",
   "common.error.retry": "Erneut versuchen",
+  "common.error.showDetails": "Details anzeigen",
+  "common.error.hideDetails": "Details ausblenden",
+  "common.error.copyDetails": "Kopieren",
+  "common.error.copied": "Kopiert",
   "common.notFound.title": "Seite nicht gefunden",
   "common.notFound.description":
     "Die Adresse ist vielleicht falsch geschrieben, oder die Seite wurde verschoben.",

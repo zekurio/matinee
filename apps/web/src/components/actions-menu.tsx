@@ -11,7 +11,6 @@ import {
   Image,
   Info,
   Link2,
-  ListPlus,
   Pencil,
   RefreshCw,
   RotateCcw,
@@ -33,7 +32,6 @@ import {
 import { titleActionButton } from "@/components/favorite-button"
 import { IdentifyDialog } from "@/components/identify-dialog"
 import { PartyMenuItem } from "@/components/party/party-menu-item"
-import { AddToPlaylistDialog } from "@/components/playlists/add-to-playlist-dialog"
 import { FileLinkDialog } from "@/components/title/file-link-dialog"
 import {
   ImageEditorDialog,
@@ -287,17 +285,10 @@ type MenuPlan = {
   merge: boolean
   /** Whether an admin can add/remove this title from collections. */
   collection: boolean
-  /** The file or movie that can be appended to a playlist. */
-  playlist:
-    | { kind: "file"; item: MediaItem }
-    | { kind: "movie"; title: TitleSummary }
-    | null
   /** External link in a connected app such as Sonarr or Radarr. */
   remote: { url: string; sourceName: string } | null
   /** "Not interested", for a recommended title. */
   dismiss: (() => void) | null
-  /** "Hide from Home", for Continue Watching and Next Up cards. */
-  hideFromHome: (() => void) | null
   look: MenuLook
 }
 
@@ -333,8 +324,6 @@ export function ActionsMenu(props: {
   look: MenuLook
   /** "Not interested", for a title the viewer was recommended. */
   dismiss?: () => void
-  /** "Hide from Home", for Continue Watching and Next Up cards. */
-  hideFromHome?: () => void
   /** The menu is on the target's own page, so it doesn't link there. */
   here?: boolean
   /** For the trigger, to place it. */
@@ -350,12 +339,13 @@ export function ActionsMenu(props: {
     const party = role()
     const item = props.target.kind === "item" ? props.target.item : null
     const show = !props.here && item?.title?.kind === "show" ? item.title : null
-    const playlistTarget = file
-      ? ({ kind: "file", item: file } as const)
-      : props.target.kind === "title" && props.target.title.kind === "movie"
-        ? ({ kind: "movie", title: props.target.title } as const)
-        : null
-    const fileTarget = admin ? playlistTarget : null
+    const fileTarget = admin
+      ? file
+        ? ({ kind: "file", item: file } as const)
+        : props.target.kind === "title" && props.target.title.kind === "movie"
+          ? ({ kind: "movie", title: props.target.title } as const)
+          : null
+      : null
     return {
       scope,
       restart: restartable(props.target),
@@ -369,11 +359,9 @@ export function ActionsMenu(props: {
       merge: admin && props.target.kind === "title" && scope.title !== null,
       collection:
         admin && props.target.kind === "title" && scope.title !== null,
-      playlist: playlistTarget,
       remote:
         props.target.kind === "title" ? (props.target.remote ?? null) : null,
       dismiss: props.dismiss ?? null,
-      hideFromHome: props.hideFromHome ?? null,
       look: props.look,
     }
   })
@@ -392,10 +380,8 @@ export function ActionsMenu(props: {
       current.fileLink ||
       current.merge ||
       current.collection ||
-      current.playlist ||
       current.remote ||
-      current.dismiss ||
-      current.hideFromHome,
+      current.dismiss,
     )
   }
   return (
@@ -575,26 +561,6 @@ function MountedActionsMenu(props: {
       loadFailed(target.title, cause)
     }
   }
-  const startAddToPlaylist = async () => {
-    const target = props.plan.playlist
-    if (!target) return
-    if (target.kind === "file") {
-      store.setPlaylistFile(target.item)
-      store.setAddingToPlaylist(true)
-      return
-    }
-    try {
-      const found = (await load(target.title)).next
-      if (!found) {
-        toast.error(tr("playlists.noPlayableFile"))
-        return
-      }
-      store.setPlaylistFile(found)
-      store.setAddingToPlaylist(true)
-    } catch (cause) {
-      loadFailed(target.title, cause)
-    }
-  }
   const adminItems = () =>
     adminProvider() !== null ||
     props.plan.images !== null ||
@@ -606,7 +572,6 @@ function MountedActionsMenu(props: {
     props.plan.remote !== null
   const playItems = () => Boolean(props.plan.restart || props.plan.party)
   const episodeItems = () => props.plan.episode !== null
-  const listItems = () => Boolean(props.plan.playlist)
   return (
     <>
       <DropdownMenu defaultOpen={props.defaultOpen}>
@@ -650,17 +615,10 @@ function MountedActionsMenu(props: {
           </Show>
           <Show
             when={
-              playItems() &&
-              (listItems() || downloads() || episodeItems() || adminItems())
+              playItems() && (downloads() || episodeItems() || adminItems())
             }
           >
             <DropdownMenuSeparator />
-          </Show>
-          <Show when={props.plan.playlist}>
-            <DropdownMenuItem onSelect={() => void startAddToPlaylist()}>
-              <Icon icon={ListPlus} />
-              {tr("title.menu.addToPlaylist")}
-            </DropdownMenuItem>
           </Show>
           <Show when={downloads()}>
             <DownloadMenuItem onSelect={() => void startDownload()} />
@@ -693,11 +651,7 @@ function MountedActionsMenu(props: {
               </>
             )}
           </Show>
-          <Show
-            when={
-              (listItems() || downloads() || episodeItems()) && adminItems()
-            }
-          >
+          <Show when={(downloads() || episodeItems()) && adminItems()}>
             <DropdownMenuSeparator />
           </Show>
           <Show when={adminProvider() && owner()}>
@@ -789,38 +743,12 @@ function MountedActionsMenu(props: {
               </DropdownMenuItem>
             )}
           </Show>
-          <Show when={props.plan.hideFromHome}>
-            {(hide) => (
-              <>
-                <Show
-                  when={
-                    playItems() ||
-                    listItems() ||
-                    downloads() ||
-                    episodeItems() ||
-                    adminItems()
-                  }
-                >
-                  <DropdownMenuSeparator />
-                </Show>
-                <DropdownMenuItem onSelect={() => hide()()}>
-                  <Icon icon={EyeOff} />
-                  {tr("title.menu.hideFromHome")}
-                </DropdownMenuItem>
-              </>
-            )}
-          </Show>
           <Show when={props.plan.dismiss}>
             {(dismiss) => (
               <>
                 <Show
                   when={
-                    playItems() ||
-                    listItems() ||
-                    downloads() ||
-                    episodeItems() ||
-                    adminItems() ||
-                    props.plan.hideFromHome !== null
+                    playItems() || downloads() || episodeItems() || adminItems()
                   }
                 >
                   <DropdownMenuSeparator />
@@ -950,16 +878,6 @@ function MountedActionsMenu(props: {
             title={title()}
             open={store.addingToCollection()}
             onOpenChange={store.setAddingToCollection}
-          />
-        )}
-      </Show>
-      <Show when={store.playlistFile()}>
-        {(file) => (
-          <AddToPlaylistDialog
-            item={file()}
-            name={props.plan.scope.name}
-            open={store.addingToPlaylist()}
-            onOpenChange={store.setAddingToPlaylist}
           />
         )}
       </Show>

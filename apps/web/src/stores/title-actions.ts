@@ -16,8 +16,6 @@ export function createTitleActionsStore() {
   const [editingLink, setEditingLink] = createSignal(false)
   const [mergingVersions, setMergingVersions] = createSignal(false)
   const [addingToCollection, setAddingToCollection] = createSignal(false)
-  const [playlistFile, setPlaylistFile] = createSignal<MediaItem | null>(null)
-  const [addingToPlaylist, setAddingToPlaylist] = createSignal(false)
 
   return {
     file,
@@ -33,8 +31,6 @@ export function createTitleActionsStore() {
     editingLink,
     mergingVersions,
     addingToCollection,
-    playlistFile,
-    addingToPlaylist,
     setFile,
     setDownloading,
     setTitleId,
@@ -48,7 +44,5 @@ export function createTitleActionsStore() {
     setEditingLink,
     setMergingVersions,
     setAddingToCollection,
-    setPlaylistFile,
-    setAddingToPlaylist,
   }
 }

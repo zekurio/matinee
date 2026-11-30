@@ -16,6 +16,7 @@ import {
 import { request } from "./client"
 import {
   contentRating,
+  contentRatingsMap,
   hasLanguage,
   translated,
   tvdbLanguage,
@@ -269,6 +270,7 @@ export async function seriesDetails(
     // TVDB's score counts favourites; it isn't a rating.
     rating: null,
     contentRating: contentRating(series.contentRatings, language),
+    contentRatings: contentRatingsMap(series.contentRatings),
     releaseDate: isoDate(series.firstAired),
     status: showStatus(series.status?.name),
     runtimeMinutes: series.averageRuntime || null,
@@ -325,6 +327,7 @@ export async function movieDetails(id: string, language: string) {
     anime: anime(movie.genres),
     rating: null,
     contentRating: contentRating(movie.contentRatings, language),
+    contentRatings: contentRatingsMap(movie.contentRatings),
     releaseDate: isoDate(movie.first_release?.date),
     // Jellyfin keeps a status only for shows.
     status: null,

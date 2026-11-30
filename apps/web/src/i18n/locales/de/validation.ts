@@ -13,6 +13,8 @@ export default {
   "validation.imageSize": "Wähle ein Bild unter 25 MB.",
 
   "validation.metadataLanguage": "Verwende einen Sprachcode wie en oder de-DE.",
+  "validation.ratingCountry":
+    "Verwende einen zweibuchstabigen Ländercode wie US oder DE.",
   "validation.absolutePath": "Verwende einen absoluten Pfad.",
   "validation.libraryName": "Gib der Mediathek einen Namen.",
   "validation.libraryFolders": "Füge mindestens einen Ordner hinzu.",
@@ -94,9 +96,6 @@ export default {
   "validation.collectionName": "Gib der Sammlung einen Namen.",
   "validation.collectionSortName": "Gib der Sammlung einen Sortiernamen.",
   "validation.collectionItems": "Wähle mindestens einen Titel.",
-  "validation.playlistName": "Gib der Playlist einen Namen.",
-  "validation.playlistItems": "Wähle mindestens einen Eintrag.",
-  "validation.watchlistScore": "Wähle eine Bewertung von 1 bis 10.",
   "validation.browseLanguage":
     "Verwende einen zweibuchstabigen Sprachcode wie de.",
   "validation.browseYears":

@@ -24,6 +24,7 @@ export default defineMessages("validation", {
 
   // library.ts: libraries.
   "validation.metadataLanguage": "Use a language code like en or de-DE.",
+  "validation.ratingCountry": "Use a two-letter country code like US or DE.",
   "validation.absolutePath": "Use an absolute path.",
   "validation.libraryName": "Give the library a name.",
   "validation.libraryFolders": "Add at least one folder.",
@@ -111,13 +112,10 @@ export default defineMessages("validation", {
     "The ending episode must be after the starting episode.",
   "validation.mergeSourceIds": "Pick at least one title to merge.",
 
-  // collections.ts, playlists.ts, and watchlist-state.ts.
+  // collections.ts.
   "validation.collectionName": "Give the collection a name.",
   "validation.collectionSortName": "Give the collection a sort name.",
   "validation.collectionItems": "Pick at least one title.",
-  "validation.playlistName": "Give the playlist a name.",
-  "validation.playlistItems": "Pick at least one item.",
-  "validation.watchlistScore": "Pick a rating from 1 to 10.",
 
   // discover.ts: browsing the catalog with filters.
   "validation.browseLanguage": "Use a two-letter language code like en.",

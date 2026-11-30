@@ -94,6 +94,7 @@ function makeLibrary(id: string, name: string): LibraryRow {
     name,
     kind: "shows",
     metadataLanguage: "en",
+    ratingCountry: null,
     metadataProvider: null,
     lastScannedAt: null,
     createdAt: now,

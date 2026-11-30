@@ -23,6 +23,7 @@ Library _library(String id, String name, String kind, int titles) => Library(
   unmatchedCount: 0,
   metadataProvider: null,
   metadataLanguage: 'en',
+  ratingCountry: null,
   lastScannedAt: null,
   scanning: false,
   refreshing: false,

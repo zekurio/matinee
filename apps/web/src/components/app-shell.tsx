@@ -3,12 +3,10 @@ import { cn } from "@matinee/ui/lib/utils"
 import type { JSX } from "@solidjs/web"
 import { Link, useNavigate } from "@tanstack/solid-router"
 import {
-  Bookmark,
   ChartColumn,
   ChevronLeft,
   ChevronRight,
   Layers,
-  ListVideo,
   LogOut,
   Search,
   Settings,
@@ -339,16 +337,6 @@ function AccountMenu(props: { user: User; class?: string }) {
             />
           </DropdownMenuItem>
           <DropdownMenuSeparator />
-          <DropdownMenuItem
-            onSelect={() => void navigate({ to: "/watchlist" })}
-          >
-            {item(Bookmark, tr("shell.watchlist"))}
-          </DropdownMenuItem>
-          <DropdownMenuItem
-            onSelect={() => void navigate({ to: "/playlists" })}
-          >
-            {item(ListVideo, tr("shell.playlists"))}
-          </DropdownMenuItem>
           <DropdownMenuItem
             onSelect={() => void navigate({ to: "/collections" })}
           >

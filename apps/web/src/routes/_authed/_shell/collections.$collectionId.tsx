@@ -3,8 +3,8 @@ import { cn } from "@matinee/ui/lib/utils"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/solid-query"
 import { createFileRoute, Link, useNavigate } from "@tanstack/solid-router"
 import {
-  ArrowDown,
-  ArrowUp,
+  ArrowLeft,
+  ArrowRight,
   Check,
   Layers,
   Pencil,
@@ -60,6 +60,14 @@ export const Route = createFileRoute(
 
 function CollectionDetailPage() {
   const params = Route.useParams()
+  return (
+    <Show when={params().collectionId} keyed>
+      {(collectionId) => <CollectionDetail collectionId={collectionId} />}
+    </Show>
+  )
+}
+
+function CollectionDetail(props: { collectionId: string }) {
   const context = Route.useRouteContext()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
@@ -67,17 +75,19 @@ function CollectionDetailPage() {
   const mayManage = () => can(context().user, "title.update")
   const collection = useQuery(() =>
     orpc.collections.get.queryOptions({
-      input: { id: params().collectionId },
+      input: { id: props.collectionId },
     }),
   )
   const data = () => (collection.isSuccess ? collection.data : undefined)
 
   useDocumentTitle(() => data()?.name ?? tr("collections.title"))
 
+  const [editMode, setEditMode] = createSignal(false)
   const [editing, setEditing] = createSignal(false)
   const [adding, setAdding] = createSignal(false)
   const [deleting, setDeleting] = createSignal(false)
   const [draggedTitleId, setDraggedTitleId] = createSignal<string | null>(null)
+  const itemsEditable = () => mayManage() && editMode()
 
   const refresh = async () => {
     await queryClient.invalidateQueries({ queryKey: orpc.collections.key() })
@@ -96,7 +106,7 @@ function CollectionDetailPage() {
 
   const removeItem = useMutation(() => ({
     mutationFn: (titleId: string) =>
-      client.collections.removeItem({ id: params().collectionId, titleId }),
+      client.collections.removeItem({ id: props.collectionId, titleId }),
     onSuccess: async () => {
       await refresh()
       toast.success(tr("collections.removed", { name: data()?.name ?? "" }))
@@ -106,7 +116,7 @@ function CollectionDetailPage() {
 
   const reorder = useMutation(() => ({
     mutationFn: (titleIds: string[]) =>
-      client.collections.reorder({ id: params().collectionId, titleIds }),
+      client.collections.reorder({ id: props.collectionId, titleIds }),
     onSuccess: async () => {
       await refresh()
     },
@@ -188,22 +198,51 @@ function CollectionDetailPage() {
                 }
                 actions={
                   <Show when={mayManage()}>
-                    <Button variant="secondary" onClick={() => setAdding(true)}>
-                      <Icon icon={Plus} />
-                      {tr("collections.addTitles")}
-                    </Button>
-                    <Button variant="outline" onClick={() => setEditing(true)}>
-                      <Icon icon={Pencil} />
-                      {tr("collections.edit")}
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      class="text-destructive hover:text-destructive"
-                      onClick={() => setDeleting(true)}
+                    <Show
+                      when={editMode()}
+                      fallback={
+                        <Button
+                          variant="outline"
+                          onClick={() => setEditMode(true)}
+                        >
+                          <Icon icon={Pencil} />
+                          {tr("collections.edit")}
+                        </Button>
+                      }
                     >
-                      <Icon icon={Trash2} />
-                      {tr("collections.delete")}
-                    </Button>
+                      <Button
+                        variant="secondary"
+                        onClick={() => setAdding(true)}
+                      >
+                        <Icon icon={Plus} />
+                        {tr("collections.addTitles")}
+                      </Button>
+                      <Button
+                        variant="outline"
+                        onClick={() => setEditing(true)}
+                      >
+                        <Icon icon={Pencil} />
+                        {tr("collections.editDetails")}
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        class="text-destructive hover:text-destructive"
+                        onClick={() => setDeleting(true)}
+                      >
+                        <Icon icon={Trash2} />
+                        {tr("collections.delete")}
+                      </Button>
+                      <Button
+                        variant="default"
+                        onClick={() => {
+                          setEditMode(false)
+                          setDraggedTitleId(null)
+                        }}
+                      >
+                        <Icon icon={Check} />
+                        {tr("collections.done")}
+                      </Button>
+                    </Show>
                   </Show>
                 }
               />
@@ -241,43 +280,60 @@ function CollectionDetailPage() {
                   <For each={current().items} keyed={(entry) => entry.title.id}>
                     {(entry, index) => (
                       <div
-                        draggable={mayManage() ? "true" : undefined}
-                        onDragStart={() => setDraggedTitleId(entry().title.id)}
-                        onDragEnd={() => setDraggedTitleId(null)}
-                        onDragOver={(event) => {
-                          if (mayManage()) event.preventDefault()
-                        }}
-                        onDrop={(event) => {
-                          if (!mayManage()) return
-                          event.preventDefault()
-                          dropOn(current().items, entry().title.id)
-                        }}
+                        draggable={itemsEditable() ? "true" : undefined}
+                        onDragStart={
+                          itemsEditable()
+                            ? () => setDraggedTitleId(entry().title.id)
+                            : undefined
+                        }
+                        onDragEnd={
+                          itemsEditable()
+                            ? () => setDraggedTitleId(null)
+                            : undefined
+                        }
+                        onDragOver={
+                          itemsEditable()
+                            ? (event) => event.preventDefault()
+                            : undefined
+                        }
+                        onDrop={
+                          itemsEditable()
+                            ? (event) => {
+                                event.preventDefault()
+                                dropOn(current().items, entry().title.id)
+                              }
+                            : undefined
+                        }
                         class={cn(
                           "flex flex-col gap-1.5",
-                          draggedTitleId() === entry().title.id && "opacity-50",
+                          itemsEditable() &&
+                            "cursor-grab active:cursor-grabbing",
+                          itemsEditable() &&
+                            draggedTitleId() === entry().title.id &&
+                            "opacity-50",
                         )}
                       >
                         <PosterCard title={entry().title} />
-                        <Show when={mayManage()}>
+                        <Show when={itemsEditable()}>
                           <div class="flex items-center justify-between gap-1">
                             <div class="flex items-center gap-0.5">
                               <Button
                                 type="button"
                                 variant="ghost"
                                 size="icon-xs"
-                                aria-label={tr("collections.moveUp")}
+                                aria-label={tr("collections.moveLeft")}
                                 disabled={index() === 0 || reorder.isPending}
                                 onClick={() =>
                                   moveItem(current().items, index(), -1)
                                 }
                               >
-                                <Icon icon={ArrowUp} class="size-3.5" />
+                                <Icon icon={ArrowLeft} class="size-3.5" />
                               </Button>
                               <Button
                                 type="button"
                                 variant="ghost"
                                 size="icon-xs"
-                                aria-label={tr("collections.moveDown")}
+                                aria-label={tr("collections.moveRight")}
                                 disabled={
                                   index() === current().items.length - 1 ||
                                   reorder.isPending
@@ -286,7 +342,7 @@ function CollectionDetailPage() {
                                   moveItem(current().items, index(), 1)
                                 }
                               >
-                                <Icon icon={ArrowDown} class="size-3.5" />
+                                <Icon icon={ArrowRight} class="size-3.5" />
                               </Button>
                             </div>
                             <Button

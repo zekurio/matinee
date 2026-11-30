@@ -1,5 +1,5 @@
 {
-  "id": "a6950173-f6b0-4a8a-be14-b4ca05afd8f0",
+  "id": "2355a137-b71c-452b-a738-5a2921a099a9",
   "prevId": "3243b94b-5b86-4b9a-b023-423079d200d4",
   "version": "7",
   "dialect": "postgresql",
@@ -1476,143 +1476,6 @@
       },
       "isRLSEnabled": false
     },
-    "public.watchlist_entry": {
-      "name": "watchlist_entry",
-      "schema": "",
-      "columns": {
-        "user_id": {
-          "name": "user_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "title_id": {
-          "name": "title_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "status": {
-          "name": "status",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "score": {
-          "name": "score",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "dismissed_from_home_at": {
-          "name": "dismissed_from_home_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "watchlist_entry_user_status_idx": {
-          "name": "watchlist_entry_user_status_idx",
-          "columns": [
-            {
-              "expression": "user_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "status",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "updated_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "watchlist_entry_title_idx": {
-          "name": "watchlist_entry_title_idx",
-          "columns": [
-            {
-              "expression": "title_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "watchlist_entry_user_id_user_id_fk": {
-          "name": "watchlist_entry_user_id_user_id_fk",
-          "tableFrom": "watchlist_entry",
-          "tableTo": "user",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "watchlist_entry_title_id_title_id_fk": {
-          "name": "watchlist_entry_title_id_title_id_fk",
-          "tableFrom": "watchlist_entry",
-          "tableTo": "title",
-          "columnsFrom": [
-            "title_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {
-        "watchlist_entry_user_id_title_id_pk": {
-          "name": "watchlist_entry_user_id_title_id_pk",
-          "columns": [
-            "user_id",
-            "title_id"
-          ]
-        }
-      },
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "watchlist_entry_status_check": {
-          "name": "watchlist_entry_status_check",
-          "value": "\"watchlist_entry\".\"status\" is null or \"watchlist_entry\".\"status\" in ('planned', 'watching', 'rewatching', 'completed', 'dropped')"
-        },
-        "watchlist_entry_score_check": {
-          "name": "watchlist_entry_score_check",
-          "value": "\"watchlist_entry\".\"score\" is null or (\"watchlist_entry\".\"score\" >= 1 and \"watchlist_entry\".\"score\" <= 10)"
-        }
-      },
-      "isRLSEnabled": false
-    },
     "public.api_token": {
       "name": "api_token",
       "schema": "",
@@ -2825,245 +2688,6 @@
       },
       "isRLSEnabled": false
     },
-    "public.playlist": {
-      "name": "playlist",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "name": {
-          "name": "name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "description": {
-          "name": "description",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "owner_id": {
-          "name": "owner_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "is_public": {
-          "name": "is_public",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "playlist_owner_idx": {
-          "name": "playlist_owner_idx",
-          "columns": [
-            {
-              "expression": "owner_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "playlist_public_idx": {
-          "name": "playlist_public_idx",
-          "columns": [
-            {
-              "expression": "is_public",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "where": "\"playlist\".\"is_public\"",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "playlist_owner_id_user_id_fk": {
-          "name": "playlist_owner_id_user_id_fk",
-          "tableFrom": "playlist",
-          "tableTo": "user",
-          "columnsFrom": [
-            "owner_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.playlist_item": {
-      "name": "playlist_item",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "playlist_id": {
-          "name": "playlist_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "media_item_id": {
-          "name": "media_item_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "position": {
-          "name": "position",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "added_by": {
-          "name": "added_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "added_at": {
-          "name": "added_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "playlist_item_position_idx": {
-          "name": "playlist_item_position_idx",
-          "columns": [
-            {
-              "expression": "playlist_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "position",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "playlist_item_media_idx": {
-          "name": "playlist_item_media_idx",
-          "columns": [
-            {
-              "expression": "media_item_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "playlist_item_playlist_id_playlist_id_fk": {
-          "name": "playlist_item_playlist_id_playlist_id_fk",
-          "tableFrom": "playlist_item",
-          "tableTo": "playlist",
-          "columnsFrom": [
-            "playlist_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "playlist_item_media_item_id_media_item_id_fk": {
-          "name": "playlist_item_media_item_id_media_item_id_fk",
-          "tableFrom": "playlist_item",
-          "tableTo": "media_item",
-          "columnsFrom": [
-            "media_item_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "playlist_item_added_by_user_id_fk": {
-          "name": "playlist_item_added_by_user_id_fk",
-          "tableFrom": "playlist_item",
-          "tableTo": "user",
-          "columnsFrom": [
-            "added_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "playlist_item_position_check": {
-          "name": "playlist_item_position_check",
-          "value": "\"playlist_item\".\"position\" >= 0"
-        }
-      },
-      "isRLSEnabled": false
-    },
     "public.scheduled_task": {
       "name": "scheduled_task",
       "schema": "",
@@ -3471,6 +3095,12 @@
           "notNull": true,
           "default": "'en-US'"
         },
+        "rating_country": {
+          "name": "rating_country",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "last_scanned_at": {
           "name": "last_scanned_at",
           "type": "timestamp with time zone",
@@ -3505,6 +3135,10 @@
         "library_metadata_provider_check": {
           "name": "library_metadata_provider_check",
           "value": "\"library\".\"metadata_provider\" is null or \"library\".\"metadata_provider\" in ('tmdb', 'tvdb')"
+        },
+        "library_rating_country_check": {
+          "name": "library_rating_country_check",
+          "value": "\"library\".\"rating_country\" is null or \"library\".\"rating_country\" ~ '^[A-Z]{2}$'"
         }
       },
       "isRLSEnabled": false
@@ -3956,6 +3590,13 @@
           "type": "text",
           "primaryKey": false,
           "notNull": false
+        },
+        "content_ratings": {
+          "name": "content_ratings",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'::jsonb"
         },
         "release_date": {
           "name": "release_date",

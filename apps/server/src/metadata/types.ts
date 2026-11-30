@@ -92,6 +92,8 @@ export type TitleDetails = {
   keywordIds?: number[]
   rating: number | null
   contentRating: string | null
+  /** Age certifications by ISO 3166-1 alpha-2 country code (e.g. `{ DE: "16", US: "TV-MA" }`). */
+  contentRatings: Record<string, string>
   releaseDate: string | null
   /** Null for movies, as in Jellyfin. */
   status: TitleStatus | null

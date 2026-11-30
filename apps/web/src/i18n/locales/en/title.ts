@@ -68,11 +68,6 @@ export default defineMessages("title", {
   "title.menu.editFileLink": "Edit file link",
   "title.menu.mergeVersions": "Merge versions",
   "title.menu.addToCollection": "Add to collection",
-  "title.menu.addToPlaylist": "Add to playlist",
-  "title.menu.hideFromHome": "Hide from Home",
-  "title.home.hidden": "Hidden {name} from Home",
-  "title.home.undoHide": "Undo",
-  "title.home.restored": "Restored {name} to Home",
   // segment-editor-dialog.tsx
   "title.segments.title": "Edit segments",
   "title.segments.description":
@@ -181,6 +176,10 @@ export default defineMessages("title", {
   "title.editor.airDate": "Air date",
   "title.editor.runtime": "Runtime (min)",
   "title.editor.contentRating": "Content rating",
+  "title.editor.contentRatingsByCountry": "Content ratings by country",
+  "title.editor.ratingCountry": "Country code",
+  "title.editor.ratingValue": "Rating",
+  "title.editor.addContentRating": "Add country rating",
   "title.editor.rating": "Rating",
   "title.editor.originalLanguage": "Original language",
   "title.editor.status": "Status",

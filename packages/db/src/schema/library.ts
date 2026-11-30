@@ -43,6 +43,8 @@ export const library = pgTable(
     /** Null means titles keep the names read from folders and files. */
     metadataProvider: text().$type<MetadataProviderId>(),
     metadataLanguage: text().notNull().default("en-US"),
+    /** Optional ISO 3166-1 alpha-2 country for displayed age ratings. Null derives from `metadataLanguage`. */
+    ratingCountry: text(),
     lastScannedAt: timestamp({ withTimezone: true }),
     createdAt: createdAt(),
     updatedAt: createdAt(),
@@ -52,6 +54,10 @@ export const library = pgTable(
     check(
       "library_metadata_provider_check",
       nullableInValues(t.metadataProvider, METADATA_PROVIDERS),
+    ),
+    check(
+      "library_rating_country_check",
+      sql`${t.ratingCountry} is null or ${t.ratingCountry} ~ '^[A-Z]{2}$'`,
     ),
   ],
 )
@@ -117,6 +123,7 @@ export const artworkRef = () =>
   text().references(() => artwork.id, { onDelete: "set null" })
 
 export type ExternalIds = Record<string, string>
+export type ContentRatings = Record<string, string>
 
 /** A trailer the metadata provider lists, by its YouTube video id. */
 export type YouTubeTrailer = {
@@ -155,6 +162,8 @@ export const title = pgTable(
       .default(sql`'{}'::text[]`),
     rating: doublePrecision(),
     contentRating: text(),
+    /** Age certifications by ISO 3166-1 alpha-2 country code (e.g. `{ DE: "16", US: "TV-MA" }`). */
+    contentRatings: jsonb().$type<ContentRatings>().notNull().default({}),
     releaseDate: date({ mode: "string" }),
     status: text().$type<TitleStatus>(),
     /** Show episode display order (`aired`, `dvd`, `absolute`). Null means `aired`. */

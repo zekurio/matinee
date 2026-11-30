@@ -38,7 +38,6 @@ import { Score } from "./score"
 import { type DetailDates, releasedOn, TitleDetails } from "./title-details"
 import { MatchNote } from "./title-menu"
 import { TrailerButton } from "./trailer-button"
-import { WatchlistControls } from "./watchlist-controls"
 
 /**
  * A title's poster beside everything else on the page as Jellyfin has
@@ -171,9 +170,6 @@ export function TitleHeader(props: {
           look="page"
         />
       </div>
-      <div class="mt-3">
-        <WatchlistControls title={props.title} />
-      </div>
       <div class={heroBody}>
         <Show when={movie()}>
           {(item) => (
@@ -211,7 +207,7 @@ export function TitleHeader(props: {
 }
 
 /** The buttons under a hero's facts. */
-export const heroActions = "mt-5 flex items-center gap-2.5"
+export const heroActions = "mt-5 flex flex-wrap items-center gap-2.5"
 /** What follows them: the file, the overview, and the details. */
 export const heroBody = "mt-6 flex max-w-6xl flex-col gap-5"
 

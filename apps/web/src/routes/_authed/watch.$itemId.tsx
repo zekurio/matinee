@@ -43,10 +43,6 @@ const WatchSearch = t.object({
    * Play from the start.
    */
   start: t.number().min(0).optional().catch(undefined),
-  /** Playlist being played sequentially via Play All. */
-  playlist: t.uuid().optional().catch(undefined),
-  /** Zero-based position inside `playlist`. */
-  index: t.number().int().min(0).optional().catch(undefined),
 })
 
 export const Route = createFileRoute("/_authed/watch/$itemId")({
@@ -81,31 +77,17 @@ function sendProgress(itemId: string, report: ProgressReport) {
 function Watch() {
   const params = Route.useParams()
   const search = Route.useSearch()
-  const key = () =>
-    `${params().itemId}:${search().playlist ?? ""}:${search().index ?? ""}`
-  // Another file, as the next episode or next playlist item, starts over.
+  // Another file, as the next episode, starts over.
   return (
-    <Show when={key()} keyed>
-      {(_key) => (
-        <WatchItem
-          itemId={params().itemId}
-          start={search().start}
-          playlistId={search().playlist}
-          playlistIndex={search().index}
-        />
-      )}
+    <Show when={params().itemId} keyed>
+      {(itemId) => <WatchItem itemId={itemId} start={search().start} />}
     </Show>
   )
 }
 
 type Stopped = { unplayable: true } | { unplayable: false; cause: unknown }
 
-function WatchItem(props: {
-  itemId: string
-  start: number | undefined
-  playlistId: string | undefined
-  playlistIndex: number | undefined
-}) {
+function WatchItem(props: { itemId: string; start: number | undefined }) {
   const router = useRouter()
   const queryClient = useQueryClient()
   const context = Route.useRouteContext()
@@ -203,62 +185,12 @@ function WatchItem(props: {
       replace: true,
     })
 
-  // When launched from a playlist, step through playlist items in order.
-  const playlistQuery = useQuery(() => ({
-    ...orpc.playlists.get.queryOptions({
-      input: { id: props.playlistId ?? "" },
-    }),
-    enabled: props.playlistId !== undefined,
-    staleTime: 60_000,
-  }))
-  const playlistStep = createMemo(() => {
-    const playlistId = props.playlistId
-    if (!playlistId || !playlistQuery.isSuccess) return null
-    const entries = playlistQuery.data.items
-    const index =
-      props.playlistIndex !== undefined &&
-      props.playlistIndex >= 0 &&
-      props.playlistIndex < entries.length
-        ? props.playlistIndex
-        : entries.findIndex((entry) => entry.item.id === itemId)
-    if (index < 0) return null
-    return {
-      playlistId,
-      previous: index > 0 ? (entries[index - 1] ?? null) : null,
-      previousIndex: index - 1,
-      next: index + 1 < entries.length ? (entries[index + 1] ?? null) : null,
-      nextIndex: index + 1,
-    }
-  })
-  const playInPlaylist = (id: string, playlist: string, index: number) =>
-    void router.navigate({
-      to: "/watch/$itemId",
-      params: { itemId: id },
-      search: { playlist, index },
-      replace: true,
-    })
-
-  // The show's next episode (or the playlist's next item), which the player
-  // offers once the credits start or this one ends.
+  // The show's next episode, which the player offers once the credits
+  // start or this one ends.
   const upNext = createMemo<UpNext | null>(() => {
     const plan = first()?.plan
-    if (!plan) return null
-    const step = playlistStep()
-    if (step) {
-      const nextEntry = step.next
-      if (!nextEntry) return null
-      const nextLabel = itemLabel(nextEntry.item)
-      return {
-        name: nextLabel.code
-          ? `${nextLabel.showName} · ${nextLabel.code} · ${nextLabel.title}`
-          : nextLabel.title,
-        at: plan.upNextAt,
-        play: () =>
-          playInPlaylist(nextEntry.item.id, step.playlistId, step.nextIndex),
-      }
-    }
-    const next = plan.next
-    if (!next) return null
+    const next = plan?.next
+    if (!plan || !next) return null
     const nextLabel = itemLabel(next)
     return {
       name: nextLabel.code
@@ -268,23 +200,8 @@ function WatchItem(props: {
       play: () => playInstead(next.id),
     }
   })
-  // An episode's (or playlist's) buttons for the one before and the one after.
+  // An episode's buttons for the one before and the one after.
   const episodes = createMemo<Episodes | null>(() => {
-    const step = playlistStep()
-    if (step) {
-      const previousEntry = step.previous
-      return {
-        previous: previousEntry
-          ? () =>
-              playInPlaylist(
-                previousEntry.item.id,
-                step.playlistId,
-                step.previousIndex,
-              )
-          : null,
-        next: upNext()?.play ?? null,
-      }
-    }
     if (playing()?.title?.kind !== "show") return null
     const previous = first()?.plan.previous
     return {

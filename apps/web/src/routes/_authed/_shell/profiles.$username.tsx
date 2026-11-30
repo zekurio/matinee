@@ -252,7 +252,6 @@ function ProfileContent(props: { username: string }) {
                       <Link
                         to="/profiles/$username/recent"
                         params={{ username: data().user.username }}
-                        search={{ view: "history" }}
                         class="text-muted-foreground hover:text-foreground text-sm underline-offset-2 hover:underline"
                       >
                         {tr("profile.history.viewAll")}
@@ -372,7 +371,6 @@ function ProfileHeader(props: { profile: Profile; canSeeHistory: boolean }) {
             <Link
               to="/profiles/$username/recent"
               params={{ username: user().username }}
-              search={{ view: "history" }}
               class={buttonVariants({ variant: "secondary" })}
             >
               <Icon icon={History} />

@@ -24,6 +24,7 @@ import {
   LibraryStats,
   LiveActivity,
   MessageStreamInput,
+  PlaybackActivityPage,
   PlaybackPresence,
   PlaybackRules,
   Profile,
@@ -411,6 +412,15 @@ export const statsContract = oc.tag("Statistics").router({
   server: get("/stats", "serverStats.read")
     .input(StatsInput)
     .output(ServerStats),
+  /** Recent playback sessions across all users in the selected range. Admins only. */
+  activity: get("/stats/activity", "serverStats.read")
+    .input(
+      StatsInput.extend({
+        limit: t.number().int().min(1).max(100).$default(20),
+        offset: t.number().int().min(0).$default(0),
+      }),
+    )
+    .output(PlaybackActivityPage),
   /** How the server played one user's sessions. Admins only. */
   userPlayback: get("/stats/users/{username}", "serverStats.read")
     .input(StatsInput.extend({ username: ProfileName }))

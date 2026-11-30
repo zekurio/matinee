@@ -57,7 +57,6 @@ export default defineMessages("profile", {
   // Chronological watch history.
   "profile.history.title": "Watch history",
   "profile.history.viewAll": "Full history",
-  "profile.history.viewLabel": "History view",
   "profile.history.loadFailed": "Couldn't load watch history",
   "profile.history.empty": "No watch history yet",
   "profile.history.count": plural({

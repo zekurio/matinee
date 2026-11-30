@@ -26,14 +26,12 @@ import { metadata } from "./metadata"
 import { party } from "./party"
 import { people } from "./people"
 import { home, playback, watched } from "./playback"
-import { playlists } from "./playlists"
 import { favorites, profiles } from "./profiles"
 import { recommendations } from "./recommendations"
 import { requests } from "./requests"
 import { search } from "./search"
 import { stats } from "./stats"
 import { titles } from "./titles"
-import { watchlist } from "./watchlist"
 
 /**
  * The implemented procedures. `router` is what the handlers serve; it tells
@@ -61,8 +59,6 @@ export const procedures = {
   home,
   favorites,
   collections,
-  playlists,
-  watchlist,
   profiles,
   stats,
   admin: {

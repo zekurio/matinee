@@ -8613,18 +8613,6 @@
   "@webTranscodingFfmpegDetect": {
     "description": "strings_web_transcoding.xml"
   },
-  "webTranscodingFfmpegDetected": "{p1}, detected {p2}.",
-  "@webTranscodingFfmpegDetected": {
-    "description": "strings_web_transcoding.xml",
-    "placeholders": {
-      "p1": {
-        "type": "String"
-      },
-      "p2": {
-        "type": "String"
-      }
-    }
-  },
   "webTranscodingFfmpegDetecting": "Detecting…",
   "@webTranscodingFfmpegDetecting": {
     "description": "strings_web_transcoding.xml"
@@ -12017,14 +12005,6 @@
   "@webServerCollectionsNotFound": {
     "description": "server.collections.notFound"
   },
-  "webServerPlaylistsNotFound": "Playlist not found.",
-  "@webServerPlaylistsNotFound": {
-    "description": "server.playlists.notFound"
-  },
-  "webServerPlaylistsOwnerOnly": "Only the playlist owner can change this playlist.",
-  "@webServerPlaylistsOwnerOnly": {
-    "description": "server.playlists.ownerOnly"
-  },
   "webValidationParentalTag": "Enter a tag.",
   "@webValidationParentalTag": {
     "description": "validation.parentalTag"
@@ -12040,18 +12020,6 @@
   "webValidationCollectionItems": "Pick at least one title.",
   "@webValidationCollectionItems": {
     "description": "validation.collectionItems"
-  },
-  "webValidationPlaylistName": "Give the playlist a name.",
-  "@webValidationPlaylistName": {
-    "description": "validation.playlistName"
-  },
-  "webValidationPlaylistItems": "Pick at least one item.",
-  "@webValidationPlaylistItems": {
-    "description": "validation.playlistItems"
-  },
-  "webValidationWatchlistScore": "Pick a rating from 1 to 10.",
-  "@webValidationWatchlistScore": {
-    "description": "validation.watchlistScore"
   },
   "webServerWebhooksNotFound": "Webhook target not found.",
   "@webServerWebhooksNotFound": {
@@ -12200,5 +12168,9 @@
   "webTitleUpcomingShowLess": "Show fewer",
   "@webTitleUpcomingShowLess": {
     "description": "title.upcoming.showLess"
+  },
+  "webValidationRatingCountry": "Use a two-letter country code like US or DE.",
+  "@webValidationRatingCountry": {
+    "description": "validation.ratingCountry"
   }
 }

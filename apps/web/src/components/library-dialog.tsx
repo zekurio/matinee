@@ -26,6 +26,7 @@ import {
 import { toast } from "@/kit/toast"
 import { createForm } from "@/lib/form"
 import { SubmitButton, TextField } from "@/lib/form-fields"
+import { formatRegion } from "@/lib/format"
 import { baseLanguage, languageName } from "@/lib/languages"
 import { client, errorMessage, orpc } from "@/lib/rpc"
 
@@ -43,6 +44,26 @@ import { RichSelectItem } from "./settings/select-item-content"
 
 type ProviderChoice = MetadataProviderId | "none"
 
+const DEFAULT_RATING_COUNTRY = "__default__"
+const RATING_COUNTRIES: readonly string[] = [
+  "DE",
+  "AT",
+  "CH",
+  "US",
+  "GB",
+  "CA",
+  "AU",
+  "FR",
+  "JP",
+  "ES",
+  "IT",
+  "NL",
+  "BR",
+  "PL",
+  "SE",
+  "KR",
+]
+
 type LibraryValues = {
   name: string
   kind: LibraryKind
@@ -51,6 +72,8 @@ type LibraryValues = {
   provider: ProviderChoice | null
   /** Null until the admin picks one; until then `startLanguage`'s. */
   language: string | null
+  /** Null means derive the rating country from `language`. */
+  ratingCountry: string | null
 }
 
 function initialValues(library: Library | undefined): LibraryValues {
@@ -60,6 +83,7 @@ function initialValues(library: Library | undefined): LibraryValues {
     paths: library ? [...library.paths] : [],
     provider: library ? (library.metadataProvider ?? "none") : null,
     language: library?.metadataLanguage ?? null,
+    ratingCountry: library?.ratingCountry ?? null,
   }
 }
 
@@ -137,7 +161,10 @@ function LibraryForm(props: { library?: Library; onDone: () => void }) {
       // The dialog closing and the library list (which shows the new scan) are
       // the confirmation.
       onSuccess: async () => {
-        await queryClient.invalidateQueries({ queryKey: orpc.libraries.key() })
+        await Promise.all([
+          queryClient.invalidateQueries({ queryKey: orpc.libraries.key() }),
+          queryClient.invalidateQueries({ queryKey: orpc.titles.key() }),
+        ])
         done()
       },
       onError: (error: Error) => toast.error(errorMessage(error)),
@@ -154,6 +181,7 @@ function LibraryForm(props: { library?: Library; onDone: () => void }) {
       paths: value.paths,
       metadataProvider: provider === "none" ? null : provider,
       metadataLanguage: value.language ?? startLanguage(choices()),
+      ratingCountry: value.ratingCountry,
     }
   }
 
@@ -201,6 +229,23 @@ function LibraryForm(props: { library?: Library; onDone: () => void }) {
       value: choice.code,
       label: languageName(choice.nameTag),
     }))
+  }
+  const ratingCountryValue = () =>
+    values().ratingCountry ?? DEFAULT_RATING_COUNTRY
+  const ratingCountryItems = () => {
+    const current = values().ratingCountry
+    const codes = new Set<string>(RATING_COUNTRIES)
+    if (current) codes.add(current)
+    return [
+      {
+        value: DEFAULT_RATING_COUNTRY,
+        label: tr("libraries.dialog.ratingCountryMatch"),
+      },
+      ...[...codes].map((code) => ({
+        value: code,
+        label: `${formatRegion(code)} (${code})`,
+      })),
+    ]
   }
   // Media usually sits beside the folders other libraries already use.
   const startFolder = () => {
@@ -343,6 +388,41 @@ function LibraryForm(props: { library?: Library; onDone: () => void }) {
                       translateKnown(providerInfo()?.description ?? "")}
                 </FieldDescription>
               </div>
+
+              <Show when={provider() !== "none"}>
+                <Field>
+                  <FieldLabel for="library-rating-country">
+                    {tr("libraries.dialog.ratingCountry")}
+                  </FieldLabel>
+                  <Select
+                    items={ratingCountryItems()}
+                    value={ratingCountryValue()}
+                    onValueChange={(next) => {
+                      if (!next) return
+                      form.set(
+                        "ratingCountry",
+                        next === DEFAULT_RATING_COUNTRY ? null : next,
+                      )
+                    }}
+                  >
+                    <SelectTrigger id="library-rating-country" class="w-full">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <For each={ratingCountryItems()}>
+                        {(item) => (
+                          <SelectItem value={item.value}>
+                            {item.label}
+                          </SelectItem>
+                        )}
+                      </For>
+                    </SelectContent>
+                  </Select>
+                  <FieldDescription>
+                    {tr("libraries.dialog.ratingCountryHint")}
+                  </FieldDescription>
+                </Field>
+              </Show>
             </FieldGroup>
           </FormColumn>
 

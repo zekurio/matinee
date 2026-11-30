@@ -12,6 +12,7 @@ import {
 } from "@matinee/contracts"
 import { cn } from "@matinee/ui/lib/utils"
 import {
+  keepPreviousData,
   partialMatchKey,
   type QueryClient,
   useMutation,
@@ -406,6 +407,7 @@ function SlotPanel(props: {
     enabled: canBrowseRemote(),
     staleTime: 5 * 60_000,
     retry: false,
+    placeholderData: keepPreviousData,
   }))
   const choices = () => (remote.isSuccess ? remote.data : [])
 

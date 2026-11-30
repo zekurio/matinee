@@ -440,3 +440,72 @@ test("parental enforcement filters by rating ceiling, unrated flags, and tags", 
     false,
   )
 })
+
+test("parental enforcement prefers exact policy country ratings and falls back across ladders", () => {
+  const de12 = resolveParental(
+    parental({
+      maxContentRating: { country: "DE", rating: "12" },
+      blockUnratedMovies: true,
+    }),
+  )
+  assert.ok(de12)
+
+  // Exact DE rating wins even when US disagrees (FSK 12 allowed despite US R).
+  assert.equal(
+    allowsTitleByParental(de12, {
+      kind: "movie",
+      contentRating: "R",
+      contentRatings: { US: "R", DE: "12" },
+      tags: [],
+    }),
+    true,
+  )
+  // Exact DE rating wins in the stricter direction too (FSK 16 blocked despite US PG).
+  assert.equal(
+    allowsTitleByParental(de12, {
+      kind: "movie",
+      contentRating: "PG",
+      contentRatings: { US: "PG", DE: "16" },
+      tags: [],
+    }),
+    false,
+  )
+  // Without a DE certification, cross-country tier fallback allows milder US PG (tier 10 <= 12)
+  // and blocks stricter US PG-13 (tier 14 > 12) and TV-MA (tier 17 > 12).
+  assert.equal(
+    allowsTitleByParental(de12, {
+      kind: "movie",
+      contentRating: "PG",
+      contentRatings: { US: "PG" },
+      tags: [],
+    }),
+    true,
+  )
+  assert.equal(
+    allowsTitleByParental(de12, {
+      kind: "movie",
+      contentRating: "PG-13",
+      contentRatings: { US: "PG-13" },
+      tags: [],
+    }),
+    false,
+  )
+  assert.equal(
+    allowsTitleByParental(de12, {
+      kind: "show",
+      contentRating: "TV-PG",
+      contentRatings: { US: "TV-PG" },
+      tags: [],
+    }),
+    true,
+  )
+  assert.equal(
+    allowsTitleByParental(de12, {
+      kind: "show",
+      contentRating: "TV-MA",
+      contentRatings: { US: "TV-MA" },
+      tags: [],
+    }),
+    false,
+  )
+})

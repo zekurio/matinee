@@ -11,6 +11,7 @@ import { errorMessage, orpc } from "@/lib/rpc"
 import { browserTimeZone, hasCustomRange, periodPhrase } from "@/lib/stats"
 
 import { WatchingNow } from "./now-playing"
+import { PlaybackActivity } from "./playback-activity"
 import {
   Clients,
   Methods,
@@ -160,25 +161,27 @@ export function PlaybackView(props: RangeProps) {
       onRange={props.onRange}
     >
       {(stats) => (
-        <StatsGrid>
-          <Methods methods={stats().methods} />
-          <Qualities qualities={stats().qualities} />
-          <Clients stats={stats()} />
-          <Show
-            when={
-              stats().transcoding.videoTranscodes > 0 ||
-              stats().transcoding.audioConversions > 0 ||
-              stats().transcoding.encodeSeconds > 0
-            }
-            fallback={
-              <p class="text-muted-foreground text-13px">
-                {tr("stats.server.nothingTranscoded")}
-              </p>
-            }
-          >
-            <TranscodingSections stats={stats()} />
-          </Show>
-        </StatsGrid>
+        <div class="flex flex-col gap-10">
+          <StatsGrid>
+            <Methods methods={stats().methods} />
+            <Qualities qualities={stats().qualities} />
+            <Clients stats={stats()} />
+            <Show
+              when={
+                stats().transcoding.videoTranscodes > 0 ||
+                stats().transcoding.audioConversions > 0 ||
+                stats().transcoding.encodeSeconds > 0
+              }
+            >
+              <TranscodingSections stats={stats()} />
+            </Show>
+          </StatsGrid>
+          <PlaybackActivity
+            range={props.range}
+            from={props.from}
+            to={props.to}
+          />
+        </div>
       )}
     </WithServerStats>
   )

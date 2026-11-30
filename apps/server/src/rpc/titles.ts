@@ -22,7 +22,6 @@ import {
   season,
   title,
   type TitleRow,
-  watchlistEntry,
 } from "@matinee/db"
 import { ORPCError } from "@orpc/server"
 import { and, asc, count, eq, inArray, sql } from "drizzle-orm"
@@ -64,6 +63,11 @@ import {
   resolveLocks,
   saveManualCredits,
 } from "../metadata/edit"
+import {
+  cleanContentRatings,
+  pickContentRating,
+  ratingCountryOf,
+} from "../metadata/ratings"
 import { refreshTitleNow, sourceFor, unmatchTitle } from "../metadata/refresh"
 import { loadMetadataSettings } from "../metadata/settings"
 import { youTubeUrl } from "../metadata/trailers"
@@ -187,7 +191,7 @@ export async function withEpisodeLocks(
  */
 async function toTitle(row: TitleRow, viewer: Viewer): Promise<Title> {
   const userId = viewer.id
-  const [rawSeasons, rawNext, credits, states, art, [watchlistRow], tracking] =
+  const [rawSeasons, rawNext, credits, states, art, tracking] =
     await Promise.all([
       row.kind === "show"
         ? seasonsByTitle([row.id], userId).then((by) => by.get(row.id) ?? [])
@@ -196,16 +200,6 @@ async function toTitle(row: TitleRow, viewer: Viewer): Promise<Title> {
       creditsOf(row),
       viewerStates([row.id], userId),
       placeholders(titleArtwork(row)),
-      db
-        .select()
-        .from(watchlistEntry)
-        .where(
-          and(
-            eq(watchlistEntry.userId, userId),
-            eq(watchlistEntry.titleId, row.id),
-          ),
-        )
-        .limit(1),
       hasTracked()
         ? loadRouting().then((routing) => {
             const ids: [string, string][] = Object.entries(
@@ -266,18 +260,11 @@ async function toTitle(row: TitleRow, viewer: Viewer): Promise<Title> {
     provider: row.provider,
     providerId: row.providerId,
     externalIds: row.externalIds,
+    contentRatings: row.contentRatings,
     lockedFields: row.lockedFields,
     refreshedAt: row.refreshedAt,
     studios: row.studios,
     tags: row.tags,
-    watchlist: watchlistRow
-      ? {
-          status: watchlistRow.status,
-          score: watchlistRow.score,
-          dismissedFromHomeAt: watchlistRow.dismissedFromHomeAt,
-          updatedAt: watchlistRow.updatedAt,
-        }
-      : null,
     credits,
     trailers: row.trailers.map((trailer) => ({
       url: youTubeUrl(trailer.key),
@@ -602,6 +589,23 @@ export const titles = {
       if (input.tags !== undefined) {
         set.tags = cleanTagList(input.tags)
         edited.push("tags")
+      }
+      if (input.contentRatings !== undefined) {
+        const cleaned = cleanContentRatings(input.contentRatings)
+        set.contentRatings = cleaned
+        edited.push("contentRating")
+        if (input.contentRating === undefined) {
+          // ACCESS: Read the library of the visible title checked by loadRow above.
+          const [lib] = await tx
+            .select({
+              metadataLanguage: library.metadataLanguage,
+              ratingCountry: library.ratingCountry,
+            })
+            .from(library)
+            .where(eq(library.id, current.libraryId))
+          const country = lib ? ratingCountryOf(lib) : "US"
+          set.contentRating = pickContentRating(cleaned, country)
+        }
       }
       if (input.contentRating !== undefined) {
         set.contentRating = cleanNullableText(input.contentRating) ?? null

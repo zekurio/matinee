@@ -615,7 +615,7 @@ function FileLinkForm(props: { item: MediaItem; onClose: () => void }) {
           </div>
         </div>
 
-        <DialogFooter class="shrink-0 flex-wrap items-center justify-between gap-2 border-t px-6 py-4">
+        <DialogFooter class="mx-0 mb-0 shrink-0 flex-wrap items-center justify-between gap-2 border-t px-6 py-4">
           <div>
             <Show when={canSplit()}>
               <Button

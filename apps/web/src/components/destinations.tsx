@@ -2,16 +2,7 @@ import type { Library } from "@matinee/contracts"
 import { cn } from "@matinee/ui/lib/utils"
 import { useQuery } from "@tanstack/solid-query"
 import { Link } from "@tanstack/solid-router"
-import {
-  Bookmark,
-  Compass,
-  Film,
-  House,
-  Layers,
-  LibraryBig,
-  ListVideo,
-  TvMinimal,
-} from "lucide"
+import { Compass, Film, House, Layers, LibraryBig, TvMinimal } from "lucide"
 import { omit, Show } from "solid-js"
 
 import { useDiscoverEnabled } from "@/components/discover/discover-data"
@@ -38,8 +29,6 @@ export type Destination = {
     | "/movies"
     | "/shows"
     | "/collections"
-    | "/playlists"
-    | "/watchlist"
     | "/discover"
     | "/stats"
   icon: IconNode
@@ -84,16 +73,6 @@ export function useDestinations(): () => Destination[] {
       to: "/collections" as const,
       icon: Layers,
       label: tr("shell.collections"),
-    },
-    {
-      to: "/playlists" as const,
-      icon: ListVideo,
-      label: tr("shell.playlists"),
-    },
-    {
-      to: "/watchlist" as const,
-      icon: Bookmark,
-      label: tr("shell.watchlist"),
     },
     ...(discover()
       ? [

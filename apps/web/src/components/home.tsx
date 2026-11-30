@@ -11,7 +11,6 @@ import { ChevronRight, CloudOff, FolderPlus, Popcorn, RefreshCw } from "lucide"
 import {
   createEffect,
   createMemo,
-  createSignal,
   Errored,
   For,
   Loading,
@@ -32,10 +31,9 @@ import {
 import { Icon } from "@/kit/icon"
 import { Skeleton } from "@/kit/skeleton"
 import { Spinner } from "@/kit/spinner"
-import { toast } from "@/kit/toast"
 import { enabledWhile, homeQueries, prefetchHome } from "@/lib/home-queries"
 import { can } from "@/lib/permissions"
-import { client, errorMessage, orpc } from "@/lib/rpc"
+import { errorMessage, orpc } from "@/lib/rpc"
 import { isPhone } from "@/lib/viewport"
 
 import { pageGutter } from "./app-shell"
@@ -123,7 +121,6 @@ const sectionGap = "gap-6 sm:gap-8"
  * they come near the window (see {@link createRailReveal}).
  */
 function HomeSections(props: { eager: boolean; showing: boolean }) {
-  const queryClient = useQueryClient()
   const enabled = enabledWhile(() => props.showing)
   const libraries = useQuery(() => ({
     ...orpc.libraries.list.queryOptions(),
@@ -132,58 +129,6 @@ function HomeSections(props: { eager: boolean; showing: boolean }) {
   const resume = useQuery(() => ({ ...homeQueries.resume(), enabled }))
   const nextUp = useQuery(() => ({ ...homeQueries.nextUp(), enabled }))
   const featured = useQuery(() => ({ ...homeQueries.featured(), enabled }))
-  const [dismissedIds, setDismissedIds] = createSignal<Set<string>>(new Set())
-
-  const dismissFromHome = (titleId: string, name: string) => {
-    setDismissedIds((prev) => new Set([...prev, titleId]))
-    void client.watchlist
-      .dismissFromHome({ titleId })
-      .then(() => {
-        void queryClient.invalidateQueries({ queryKey: orpc.home.key() })
-        toast.message(tr("title.home.hidden", { name }), {
-          action: {
-            label: tr("title.home.undoHide"),
-            onClick: () => {
-              setDismissedIds((prev) => {
-                const next = new Set(prev)
-                next.delete(titleId)
-                return next
-              })
-              void client.watchlist
-                .undismissFromHome({ titleId })
-                .then(() => {
-                  void queryClient.invalidateQueries({
-                    queryKey: orpc.home.key(),
-                  })
-                  toast.success(tr("title.home.restored", { name }))
-                })
-                .catch((cause: unknown) => toast.error(errorMessage(cause)))
-            },
-          },
-        })
-      })
-      .catch((cause: unknown) => {
-        setDismissedIds((prev) => {
-          const next = new Set(prev)
-          next.delete(titleId)
-          return next
-        })
-        toast.error(errorMessage(cause))
-      })
-  }
-
-  const visibleResume = createMemo(() => {
-    const hidden = dismissedIds()
-    return resume.data.filter(
-      (item) => !item.title || !hidden.has(item.title.id),
-    )
-  })
-  const visibleNextUp = createMemo(() => {
-    const hidden = dismissedIds()
-    return nextUp.data
-      .map((entry) => entry.item)
-      .filter((item) => !item.title || !hidden.has(item.title.id))
-  })
   // With no libraries and nothing else to show there's no page to draw, so
   // it says so once and offers a retry, as the Flutter app does.
   const failed = createMemo(
@@ -251,12 +196,11 @@ function HomeSections(props: { eager: boolean; showing: boolean }) {
                 />
               }
             >
-              <Show when={visibleResume().length > 0}>
+              <Show when={resume.data.length > 0}>
                 <EpisodeRail
                   reveal={reveal}
                   title={tr("browse.home.continueWatching")}
-                  items={visibleResume()}
-                  onHide={dismissFromHome}
+                  items={resume.data}
                 />
               </Show>
             </Loading>
@@ -268,12 +212,11 @@ function HomeSections(props: { eager: boolean; showing: boolean }) {
                 <EpisodeRailSkeleton title={tr("browse.home.nextUp")} />
               }
             >
-              <Show when={visibleNextUp().length > 0}>
+              <Show when={nextUp.data.length > 0}>
                 <EpisodeRail
                   reveal={reveal}
                   title={tr("browse.home.nextUp")}
-                  items={visibleNextUp()}
-                  onHide={dismissFromHome}
+                  items={nextUp.data.map((entry) => entry.item)}
                 />
               </Show>
             </Loading>
@@ -319,25 +262,16 @@ function EpisodeRail(props: {
   reveal: RailReveal
   title: string
   items: MediaItem[]
-  onHide?: (titleId: string, name: string) => void
 }) {
   const hold = holdRail(props.reveal, () => props.items)
   return (
     <Rail ref={hold.ref} title={props.title}>
       <For each={hold.cards(props.items)} keyed={(item) => item.id}>
-        {(item) => {
-          const hide = () => {
-            const title = item().title
-            const handler = props.onHide
-            if (!title || !handler) return undefined
-            return () => handler(title.id, title.name)
-          }
-          return (
-            <RailItem>
-              <EpisodeCard item={item()} hideFromHome={hide()} />
-            </RailItem>
-          )
-        }}
+        {(item) => (
+          <RailItem>
+            <EpisodeCard item={item()} />
+          </RailItem>
+        )}
       </For>
     </Rail>
   )

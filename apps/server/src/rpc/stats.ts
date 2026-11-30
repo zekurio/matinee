@@ -4,6 +4,7 @@ import { sql } from "drizzle-orm"
 import { db } from "../db"
 import { log } from "../log"
 import { follow } from "../realtime/follow"
+import { serverPlaybackActivity } from "../stats/history"
 import { leaderboard } from "../stats/leaderboard"
 import { libraryStats } from "../stats/library"
 import { sendStreamMessage, stopLiveStream } from "../stats/live"
@@ -18,6 +19,9 @@ const LIVE_REFRESH_MS = 15_000
 export const stats = {
   server: authed.stats.server.handler(({ context, input }) =>
     serverStats(input, context.user),
+  ),
+  activity: authed.stats.activity.handler(({ context, input }) =>
+    serverPlaybackActivity(input, context.user),
   ),
   userPlayback: authed.stats.userPlayback.handler(async ({ input }) => {
     const [row] = await db

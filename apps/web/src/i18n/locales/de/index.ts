@@ -27,7 +27,6 @@ import people from "./people"
 import playback from "./playback"
 import playbackRules from "./playbackRules"
 import player from "./player"
-import playlists from "./playlists"
 import profile from "./profile"
 import requests from "./requests"
 import search from "./search"
@@ -42,7 +41,6 @@ import trickplay from "./trickplay"
 import ui from "./ui"
 import users from "./users"
 import validation from "./validation"
-import watchlist from "./watchlist"
 import webhooks from "./webhooks"
 
 export default {
@@ -87,8 +85,6 @@ export default {
   ...party,
   ...network,
   ...collections,
-  ...playlists,
-  ...watchlist,
   ...webhooks,
   ...system,
 } satisfies Translation

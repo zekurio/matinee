@@ -100,6 +100,7 @@ export default {
   "stats.server.viewers": "Zuschauer",
   "stats.server.clients": "Browser und Apps",
   "stats.server.qualities": "Qualitätsstufen",
+  "stats.server.activity": "Wiedergabeaktivität",
 
   "stats.live.title": "Läuft gerade",
   "stats.live.streams": plural({

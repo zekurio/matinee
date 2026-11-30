@@ -74,6 +74,7 @@ import {
   type NfoEpisode,
   type NfoTitle,
 } from "./nfo"
+import { pickContentRating, ratingCountryOf } from "./ratings"
 import { loadMetadataSettings, onMetadataSettingsChange } from "./settings"
 import { sources } from "./sources"
 import type { Scores } from "./tmdb/details"
@@ -768,6 +769,7 @@ async function reset(
     genres: nfo?.genres ?? [],
     rating: nfo?.rating ?? null,
     contentRating: nfo?.contentRating ?? null,
+    contentRatings: {},
     releaseDate: nfo?.releaseDate ?? null,
     status: nfo?.status ?? null,
     runtimeMinutes: nfo?.runtimeMinutes ?? null,
@@ -958,6 +960,7 @@ async function save(
   provider: MetadataProviderId,
   details: TitleDetails,
   folderIds: ExternalIds,
+  ratingCountry: string,
   mode: RefreshMode = "unlocked",
   existingLocal?: { files: TitleFile[]; titleNfo: NfoTitle | null },
 ): Promise<boolean> {
@@ -1072,7 +1075,10 @@ async function save(
         tagline: details.tagline,
         genres: details.genres,
         rating: details.rating,
-        contentRating: details.contentRating,
+        contentRating:
+          pickContentRating(details.contentRatings, ratingCountry) ??
+          details.contentRating,
+        contentRatings: details.contentRatings,
         releaseDate: details.releaseDate,
         status: details.status,
         runtimeMinutes: details.runtimeMinutes,
@@ -1861,7 +1867,19 @@ async function refreshTitle(
     if (saved) libraryChanged(row.libraryId)
     return
   }
-  if (!(await save(row, source.id, filled, local.ids, mode, preloaded))) return
+  if (
+    !(await save(
+      row,
+      source.id,
+      filled,
+      local.ids,
+      ratingCountryOf(lib),
+      mode,
+      preloaded,
+    ))
+  ) {
+    return
+  }
   if (row.kind === "show") await remapShowAbsoluteItems(row)
   // Files that replaced others take back what users had on those.
   await reattachWatchState(eq(mediaItem.titleId, row.id))

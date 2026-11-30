@@ -12,7 +12,6 @@ import {
 
 import { createdAt } from "./columns"
 import { artworkRef, title } from "./library"
-import { mediaItem } from "./media"
 import { user } from "./users"
 
 /**
@@ -69,57 +68,5 @@ export const collectionItem = pgTable(
   ],
 )
 
-/**
- * A user-owned playlist of playable media files (movies and episodes),
- * optionally shared publicly with other accounts on the server.
- */
-export const playlist = pgTable(
-  "playlist",
-  {
-    id: uuid().primaryKey().defaultRandom(),
-    name: text().notNull(),
-    description: text(),
-    ownerId: uuid()
-      .notNull()
-      .references(() => user.id, { onDelete: "cascade" }),
-    isPublic: boolean().notNull().default(false),
-    createdAt: createdAt(),
-    updatedAt: createdAt(),
-  },
-  (t) => [
-    index("playlist_owner_idx").on(t.ownerId),
-    index("playlist_public_idx")
-      .on(t.isPublic)
-      .where(sql`${t.isPublic}`),
-  ],
-)
-
-/**
- * One entry in a playlist. Uses a surrogate UUID primary key so the same media
- * file can appear more than once in a playlist.
- */
-export const playlistItem = pgTable(
-  "playlist_item",
-  {
-    id: uuid().primaryKey().defaultRandom(),
-    playlistId: uuid()
-      .notNull()
-      .references(() => playlist.id, { onDelete: "cascade" }),
-    mediaItemId: uuid()
-      .notNull()
-      .references(() => mediaItem.id, { onDelete: "cascade" }),
-    position: integer().notNull().default(0),
-    addedBy: uuid().references(() => user.id, { onDelete: "set null" }),
-    addedAt: createdAt(),
-  },
-  (t) => [
-    index("playlist_item_position_idx").on(t.playlistId, t.position),
-    index("playlist_item_media_idx").on(t.mediaItemId),
-    check("playlist_item_position_check", sql`${t.position} >= 0`),
-  ],
-)
-
 export type CollectionRow = typeof collection.$inferSelect
 export type CollectionItemRow = typeof collectionItem.$inferSelect
-export type PlaylistRow = typeof playlist.$inferSelect
-export type PlaylistItemRow = typeof playlistItem.$inferSelect

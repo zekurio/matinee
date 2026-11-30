@@ -23,10 +23,8 @@ import {
 } from "./contract-watching"
 import { discoverContract } from "./discover"
 import { adminFulfilmentContract } from "./fulfilment"
-import { playlistsContract } from "./playlists"
 import { recommendationsContract } from "./recommendations"
 import { requestsContract, adminRequestsContract } from "./requests"
-import { watchlistContract } from "./watchlist"
 
 /**
  * The API between the server and every client. The server implements it
@@ -55,8 +53,6 @@ export const contract = {
   home: homeContract,
   favorites: favoritesContract,
   collections: collectionsContract,
-  playlists: playlistsContract,
-  watchlist: watchlistContract,
   profiles: profilesContract,
   stats: statsContract,
   admin: {

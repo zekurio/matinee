@@ -12,13 +12,6 @@ import { SettingWarning } from "./setting-controls"
 import { SettingNote, SettingsSubsection } from "./settings-panel"
 import { accelerationLabel } from "./transcoding-controls"
 
-const detectedAt = perLocale(
-  (locale) =>
-    new Intl.DateTimeFormat(locale, {
-      dateStyle: "medium",
-      timeStyle: "short",
-    }),
-)
 const lists = perLocale(
   (locale) => new Intl.ListFormat(locale, { type: "conjunction" }),
 )
@@ -56,14 +49,16 @@ export function FfmpegSection(props: {
         </Button>
       }
     >
-      <SettingNote>
-        {props.capabilities.error
-          ? tr("transcoding.ffmpeg.failed")
-          : tr("transcoding.ffmpeg.detected", {
-              path: props.capabilities.ffmpegPath,
-              date: detectedAt().format(props.capabilities.detectedAt),
-            })}
-      </SettingNote>
+      <Show
+        when={props.capabilities.error}
+        fallback={
+          <Show when={props.capabilities.ffmpegPath !== "ffmpeg"}>
+            <SettingNote>{props.capabilities.ffmpegPath}</SettingNote>
+          </Show>
+        }
+      >
+        <SettingNote>{tr("transcoding.ffmpeg.failed")}</SettingNote>
+      </Show>
       <div class="flex flex-wrap items-center gap-2 text-sm">
         <Badge variant={props.capabilities.jellyfin ? "default" : "secondary"}>
           {props.capabilities.jellyfin ? "jellyfin-ffmpeg" : "FFmpeg"}{" "}

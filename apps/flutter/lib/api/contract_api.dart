@@ -28,8 +28,6 @@ class ContractApi {
       home = HomeApi._(transport),
       favorites = FavoritesApi._(transport),
       collections = CollectionsApi._(transport),
-      playlists = PlaylistsApi._(transport),
-      watchlist = WatchlistApi._(transport),
       profiles = ProfilesApi._(transport),
       stats = StatsApi._(transport),
       admin = AdminApi._(transport);
@@ -53,8 +51,6 @@ class ContractApi {
   final HomeApi home;
   final FavoritesApi favorites;
   final CollectionsApi collections;
-  final PlaylistsApi playlists;
-  final WatchlistApi watchlist;
   final ProfilesApi profiles;
   final StatsApi stats;
   final AdminApi admin;
@@ -1100,6 +1096,7 @@ final class LibrariesApi {
     required List<String> paths,
     required String? metadataProvider,
     required String metadataLanguage,
+    Explicit<String>? ratingCountry,
   }) {
     final input = LibrariesUpdateInput(
       name: name,
@@ -1107,6 +1104,7 @@ final class LibrariesApi {
       paths: paths,
       metadataProvider: metadataProvider,
       metadataLanguage: metadataLanguage,
+      ratingCountry: ratingCountry,
     );
     final body = JsonBody(input.toJson());
     return _transport.call(
@@ -1320,6 +1318,7 @@ final class TitlesApi {
     List<String>? tags,
     Explicit<String>? contentRating,
     Explicit<double>? rating,
+    Map<String, String>? contentRatings,
     Explicit<String>? releaseDate,
     Explicit<String>? status,
     Explicit<String>? episodeOrder,
@@ -1343,6 +1342,7 @@ final class TitlesApi {
       tags: tags,
       contentRating: contentRating,
       rating: rating,
+      contentRatings: contentRatings,
       releaseDate: releaseDate,
       status: status,
       episodeOrder: episodeOrder,
@@ -2362,149 +2362,6 @@ final class CollectionsApi {
   }
 }
 
-final class PlaylistsApi {
-  PlaylistsApi._(this._transport);
-
-  final ApiTransport _transport;
-
-  /// The account needs the `title.read` permission, and so does an API token.
-  /// `GET /playlists`
-  Future<List<PlaylistSummary>> list() {
-    return _transport.call('GET', [
-      'playlists',
-    ], (value) => readList(value, PlaylistSummary.fromJson));
-  }
-
-  /// The account needs the `title.read` permission, and so does an API token.
-  /// `POST /playlists`
-  Future<Playlist> create(PlaylistInput playlistInput) {
-    final body = JsonBody(playlistInput.toJson());
-    return _transport.call(
-      'POST',
-      ['playlists'],
-      Playlist.fromJson,
-      body: body,
-    );
-  }
-
-  /// The account needs the `title.read` permission, and so does an API token.
-  /// `GET /playlists/{id}`
-  Future<Playlist> get(String id) {
-    return _transport.call('GET', ['playlists', id], Playlist.fromJson);
-  }
-
-  /// The account needs the `title.read` permission, and so does an API token.
-  /// `PATCH /playlists/{id}`
-  Future<Playlist> update(
-    String id, {
-    String? name,
-    Explicit<String>? description,
-    bool? isPublic,
-  }) {
-    final input = PlaylistsUpdateInput(
-      name: name,
-      description: description,
-      isPublic: isPublic,
-    );
-    final body = JsonBody(input.toJson());
-    return _transport.call(
-      'PATCH',
-      ['playlists', id],
-      Playlist.fromJson,
-      body: body,
-    );
-  }
-
-  /// The account needs the `title.read` permission, and so does an API token.
-  /// `DELETE /playlists/{id}`
-  Future<void> remove(String id) {
-    return _transport.send('DELETE', ['playlists', id]);
-  }
-
-  /// The account needs the `title.read` permission, and so does an API token.
-  /// `POST /playlists/{id}/items`
-  Future<Playlist> addItems(String id, {required List<String> mediaItemIds}) {
-    final input = PlaylistsAddItemsInput(mediaItemIds: mediaItemIds);
-    final body = JsonBody(input.toJson());
-    return _transport.call(
-      'POST',
-      ['playlists', id, 'items'],
-      Playlist.fromJson,
-      body: body,
-    );
-  }
-
-  /// The account needs the `title.read` permission, and so does an API token.
-  /// `DELETE /playlists/{id}/items/{entryId}`
-  Future<Playlist> removeItem(String id, String entryId) {
-    return _transport.call('DELETE', [
-      'playlists',
-      id,
-      'items',
-      entryId,
-    ], Playlist.fromJson);
-  }
-
-  /// The account needs the `title.read` permission, and so does an API token.
-  /// `PUT /playlists/{id}/order`
-  Future<Playlist> reorder(String id, {required List<String> entryIds}) {
-    final input = PlaylistsReorderInput(entryIds: entryIds);
-    final body = JsonBody(input.toJson());
-    return _transport.call(
-      'PUT',
-      ['playlists', id, 'order'],
-      Playlist.fromJson,
-      body: body,
-    );
-  }
-}
-
-final class WatchlistApi {
-  WatchlistApi._(this._transport);
-
-  final ApiTransport _transport;
-
-  /// The account needs the `title.read` permission, and so does an API token.
-  /// `GET /watchlist`
-  Future<List<WatchlistEntry>> list({String? status}) {
-    return _transport.call(
-      'GET',
-      ['watchlist'],
-      (value) => readList(value, WatchlistEntry.fromJson),
-      query: {'status': ?status},
-    );
-  }
-
-  /// The account needs the `watchState.update` permission, and so does an API token.
-  /// `PUT /watchlist/{titleId}`
-  Future<WatchlistState?> set(
-    String titleId, {
-    Explicit<String>? status,
-    Explicit<int>? score,
-  }) {
-    final input = WatchlistSetInput(status: status, score: score);
-    final body = JsonBody(input.toJson());
-    return _transport.call(
-      'PUT',
-      ['watchlist', titleId],
-      (value) => readNullable(value, WatchlistState.fromJson),
-      body: body,
-    );
-  }
-
-  /// The account needs the `watchState.update` permission, and so does an API token.
-  /// `POST /home/dismiss/{titleId}`
-  Future<void> dismissFromHome(String titleId) {
-    return _transport.send('POST', ['home', 'dismiss', titleId]);
-  }
-
-  /// The account needs the `watchState.update` permission, and so does an API token.
-  /// `DELETE /home/dismiss/{titleId}`
-  Future<void> undismissFromHome(String titleId) {
-    return _transport.send('DELETE', ['home', 'dismiss', titleId]);
-  }
-}
-
 final class ProfilesApi {
   ProfilesApi._(this._transport);
 
@@ -2655,6 +2512,31 @@ final class StatsApi {
       ['stats'],
       ServerStats.fromJson,
       query: {'range': ?range, 'timeZone': ?timeZone, 'from': ?from, 'to': ?to},
+    );
+  }
+
+  /// The account needs the `serverStats.read` permission, and so does an API token.
+  /// `GET /stats/activity`
+  Future<PlaybackActivityPage> activity({
+    String? range,
+    String? timeZone,
+    String? from,
+    String? to,
+    int? limit,
+    int? offset,
+  }) {
+    return _transport.call(
+      'GET',
+      ['stats', 'activity'],
+      PlaybackActivityPage.fromJson,
+      query: {
+        'range': ?range,
+        'timeZone': ?timeZone,
+        'from': ?from,
+        'to': ?to,
+        'limit': ?limit?.toString(),
+        'offset': ?offset?.toString(),
+      },
     );
   }
 

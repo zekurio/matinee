@@ -2,10 +2,15 @@ import type { QueryClient } from "@tanstack/solid-query"
 import { createRootRouteWithContext, Outlet } from "@tanstack/solid-router"
 
 import { useNewBuildNotice } from "@/components/new-build-notice"
+import { RouteError, RouteNotFound } from "@/components/route-error"
 import { Toaster } from "@/kit/toast"
 
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
-  { component: Root },
+  {
+    component: Root,
+    errorComponent: RouteError,
+    notFoundComponent: RouteNotFound,
+  },
 )
 
 function Root() {

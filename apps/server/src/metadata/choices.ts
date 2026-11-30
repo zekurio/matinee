@@ -192,10 +192,11 @@ export function mergeRow<
   return merged
 }
 
-/** The title's columns a lock can keep, with the locks. */
+/** The title's columns a lock can keep, with the locks and per-country ratings. */
 export type TitleValues = Pick<
   TitleRow,
   | (typeof TITLE_LOCK_COLUMNS)[Exclude<TitleLockableField, "credits">]
+  | "contentRatings"
   | "lockedFields"
 >
 
@@ -223,7 +224,22 @@ export function mergeTitle(options: {
   if (mode === "missing" && !current.lockedFields.includes("externalIds")) {
     merged.externalIds = { ...fresh.externalIds, ...current.externalIds }
   }
-  if (mode === "images") return merged
+  if (mode === "images") {
+    merged.contentRatings = current.contentRatings
+    return merged
+  }
+  if (mode === "all") {
+    merged.contentRatings = fresh.contentRatings
+  } else if (current.lockedFields.includes("contentRating")) {
+    merged.contentRatings = current.contentRatings
+  } else if (mode === "missing") {
+    merged.contentRatings = {
+      ...fresh.contentRatings,
+      ...current.contentRatings,
+    }
+  } else {
+    merged.contentRatings = fresh.contentRatings
+  }
   if (mode === "missing") {
     return merged.sortName
       ? merged

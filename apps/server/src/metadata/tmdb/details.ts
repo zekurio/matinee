@@ -2,6 +2,7 @@ import type { EpisodeOrder } from "@matinee/contracts"
 import type { ExternalIds } from "@matinee/db"
 
 import { languageTag } from "../../media/language"
+import { cleanContentRatings, pickContentRating } from "../ratings"
 import { showStatus } from "../status"
 import { isYouTubeId, rankTrailers } from "../trailers"
 import {
@@ -130,10 +131,12 @@ export async function movieDetails(id: string, language: string) {
     include_image_language: `${lang},en,null`,
     include_video_language: `${lang},en,null`,
   })
-  const releases =
-    movie.release_dates?.results.find((r) => r.iso_3166_1 === region) ??
-    movie.release_dates?.results.find((r) => r.iso_3166_1 === "US")
-  const certification = releases?.release_dates.find((r) => r.certification)
+  const rawRatings: Record<string, string> = {}
+  for (const entry of movie.release_dates?.results ?? []) {
+    const cert = entry.release_dates.find((r) => r.certification.trim())
+    if (cert?.certification) rawRatings[entry.iso_3166_1] = cert.certification
+  }
+  const contentRatings = cleanContentRatings(rawRatings)
   const externalIds: ExternalIds = { tmdb: String(movie.id) }
   if (movie.imdb_id) externalIds.imdb = movie.imdb_id
   return {
@@ -149,7 +152,8 @@ export async function movieDetails(id: string, language: string) {
     genreIds: ids(movie.genres),
     keywordIds: ids(movie.keywords?.keywords),
     rating: rating(movie.vote_average, movie.vote_count),
-    contentRating: text(certification?.certification),
+    contentRating: pickContentRating(contentRatings, region),
+    contentRatings,
     releaseDate: isoDate(movie.release_date),
     // Jellyfin keeps a status only for shows.
     status: null,
@@ -351,9 +355,11 @@ export async function showDetails(
     }
   }
 
-  const ageRating =
-    show.content_ratings?.results.find((r) => r.iso_3166_1 === region) ??
-    show.content_ratings?.results.find((r) => r.iso_3166_1 === "US")
+  const rawRatings: Record<string, string> = {}
+  for (const entry of show.content_ratings?.results ?? []) {
+    if (entry.rating.trim()) rawRatings[entry.iso_3166_1] = entry.rating
+  }
+  const contentRatings = cleanContentRatings(rawRatings)
   const externalIds: ExternalIds = { tmdb: String(show.id) }
   if (show.external_ids?.imdb_id) externalIds.imdb = show.external_ids.imdb_id
   if (show.external_ids?.tvdb_id) {
@@ -372,7 +378,8 @@ export async function showDetails(
     genreIds: ids(show.genres),
     keywordIds: ids(show.keywords?.results),
     rating: rating(show.vote_average, show.vote_count),
-    contentRating: text(ageRating?.rating),
+    contentRating: pickContentRating(contentRatings, region),
+    contentRatings,
     releaseDate: isoDate(show.first_air_date),
     status: showStatus(show.status),
     runtimeMinutes: show.episode_run_time?.[0] || null,

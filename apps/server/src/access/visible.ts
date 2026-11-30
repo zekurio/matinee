@@ -44,8 +44,11 @@ function parentalConditions(
   const parts: SQL[] = []
   const {
     policy,
+    ratingCountry,
     allowedMovieRatings,
     allowedShowRatings,
+    fallbackMovieRatings,
+    fallbackShowRatings,
     blockedTagsLower,
     allowedTagsLower,
   } = parental
@@ -62,27 +65,42 @@ function parentalConditions(
     )
   }
 
+  const countryVal = ratingCountry
+    ? sql`nullif(trim(${tbl.contentRatings} ->> ${ratingCountry}), '')`
+    : null
+  const hasCountryRating = countryVal
+    ? sql`(${countryVal} is not null and not (upper(${countryVal}) = any(${sql.param(UNRATED_LIST)}::text[])))`
+    : sql`false`
   const isUnrated = sql`(${tbl.contentRating} is null or trim(${tbl.contentRating}) = '' or upper(trim(${tbl.contentRating})) = any(${sql.param(UNRATED_LIST)}::text[]))`
 
   const ratingClause = (
     kind: "movie" | "show",
     blockUnrated: boolean,
-    allowed: readonly string[] | null,
+    allowedExact: readonly string[] | null,
+    allowedFallback: readonly string[] | null,
   ) => {
-    if (!blockUnrated && allowed === null) return
-    if (allowed !== null) {
-      const normalized = allowed.map((rating) => rating.trim().toUpperCase())
-      const matches =
-        normalized.length > 0
-          ? sql`upper(trim(${tbl.contentRating})) = any(${sql.param(normalized)}::text[])`
+    if (!blockUnrated && allowedExact === null) return
+    if (allowedExact !== null) {
+      const exactNorm = allowedExact.map((rating) =>
+        rating.trim().toUpperCase(),
+      )
+      const fallbackNorm = (allowedFallback ?? allowedExact).map((rating) =>
+        rating.trim().toUpperCase(),
+      )
+      const matchesCountry =
+        countryVal && exactNorm.length > 0
+          ? sql`upper(${countryVal}) = any(${sql.param(exactNorm)}::text[])`
           : sql`false`
-      if (blockUnrated) {
-        parts.push(
-          sql`(${tbl.kind} <> ${kind} or (not ${isUnrated} and ${matches}))`,
-        )
-      } else {
-        parts.push(sql`(${tbl.kind} <> ${kind} or ${isUnrated} or ${matches})`)
-      }
+      const matchesFallback =
+        fallbackNorm.length > 0
+          ? sql`upper(trim(${tbl.contentRating})) = any(${sql.param(fallbackNorm)}::text[])`
+          : sql`false`
+      const fallbackBranch = blockUnrated
+        ? sql`(not ${isUnrated} and ${matchesFallback})`
+        : sql`(${isUnrated} or ${matchesFallback})`
+      parts.push(
+        sql`(${tbl.kind} <> ${kind} or (${hasCountryRating} and ${matchesCountry}) or (not ${hasCountryRating} and ${fallbackBranch}))`,
+      )
       return
     }
     if (blockUnrated) {
@@ -90,8 +108,18 @@ function parentalConditions(
     }
   }
 
-  ratingClause("movie", policy.blockUnratedMovies, allowedMovieRatings)
-  ratingClause("show", policy.blockUnratedShows, allowedShowRatings)
+  ratingClause(
+    "movie",
+    policy.blockUnratedMovies,
+    allowedMovieRatings,
+    fallbackMovieRatings,
+  )
+  ratingClause(
+    "show",
+    policy.blockUnratedShows,
+    allowedShowRatings,
+    fallbackShowRatings,
+  )
 
   return parts.length > 0 ? and(...parts) : undefined
 }

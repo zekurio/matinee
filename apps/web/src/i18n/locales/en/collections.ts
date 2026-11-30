@@ -15,6 +15,8 @@ export default defineMessages("collections", {
   "collections.notFound": "Collection not found.",
   "collections.back": "All collections",
   "collections.edit": "Edit",
+  "collections.editDetails": "Edit details",
+  "collections.done": "Done",
   "collections.delete": "Delete collection",
   "collections.deleteTitle": "Delete {name}?",
   "collections.deleteDescription":
@@ -40,8 +42,8 @@ export default defineMessages("collections", {
   "collections.added": "Added to {name}",
   "collections.removed": "Removed from {name}",
   "collections.emptyItems": "This collection has no titles yet.",
-  "collections.moveUp": "Move up",
-  "collections.moveDown": "Move down",
+  "collections.moveLeft": "Move left",
+  "collections.moveRight": "Move right",
   "collections.removeItem": "Remove from collection",
   "collections.addToTitle": "Add to collection",
   "collections.addToDescription":

@@ -4,7 +4,6 @@ import {
   playbackSession,
   title,
   type TitleRow,
-  watchlistEntry,
   watchProgress,
 } from "@matinee/db"
 import { ORPCError } from "@orpc/server"
@@ -83,7 +82,6 @@ import {
   UNNUMBERED_POSITION,
 } from "./next-up"
 import { seekPlayback, startPlayback } from "./playback-start"
-import { isDismissedFromHome } from "./watchlist"
 
 // Titles rated at least this, out of 10, can be featured on Home.
 const FEATURED_MIN_RATING = 7.5
@@ -101,7 +99,6 @@ const OFFLINE_MAX_AGE_MS = 365 * 24 * 3_600_000
 async function saveProgress(
   userId: string,
   mediaItemId: string,
-  titleId: string | null,
   positionSeconds: number,
   completed: boolean,
 ): Promise<void> {
@@ -118,19 +115,6 @@ async function saveProgress(
         updatedAt: new Date(),
       },
     })
-  // Playing an episode or movie again automatically clears any Home dismissal.
-  if (titleId) {
-    await db
-      .update(watchlistEntry)
-      .set({ dismissedFromHomeAt: null })
-      .where(
-        and(
-          eq(watchlistEntry.userId, userId),
-          eq(watchlistEntry.titleId, titleId),
-          isNotNull(watchlistEntry.dismissedFromHomeAt),
-        ),
-      )
-  }
 }
 
 function resumeThresholdSql(resumeMinSeconds: number): SQL {
@@ -190,7 +174,6 @@ export const playback = {
           await saveProgress(
             context.user.id,
             item.id,
-            item.titleId,
             input.positionSeconds,
             completed,
           )
@@ -228,7 +211,6 @@ export const playback = {
       await saveProgress(
         context.user.id,
         item.id,
-        item.titleId,
         input.positionSeconds,
         completed,
       )
@@ -437,13 +419,6 @@ export const home = {
         .select({ item: mediaItem })
         .from(watchProgress)
         .innerJoin(mediaItem, eq(mediaItem.id, watchProgress.mediaItemId))
-        .leftJoin(
-          watchlistEntry,
-          and(
-            eq(watchlistEntry.userId, context.user.id),
-            eq(watchlistEntry.titleId, mediaItem.titleId),
-          ),
-        )
         .where(
           and(
             visibleItems(context.user),
@@ -452,10 +427,6 @@ export const home = {
             cutoff ? gte(watchProgress.updatedAt, cutoff) : undefined,
             sql`${watchProgress.positionSeconds} >= ${threshold}`,
             or(eq(watchProgress.completed, false), midRewatchSql(rules)),
-            or(
-              isNull(watchlistEntry.dismissedFromHomeAt),
-              gt(watchProgress.updatedAt, watchlistEntry.dismissedFromHomeAt),
-            ),
           ),
         )
         .orderBy(desc(watchProgress.updatedAt))
@@ -595,7 +566,7 @@ async function* watchedShows(viewer: Viewer): AsyncGenerator<{
 
   // Exclude files actively mid-rewatch so pausing S01E02 mid-rewatch doesn't
   // treat S01E02 as newly finished and jump Next Up ahead to S01E03.
-  const finishedRaw = await db
+  const finished = await db
     .selectDistinctOn([mediaItem.titleId], {
       id: mediaItem.id,
       titleId: mediaItem.titleId,
@@ -603,18 +574,10 @@ async function* watchedShows(viewer: Viewer): AsyncGenerator<{
       episodeNumber: mediaItem.episodeNumber,
       relativePath: mediaItem.relativePath,
       updatedAt: watchProgress.updatedAt,
-      dismissedFromHomeAt: watchlistEntry.dismissedFromHomeAt,
     })
     .from(watchProgress)
     .innerJoin(mediaItem, eq(mediaItem.id, watchProgress.mediaItemId))
     .innerJoin(title, eq(title.id, mediaItem.titleId))
-    .leftJoin(
-      watchlistEntry,
-      and(
-        eq(watchlistEntry.userId, viewer.id),
-        eq(watchlistEntry.titleId, title.id),
-      ),
-    )
     .where(
       and(
         visibleItems(viewer),
@@ -635,9 +598,6 @@ async function* watchedShows(viewer: Viewer): AsyncGenerator<{
       desc(mediaItem.id),
     )
 
-  const finished = finishedRaw.filter(
-    (row) => !isDismissedFromHome(row.dismissedFromHomeAt, row.updatedAt),
-  )
   finished.sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime())
   const titleIds = finished.flatMap((row) => (row.titleId ? [row.titleId] : []))
 

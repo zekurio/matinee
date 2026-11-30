@@ -232,7 +232,7 @@ function MergeVersionsForm(props: { title: Title; onClose: () => void }) {
         </div>
       </div>
 
-      <DialogFooter class="shrink-0 border-t px-6 py-4">
+      <DialogFooter class="mx-0 mb-0 shrink-0 border-t px-6 py-4">
         <Button
           type="button"
           variant="ghost"

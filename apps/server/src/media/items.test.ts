@@ -162,6 +162,7 @@ function titleRow(
     genres: [],
     rating: null,
     contentRating: null,
+    contentRatings: {},
     releaseDate: null,
     status: null,
     episodeOrder: null,

@@ -15,6 +15,12 @@ export const MetadataLanguage = t
   .trim()
   .regex(/^[a-z]{2}(-[A-Z]{2})?$/, "Use a language code like en or de-DE.")
 
+/** An ISO 3166-1 alpha-2 country code for age ratings, like `DE` or `US`. */
+export const RatingCountry = t
+  .string()
+  .trim()
+  .regex(/^[A-Z]{2}$/, "Use a two-letter country code like US or DE.")
+
 /**
  * A language a library's form offers for its metadata. The server picks
  * the ones every provider has a fair amount of data in.
@@ -114,6 +120,8 @@ export const Library = t.object({
   unmatchedCount: t.number().int(),
   metadataProvider: MetadataProviderId.nullable(),
   metadataLanguage: t.string(),
+  /** Country used for displayed content ratings, or null to derive from `metadataLanguage`. */
+  ratingCountry: RatingCountry.nullable(),
   lastScannedAt: t.date().nullable(),
   scanning: t.boolean(),
   /** Metadata is being fetched for new or changed titles. */
@@ -150,6 +158,8 @@ export const LibraryInput = t.object({
   /** Where titles get names, art, and descriptions. */
   metadataProvider: MetadataProviderId.nullable(),
   metadataLanguage: MetadataLanguage,
+  /** Optional ISO 3166-1 alpha-2 country for age ratings. Null/omitted derives from `metadataLanguage`. */
+  ratingCountry: RatingCountry.nullable().optional(),
 })
 export type LibraryInput = t.infer<typeof LibraryInput>
 

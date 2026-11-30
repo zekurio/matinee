@@ -64,13 +64,11 @@ const webOnlyAreas = new Set([
   "playback",
   "playbackRules",
   "player",
-  "playlists",
   "profile",
   "search",
   "shell",
   "system",
   "ui",
-  "watchlist",
   "webhooks",
 ])
 

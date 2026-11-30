@@ -28,6 +28,7 @@ import { visibleTitles } from "../access/visible"
 import { certificationProvider } from "../catalog/cache"
 import { db } from "../db"
 import { log } from "../log"
+import { ratingCountryOf } from "../metadata/ratings"
 import { hasTmdbApiKey } from "../metadata/settings"
 import { badRequest } from "./base"
 import {
@@ -73,15 +74,6 @@ async function systems(
     )
   } catch (cause) {
     log.warn("Couldn't load the age rating lists", cause)
-    return null
-  }
-}
-
-/** The country a metadata language's ratings come from: en-US is the US, de is Germany. */
-function countryOf(language: string): string | null {
-  try {
-    return new Intl.Locale(language).maximize().region ?? null
-  } catch {
     return null
   }
 }
@@ -146,6 +138,7 @@ type RatedRow = {
   kind: TitleKind
   rating: string
   language: string
+  ratingCountry: string | null
   titleCount: number
 }
 
@@ -163,12 +156,14 @@ async function ratingOptions(
     if (rated.length === 0) continue
     const all = await systems(kind)
     if (!all) continue
-    // The libraries' countries, the most titles' first, then the US.
+    // The libraries' rating countries, the most titles' first, then the US.
     const weight = new Map<string, number>()
     for (const row of rated) {
-      const country = countryOf(row.language)
-      if (country)
-        weight.set(country, (weight.get(country) ?? 0) + row.titleCount)
+      const country = ratingCountryOf({
+        ratingCountry: row.ratingCountry,
+        metadataLanguage: row.language,
+      })
+      weight.set(country, (weight.get(country) ?? 0) + row.titleCount)
     }
     const candidates = [
       ...[...weight]
@@ -230,12 +225,18 @@ export async function filterOptions(
           kind: title.kind,
           rating: sql<string>`${title.contentRating}`,
           language: library.metadataLanguage,
+          ratingCountry: library.ratingCountry,
           titleCount,
         })
         .from(title)
         .innerJoin(library, eq(library.id, title.libraryId))
         .where(and(where, isNotNull(title.contentRating)))
-        .groupBy(title.kind, title.contentRating, library.metadataLanguage),
+        .groupBy(
+          title.kind,
+          title.contentRating,
+          library.metadataLanguage,
+          library.ratingCountry,
+        ),
       db
         .select({
           language: sql<string>`${title.originalLanguage}`,

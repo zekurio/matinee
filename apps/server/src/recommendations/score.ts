@@ -24,10 +24,6 @@ export const WEIGHTS = {
   language: 0.5,
   decade: 0.3,
   negative: 0.5,
-  /** Per-point boost above 7 for explicit 8-10 user ratings. */
-  explicitBoost: 0.4,
-  /** Per-point penalty below 5 for explicit 1-4 user ratings. */
-  explicitPenalty: 0.4,
   seed: 0.08,
   quality: 0.08,
   popularity: 0.01,
@@ -65,33 +61,11 @@ const SHOW_GENRES = new Map<number, number[]>([
   [10768, [10752]],
 ])
 
-/** A title the viewer played or rated, and how much they liked it. */
+/** A title the viewer played, and how much they liked it. */
 export type Signal = {
   kind: TitleFeaturesRow["kind"]
   tmdbId: string
   score: number
-  /** Optional explicit user rating on a 1..10 scale from the watchlist. */
-  userRating?: number | null
-}
-
-/**
- * Combine a signal's implicit watch/favorite score with an explicit 1..10 user
- * rating: high scores (8..10) boost matching features, low scores (1..4)
- * penalize them (overriding positive watch time), and neutral scores (5..7)
- * leave the signal unchanged.
- */
-export function effectiveSignalScore(
-  signal: Pick<Signal, "score" | "userRating">,
-): number {
-  const rating = signal.userRating
-  if (rating === undefined || rating === null) return signal.score
-  if (rating >= 8) {
-    return Math.max(signal.score, 0) + (rating - 7) * WEIGHTS.explicitBoost
-  }
-  if (rating <= 4) {
-    return Math.min(signal.score, 0) - (5 - rating) * WEIGHTS.explicitPenalty
-  }
-  return signal.score
 }
 /** A liked title that leads to others, named for "Because you watched". */
 export type Seed = Signal & { name: string }
@@ -191,12 +165,11 @@ export function rankCandidates(
   for (const signal of signals) {
     const f = features.get(keyOf(signal))
     if (!f) continue
-    const effective = effectiveSignalScore(signal)
     for (const [token, value] of vector(f))
       profile.set(
         token,
         (profile.get(token) ?? 0) +
-          value * effective * (effective < 0 ? WEIGHTS.negative : 1),
+          value * signal.score * (signal.score < 0 ? WEIGHTS.negative : 1),
       )
   }
   const norm = normalise(profile)

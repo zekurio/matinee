@@ -44,6 +44,7 @@ import { keyframesNear, listAudio } from "../media/playback"
 import { shelf } from "../media/shelf"
 import { listSubtitles } from "../media/subtitles"
 import { trickplayStatus } from "../media/trickplay"
+import { ratingCountryOf } from "../metadata/ratings"
 import { isRefreshing, queueRefresh } from "../metadata/refresh"
 import { loadMetadataSettings } from "../metadata/settings"
 import { sources } from "../metadata/sources"
@@ -129,6 +130,7 @@ async function toLibraries(
     unmatchedCount: titles.find((c) => c.libraryId === row.id)?.unmatched ?? 0,
     metadataProvider: row.metadataProvider,
     metadataLanguage: row.metadataLanguage,
+    ratingCountry: row.ratingCountry,
     lastScannedAt: row.lastScannedAt,
     scanning: isScanning(row.id),
     refreshing: isRefreshing(row.id),
@@ -232,6 +234,7 @@ export const libraries = {
         kind: input.kind,
         metadataProvider: checkProvider(input),
         metadataLanguage: input.metadataLanguage,
+        ratingCountry: input.ratingCountry ?? null,
       })
       .returning()
     if (!row) throw new Error("Could not create the library.")
@@ -249,6 +252,10 @@ export const libraries = {
     const metadataProvider = checkProvider(input)
     const before = await libraryFor(context.user, input.id)
     if (!before) throw notFound("Library not found.")
+    const ratingCountry =
+      input.ratingCountry === undefined
+        ? before.ratingCountry
+        : input.ratingCountry
     await db
       .update(library)
       .set({
@@ -256,12 +263,17 @@ export const libraries = {
         kind: input.kind,
         metadataProvider,
         metadataLanguage: input.metadataLanguage,
+        ratingCountry,
         updatedAt: new Date(),
       })
       .where(eq(library.id, input.id))
     // A new language or provider needs everything fetched again. A new kind
     // regroups files, so old matches (a show's, for what is now a movie)
     // don't carry over.
+    const nextCountry = ratingCountryOf({
+      ratingCountry,
+      metadataLanguage: input.metadataLanguage,
+    })
     if (before.kind !== input.kind) {
       await db
         .update(title)
@@ -275,6 +287,31 @@ export const libraries = {
         .update(title)
         .set({ refreshedAt: null })
         .where(eq(title.libraryId, input.id))
+    } else if (ratingCountryOf(before) !== nextCountry) {
+      // Recompute displayed ratings immediately from stored per-country maps;
+      // queue a refresh only for titles that haven't cached them yet.
+      await db
+        .update(title)
+        .set({
+          contentRating: sql`coalesce(nullif(trim(${title.contentRatings} ->> ${nextCountry}), ''), nullif(trim(${title.contentRatings} ->> 'US'), ''))`,
+        })
+        .where(
+          and(
+            eq(title.libraryId, input.id),
+            sql`not ('contentRating' = any(${title.lockedFields}))`,
+            sql`${title.contentRatings} <> '{}'::jsonb`,
+          ),
+        )
+      await db
+        .update(title)
+        .set({ refreshedAt: null })
+        .where(
+          and(
+            eq(title.libraryId, input.id),
+            sql`not ('contentRating' = any(${title.lockedFields}))`,
+            sql`${title.contentRatings} = '{}'::jsonb`,
+          ),
+        )
     }
     await writeFolders(input.id, input)
     // The kind or the folders may have changed, so regroup every title.

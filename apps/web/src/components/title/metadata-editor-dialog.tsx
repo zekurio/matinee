@@ -72,6 +72,7 @@ export type MetadataOwner =
 type TitleTab = "general" | "tags" | "credits"
 
 type ExternalIdEntry = { id: number; key: string; value: string }
+type ContentRatingEntry = { id: number; country: string; rating: string }
 type TrailerEntry = { id: number; url: string; name: string; language: string }
 type CreditEntry = {
   id: number
@@ -285,47 +286,49 @@ function TagChipsEditor(props: {
   )
 }
 
-/** Header bar with the "Lock all" switch and lock counter. */
-function LockAllHeader(props: {
-  title: string
-  description: string
+/** Title header for the metadata editor dialog. */
+function EditorHeader(props: { title: string; description: string }) {
+  return (
+    <DialogHeader class="shrink-0 border-b px-6 py-4">
+      <div class="min-w-0">
+        <DialogTitle class="text-lg leading-7 font-semibold">
+          {props.title}
+        </DialogTitle>
+        <DialogDescription class="mt-0.5 truncate">
+          {props.description}
+        </DialogDescription>
+      </div>
+    </DialogHeader>
+  )
+}
+
+/** "Lock all" switch and lock count badge, kept clear of the close button. */
+function LockAllControl(props: {
   allLocked: boolean
   lockedCount: number
   onToggleAll: (locked: boolean) => void
 }) {
   const switchId = createUniqueId()
   return (
-    <DialogHeader class="shrink-0 border-b px-6 py-4 pr-12">
-      <div class="flex flex-wrap items-start justify-between gap-3">
-        <div class="min-w-0">
-          <DialogTitle class="text-lg leading-7 font-semibold">
-            {props.title}
-          </DialogTitle>
-          <DialogDescription class="mt-0.5 truncate">
-            {props.description}
-          </DialogDescription>
-        </div>
-        <div class="flex shrink-0 items-center gap-2.5 pt-0.5">
-          <Show when={props.lockedCount > 0}>
-            <Badge variant="secondary">
-              {tr("title.editor.lockedCount", { count: props.lockedCount })}
-            </Badge>
-          </Show>
-          <label
-            for={switchId}
-            class="text-muted-foreground text-13px cursor-pointer whitespace-nowrap"
-          >
-            {tr("title.editor.lockAll")}
-          </label>
-          <Toggle
-            id={switchId}
-            size="sm"
-            checked={props.allLocked}
-            onCheckedChange={(checked) => props.onToggleAll(checked)}
-          />
-        </div>
-      </div>
-    </DialogHeader>
+    <div class="flex shrink-0 items-center gap-2.5">
+      <Show when={props.lockedCount > 0}>
+        <Badge variant="secondary">
+          {tr("title.editor.lockedCount", { count: props.lockedCount })}
+        </Badge>
+      </Show>
+      <label
+        for={switchId}
+        class="text-muted-foreground text-13px cursor-pointer whitespace-nowrap"
+      >
+        {tr("title.editor.lockAll")}
+      </label>
+      <Toggle
+        id={switchId}
+        size="sm"
+        checked={props.allLocked}
+        onCheckedChange={(checked) => props.onToggleAll(checked)}
+      />
+    </div>
   )
 }
 
@@ -352,7 +355,10 @@ export function MetadataEditorDialog(props: {
 
   return (
     <Dialog open={props.open} onOpenChange={props.onOpenChange}>
-      <DialogContent class="flex h-[min(46rem,calc(100dvh-2rem))] flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl [&_[data-slot=dialog-close]]:top-4 [&_[data-slot=dialog-close]]:right-4">
+      <DialogContent
+        showCloseButton={false}
+        class="flex h-[min(56rem,calc(100dvh-2rem))] flex-col gap-0 overflow-hidden p-0 sm:max-w-4xl"
+      >
         <Show when={editorKey()} keyed>
           {(_key) => (
             <Switch>
@@ -446,6 +452,17 @@ function TitleMetadataForm(props: {
       key,
       value,
     })),
+  )
+  const [contentRatings, setContentRatings] = createSignal<
+    ContentRatingEntry[]
+  >(
+    Object.entries(seed.contentRatings)
+      .toSorted(([a], [b]) => a.localeCompare(b))
+      .map(([country, ratingValue]) => ({
+        id: rowId(),
+        country,
+        rating: ratingValue,
+      })),
   )
   const [trailers, setTrailers] = createSignal<TrailerEntry[]>(
     seed.trailers.map((entry) => ({
@@ -549,6 +566,13 @@ function TitleMetadataForm(props: {
       if (k && v) externalMap[k] = v
     }
 
+    const ratingsMap: Record<string, string> = {}
+    for (const entry of contentRatings()) {
+      const code = entry.country.trim().toUpperCase()
+      const val = entry.rating.trim()
+      if (code && val) ratingsMap[code] = val
+    }
+
     const trailerInputs: TitleTrailerInput[] = trailers()
       .filter((entry) => entry.url.trim().length > 0)
       .map((entry) => ({
@@ -580,6 +604,7 @@ function TitleMetadataForm(props: {
       studios: studios(),
       tags: tags(),
       contentRating: contentRating().trim() || null,
+      contentRatings: ratingsMap,
       rating: parsedRating,
       releaseDate: releaseDate().trim() || null,
       status:
@@ -642,483 +667,721 @@ function TitleMetadataForm(props: {
 
   return (
     <form class="flex min-h-0 flex-1 flex-col" onSubmit={submit}>
-      <LockAllHeader
-        title={tr("title.editor.title")}
-        description={props.name}
-        allLocked={allLocked()}
-        lockedCount={lockedFields().length}
-        onToggleAll={toggleAll}
-      />
+      <EditorHeader title={tr("title.editor.title")} description={props.name} />
 
-      <div
-        role="tablist"
-        aria-label={tr("title.editor.tabs")}
-        class="flex shrink-0 gap-1 border-b px-6 py-2"
-      >
-        <For each={tabs}>
-          {(item) => (
-            <button
-              type="button"
-              role="tab"
-              aria-selected={tab() === item.id ? "true" : "false"}
-              onClick={() => setTab(item.id)}
-              class={cn(
-                "focus-visible:ring-ring rounded-md px-3 py-1.5 text-sm font-medium transition-colors outline-none focus-visible:ring-2",
-                tab() === item.id
-                  ? "bg-foreground/10 text-foreground"
-                  : "text-muted-foreground hover:bg-foreground/[0.05] hover:text-foreground",
-              )}
-            >
-              {item.label}
-            </button>
-          )}
-        </For>
+      <div class="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b px-6 py-2">
+        <div
+          role="tablist"
+          aria-label={tr("title.editor.tabs")}
+          class="flex gap-1"
+        >
+          <For each={tabs}>
+            {(item) => (
+              <button
+                type="button"
+                role="tab"
+                aria-selected={tab() === item.id ? "true" : "false"}
+                onClick={() => setTab(item.id)}
+                class={cn(
+                  "focus-visible:ring-ring rounded-md px-3 py-1.5 text-sm font-medium transition-colors outline-none focus-visible:ring-2",
+                  tab() === item.id
+                    ? "bg-foreground/10 text-foreground"
+                    : "text-muted-foreground hover:bg-foreground/[0.05] hover:text-foreground",
+                )}
+              >
+                {item.label}
+              </button>
+            )}
+          </For>
+        </div>
+        <LockAllControl
+          allLocked={allLocked()}
+          lockedCount={lockedFields().length}
+          onToggleAll={toggleAll}
+        />
       </div>
 
-      <div class="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-6 py-5">
-        <Show when={error()}>
-          {(message) => <FormAlert message={message()} />}
-        </Show>
+      <div class="min-h-0 flex-1 overflow-y-auto px-6 py-5">
+        <div class="flex flex-col gap-4">
+          <Show when={error()}>
+            {(message) => <FormAlert message={message()} />}
+          </Show>
 
-        <Show when={tab() === "general"}>
-          <div class="grid gap-4 sm:grid-cols-2">
-            <LockedField
-              id="meta-name"
-              label={tr("title.editor.name")}
-              locked={isLocked("name")}
-              onToggleLock={() => toggleLock("name")}
-            >
-              <Input
-                id="meta-name"
-                value={name()}
-                onValueChange={(value) => {
-                  setName(value)
-                  autoLock("name")
-                }}
-              />
-            </LockedField>
-            <LockedField
-              id="meta-sort-name"
-              label={tr("title.editor.sortName")}
-              locked={isLocked("sortName")}
-              onToggleLock={() => toggleLock("sortName")}
-            >
-              <Input
-                id="meta-sort-name"
-                value={sortNameValue()}
-                placeholder={tr("title.editor.sortNamePlaceholder")}
-                onValueChange={(value) => {
-                  setSortNameValue(value)
-                  if (value.trim()) autoLock("sortName")
-                }}
-              />
-            </LockedField>
-            <LockedField
-              id="meta-original-name"
-              label={tr("title.editor.originalName")}
-              locked={isLocked("originalName")}
-              onToggleLock={() => toggleLock("originalName")}
-            >
-              <Input
-                id="meta-original-name"
-                value={originalName()}
-                onValueChange={(value) => {
-                  setOriginalName(value)
-                  autoLock("originalName")
-                }}
-              />
-            </LockedField>
-            <LockedField
-              id="meta-tagline"
-              label={tr("title.editor.tagline")}
-              locked={isLocked("tagline")}
-              onToggleLock={() => toggleLock("tagline")}
-            >
-              <Input
-                id="meta-tagline"
-                value={tagline()}
-                onValueChange={(value) => {
-                  setTagline(value)
-                  autoLock("tagline")
-                }}
-              />
-            </LockedField>
-          </div>
-
-          <LockedField
-            id="meta-overview"
-            label={tr("title.editor.overview")}
-            locked={isLocked("overview")}
-            onToggleLock={() => toggleLock("overview")}
-          >
-            <Textarea
-              id="meta-overview"
-              rows={4}
-              value={overview()}
-              onValueChange={(value) => {
-                setOverview(value)
-                autoLock("overview")
-              }}
-            />
-          </LockedField>
-
-          <div class="grid gap-4 sm:grid-cols-3">
-            <LockedField
-              id="meta-year"
-              label={tr("title.editor.year")}
-              locked={isLocked("year")}
-              onToggleLock={() => toggleLock("year")}
-            >
-              <Input
-                id="meta-year"
-                inputmode="numeric"
-                value={year()}
-                placeholder="2024"
-                onValueChange={(value) => {
-                  setYear(value)
-                  autoLock("year")
-                }}
-              />
-            </LockedField>
-            <LockedField
-              id="meta-release-date"
-              label={tr("title.editor.releaseDate")}
-              locked={isLocked("releaseDate")}
-              onToggleLock={() => toggleLock("releaseDate")}
-            >
-              <Input
-                id="meta-release-date"
-                value={releaseDate()}
-                placeholder="YYYY-MM-DD"
-                onValueChange={(value) => {
-                  setReleaseDate(value)
-                  autoLock("releaseDate")
-                }}
-              />
-            </LockedField>
-            <LockedField
-              id="meta-runtime"
-              label={tr("title.editor.runtime")}
-              locked={isLocked("runtimeMinutes")}
-              onToggleLock={() => toggleLock("runtimeMinutes")}
-            >
-              <Input
-                id="meta-runtime"
-                inputmode="numeric"
-                value={runtimeMinutes()}
-                placeholder="120"
-                onValueChange={(value) => {
-                  setRuntimeMinutes(value)
-                  autoLock("runtimeMinutes")
-                }}
-              />
-            </LockedField>
-            <LockedField
-              id="meta-content-rating"
-              label={tr("title.editor.contentRating")}
-              locked={isLocked("contentRating")}
-              onToggleLock={() => toggleLock("contentRating")}
-            >
-              <Input
-                id="meta-content-rating"
-                value={contentRating()}
-                placeholder="PG-13"
-                onValueChange={(value) => {
-                  setContentRating(value)
-                  autoLock("contentRating")
-                }}
-              />
-            </LockedField>
-            <LockedField
-              id="meta-rating"
-              label={tr("title.editor.rating")}
-              locked={isLocked("rating")}
-              onToggleLock={() => toggleLock("rating")}
-            >
-              <Input
-                id="meta-rating"
-                inputmode="decimal"
-                value={rating()}
-                placeholder="0 – 10"
-                onValueChange={(value) => {
-                  setRating(value)
-                  autoLock("rating")
-                }}
-              />
-            </LockedField>
-            <LockedField
-              id="meta-language"
-              label={tr("title.editor.originalLanguage")}
-              locked={isLocked("originalLanguage")}
-              onToggleLock={() => toggleLock("originalLanguage")}
-            >
-              <Input
-                id="meta-language"
-                value={originalLanguage()}
-                placeholder="en"
-                onValueChange={(value) => {
-                  setOriginalLanguage(value)
-                  autoLock("originalLanguage")
-                }}
-              />
-            </LockedField>
-          </div>
-
-          <Show when={seed.kind === "show"}>
+          <Show when={tab() === "general"}>
             <div class="grid gap-4 sm:grid-cols-2">
               <LockedField
-                id="meta-status"
-                label={tr("title.editor.status")}
-                locked={isLocked("status")}
-                onToggleLock={() => toggleLock("status")}
+                id="meta-name"
+                label={tr("title.editor.name")}
+                locked={isLocked("name")}
+                onToggleLock={() => toggleLock("name")}
               >
-                <Select<TitleStatus | "none">
-                  items={statusOptions}
-                  value={status()}
-                  onValueChange={(next) => {
-                    if (next !== null) {
-                      setStatus(next)
-                      autoLock("status")
-                    }
+                <Input
+                  id="meta-name"
+                  value={name()}
+                  onValueChange={(value) => {
+                    setName(value)
+                    autoLock("name")
                   }}
-                >
-                  <SelectTrigger id="meta-status" class="w-full">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <For each={statusOptions}>
-                      {(option) => (
-                        <SelectItem<TitleStatus | "none"> value={option.value}>
-                          {option.label}
-                        </SelectItem>
-                      )}
-                    </For>
-                  </SelectContent>
-                </Select>
+                />
               </LockedField>
-              <div class="flex flex-col gap-1.5">
-                <label
-                  for="meta-episode-order"
-                  class="text-muted-foreground text-13px leading-6 font-medium"
+              <LockedField
+                id="meta-sort-name"
+                label={tr("title.editor.sortName")}
+                locked={isLocked("sortName")}
+                onToggleLock={() => toggleLock("sortName")}
+              >
+                <Input
+                  id="meta-sort-name"
+                  value={sortNameValue()}
+                  placeholder={tr("title.editor.sortNamePlaceholder")}
+                  onValueChange={(value) => {
+                    setSortNameValue(value)
+                    if (value.trim()) autoLock("sortName")
+                  }}
+                />
+              </LockedField>
+              <LockedField
+                id="meta-original-name"
+                label={tr("title.editor.originalName")}
+                locked={isLocked("originalName")}
+                onToggleLock={() => toggleLock("originalName")}
+              >
+                <Input
+                  id="meta-original-name"
+                  value={originalName()}
+                  onValueChange={(value) => {
+                    setOriginalName(value)
+                    autoLock("originalName")
+                  }}
+                />
+              </LockedField>
+              <LockedField
+                id="meta-tagline"
+                label={tr("title.editor.tagline")}
+                locked={isLocked("tagline")}
+                onToggleLock={() => toggleLock("tagline")}
+              >
+                <Input
+                  id="meta-tagline"
+                  value={tagline()}
+                  onValueChange={(value) => {
+                    setTagline(value)
+                    autoLock("tagline")
+                  }}
+                />
+              </LockedField>
+            </div>
+
+            <LockedField
+              id="meta-overview"
+              label={tr("title.editor.overview")}
+              locked={isLocked("overview")}
+              onToggleLock={() => toggleLock("overview")}
+            >
+              <Textarea
+                id="meta-overview"
+                rows={4}
+                class="max-h-56 overflow-y-auto"
+                value={overview()}
+                onValueChange={(value) => {
+                  setOverview(value)
+                  autoLock("overview")
+                }}
+              />
+            </LockedField>
+
+            <div class="grid gap-4 sm:grid-cols-3">
+              <LockedField
+                id="meta-year"
+                label={tr("title.editor.year")}
+                locked={isLocked("year")}
+                onToggleLock={() => toggleLock("year")}
+              >
+                <Input
+                  id="meta-year"
+                  inputmode="numeric"
+                  value={year()}
+                  placeholder="2024"
+                  onValueChange={(value) => {
+                    setYear(value)
+                    autoLock("year")
+                  }}
+                />
+              </LockedField>
+              <LockedField
+                id="meta-release-date"
+                label={tr("title.editor.releaseDate")}
+                locked={isLocked("releaseDate")}
+                onToggleLock={() => toggleLock("releaseDate")}
+              >
+                <Input
+                  id="meta-release-date"
+                  value={releaseDate()}
+                  placeholder="YYYY-MM-DD"
+                  onValueChange={(value) => {
+                    setReleaseDate(value)
+                    autoLock("releaseDate")
+                  }}
+                />
+              </LockedField>
+              <LockedField
+                id="meta-runtime"
+                label={tr("title.editor.runtime")}
+                locked={isLocked("runtimeMinutes")}
+                onToggleLock={() => toggleLock("runtimeMinutes")}
+              >
+                <Input
+                  id="meta-runtime"
+                  inputmode="numeric"
+                  value={runtimeMinutes()}
+                  placeholder="120"
+                  onValueChange={(value) => {
+                    setRuntimeMinutes(value)
+                    autoLock("runtimeMinutes")
+                  }}
+                />
+              </LockedField>
+              <LockedField
+                id="meta-content-rating"
+                label={tr("title.editor.contentRating")}
+                locked={isLocked("contentRating")}
+                onToggleLock={() => toggleLock("contentRating")}
+              >
+                <Input
+                  id="meta-content-rating"
+                  value={contentRating()}
+                  placeholder="PG-13"
+                  onValueChange={(value) => {
+                    setContentRating(value)
+                    autoLock("contentRating")
+                  }}
+                />
+              </LockedField>
+              <LockedField
+                id="meta-rating"
+                label={tr("title.editor.rating")}
+                locked={isLocked("rating")}
+                onToggleLock={() => toggleLock("rating")}
+              >
+                <Input
+                  id="meta-rating"
+                  inputmode="decimal"
+                  value={rating()}
+                  placeholder="0 – 10"
+                  onValueChange={(value) => {
+                    setRating(value)
+                    autoLock("rating")
+                  }}
+                />
+              </LockedField>
+              <LockedField
+                id="meta-language"
+                label={tr("title.editor.originalLanguage")}
+                locked={isLocked("originalLanguage")}
+                onToggleLock={() => toggleLock("originalLanguage")}
+              >
+                <Input
+                  id="meta-language"
+                  value={originalLanguage()}
+                  placeholder="en"
+                  onValueChange={(value) => {
+                    setOriginalLanguage(value)
+                    autoLock("originalLanguage")
+                  }}
+                />
+              </LockedField>
+            </div>
+
+            <Show when={seed.kind === "show"}>
+              <div class="grid gap-4 sm:grid-cols-2">
+                <LockedField
+                  id="meta-status"
+                  label={tr("title.editor.status")}
+                  locked={isLocked("status")}
+                  onToggleLock={() => toggleLock("status")}
                 >
-                  {tr("title.editor.episodeOrder")}
-                </label>
-                <Select<EpisodeOrder>
-                  items={episodeOrderOptions}
-                  value={episodeOrder()}
-                  onValueChange={(next) => {
-                    if (next !== null) setEpisodeOrder(next)
+                  <Select<TitleStatus | "none">
+                    items={statusOptions}
+                    value={status()}
+                    onValueChange={(next) => {
+                      if (next !== null) {
+                        setStatus(next)
+                        autoLock("status")
+                      }
+                    }}
+                  >
+                    <SelectTrigger id="meta-status" class="w-full">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <For each={statusOptions}>
+                        {(option) => (
+                          <SelectItem<TitleStatus | "none">
+                            value={option.value}
+                          >
+                            {option.label}
+                          </SelectItem>
+                        )}
+                      </For>
+                    </SelectContent>
+                  </Select>
+                </LockedField>
+                <div class="flex flex-col gap-1.5">
+                  <label
+                    for="meta-episode-order"
+                    class="text-muted-foreground text-13px leading-6 font-medium"
+                  >
+                    {tr("title.editor.episodeOrder")}
+                  </label>
+                  <Select<EpisodeOrder>
+                    items={episodeOrderOptions}
+                    value={episodeOrder()}
+                    onValueChange={(next) => {
+                      if (next !== null) setEpisodeOrder(next)
+                    }}
+                  >
+                    <SelectTrigger id="meta-episode-order" class="w-full">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <For each={episodeOrderOptions}>
+                        {(option) => (
+                          <SelectItem<EpisodeOrder> value={option.value}>
+                            {option.label}
+                          </SelectItem>
+                        )}
+                      </For>
+                    </SelectContent>
+                  </Select>
+                  <p class="text-muted-foreground text-xs">
+                    {tr("title.editor.episodeOrderHint")}
+                  </p>
+                </div>
+              </div>
+            </Show>
+          </Show>
+
+          <Show when={tab() === "tags"}>
+            <TagChipsEditor
+              id="meta-genres"
+              label={tr("title.editor.genres")}
+              placeholder={tr("title.editor.genresPlaceholder")}
+              values={genres()}
+              locked={isLocked("genres")}
+              onToggleLock={() => toggleLock("genres")}
+              onChange={(next) => {
+                setGenres(next)
+                autoLock("genres")
+              }}
+            />
+
+            <TagChipsEditor
+              id="meta-studios"
+              label={tr("title.editor.studios")}
+              placeholder={tr("title.editor.studiosPlaceholder")}
+              values={studios()}
+              locked={isLocked("studios")}
+              onToggleLock={() => toggleLock("studios")}
+              onChange={(next) => {
+                setStudios(next)
+                autoLock("studios")
+              }}
+            />
+
+            <TagChipsEditor
+              id="meta-tags"
+              label={tr("title.editor.tags")}
+              placeholder={tr("title.editor.tagsPlaceholder")}
+              values={tags()}
+              locked={isLocked("tags")}
+              onToggleLock={() => toggleLock("tags")}
+              onChange={(next) => {
+                setTags(next)
+                autoLock("tags")
+              }}
+            />
+
+            <div class="flex flex-col gap-2">
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-muted-foreground text-13px leading-5 font-medium">
+                  {tr("title.editor.contentRatingsByCountry")}
+                </span>
+                <FieldLockButton
+                  locked={isLocked("contentRating")}
+                  label={tr("title.editor.contentRating")}
+                  onToggle={() => toggleLock("contentRating")}
+                />
+              </div>
+              <div class="flex flex-col gap-2">
+                <For each={contentRatings()} keyed={(entry) => entry.id}>
+                  {(entry) => (
+                    <div class="flex items-center gap-2">
+                      <Input
+                        value={entry().country}
+                        placeholder="DE / US / GB"
+                        aria-label={tr("title.editor.ratingCountry")}
+                        maxlength={2}
+                        class="text-13px w-24 shrink-0 font-mono uppercase"
+                        onValueChange={(value) => {
+                          const targetId = entry().id
+                          setContentRatings((prev) =>
+                            prev.map((item) =>
+                              item.id === targetId
+                                ? { ...item, country: value.toUpperCase() }
+                                : item,
+                            ),
+                          )
+                          autoLock("contentRating")
+                        }}
+                      />
+                      <Input
+                        value={entry().rating}
+                        placeholder="12 / PG-13 / TV-MA"
+                        aria-label={tr("title.editor.ratingValue")}
+                        class="text-13px min-w-0 flex-1"
+                        onValueChange={(value) => {
+                          const targetId = entry().id
+                          setContentRatings((prev) =>
+                            prev.map((item) =>
+                              item.id === targetId
+                                ? { ...item, rating: value }
+                                : item,
+                            ),
+                          )
+                          autoLock("contentRating")
+                        }}
+                      />
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon-sm"
+                        aria-label={tr("title.editor.remove")}
+                        onClick={() => {
+                          const targetId = entry().id
+                          setContentRatings((prev) =>
+                            prev.filter((item) => item.id !== targetId),
+                          )
+                          autoLock("contentRating")
+                        }}
+                      >
+                        <Icon icon={Trash2} />
+                      </Button>
+                    </div>
+                  )}
+                </For>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  class="self-start"
+                  onClick={() => {
+                    setContentRatings((prev) => [
+                      ...prev,
+                      { id: rowId(), country: "", rating: "" },
+                    ])
+                    autoLock("contentRating")
                   }}
                 >
-                  <SelectTrigger id="meta-episode-order" class="w-full">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <For each={episodeOrderOptions}>
-                      {(option) => (
-                        <SelectItem<EpisodeOrder> value={option.value}>
-                          {option.label}
-                        </SelectItem>
-                      )}
-                    </For>
-                  </SelectContent>
-                </Select>
-                <p class="text-muted-foreground text-xs">
-                  {tr("title.editor.episodeOrderHint")}
-                </p>
+                  <Icon icon={Plus} />
+                  {tr("title.editor.addContentRating")}
+                </Button>
+              </div>
+            </div>
+
+            <div class="flex flex-col gap-2">
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-muted-foreground text-13px leading-5 font-medium">
+                  {tr("title.editor.externalIds")}
+                </span>
+                <FieldLockButton
+                  locked={isLocked("externalIds")}
+                  label={tr("title.editor.externalIds")}
+                  onToggle={() => toggleLock("externalIds")}
+                />
+              </div>
+              <div class="flex flex-col gap-2">
+                <For each={externalIds()} keyed={(entry) => entry.id}>
+                  {(entry) => (
+                    <div class="flex items-center gap-2">
+                      <Input
+                        value={entry().key}
+                        placeholder="imdb / tmdb / tvdb"
+                        aria-label={tr("title.editor.externalIdSite")}
+                        class="text-13px w-32 shrink-0 font-mono"
+                        onValueChange={(value) => {
+                          const targetId = entry().id
+                          setExternalIds((prev) =>
+                            prev.map((item) =>
+                              item.id === targetId
+                                ? { ...item, key: value }
+                                : item,
+                            ),
+                          )
+                          autoLock("externalIds")
+                        }}
+                      />
+                      <Input
+                        value={entry().value}
+                        placeholder="tt0133093"
+                        aria-label={tr("title.editor.externalIdValue")}
+                        class="text-13px min-w-0 flex-1 font-mono"
+                        onValueChange={(value) => {
+                          const targetId = entry().id
+                          setExternalIds((prev) =>
+                            prev.map((item) =>
+                              item.id === targetId ? { ...item, value } : item,
+                            ),
+                          )
+                          autoLock("externalIds")
+                        }}
+                      />
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon-sm"
+                        aria-label={tr("title.editor.remove")}
+                        onClick={() => {
+                          const targetId = entry().id
+                          setExternalIds((prev) =>
+                            prev.filter((item) => item.id !== targetId),
+                          )
+                          autoLock("externalIds")
+                        }}
+                      >
+                        <Icon icon={Trash2} />
+                      </Button>
+                    </div>
+                  )}
+                </For>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  class="self-start"
+                  onClick={() => {
+                    setExternalIds((prev) => [
+                      ...prev,
+                      { id: rowId(), key: "", value: "" },
+                    ])
+                    autoLock("externalIds")
+                  }}
+                >
+                  <Icon icon={Plus} />
+                  {tr("title.editor.addExternalId")}
+                </Button>
+              </div>
+            </div>
+
+            <div class="flex flex-col gap-2">
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-muted-foreground text-13px leading-5 font-medium">
+                  {tr("title.editor.trailers")}
+                </span>
+                <FieldLockButton
+                  locked={isLocked("trailers")}
+                  label={tr("title.editor.trailers")}
+                  onToggle={() => toggleLock("trailers")}
+                />
+              </div>
+              <div class="flex flex-col gap-2">
+                <For each={trailers()} keyed={(entry) => entry.id}>
+                  {(entry) => (
+                    <div class="flex flex-wrap items-center gap-2 sm:flex-nowrap">
+                      <Input
+                        value={entry().url}
+                        placeholder="https://www.youtube.com/watch?v=..."
+                        aria-label={tr("title.editor.trailerUrl")}
+                        class="text-13px min-w-0 flex-1"
+                        onValueChange={(value) => {
+                          const targetId = entry().id
+                          setTrailers((prev) =>
+                            prev.map((item) =>
+                              item.id === targetId
+                                ? { ...item, url: value }
+                                : item,
+                            ),
+                          )
+                          autoLock("trailers")
+                        }}
+                      />
+                      <Input
+                        value={entry().name}
+                        placeholder={tr("title.editor.trailerName")}
+                        aria-label={tr("title.editor.trailerName")}
+                        class="text-13px w-36 shrink-0"
+                        onValueChange={(value) => {
+                          const targetId = entry().id
+                          setTrailers((prev) =>
+                            prev.map((item) =>
+                              item.id === targetId
+                                ? { ...item, name: value }
+                                : item,
+                            ),
+                          )
+                          autoLock("trailers")
+                        }}
+                      />
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon-sm"
+                        aria-label={tr("title.editor.remove")}
+                        onClick={() => {
+                          const targetId = entry().id
+                          setTrailers((prev) =>
+                            prev.filter((item) => item.id !== targetId),
+                          )
+                          autoLock("trailers")
+                        }}
+                      >
+                        <Icon icon={Trash2} />
+                      </Button>
+                    </div>
+                  )}
+                </For>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  class="self-start"
+                  onClick={() => {
+                    setTrailers((prev) => [
+                      ...prev,
+                      { id: rowId(), url: "", name: "", language: "" },
+                    ])
+                    autoLock("trailers")
+                  }}
+                >
+                  <Icon icon={Plus} />
+                  {tr("title.editor.addTrailer")}
+                </Button>
               </div>
             </div>
           </Show>
-        </Show>
 
-        <Show when={tab() === "tags"}>
-          <TagChipsEditor
-            id="meta-genres"
-            label={tr("title.editor.genres")}
-            placeholder={tr("title.editor.genresPlaceholder")}
-            values={genres()}
-            locked={isLocked("genres")}
-            onToggleLock={() => toggleLock("genres")}
-            onChange={(next) => {
-              setGenres(next)
-              autoLock("genres")
-            }}
-          />
-
-          <TagChipsEditor
-            id="meta-studios"
-            label={tr("title.editor.studios")}
-            placeholder={tr("title.editor.studiosPlaceholder")}
-            values={studios()}
-            locked={isLocked("studios")}
-            onToggleLock={() => toggleLock("studios")}
-            onChange={(next) => {
-              setStudios(next)
-              autoLock("studios")
-            }}
-          />
-
-          <TagChipsEditor
-            id="meta-tags"
-            label={tr("title.editor.tags")}
-            placeholder={tr("title.editor.tagsPlaceholder")}
-            values={tags()}
-            locked={isLocked("tags")}
-            onToggleLock={() => toggleLock("tags")}
-            onChange={(next) => {
-              setTags(next)
-              autoLock("tags")
-            }}
-          />
-
-          <div class="flex flex-col gap-2">
+          <Show when={tab() === "credits"}>
             <div class="flex items-center justify-between gap-2">
-              <span class="text-muted-foreground text-13px leading-5 font-medium">
-                {tr("title.editor.externalIds")}
-              </span>
+              <div>
+                <span class="text-sm font-medium">
+                  {tr("title.editor.credits")}
+                </span>
+                <p class="text-muted-foreground text-xs">
+                  {tr("title.editor.creditsHint")}
+                </p>
+              </div>
               <FieldLockButton
-                locked={isLocked("externalIds")}
-                label={tr("title.editor.externalIds")}
-                onToggle={() => toggleLock("externalIds")}
+                locked={isLocked("credits")}
+                label={tr("title.editor.credits")}
+                onToggle={() => toggleLock("credits")}
               />
             </div>
-            <div class="flex flex-col gap-2">
-              <For each={externalIds()} keyed={(entry) => entry.id}>
-                {(entry) => (
-                  <div class="flex items-center gap-2">
-                    <Input
-                      value={entry().key}
-                      placeholder="imdb / tmdb / tvdb"
-                      aria-label={tr("title.editor.externalIdSite")}
-                      class="text-13px w-32 shrink-0 font-mono"
-                      onValueChange={(value) => {
-                        const targetId = entry().id
-                        setExternalIds((prev) =>
-                          prev.map((item) =>
-                            item.id === targetId
-                              ? { ...item, key: value }
-                              : item,
-                          ),
-                        )
-                        autoLock("externalIds")
-                      }}
-                    />
-                    <Input
-                      value={entry().value}
-                      placeholder="tt0133093"
-                      aria-label={tr("title.editor.externalIdValue")}
-                      class="text-13px min-w-0 flex-1 font-mono"
-                      onValueChange={(value) => {
-                        const targetId = entry().id
-                        setExternalIds((prev) =>
-                          prev.map((item) =>
-                            item.id === targetId ? { ...item, value } : item,
-                          ),
-                        )
-                        autoLock("externalIds")
-                      }}
-                    />
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon-sm"
-                      aria-label={tr("title.editor.remove")}
-                      onClick={() => {
-                        const targetId = entry().id
-                        setExternalIds((prev) =>
-                          prev.filter((item) => item.id !== targetId),
-                        )
-                        autoLock("externalIds")
-                      }}
-                    >
-                      <Icon icon={Trash2} />
-                    </Button>
-                  </div>
-                )}
-              </For>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                class="self-start"
-                onClick={() => {
-                  setExternalIds((prev) => [
-                    ...prev,
-                    { id: rowId(), key: "", value: "" },
-                  ])
-                  autoLock("externalIds")
-                }}
-              >
-                <Icon icon={Plus} />
-                {tr("title.editor.addExternalId")}
-              </Button>
-            </div>
-          </div>
 
-          <div class="flex flex-col gap-2">
-            <div class="flex items-center justify-between gap-2">
-              <span class="text-muted-foreground text-13px leading-5 font-medium">
-                {tr("title.editor.trailers")}
-              </span>
-              <FieldLockButton
-                locked={isLocked("trailers")}
-                label={tr("title.editor.trailers")}
-                onToggle={() => toggleLock("trailers")}
-              />
-            </div>
             <div class="flex flex-col gap-2">
-              <For each={trailers()} keyed={(entry) => entry.id}>
-                {(entry) => (
-                  <div class="flex flex-wrap items-center gap-2 sm:flex-nowrap">
+              <For each={credits()} keyed={(entry) => entry.id}>
+                {(entry, index) => (
+                  <div class="flex flex-wrap items-center gap-2 rounded-lg border p-2 sm:flex-nowrap">
+                    <div class="w-28 shrink-0">
+                      <Select<CreditKind>
+                        items={creditKindOptions}
+                        value={entry().kind}
+                        onValueChange={(next) => {
+                          if (next === null) return
+                          const targetId = entry().id
+                          setCredits((prev) =>
+                            prev.map((item) =>
+                              item.id === targetId
+                                ? { ...item, kind: next }
+                                : item,
+                            ),
+                          )
+                          autoLock("credits")
+                        }}
+                      >
+                        <SelectTrigger size="sm" class="w-full">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <For each={creditKindOptions}>
+                            {(option) => (
+                              <SelectItem<CreditKind> value={option.value}>
+                                {option.label}
+                              </SelectItem>
+                            )}
+                          </For>
+                        </SelectContent>
+                      </Select>
+                    </div>
                     <Input
-                      value={entry().url}
-                      placeholder="https://www.youtube.com/watch?v=..."
-                      aria-label={tr("title.editor.trailerUrl")}
+                      value={entry().name}
+                      placeholder={tr("title.editor.personName")}
+                      aria-label={tr("title.editor.personName")}
                       class="text-13px min-w-0 flex-1"
                       onValueChange={(value) => {
                         const targetId = entry().id
-                        setTrailers((prev) =>
+                        setCredits((prev) =>
                           prev.map((item) =>
                             item.id === targetId
-                              ? { ...item, url: value }
+                              ? { ...item, name: value, tmdbId: null }
                               : item,
                           ),
                         )
-                        autoLock("trailers")
+                        autoLock("credits")
                       }}
                     />
                     <Input
-                      value={entry().name}
-                      placeholder={tr("title.editor.trailerName")}
-                      aria-label={tr("title.editor.trailerName")}
-                      class="text-13px w-36 shrink-0"
+                      value={entry().role}
+                      placeholder={tr("title.editor.personRole")}
+                      aria-label={tr("title.editor.personRole")}
+                      class="text-13px min-w-0 flex-1"
                       onValueChange={(value) => {
                         const targetId = entry().id
-                        setTrailers((prev) =>
+                        setCredits((prev) =>
                           prev.map((item) =>
                             item.id === targetId
-                              ? { ...item, name: value }
+                              ? { ...item, role: value }
                               : item,
                           ),
                         )
-                        autoLock("trailers")
+                        autoLock("credits")
                       }}
                     />
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon-sm"
-                      aria-label={tr("title.editor.remove")}
-                      onClick={() => {
-                        const targetId = entry().id
-                        setTrailers((prev) =>
-                          prev.filter((item) => item.id !== targetId),
-                        )
-                        autoLock("trailers")
-                      }}
-                    >
-                      <Icon icon={Trash2} />
-                    </Button>
+                    <div class="flex shrink-0 items-center gap-0.5">
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon-sm"
+                        disabled={index() === 0}
+                        aria-label={tr("title.editor.moveUp")}
+                        onClick={() => moveCredit(index(), -1)}
+                      >
+                        <Icon icon={ArrowUp} class="size-3.5" />
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon-sm"
+                        disabled={index() === credits().length - 1}
+                        aria-label={tr("title.editor.moveDown")}
+                        onClick={() => moveCredit(index(), 1)}
+                      >
+                        <Icon icon={ArrowDown} class="size-3.5" />
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon-sm"
+                        aria-label={tr("title.editor.remove")}
+                        onClick={() => {
+                          const targetId = entry().id
+                          setCredits((prev) =>
+                            prev.filter((item) => item.id !== targetId),
+                          )
+                          autoLock("credits")
+                        }}
+                      >
+                        <Icon icon={Trash2} class="size-3.5" />
+                      </Button>
+                    </div>
                   </div>
                 )}
               </For>
@@ -1128,173 +1391,28 @@ function TitleMetadataForm(props: {
                 size="sm"
                 class="self-start"
                 onClick={() => {
-                  setTrailers((prev) => [
+                  setCredits((prev) => [
                     ...prev,
-                    { id: rowId(), url: "", name: "", language: "" },
+                    {
+                      id: rowId(),
+                      kind: "actor",
+                      name: "",
+                      role: "",
+                      tmdbId: null,
+                    },
                   ])
-                  autoLock("trailers")
+                  autoLock("credits")
                 }}
               >
                 <Icon icon={Plus} />
-                {tr("title.editor.addTrailer")}
+                {tr("title.editor.addCredit")}
               </Button>
             </div>
-          </div>
-        </Show>
-
-        <Show when={tab() === "credits"}>
-          <div class="flex items-center justify-between gap-2">
-            <div>
-              <span class="text-sm font-medium">
-                {tr("title.editor.credits")}
-              </span>
-              <p class="text-muted-foreground text-xs">
-                {tr("title.editor.creditsHint")}
-              </p>
-            </div>
-            <FieldLockButton
-              locked={isLocked("credits")}
-              label={tr("title.editor.credits")}
-              onToggle={() => toggleLock("credits")}
-            />
-          </div>
-
-          <div class="flex flex-col gap-2">
-            <For each={credits()} keyed={(entry) => entry.id}>
-              {(entry, index) => (
-                <div class="flex flex-wrap items-center gap-2 rounded-lg border p-2 sm:flex-nowrap">
-                  <div class="w-28 shrink-0">
-                    <Select<CreditKind>
-                      items={creditKindOptions}
-                      value={entry().kind}
-                      onValueChange={(next) => {
-                        if (next === null) return
-                        const targetId = entry().id
-                        setCredits((prev) =>
-                          prev.map((item) =>
-                            item.id === targetId
-                              ? { ...item, kind: next }
-                              : item,
-                          ),
-                        )
-                        autoLock("credits")
-                      }}
-                    >
-                      <SelectTrigger size="sm" class="w-full">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <For each={creditKindOptions}>
-                          {(option) => (
-                            <SelectItem<CreditKind> value={option.value}>
-                              {option.label}
-                            </SelectItem>
-                          )}
-                        </For>
-                      </SelectContent>
-                    </Select>
-                  </div>
-                  <Input
-                    value={entry().name}
-                    placeholder={tr("title.editor.personName")}
-                    aria-label={tr("title.editor.personName")}
-                    class="text-13px min-w-0 flex-1"
-                    onValueChange={(value) => {
-                      const targetId = entry().id
-                      setCredits((prev) =>
-                        prev.map((item) =>
-                          item.id === targetId
-                            ? { ...item, name: value, tmdbId: null }
-                            : item,
-                        ),
-                      )
-                      autoLock("credits")
-                    }}
-                  />
-                  <Input
-                    value={entry().role}
-                    placeholder={tr("title.editor.personRole")}
-                    aria-label={tr("title.editor.personRole")}
-                    class="text-13px min-w-0 flex-1"
-                    onValueChange={(value) => {
-                      const targetId = entry().id
-                      setCredits((prev) =>
-                        prev.map((item) =>
-                          item.id === targetId
-                            ? { ...item, role: value }
-                            : item,
-                        ),
-                      )
-                      autoLock("credits")
-                    }}
-                  />
-                  <div class="flex shrink-0 items-center gap-0.5">
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon-sm"
-                      disabled={index() === 0}
-                      aria-label={tr("title.editor.moveUp")}
-                      onClick={() => moveCredit(index(), -1)}
-                    >
-                      <Icon icon={ArrowUp} class="size-3.5" />
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon-sm"
-                      disabled={index() === credits().length - 1}
-                      aria-label={tr("title.editor.moveDown")}
-                      onClick={() => moveCredit(index(), 1)}
-                    >
-                      <Icon icon={ArrowDown} class="size-3.5" />
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon-sm"
-                      aria-label={tr("title.editor.remove")}
-                      onClick={() => {
-                        const targetId = entry().id
-                        setCredits((prev) =>
-                          prev.filter((item) => item.id !== targetId),
-                        )
-                        autoLock("credits")
-                      }}
-                    >
-                      <Icon icon={Trash2} class="size-3.5" />
-                    </Button>
-                  </div>
-                </div>
-              )}
-            </For>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              class="self-start"
-              onClick={() => {
-                setCredits((prev) => [
-                  ...prev,
-                  {
-                    id: rowId(),
-                    kind: "actor",
-                    name: "",
-                    role: "",
-                    tmdbId: null,
-                  },
-                ])
-                autoLock("credits")
-              }}
-            >
-              <Icon icon={Plus} />
-              {tr("title.editor.addCredit")}
-            </Button>
-          </div>
-        </Show>
+          </Show>
+        </div>
       </div>
 
-      <DialogFooter class="shrink-0 gap-2 border-t px-6 py-4 sm:justify-end">
+      <DialogFooter class="mx-0 mb-0 shrink-0 gap-2 border-t px-6 py-4 sm:justify-end">
         <Button
           type="button"
           variant="ghost"
@@ -1415,57 +1533,61 @@ function SeasonMetadataForm(props: {
 
   return (
     <form class="flex min-h-0 flex-1 flex-col" onSubmit={submit}>
-      <LockAllHeader
-        title={tr("title.editor.title")}
-        description={props.name}
-        allLocked={allLocked()}
-        lockedCount={lockedFields().length}
-        onToggleAll={toggleAll}
-      />
-
-      <div class="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-6 py-5">
-        <Show when={error()}>
-          {(message) => <FormAlert message={message()} />}
-        </Show>
-
-        <LockedField
-          id="season-overview"
-          label={tr("title.editor.overview")}
-          locked={isLocked("overview")}
-          onToggleLock={() => toggleLock("overview")}
-        >
-          <Textarea
-            id="season-overview"
-            rows={5}
-            value={overview()}
-            onValueChange={(value) => {
-              setOverview(value)
-              autoLock("overview")
-            }}
-          />
-        </LockedField>
-
-        <LockedField
-          id="season-rating"
-          label={tr("title.editor.rating")}
-          locked={isLocked("rating")}
-          onToggleLock={() => toggleLock("rating")}
-          class="sm:max-w-xs"
-        >
-          <Input
-            id="season-rating"
-            inputmode="decimal"
-            value={rating()}
-            placeholder="0 – 10"
-            onValueChange={(value) => {
-              setRating(value)
-              autoLock("rating")
-            }}
-          />
-        </LockedField>
+      <EditorHeader title={tr("title.editor.title")} description={props.name} />
+      <div class="flex shrink-0 items-center justify-end border-b px-6 py-2">
+        <LockAllControl
+          allLocked={allLocked()}
+          lockedCount={lockedFields().length}
+          onToggleAll={toggleAll}
+        />
       </div>
 
-      <DialogFooter class="shrink-0 gap-2 border-t px-6 py-4 sm:justify-end">
+      <div class="min-h-0 flex-1 overflow-y-auto px-6 py-5">
+        <div class="flex flex-col gap-4">
+          <Show when={error()}>
+            {(message) => <FormAlert message={message()} />}
+          </Show>
+
+          <LockedField
+            id="season-overview"
+            label={tr("title.editor.overview")}
+            locked={isLocked("overview")}
+            onToggleLock={() => toggleLock("overview")}
+          >
+            <Textarea
+              id="season-overview"
+              rows={5}
+              class="max-h-56 overflow-y-auto"
+              value={overview()}
+              onValueChange={(value) => {
+                setOverview(value)
+                autoLock("overview")
+              }}
+            />
+          </LockedField>
+
+          <LockedField
+            id="season-rating"
+            label={tr("title.editor.rating")}
+            locked={isLocked("rating")}
+            onToggleLock={() => toggleLock("rating")}
+            class="sm:max-w-xs"
+          >
+            <Input
+              id="season-rating"
+              inputmode="decimal"
+              value={rating()}
+              placeholder="0 – 10"
+              onValueChange={(value) => {
+                setRating(value)
+                autoLock("rating")
+              }}
+            />
+          </LockedField>
+        </div>
+      </div>
+
+      <DialogFooter class="mx-0 mb-0 shrink-0 gap-2 border-t px-6 py-4 sm:justify-end">
         <Button
           type="button"
           variant="ghost"
@@ -1647,107 +1769,111 @@ function EpisodeMetadataForm(props: {
 
   return (
     <form class="flex min-h-0 flex-1 flex-col" onSubmit={submit}>
-      <LockAllHeader
-        title={tr("title.editor.title")}
-        description={props.name}
-        allLocked={allLocked()}
-        lockedCount={lockedFields().length}
-        onToggleAll={toggleAll}
-      />
+      <EditorHeader title={tr("title.editor.title")} description={props.name} />
+      <div class="flex shrink-0 items-center justify-end border-b px-6 py-2">
+        <LockAllControl
+          allLocked={allLocked()}
+          lockedCount={lockedFields().length}
+          onToggleAll={toggleAll}
+        />
+      </div>
 
-      <div class="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-6 py-5">
-        <Show when={error()}>
-          {(message) => <FormAlert message={message()} />}
-        </Show>
+      <div class="min-h-0 flex-1 overflow-y-auto px-6 py-5">
+        <div class="flex flex-col gap-4">
+          <Show when={error()}>
+            {(message) => <FormAlert message={message()} />}
+          </Show>
 
-        <LockedField
-          id="ep-name"
-          label={tr("title.editor.name")}
-          locked={isLocked("name")}
-          onToggleLock={() => toggleLock("name")}
-        >
-          <Input
+          <LockedField
             id="ep-name"
-            value={episodeName()}
-            onValueChange={(value) => {
-              setEpisodeName(value)
-              autoLock("name")
-            }}
-          />
-        </LockedField>
+            label={tr("title.editor.name")}
+            locked={isLocked("name")}
+            onToggleLock={() => toggleLock("name")}
+          >
+            <Input
+              id="ep-name"
+              value={episodeName()}
+              onValueChange={(value) => {
+                setEpisodeName(value)
+                autoLock("name")
+              }}
+            />
+          </LockedField>
 
-        <LockedField
-          id="ep-overview"
-          label={tr("title.editor.overview")}
-          locked={isLocked("overview")}
-          onToggleLock={() => toggleLock("overview")}
-        >
-          <Textarea
+          <LockedField
             id="ep-overview"
-            rows={4}
-            value={overview()}
-            onValueChange={(value) => {
-              setOverview(value)
-              autoLock("overview")
-            }}
-          />
-        </LockedField>
+            label={tr("title.editor.overview")}
+            locked={isLocked("overview")}
+            onToggleLock={() => toggleLock("overview")}
+          >
+            <Textarea
+              id="ep-overview"
+              rows={4}
+              class="max-h-56 overflow-y-auto"
+              value={overview()}
+              onValueChange={(value) => {
+                setOverview(value)
+                autoLock("overview")
+              }}
+            />
+          </LockedField>
 
-        <div class="grid gap-4 sm:grid-cols-3">
-          <LockedField
-            id="ep-air-date"
-            label={tr("title.editor.airDate")}
-            locked={isLocked("airDate")}
-            onToggleLock={() => toggleLock("airDate")}
-          >
-            <Input
+          <div class="grid gap-4 sm:grid-cols-3">
+            <LockedField
               id="ep-air-date"
-              value={airDate()}
-              placeholder="YYYY-MM-DD"
-              onValueChange={(value) => {
-                setAirDate(value)
-                autoLock("airDate")
-              }}
-            />
-          </LockedField>
-          <LockedField
-            id="ep-runtime"
-            label={tr("title.editor.runtime")}
-            locked={isLocked("runtimeMinutes")}
-            onToggleLock={() => toggleLock("runtimeMinutes")}
-          >
-            <Input
+              label={tr("title.editor.airDate")}
+              locked={isLocked("airDate")}
+              onToggleLock={() => toggleLock("airDate")}
+            >
+              <Input
+                id="ep-air-date"
+                value={airDate()}
+                placeholder="YYYY-MM-DD"
+                onValueChange={(value) => {
+                  setAirDate(value)
+                  autoLock("airDate")
+                }}
+              />
+            </LockedField>
+            <LockedField
               id="ep-runtime"
-              inputmode="numeric"
-              value={runtimeMinutes()}
-              placeholder="45"
-              onValueChange={(value) => {
-                setRuntimeMinutes(value)
-                autoLock("runtimeMinutes")
-              }}
-            />
-          </LockedField>
-          <LockedField
-            id="ep-rating"
-            label={tr("title.editor.rating")}
-            locked={isLocked("rating")}
-            onToggleLock={() => toggleLock("rating")}
-          >
-            <Input
+              label={tr("title.editor.runtime")}
+              locked={isLocked("runtimeMinutes")}
+              onToggleLock={() => toggleLock("runtimeMinutes")}
+            >
+              <Input
+                id="ep-runtime"
+                inputmode="numeric"
+                value={runtimeMinutes()}
+                placeholder="45"
+                onValueChange={(value) => {
+                  setRuntimeMinutes(value)
+                  autoLock("runtimeMinutes")
+                }}
+              />
+            </LockedField>
+            <LockedField
               id="ep-rating"
-              inputmode="decimal"
-              value={rating()}
-              placeholder="0 – 10"
-              onValueChange={(value) => {
-                setRating(value)
-                autoLock("rating")
-              }}
-            />
-          </LockedField>
+              label={tr("title.editor.rating")}
+              locked={isLocked("rating")}
+              onToggleLock={() => toggleLock("rating")}
+            >
+              <Input
+                id="ep-rating"
+                inputmode="decimal"
+                value={rating()}
+                placeholder="0 – 10"
+                onValueChange={(value) => {
+                  setRating(value)
+                  autoLock("rating")
+                }}
+              />
+            </LockedField>
+          </div>
         </div>
       </div>
 
-      <DialogFooter class="shrink-0 gap-2 border-t px-6 py-4 sm:justify-end">
+      <DialogFooter class="mx-0 mb-0 shrink-0 gap-2 border-t px-6 py-4 sm:justify-end">
         <Button
           type="button"
           variant="ghost"

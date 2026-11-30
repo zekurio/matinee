@@ -604,13 +604,7 @@ class _Ffmpeg extends StatelessWidget {
             InfoRow(
               icon: Lucide.film,
               title: 'ffmpeg',
-              lines: [
-                if (error == null)
-                  l.webTranscodingFfmpegDetected(
-                    version,
-                    relativeText(l, capabilities.detectedAt),
-                  ),
-              ],
+              lines: [if (error == null) version],
             ),
             LinkRow(
               icon: Lucide.refreshCw,

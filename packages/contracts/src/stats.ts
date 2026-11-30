@@ -708,6 +708,21 @@ export const WatchHistoryPage = t.object({
 })
 export type WatchHistoryPage = t.infer<typeof WatchHistoryPage>
 
+/** One playback session in the server-wide admin playback activity log. */
+export const PlaybackActivityEntry = WatchHistoryEntry.extend({
+  user: ProfileUser,
+})
+export type PlaybackActivityEntry = t.infer<typeof PlaybackActivityEntry>
+
+/** A page of server-wide playback sessions, newest first. */
+export const PlaybackActivityPage = t.object({
+  entries: t.array(PlaybackActivityEntry),
+  total: t.number().int(),
+  limit: t.number().int(),
+  offset: t.number().int(),
+})
+export type PlaybackActivityPage = t.infer<typeof PlaybackActivityPage>
+
 /** Edit a session's watched timestamp or timestamp precision. */
 export const UpdateHistoryEntryInput = t.object({
   id: t.uuid(),

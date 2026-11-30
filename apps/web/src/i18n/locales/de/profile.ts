@@ -54,7 +54,6 @@ export default {
 
   "profile.history.title": "Wiedergabeverlauf",
   "profile.history.viewAll": "Gesamter Verlauf",
-  "profile.history.viewLabel": "Verlaufsansicht",
   "profile.history.loadFailed":
     "Der Wiedergabeverlauf konnte nicht geladen werden",
   "profile.history.empty": "Noch kein Wiedergabeverlauf",

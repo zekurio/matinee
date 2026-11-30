@@ -16,6 +16,8 @@ export default {
   "collections.notFound": "Sammlung nicht gefunden.",
   "collections.back": "Alle Sammlungen",
   "collections.edit": "Bearbeiten",
+  "collections.editDetails": "Details bearbeiten",
+  "collections.done": "Fertig",
   "collections.delete": "Sammlung löschen",
   "collections.deleteTitle": "{name} löschen?",
   "collections.deleteDescription":
@@ -41,8 +43,8 @@ export default {
   "collections.added": "Zu {name} hinzugefügt",
   "collections.removed": "Aus {name} entfernt",
   "collections.emptyItems": "Diese Sammlung enthält noch keine Titel.",
-  "collections.moveUp": "Nach oben",
-  "collections.moveDown": "Nach unten",
+  "collections.moveLeft": "Nach links",
+  "collections.moveRight": "Nach rechts",
   "collections.removeItem": "Aus Sammlung entfernen",
   "collections.addToTitle": "Zur Sammlung hinzufügen",
   "collections.addToDescription":
