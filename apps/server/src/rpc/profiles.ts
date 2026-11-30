@@ -32,7 +32,6 @@ import { seasonsByTitle } from "../media/seasons"
 import { queueRecommendations } from "../recommendations/compute"
 import {
   deleteHistoryEntry,
-  itemHistory,
   updateHistoryEntry,
   watchHistory,
 } from "../stats/history"
@@ -395,14 +394,6 @@ export const profiles = {
       if (!removed) {
         throw notFound("This watch history entry no longer exists.")
       }
-    },
-  ),
-
-  itemHistory: authed.profiles.itemHistory.handler(
-    async ({ context, input }) => {
-      const item = await itemFor(context.user, input.mediaItemId)
-      if (!item) throw notFound("This title isn't in any library.")
-      return itemHistory(context.user.id, item.id)
     },
   ),
 

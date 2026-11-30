@@ -18,8 +18,6 @@ import {
   HistoryExportResponse,
   HistoryImportInput,
   HistoryImportResult,
-  ItemHistory,
-  ItemHistoryEntry,
   Leaderboard,
   LibraryStats,
   LiveActivity,
@@ -368,13 +366,6 @@ export const profilesContract = oc.tag("Profiles").router({
     .input(t.object({ id: t.uuid() }))
     .output(t.void()),
   /**
-   * The signed-in user's play count and individual playback sessions for a
-   * single media item.
-   */
-  itemHistory: get("/media/{mediaItemId}/history", "watchState.read")
-    .input(t.object({ mediaItemId: t.uuid() }))
-    .output(ItemHistory),
-  /**
    * Export the signed-in user's watch history as JSON or CSV with external
    * IDs (TMDB, TVDB, IMDb) and play counts.
    */
@@ -388,22 +379,6 @@ export const profilesContract = oc.tag("Profiles").router({
   importHistory: post("/account/history/import", "watchState.update")
     .input(HistoryImportInput)
     .output(HistoryImportResult),
-})
-
-/** Rewatch logging on completed or uncompleted media items. */
-export const watchedContract = oc.tag("Watching").router({
-  /**
-   * Record another completed watch of a file (including one already marked
-   * watched) as a marked session at `at`, or now if omitted.
-   */
-  logRewatch: post("/watched/rewatch", "watchState.update")
-    .input(
-      t.object({
-        mediaItemId: t.uuid(),
-        at: WatchedAt.optional(),
-      }),
-    )
-    .output(ItemHistoryEntry),
 })
 
 /** What everyone watched, how the server played it, and the libraries. */

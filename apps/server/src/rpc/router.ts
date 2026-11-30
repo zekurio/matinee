@@ -25,7 +25,7 @@ import { adminRoutes, libraries, media } from "./libraries"
 import { metadata } from "./metadata"
 import { party } from "./party"
 import { people } from "./people"
-import { home, playback, watched } from "./playback"
+import { home, playback } from "./playback"
 import { favorites, profiles } from "./profiles"
 import { recommendations } from "./recommendations"
 import { requests } from "./requests"
@@ -54,7 +54,6 @@ export const procedures = {
   media,
   downloads,
   playback,
-  watched,
   party,
   home,
   favorites,

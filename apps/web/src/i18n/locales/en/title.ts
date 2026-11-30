@@ -392,14 +392,4 @@ export default defineMessages("title", {
     one: "Merged {count} title into {name}",
     other: "Merged {count} titles into {name}",
   }),
-
-  // Per-item watch history and rewatches.
-  "title.history.playCount": plural({
-    one: "Watched {count} time",
-    other: "Watched {count} times",
-  }),
-  "title.history.logRewatch": "Log rewatch",
-  "title.history.rewatchLogged": "Logged rewatch",
-  "title.history.rewatchFailed": "Couldn't log rewatch",
-  "title.history.dialogTitle": "Play history",
 })
