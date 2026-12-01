@@ -27,6 +27,9 @@ overrides:
   # GHSA-67mh-4wv8-2f99: drizzle-kit still loads esbuild 0.18 through the
   # deprecated @esbuild-kit packages. Drop this once drizzle-kit stops.
   esbuild: 0.28.2
+  # GHSA-6jpm-p5cq-9q44: vite's optional terser peer resolves to 5.51.2.
+  # Drop this once vite's lockfile entry moves past it on its own.
+  terser: 5.51.3
 
 # Three days, in minutes: a version has to be out a while before an install
 # picks it up, so a hijacked release has time to be pulled.

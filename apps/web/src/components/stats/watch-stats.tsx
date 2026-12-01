@@ -115,8 +115,11 @@ export function WatchOverview(props: {
               )}
             </p>
           </div>
-          <Show when={!shown() && splitTotal() > 0}>
-            <div class="flex flex-col gap-1.5">
+          <Show when={splitTotal() > 0}>
+            <div
+              aria-hidden={shown() ? "true" : undefined}
+              class={cn("flex flex-col gap-1.5", shown() && "invisible")}
+            >
               <div
                 aria-hidden="true"
                 class="bg-foreground/[0.07] flex h-1.5 max-w-sm gap-0.5 overflow-hidden rounded-full"
