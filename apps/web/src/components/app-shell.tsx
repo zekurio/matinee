@@ -6,7 +6,6 @@ import {
   ChartColumn,
   ChevronLeft,
   ChevronRight,
-  Layers,
   LogOut,
   Search,
   Settings,
@@ -335,12 +334,6 @@ function AccountMenu(props: { user: User; class?: string }) {
               icon={ChevronRight}
               class="text-muted-foreground ml-auto size-4"
             />
-          </DropdownMenuItem>
-          <DropdownMenuSeparator />
-          <DropdownMenuItem
-            onSelect={() => void navigate({ to: "/collections" })}
-          >
-            {item(Layers, tr("shell.collections"))}
           </DropdownMenuItem>
           <DropdownMenuSeparator />
           <DropdownMenuItem onSelect={() => setPartyOpen(true)}>
