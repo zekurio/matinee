@@ -53,11 +53,6 @@ const SHORT_TAIL = 0.05
 const FORMAT_VERSION = 2
 // FFmpeg 5 renamed -hls_ts_options.
 const SEGMENT_OPTIONS_MAJOR = 5
-// Copied video GOPs can exceed the nominal segment length; keep
-// EXT-X-TARGETDURATION generous so strict HLS parsers (like Safari) accept them.
-const REMUX_MIN_TARGET_DURATION_S = 10
-
-export type HlsMode = "remux" | "transcode"
 
 export type HlsRequest = {
   /** Stream index of the audio track. */
@@ -76,7 +71,6 @@ export type HlsRequest = {
 }
 
 export type HlsEncodeKeyInput = {
-  mode: HlsMode
   ffmpeg: string
   path: string
   size: number
@@ -91,8 +85,7 @@ export type HlsEncodeKeyInput = {
 
 /**
  * Cache key for an HLS encode's output directory. Everything that changes
- * the output, including remux vs transcode mode and whether HDR is preserved
- * or tone mapped, goes in.
+ * the output, including whether HDR is preserved or tone mapped, goes in.
  */
 export function hlsEncodeKey(spec: HlsEncodeKeyInput): string {
   return createHash("sha256")
@@ -104,20 +97,20 @@ export function hlsEncodeKey(spec: HlsEncodeKeyInput): string {
 export type EncodeSpec = {
   /** Names the encode's directory and appears in its URLs. */
   key: string
-  mode: HlsMode
   itemId: string
   relativePath: string
-  /** Nominal segment duration in seconds. */
+  /** Every segment but the last is this long, and starts on a keyframe. */
   segmentSeconds: number
-  /** `#EXT-X-TARGETDURATION` ceiling in whole seconds. */
-  targetDuration: number
   segmentCount: number
   durationSeconds: number
   plan: StreamPlan
   /** ffmpeg can pause on `p` and resume on `u`, read from stdin. */
   pauseKeys: boolean
-  /** The ffmpeg arguments for a run from segment `start`, writing to `dir`. */
-  args: (start: number, dir: string) => string[]
+  /**
+   * The ffmpeg arguments for a run with unique `runId` starting from segment
+   * `start`, writing to `dir`.
+   */
+  args: (start: number, dir: string, runId: number) => string[]
 }
 
 function videoTarget(
@@ -191,20 +184,18 @@ export function segmentOptionsFlag(
 }
 
 /**
- * The remux or encode for `request`, or null when the file can't be served
- * that way: no such audio track, no video, no known duration, burn-in with
- * `original`, or nothing to encode with.
+ * The encode for `request`, or null when the file can't be encoded that
+ * way: unknown quality (including `original`), no such audio track, no video,
+ * no known duration, or nothing to encode with.
  */
 export async function encodeSpec(
   item: MediaItemRow,
   request: HlsRequest,
 ): Promise<EncodeSpec | null> {
-  const isRemux = request.quality === "original"
-  const quality = isRemux
-    ? null
-    : PLAYBACK_QUALITIES.find((entry) => entry.id === request.quality)
-  if (!isRemux && !quality) return null
-  if (isRemux && request.subtitle) return null
+  const quality = PLAYBACK_QUALITIES.find(
+    (entry) => entry.id === request.quality,
+  )
+  if (!quality) return null
   const info = await stat(item.path).catch(() => null)
   if (!info?.isFile()) return null
   const probe = await currentProbe(item, info)
@@ -226,102 +217,6 @@ export async function encodeSpec(
   )
   const pauseKeys = capabilities.features.pauseKeys
 
-  if (isRemux) {
-    const segmentSeconds = HLS_SEGMENT_S
-    // Safari requires HEVC in fMP4/HLS to carry the hvc1 codec tag.
-    const videoArgs = [
-      "-map",
-      `0:${video.index}`,
-      "-c:v",
-      "copy",
-      ...(video.codec === "hevc" ? ["-tag:v", "hvc1"] : []),
-    ]
-    const key = hlsEncodeKey({
-      mode: "remux",
-      ffmpeg: env.MATINEE_FFMPEG_PATH,
-      path: item.path,
-      size: info.size,
-      modified: info.mtimeMs,
-      segmentSeconds,
-      keepHdr: false,
-      input: [],
-      video: videoArgs,
-      audio: [audio.index, ...sound.args],
-      subtitle: null,
-    })
-    const args = (start: number, dir: string) => {
-      const startSeconds = start * segmentSeconds
-      // Aim slightly past startSeconds with -noaccurate_seek so ffmpeg starts
-      // cleanly on the source keyframe at or before the requested segment.
-      const seek = start > 0 ? startSeconds + 0.2 : 0
-      return [
-        "-hide_banner",
-        "-loglevel",
-        "error",
-        ...(pauseKeys ? [] : ["-nostdin"]),
-        ...(seek > 0 ? ["-noaccurate_seek", "-ss", seek.toFixed(6)] : []),
-        "-i",
-        item.path,
-        ...videoArgs,
-        "-map",
-        `0:${audio.index}`,
-        ...sound.args,
-        "-map_metadata",
-        "-1",
-        "-copyts",
-        "-start_at_zero",
-        "-avoid_negative_ts",
-        "disabled",
-        "-max_muxing_queue_size",
-        "2048",
-        "-f",
-        "hls",
-        "-max_delay",
-        "5000000",
-        "-hls_time",
-        String(segmentSeconds),
-        "-hls_segment_type",
-        "fmp4",
-        "-hls_fmp4_init_filename",
-        `init-${start}.mp4`,
-        "-start_number",
-        String(start),
-        "-hls_segment_filename",
-        join(dir, "%d.m4s"),
-        "-hls_flags",
-        "temp_file",
-        "-hls_playlist_type",
-        "event",
-        "-hls_list_size",
-        "0",
-        segmentOptionsFlag(capabilities),
-        "movflags=+frag_discont+skip_sidx",
-        "-y",
-        join(dir, `run-${start}.m3u8`),
-      ]
-    }
-    return {
-      key,
-      mode: "remux",
-      itemId: item.id,
-      relativePath: item.relativePath,
-      segmentSeconds,
-      targetDuration: Math.max(
-        Math.ceil(segmentSeconds),
-        REMUX_MIN_TARGET_DURATION_S,
-      ),
-      segmentCount: Math.max(
-        1,
-        Math.ceil(duration / segmentSeconds - SHORT_TAIL),
-      ),
-      durationSeconds: duration,
-      plan: streamPlan(probe, audio, "original", null, sound),
-      pauseKeys,
-      args,
-    }
-  }
-
-  if (!quality) return null
   const burnIn = subtitleStream(request.subtitle)
   const textBurnIn = textBurnInOf(request.subtitle)
   const codec = encodeCodecFor(request.videoCodecs, settings, capabilities)
@@ -353,7 +248,6 @@ export async function encodeSpec(
   }
   const segmentSeconds = template.keyframeSeconds
   const key = hlsEncodeKey({
-    mode: "transcode",
     ffmpeg: env.MATINEE_FFMPEG_PATH,
     path: item.path,
     size: info.size,
@@ -368,7 +262,7 @@ export async function encodeSpec(
 
   // A quarter frame early, so rounding never drops the boundary's frame.
   const slack = 0.25 / (video.frameRate || 25)
-  const args = (start: number, dir: string) => {
+  const args = (start: number, dir: string, runId: number) => {
     const startSeconds = start * segmentSeconds
     const pipeline =
       start === 0 ? template : build(segmentSeconds, startSeconds)
@@ -409,7 +303,7 @@ export async function encodeSpec(
       "-hls_segment_type",
       "fmp4",
       "-hls_fmp4_init_filename",
-      `init-${start}.mp4`,
+      `init-${runId}.mp4`,
       "-start_number",
       String(start),
       "-hls_segment_filename",
@@ -427,17 +321,15 @@ export async function encodeSpec(
       segmentOptionsFlag(capabilities),
       "movflags=+frag_discont+skip_sidx",
       "-y",
-      join(dir, `run-${start}.m3u8`),
+      join(dir, `run-${runId}.m3u8`),
     ]
   }
 
   return {
     key,
-    mode: "transcode",
     itemId: item.id,
     relativePath: item.relativePath,
     segmentSeconds,
-    targetDuration: Math.ceil(segmentSeconds),
     segmentCount: Math.max(
       1,
       Math.ceil(duration / segmentSeconds - SHORT_TAIL),

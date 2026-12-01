@@ -47,8 +47,14 @@ export function useSourceRefs(store: PlayerStore) {
     // Set when the player pauses the old source to hold it still while a
     // new one is on its way, so that pause isn't taken for the viewer's.
     holding: box(false),
+    // True until `loadedmetadata` fires for the source currently in the store,
+    // so late events from a replaced `<video src>` never consume `seekOnLoad`.
+    awaitingLoad: box(true),
     // Counts the requests for a source. Only the latest one's answer loads.
     generation: box(0),
+    // Aborts an in-flight `playback.start` or `playback.seek` when a newer
+    // seek or switch supersedes it.
+    requestAbort: box<AbortController | null>(null),
     // A `playback.start` is on its way.
     asking: box(false),
     // The methods this browser has played. One that fails after it played
@@ -127,7 +133,30 @@ export type Ask = {
 /** Asking the server for a source, and loading what it answers. */
 export function sourceStarters(core: PlaybackCore) {
   const { video, store, refs } = core
-  const { generation, asking, seekOnLoad, startsAt, playOnLoad, holding } = refs
+  const {
+    generation,
+    requestAbort,
+    asking,
+    awaitingLoad,
+    seekOnLoad,
+    startsAt,
+    playOnLoad,
+    holding,
+  } = refs
+
+  /** Abort any in-flight `playback.start` or `playback.seek` RPC. */
+  const cancelRequest = () => {
+    requestAbort.current?.abort()
+    requestAbort.current = null
+  }
+
+  /** Replace any in-flight RPC with a fresh signal for the next request. */
+  const nextSignal = (): AbortSignal => {
+    cancelRequest()
+    const controller = new AbortController()
+    requestAbort.current = controller
+    return controller.signal
+  }
 
   /** Remember whether to keep playing across a reload. */
   const holdPlayState = () => {
@@ -158,6 +187,7 @@ export function sourceStarters(core: PlaybackCore) {
     const state = store.getState()
     // The same address doesn't reload by itself.
     const reloads = !next.hls && state.source.url === next.url
+    awaitingLoad.current = true
     seekOnLoad.current = next.start > 0 ? next.start : null
     startsAt.current = next.offset + next.start
     if (state.pending === null) state.setPending(next.offset + next.start)
@@ -200,6 +230,7 @@ export function sourceStarters(core: PlaybackCore) {
   /** Ask the server how the file plays now, and load what it says. */
   const ask = async (change: Ask) => {
     const id = ++generation.current
+    const signal = nextSignal()
     const before = store.getState()
     const undo = { picks: before.picks, failed: before.failed }
     const pickedSubtitle = before.plan.subtitleTracks.find(
@@ -228,16 +259,19 @@ export function sourceStarters(core: PlaybackCore) {
     const state = store.getState()
     let plan: PlaybackStart
     try {
-      plan = await client.playback.start({
-        itemId: state.itemId,
-        sessionId: state.sessionId,
-        device: state.device,
-        ...state.picks,
-        subtitlesOn: change.subtitlesOn,
-        failed: state.failed,
-        position: change.at,
-        snap: change.snap ?? "before",
-      })
+      plan = await client.playback.start(
+        {
+          itemId: state.itemId,
+          sessionId: state.sessionId,
+          device: state.device,
+          ...state.picks,
+          subtitlesOn: change.subtitlesOn,
+          failed: state.failed,
+          position: change.at,
+          snap: change.snap ?? "before",
+        },
+        { signal },
+      )
     } catch (cause) {
       if (id !== generation.current) return
       asking.current = false
@@ -267,19 +301,24 @@ export function sourceStarters(core: PlaybackCore) {
    */
   const seekStream = async (at: number) => {
     const id = ++generation.current
+    const signal = nextSignal()
     holdPlayState()
     holdStill()
     const state = store.getState()
     state.setPending(at)
     try {
-      const { url, offset } = await client.playback.seek({
-        itemId: state.itemId,
-        sessionId: state.sessionId,
-        audio: state.plan.audio?.index ?? 0,
-        position: at,
-        snap: "before",
-        audioCodecs: state.device.streamAudio,
-      })
+      const { url, offset } = await client.playback.seek(
+        {
+          itemId: state.itemId,
+          sessionId: state.sessionId,
+          audio: state.plan.audio?.index ?? 0,
+          position: at,
+          snap: "before",
+          audioCodecs: state.device.streamAudio,
+          maxAudioChannels: state.device.maxAudioChannels,
+        },
+        { signal },
+      )
       if (id !== generation.current) return
       const { source } = store.getState()
       const start = Math.max(0, at - offset)
@@ -292,7 +331,7 @@ export function sourceStarters(core: PlaybackCore) {
     }
   }
 
-  return { ask, seekStream, holdPlayState }
+  return { ask, seekStream, holdPlayState, release, cancelRequest }
 }
 
 export type SourceStarters = ReturnType<typeof sourceStarters>

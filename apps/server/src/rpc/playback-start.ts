@@ -71,7 +71,7 @@ function restricted(
 }
 
 export const seekPlayback = authed.playback.seek.handler(
-  async ({ context, input }) => {
+  async ({ context, input, signal }) => {
     const item = await itemFor(context.user, input.itemId)
     if (!item) throw notFound("This title isn't in any library.")
     if (!(await mayStreamOriginal(context.user.access, item)))
@@ -81,7 +81,7 @@ export const seekPlayback = authed.playback.seek.handler(
     const keyframes =
       item.probe && !item.probe.video
         ? { before: input.position, after: null }
-        : await keyframesNear(item, input.position)
+        : await keyframesNear(item, input.position, signal)
     if (!keyframes)
       throw badRequest("Can't find a point to start this file from.")
     const offset =
@@ -105,7 +105,7 @@ export const seekPlayback = authed.playback.seek.handler(
 )
 
 export const startPlayback = authed.playback.start.handler(
-  async ({ context, input }) => {
+  async ({ context, input, signal }) => {
     const item = await itemFor(context.user, input.itemId)
     if (!item) throw notFound("This title isn't in any library.")
     if (isSessionTerminated(input.sessionId)) {
@@ -185,7 +185,7 @@ export const startPlayback = authed.playback.start.handler(
       probe.video &&
       plan.position > 0
     ) {
-      const keyframes = await keyframesNear(item, plan.position)
+      const keyframes = await keyframesNear(item, plan.position, signal)
       if (!keyframes)
         throw badRequest("Can't find a point to start this file from.")
       plan = snapPlayback(plan, input, keyframes)

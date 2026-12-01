@@ -39,8 +39,6 @@ export type PlaybackOptions = {
  */
 export function usePlayback(options: PlaybackOptions) {
   const { video, store } = options
-  // The player's toasts are about this playback, so they go when it does.
-  onSettled(() => () => dismissPlaybackNotices())
   const refs = useSourceRefs(store)
   const core: PlaybackCore = {
     video,
@@ -52,6 +50,11 @@ export function usePlayback(options: PlaybackOptions) {
   const { view } = store
   const clock = playbackClock(core)
   const starters = sourceStarters(core)
+  // The player's toasts and in-flight seek/start RPCs go when it does.
+  onSettled(() => () => {
+    starters.cancelRequest()
+    dismissPlaybackNotices()
+  })
   const { onLoaded, onBuffered, onTimeUpdate, heldStill, setPlayOnLoad } =
     loadEvents(core)
   const seek = seeker(core, clock, starters, onBuffered)
@@ -142,7 +145,7 @@ function watchStall(options: PlaybackOptions) {
 function seeker(
   { video, store, refs }: PlaybackCore,
   { duration }: ReturnType<typeof playbackClock>,
-  { ask, seekStream }: SourceStarters,
+  { ask, seekStream, release, cancelRequest }: SourceStarters,
   begin: () => void,
 ) {
   return (to: number) => {
@@ -154,7 +157,8 @@ function seeker(
       void ask({ at: target, still: true })
       return
     }
-    const { source } = store.getState()
+    const state = store.getState()
+    const { source } = state
     const inSource = target - source.offset
     // The file and HLS seek by themselves, and so does any stream within
     // what it buffered.
@@ -162,14 +166,27 @@ function seeker(
       el.currentTime = inSource
       return
     }
-    if (inSource >= 0 && canSeekTo(el, inSource)) {
+    if (
+      !refs.awaitingLoad.current &&
+      inSource >= 0 &&
+      canSeekTo(el, inSource)
+    ) {
+      // Cancel any in-flight stream seek before reusing what is already loaded.
+      refs.generation.current++
+      cancelRequest()
       // A copied stream still waiting for the frames up to its start
       // plays from here instead, or it would jump back there later.
       if (refs.seekOnLoad.current !== null) {
         refs.seekOnLoad.current = inSource
         refs.startsAt.current = target
-        store.getState().setPending(target)
+        state.setPending(target)
         begin()
+        return
+      }
+      if (state.pending !== null) {
+        state.setPending(null)
+        el.currentTime = inSource
+        release()
         return
       }
       el.currentTime = inSource
@@ -215,8 +232,20 @@ function sourceSwitch(
   return { selectAudio, selectQuality, selectSubtitle }
 }
 
+function matchesSource(
+  el: HTMLVideoElement,
+  source: { hls: boolean; url: string },
+): boolean {
+  const attr = el.getAttribute("src")
+  if (source.hls) {
+    return attr === null || attr.startsWith("blob:") || attr === source.url
+  }
+  return attr !== null && attr === source.url
+}
+
 function loadEvents({ video, store, refs }: PlaybackCore) {
-  const { seekOnLoad, startsAt, playOnLoad, holding, played } = refs
+  const { awaitingLoad, seekOnLoad, startsAt, playOnLoad, holding, played } =
+    refs
 
   /**
    * Plays the source that loaded from its start. A copied stream begins on
@@ -228,15 +257,18 @@ function loadEvents({ video, store, refs }: PlaybackCore) {
   const begin = () => {
     const el = video()
     // Nothing on its way, or it hasn't loaded yet.
-    if (!el || startsAt.current === null) return
+    if (!el || startsAt.current === null || awaitingLoad.current) return
     if (el.readyState < HTMLMediaElement.HAVE_METADATA) return
+    const { source } = store.getState()
+    if (!matchesSource(el, source)) return
     const target = seekOnLoad.current
     if (target !== null) {
-      const { source } = store.getState()
       const copied = source.method === "remux" && !source.hls
       const done = el.networkState === HTMLMediaElement.NETWORK_IDLE
       if (copied && !done && !canSeekTo(el, target)) return
-      el.currentTime = target
+      if (!source.hls || Math.abs(el.currentTime - target) > 0.5) {
+        el.currentTime = target
+      }
       seekOnLoad.current = null
     }
     startsAt.current = null
@@ -250,8 +282,11 @@ function loadEvents({ video, store, refs }: PlaybackCore) {
 
   /** For the video's `loadedmetadata`. */
   const onLoaded = () => {
+    const el = video()
+    if (!el || !matchesSource(el, store.getState().source)) return
     // A new source drops the hold's pause event if it hadn't fired yet.
     holding.current = false
+    awaitingLoad.current = false
     begin()
   }
 

@@ -145,9 +145,11 @@ const Packets = t.object({
 export async function keyframesNear(
   item: MediaItemRow,
   seconds: number,
+  signal?: AbortSignal,
 ): Promise<Keyframes | null> {
+  if (signal?.aborted) return null
   const probe = await probeOf(item)
-  if (!probe?.video) return null
+  if (!probe?.video || signal?.aborted) return null
   // Matroska declares stream indexes in its header. Other demuxers may
   // discover streams while reading packets, so retain discovery for them.
   const startSeconds = probe.format.name.split(",").includes("matroska")
@@ -175,10 +177,13 @@ export async function keyframesNear(
         item.path,
       ],
       timeoutMs: KEYFRAME_TIMEOUT_MS,
+      signal,
       onStdoutLine: (line) => lines.push(line),
     })
   } catch (cause) {
-    log.warn(`Couldn't find keyframes in ${item.relativePath}`, cause)
+    if (!signal?.aborted) {
+      log.warn(`Couldn't find keyframes in ${item.relativePath}`, cause)
+    }
     return null
   }
   let json

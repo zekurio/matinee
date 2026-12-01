@@ -12,7 +12,7 @@ import { t } from "@matinee/contracts/schema"
 import { type MediaItemRow } from "@matinee/db"
 import { Hono } from "hono"
 
-import { encodeAllowed, type StreamingAccess } from "../access/media"
+import { encodeAllowed } from "../access/media"
 import { can, readViewer } from "../access/viewer"
 import { itemFor } from "../access/visible"
 import type { SessionUser } from "../auth/session"
@@ -270,6 +270,7 @@ streamRoutes.get("/:id/play", async (c) => {
     ? await refusedStream(owner, viewer.access.maxStreams)
     : null
   if (refused) return refused
+  if (c.req.raw.signal.aborted) return c.body(null, 204)
   const streamKey = sessionId ? `${viewer.id}:${sessionId}` : null
   const replaced = new AbortController()
   if (streamKey) {
@@ -312,20 +313,9 @@ streamRoutes.get("/:id/play", async (c) => {
 })
 
 const HlsQuery = PlayQuery.extend({
-  /** A subtitle track (picture or text/ASS) to burn in, by its id (transcode only). */
+  /** A subtitle track (picture or text/ASS) to burn in, by its id. */
   subtitle: t.string().min(1).max(64).optional(),
 })
-
-/** Check whether `access` allows an HLS remux (`original`) or transcode. */
-async function hlsAllowed(
-  access: StreamingAccess,
-  item: MediaItemRow,
-  quality: PlaybackQuality,
-): Promise<boolean> {
-  return quality === "original"
-    ? mayStreamOriginal(access, item)
-    : encodeAllowed(access, quality)
-}
 
 /** What the segment URLs repeat from the playlist's query. */
 function encodeQuery(query: t.infer<typeof HlsQuery>): string {
@@ -391,9 +381,9 @@ streamRoutes.get("/:id/hls/main.m3u8", async (c) => {
   const id = c.req.param("id")
   if (!/^[0-9a-f-]{36}$/i.test(id)) return c.body(null, 404)
   const query = HlsQuery.safeParse(c.req.query())
-  if (!query.success) return c.body(null, 400)
-  if (query.data.quality === "original" && query.data.subtitle)
+  if (!query.success || query.data.quality === "original") {
     return c.body(null, 400)
+  }
 
   if (query.data.session) {
     if (isSessionTerminated(query.data.session)) return c.body(null, 410)
@@ -404,7 +394,7 @@ streamRoutes.get("/:id/hls/main.m3u8", async (c) => {
   }
   const item = await itemFor(viewer, id)
   if (!item) return c.body(null, 404)
-  if (!(await hlsAllowed(viewer.access, item, query.data.quality)))
+  if (!encodeAllowed(viewer.access, query.data.quality))
     return c.body(null, 403)
   const request = await hlsRequest(item, query.data)
   if (request === "missing") return c.body(null, 404)
@@ -415,6 +405,7 @@ streamRoutes.get("/:id/hls/main.m3u8", async (c) => {
     ? await refusedStream(watcher.owner, viewer.access.maxStreams)
     : null
   if (refused) return refused
+  if (c.req.raw.signal.aborted) return c.body(null, 204)
   const job = await openJob(spec)
   startWatching(job, query.data.start, watcher)
   if (watcher.owner) {
@@ -441,16 +432,18 @@ streamRoutes.get("/:id/hls/:key/:name", async (c) => {
     return c.body(null, 404)
   }
   const query = HlsQuery.safeParse(c.req.query())
-  if (!query.success) return c.body(null, 400)
-  if (query.data.quality === "original" && query.data.subtitle)
+  if (!query.success || query.data.quality === "original") {
     return c.body(null, 400)
+  }
   if (query.data.session && isSessionTerminated(query.data.session))
     return c.body(null, 410)
 
   const item = await itemFor(viewer, id)
   if (!item) return c.body(null, 404)
-  if (!(await hlsAllowed(viewer.access, item, query.data.quality)))
+  if (!encodeAllowed(viewer.access, query.data.quality))
     return c.body(null, 403)
+  const signal = c.req.raw.signal
+  if (signal.aborted) return c.body(null, 204)
   let job = knownJob(key)
   if (!job) {
     // After a restart: the same request makes the same encode, unless the
@@ -462,12 +455,12 @@ streamRoutes.get("/:id/hls/:key/:name", async (c) => {
     job = await openJob(spec)
   }
   if (job.spec.itemId !== item.id) return c.body(null, 404)
-  // A cached key names the actual remux/encode, not the quality in a hand-written query.
-  if (!(await hlsAllowed(viewer.access, item, job.spec.plan.quality)))
+  // A cached key names the actual encode, not the quality in a hand-written query.
+  if (!encodeAllowed(viewer.access, job.spec.plan.quality))
     return c.body(null, 403)
+  if (signal.aborted) return c.body(null, 204)
 
   const watcher = watcherFor(viewer, item, query.data.session)
-  const signal = c.req.raw.signal
   const segment = name[1]
   if (segment !== undefined && !hasSegment(job, Number(segment))) {
     return c.body(null, 404)
@@ -476,6 +469,7 @@ streamRoutes.get("/:id/hls/:key/:name", async (c) => {
     segment === undefined
       ? await initPath(job, watcher, signal)
       : await segmentPath(job, Number(segment), watcher, signal)
+  if (signal.aborted) return c.body(null, 204)
   // A 5xx, so hls.js tries again; the encode may come back after a failure.
   if (!path) return c.body(null, 503)
   const info = await stat(path).catch(() => null)
