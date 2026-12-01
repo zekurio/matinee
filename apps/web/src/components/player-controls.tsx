@@ -238,15 +238,18 @@ function MediaSlider(props: {
   onSettled(() => {
     const el = control
     if (!el) return
-    const doc = el.ownerDocument
+    // ui-sdk commits from a `pointerup` listener it puts on the document
+    // at the press, and it reads the value then. The window hears the
+    // event after every document listener, so this runs once the commit
+    // has. Clearing the scrub any sooner resets the value under the
+    // commit, which then seeks nowhere.
+    const view = el.ownerDocument.defaultView ?? window
     const finishPointer = () => {
       if (!pointerActive) return
       pointerActive = false
-      // Let ui-sdk's commit listener finish first; if the drag returned to
-      // its starting value or cancelled without committing, clear scrub.
-      queueMicrotask(() => {
-        if (!pointerActive && !committed) props.onCancel?.()
-      })
+      // A drag that came back to where it started, or was cancelled,
+      // commits nothing, so the scrub is cleared here.
+      if (!committed) props.onCancel?.()
     }
     // In the capture phase, so a touch drag starts before the slider takes
     // the press.
@@ -296,8 +299,8 @@ function MediaSlider(props: {
     el.addEventListener("lostpointercapture", endDrag)
     el.addEventListener("pointerleave", leave)
     el.addEventListener("keydown", keys, true)
-    doc.addEventListener("pointerup", finishPointer)
-    doc.addEventListener("pointercancel", finishPointer)
+    view.addEventListener("pointerup", finishPointer)
+    view.addEventListener("pointercancel", finishPointer)
     return () => {
       el.removeEventListener("pointerdown", start, true)
       el.removeEventListener("pointermove", track)
@@ -306,8 +309,8 @@ function MediaSlider(props: {
       el.removeEventListener("lostpointercapture", endDrag)
       el.removeEventListener("pointerleave", leave)
       el.removeEventListener("keydown", keys, true)
-      doc.removeEventListener("pointerup", finishPointer)
-      doc.removeEventListener("pointercancel", finishPointer)
+      view.removeEventListener("pointerup", finishPointer)
+      view.removeEventListener("pointercancel", finishPointer)
     }
   })
 
