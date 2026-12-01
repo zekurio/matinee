@@ -6,9 +6,9 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.media.AudioAttributes
+import android.media.AudioDeviceCallback
 import android.media.AudioDeviceInfo
 import android.media.AudioFocusRequest
-import android.media.AudioFormat
 import android.media.AudioManager
 import android.os.Build
 import android.os.Handler
@@ -45,6 +45,12 @@ internal class MpvEngine(context: Context, private val output: PlaybackOutput) :
     private var resumeOnFocus = false
     private var focusHeld = false
     private var noisyRegistered = false
+    private var deviceCallbackRegistered = false
+    private var audioRoute = AudioOutputRoute(stereo = true, spdifCodecs = emptyList())
+    private val deviceCallback = object : AudioDeviceCallback() {
+        override fun onAudioDevicesAdded(addedDevices: Array<AudioDeviceInfo>) = refreshAudioRoute()
+        override fun onAudioDevicesRemoved(removedDevices: Array<AudioDeviceInfo>) = refreshAudioRoute()
+    }
     private val focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
         .setAudioAttributes(
             AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
@@ -103,6 +109,10 @@ internal class MpvEngine(context: Context, private val output: PlaybackOutput) :
             app, noisy, IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY), ContextCompat.RECEIVER_NOT_EXPORTED,
         )
         noisyRegistered = true
+        if (audio != null) {
+            audio.registerAudioDeviceCallback(deviceCallback, worker)
+            deviceCallbackRegistered = true
+        }
         val autoplay = request.autoplay && requestFocus()
         enqueue("initialize", fatal = true) {
             wantPause = !autoplay
@@ -115,7 +125,7 @@ internal class MpvEngine(context: Context, private val output: PlaybackOutput) :
             val certificates = systemCertificates()
             placeholder = MpvPlaceholderSurface.create()
             val mpv = MpvPlayer.create(app, listener) {
-                configureOutput()
+                configureOutput(request.normalizeAudio)
                 setOption("pause", if (autoplay) "no" else "yes")
                 setOption("start", (request.startMs.coerceAtLeast(0) / 1000.0).toString())
                 // Tracks only as picked. Subtitles start off and nothing is found next to the file.
@@ -160,7 +170,7 @@ internal class MpvEngine(context: Context, private val output: PlaybackOutput) :
             request.subtitleScale
         }
 
-    private fun MpvPlayerConfig.configureOutput() {
+    private fun MpvPlayerConfig.configureOutput(normalizeAudio: Boolean) {
         setOption("vo", "mediacodec,gpu-next")
         setOption("hwdec", if (software) "no" else "mediacodec")
         setOption("hwdec-codecs", "h264,hevc,mpeg2video,vp8,vp9,av1")
@@ -169,9 +179,21 @@ internal class MpvEngine(context: Context, private val output: PlaybackOutput) :
         setOption("gpu-context", "android")
         setOption("opengl-es", "yes")
         setOption("ao", "audiotrack,opensles")
-        val spdif = supportedSpdifCodecs()
-        if (spdif.isNotEmpty()) {
-            setOption("audio-spdif", spdif.joinToString(","))
+        setOption("audiotrack-normalize", if (normalizeAudio) "yes" else "no")
+        val route = AudioRouting.resolve(audio)
+        audioRoute = route
+        if (route.stereo) {
+            // Downmix surround to stereo in mpv before AudioTrack so Android's
+            // AudioFlinger does not apply extra downmix attenuation on Bluetooth
+            // or built-in speakers.
+            setOption("audio-channels", "stereo")
+            setOption("ad-lavc-downmix", "no")
+        } else {
+            setOption("audio-channels", "auto-safe")
+            setOption("ad-lavc-downmix", "yes")
+            if (route.spdifCodecs.isNotEmpty()) {
+                setOption("audio-spdif", route.spdifCodecs.joinToString(","))
+            }
         }
         // Keep AV1 film grain in the decoder: the GLES renderer's own grain pass draws luma upside down.
         setOption("vd-lavc-film-grain", "cpu")
@@ -184,37 +206,18 @@ internal class MpvEngine(context: Context, private val output: PlaybackOutput) :
         setOption("demuxer-max-back-bytes", "32MiB")
     }
 
-    /**
-     * Bitstream codecs an attached HDMI / digital audio output accepts for IEC passthrough.
-     * Passing them to mpv's `audio-spdif` lets Android TV / AVR setups bitstream AC-3, E-AC-3,
-     * DTS, and TrueHD directly while falling back to PCM decoding on phones and stereo outputs.
-     */
-    private fun supportedSpdifCodecs(): List<String> {
-        val devices = audio?.getDevices(AudioManager.GET_DEVICES_OUTPUTS) ?: return emptyList()
-        val encodings = mutableSetOf<Int>()
-        for (device in devices) {
-            val isDigitalOut = device.type == AudioDeviceInfo.TYPE_HDMI ||
-                device.type == AudioDeviceInfo.TYPE_HDMI_ARC ||
-                device.type == AudioDeviceInfo.TYPE_LINE_DIGITAL ||
-                (Build.VERSION.SDK_INT >= 31 && device.type == AudioDeviceInfo.TYPE_HDMI_EARC)
-            if (isDigitalOut) {
-                for (encoding in device.encodings) encodings.add(encoding)
-            }
+    /** Re-evaluates stereo vs multichannel/spdif when headphones or HDMI connect/disconnect. */
+    private fun refreshAudioRoute() {
+        if (closed) return
+        val mpv = player ?: return
+        val next = AudioRouting.resolve(audio)
+        if (next == audioRoute) return
+        audioRoute = next
+        runCommand("update audio route") {
+            mpv.setProperty("audio-channels", if (next.stereo) "stereo" else "auto-safe")
+            mpv.setProperty("ad-lavc-downmix", !next.stereo)
+            mpv.setProperty("audio-spdif", if (next.stereo) "" else next.spdifCodecs.joinToString(","))
         }
-        if (encodings.isEmpty()) return emptyList()
-        val codecs = mutableListOf<String>()
-        if (AudioFormat.ENCODING_AC3 in encodings) codecs.add("ac3")
-        if (AudioFormat.ENCODING_E_AC3 in encodings ||
-            (Build.VERSION.SDK_INT >= 28 && AudioFormat.ENCODING_E_AC3_JOC in encodings)
-        ) {
-            codecs.add("eac3")
-        }
-        if (AudioFormat.ENCODING_DTS in encodings) codecs.add("dts")
-        if (AudioFormat.ENCODING_DTS_HD in encodings) codecs.add("dts-hd")
-        if (Build.VERSION.SDK_INT >= 28 && AudioFormat.ENCODING_DOLBY_TRUEHD in encodings) {
-            codecs.add("truehd")
-        }
-        return codecs
     }
 
     override fun play() {
@@ -250,6 +253,10 @@ internal class MpvEngine(context: Context, private val output: PlaybackOutput) :
 
     override fun setRate(rate: Double) = enqueue("set playback rate") {
         player?.setProperty("speed", rate)
+    }
+
+    override fun setNormalizeAudio(enabled: Boolean) = enqueue("set audio normalization") {
+        player?.setProperty("audiotrack-normalize", enabled)
     }
 
     // The id is checked here so a bad one is an error for Dart, not a failed session.
@@ -314,6 +321,7 @@ internal class MpvEngine(context: Context, private val output: PlaybackOutput) :
     override fun close() {
         closed = true
         if (noisyRegistered) app.unregisterReceiver(noisy)
+        if (deviceCallbackRegistered) audio?.unregisterAudioDeviceCallback(deviceCallback)
         abandonFocus()
         worker.removeCallbacksAndMessages(null)
         val retired = CountDownLatch(1)

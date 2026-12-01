@@ -410,6 +410,12 @@ class _DeviceSection extends StatelessWidget {
                     change((prefs) => prefs.copyWith(decoders: picked)),
               ),
               SwitchRow(
+                title: l.playbackNormalizeAudioTitle,
+                checked: prefs.normalizeAudioFor(tv: tv),
+                onChanged: (on) =>
+                    change((prefs) => prefs.copyWith(normalizeAudio: on)),
+              ),
+              SwitchRow(
                 title: l.playbackAutoplayTitle,
                 checked: prefs.autoplayNext,
                 onChanged: (on) =>

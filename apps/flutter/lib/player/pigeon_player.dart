@@ -4,6 +4,7 @@ class _PigeonPlayer implements Player {
   _PigeonPlayer(
     this._engine, [
     this._softwareDecoders = false,
+    this._normalizeAudio = false,
     this._subtitles = const PlayerSubtitles(),
   ]);
 
@@ -12,6 +13,7 @@ class _PigeonPlayer implements Player {
 
   final PlayerEngine _engine;
   final bool _softwareDecoders;
+  bool _normalizeAudio;
   final PlayerSubtitles _subtitles;
   final StreamController<PlaybackState> _updates = StreamController.broadcast();
   final _diagnostics = StreamController<wire.DiagnosticsMessage>.broadcast();
@@ -108,6 +110,7 @@ class _PigeonPlayer implements Player {
           tracks: tracks == null ? null : _wireTracks(tracks),
           autoplay: autoplay,
           softwareDecoders: _softwareDecoders,
+          normalizeAudio: _normalizeAudio,
           subtitleScale: _subtitles.scale,
           systemSubtitleScale: _subtitles.system,
           subtitleColor: _subtitles.color,
@@ -145,6 +148,12 @@ class _PigeonPlayer implements Player {
   @override
   Future<void> setRate(double rate) =>
       _command((session) => _api.setRate(session, rate));
+
+  @override
+  Future<void> setNormalizeAudio(bool enabled) {
+    _normalizeAudio = enabled;
+    return _command((session) => _api.setNormalizeAudio(session, enabled));
+  }
 
   @override
   Future<void> selectAudioTrack(String? id) =>

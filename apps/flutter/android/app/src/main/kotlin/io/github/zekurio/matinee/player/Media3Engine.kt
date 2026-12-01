@@ -1,6 +1,7 @@
 package io.github.zekurio.matinee.player
 
 import android.content.Context
+import android.media.AudioManager
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
@@ -16,13 +17,18 @@ import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
+import androidx.media3.common.audio.ChannelMixingAudioProcessor
+import androidx.media3.common.audio.ChannelMixingMatrix
 import androidx.media3.common.text.CueGroup
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.common.util.Util
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.HttpDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.DecoderReuseEvaluation
 import androidx.media3.exoplayer.DefaultRenderersFactory
+import androidx.media3.exoplayer.audio.AudioSink
+import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.analytics.AnalyticsListener
@@ -35,6 +41,11 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 internal class Media3Engine(private val context: Context, private val output: PlaybackOutput) :
     PlaybackEngine, Player.Listener, AnalyticsListener {
     private val main = Handler(Looper.getMainLooper())
+    private val audio = context.applicationContext.getSystemService(AudioManager::class.java)
+    private val normalizer = AudioNormalizer()
+    private var normalizeAudio = false
+    private var audioSessionId = C.AUDIO_SESSION_ID_UNSET
+    private var pcmTrackChannels: Int? = null
     private var exo: ExoPlayer? = null
     private var item: MediaItem? = null
     private var surface: Surface? = null
@@ -103,7 +114,21 @@ internal class Media3Engine(private val context: Context, private val output: Pl
         val sources = if (saved != null) {
             DefaultMediaSourceFactory(data, IndexedFragmentsExtractor.factory(File(saved)))
         } else DefaultMediaSourceFactory(data)
-        val renderers = DefaultRenderersFactory(context)
+        val stereoRoute = AudioRouting.resolve(audio).stereo
+        val renderers = object : DefaultRenderersFactory(context) {
+            override fun buildAudioSink(
+                context: Context,
+                enableFloatOutput: Boolean,
+                enableAudioTrackPlaybackParams: Boolean,
+            ): AudioSink {
+                val builder = DefaultAudioSink.Builder(context)
+                    .setEnableFloatOutput(enableFloatOutput)
+                if (stereoRoute) {
+                    builder.setAudioProcessors(arrayOf(stereoDownmixProcessor()))
+                }
+                return builder.build()
+            }
+        }
             .setEnableDecoderFallback(true)
             .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
         if (request.softwareDecoders) {
@@ -114,6 +139,10 @@ internal class Media3Engine(private val context: Context, private val output: Pl
         }
         val player = ExoPlayer.Builder(context, renderers).setMediaSourceFactory(sources).build()
         exo = player
+        normalizeAudio = request.normalizeAudio
+        audioSessionId = player.audioSessionId
+        pcmTrackChannels = null
+        normalizer.release()
         frozen = false
         freeze.reset()
         local = request.url.startsWith("file:")
@@ -158,6 +187,11 @@ internal class Media3Engine(private val context: Context, private val output: Pl
 
     override fun setRate(rate: Double) {
         exo?.playbackParameters = PlaybackParameters(rate.toFloat())
+    }
+
+    override fun setNormalizeAudio(enabled: Boolean) {
+        normalizeAudio = enabled
+        syncNormalizer()
     }
 
     override fun selectAudioTrack(id: String?) {
@@ -224,12 +258,49 @@ internal class Media3Engine(private val context: Context, private val output: Pl
 
     override fun close() {
         main.removeCallbacks(ticker)
+        normalizer.release()
+        pcmTrackChannels = null
+        audioSessionId = C.AUDIO_SESSION_ID_UNSET
         val player = exo
         exo = null
         player?.removeListener(this)
         player?.removeAnalyticsListener(this)
         player?.release()
         surface = null
+    }
+
+    override fun onAudioSessionIdChanged(eventTime: AnalyticsListener.EventTime, audioSessionId: Int) {
+        this.audioSessionId = audioSessionId
+        syncNormalizer()
+    }
+
+    override fun onAudioTrackInitialized(
+        eventTime: AnalyticsListener.EventTime,
+        audioTrackConfig: AudioSink.AudioTrackConfig,
+    ) {
+        pcmTrackChannels = if (Util.isEncodingLinearPcm(audioTrackConfig.encoding)) {
+            Integer.bitCount(audioTrackConfig.channelConfig).coerceAtLeast(1)
+        } else {
+            null
+        }
+        syncNormalizer()
+    }
+
+    override fun onAudioTrackReleased(
+        eventTime: AnalyticsListener.EventTime,
+        audioTrackConfig: AudioSink.AudioTrackConfig,
+    ) {
+        pcmTrackChannels = null
+        normalizer.release()
+    }
+
+    private fun syncNormalizer() {
+        val channels = pcmTrackChannels
+        if (normalizeAudio && channels != null && audioSessionId != C.AUDIO_SESSION_ID_UNSET && audioSessionId > 0) {
+            normalizer.attach(audioSessionId, channels)
+        } else {
+            normalizer.release()
+        }
     }
 
     // Before onEvents sends the error state, so the report has the codes when it fails over.
@@ -404,6 +475,36 @@ internal class Media3Engine(private val context: Context, private val output: Pl
             "srt" -> MimeTypes.APPLICATION_SUBRIP
             "ttml", "xml" -> MimeTypes.APPLICATION_TTML
             else -> MimeTypes.TEXT_VTT
+        }
+
+        /**
+         * ITU-R BS.775 stereo downmix for multichannel PCM when the active
+         * route is stereo (Bluetooth, wired headphones, phone speakers),
+         * avoiding AudioFlinger's heavily attenuated downmixer.
+         */
+        fun stereoDownmixProcessor(): ChannelMixingAudioProcessor {
+            val c = 0.70710677f
+            val h = 0.5f
+            return ChannelMixingAudioProcessor().apply {
+                // 3.0: FL, FR, FC
+                putChannelMixingMatrix(ChannelMixingMatrix(3, 2, floatArrayOf(1f, 0f, 0f, 1f, c, c)))
+                // 4.0: FL, FR, BL, BR
+                putChannelMixingMatrix(ChannelMixingMatrix(4, 2, floatArrayOf(1f, 0f, 0f, 1f, c, 0f, 0f, c)))
+                // 5.0: FL, FR, FC, BL, BR
+                putChannelMixingMatrix(ChannelMixingMatrix(5, 2, floatArrayOf(1f, 0f, 0f, 1f, c, c, c, 0f, 0f, c)))
+                // 5.1: FL, FR, FC, LFE, BL, BR
+                putChannelMixingMatrix(
+                    ChannelMixingMatrix(6, 2, floatArrayOf(1f, 0f, 0f, 1f, c, c, 0f, 0f, c, 0f, 0f, c)),
+                )
+                // 6.1: FL, FR, FC, LFE, BC, SL, SR
+                putChannelMixingMatrix(
+                    ChannelMixingMatrix(7, 2, floatArrayOf(1f, 0f, 0f, 1f, c, c, 0f, 0f, h, h, c, 0f, 0f, c)),
+                )
+                // 7.1: FL, FR, FC, LFE, BL, BR, SL, SR
+                putChannelMixingMatrix(
+                    ChannelMixingMatrix(8, 2, floatArrayOf(1f, 0f, 0f, 1f, c, c, 0f, 0f, h, 0f, 0f, h, h, 0f, 0f, h)),
+                )
+            }
         }
     }
 }

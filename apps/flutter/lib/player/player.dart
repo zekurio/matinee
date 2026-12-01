@@ -52,13 +52,15 @@ class PlayerSubtitles {
 /// replaces any previous session, including one owned by another [Player].
 abstract class Player {
   /// [softwareDecoders] tries the device's software decoders first, as the
-  /// Decoders setting asks. [subtitles] is the look of the subtitles the
-  /// engine draws: mpv takes only its size.
+  /// Decoders setting asks. [normalizeAudio] enables platform loudness
+  /// normalization on PCM outputs. [subtitles] is the look of the subtitles
+  /// the engine draws: mpv takes only its size.
   factory Player({
     PlayerEngine engine = PlayerEngine.mpv,
     bool softwareDecoders = false,
+    bool normalizeAudio = false,
     PlayerSubtitles subtitles = const PlayerSubtitles(),
-  }) => _PigeonPlayer(engine, softwareDecoders, subtitles);
+  }) => _PigeonPlayer(engine, softwareDecoders, normalizeAudio, subtitles);
 
   PlaybackState get state;
 
@@ -82,6 +84,7 @@ abstract class Player {
   Future<void> pause();
   Future<void> seekTo(Duration position);
   Future<void> setRate(double rate);
+  Future<void> setNormalizeAudio(bool enabled);
 
   /// Track IDs come from [state] and are valid for the current source.
   /// Passing null disables that track type.

@@ -100,6 +100,7 @@ class OpenMessage {
     this.tracks,
     this.autoplay = true,
     this.softwareDecoders = false,
+    this.normalizeAudio = false,
     this.subtitleScale = 1,
     this.systemSubtitleScale = false,
     this.subtitleColor = 0xFFFFFFFF,
@@ -119,6 +120,10 @@ class OpenMessage {
 
   /// Try the device's software decoders before its hardware ones.
   final bool softwareDecoders;
+
+  /// Normalize playback loudness on PCM outputs so movies and shows match
+  /// everyday media levels, especially over stereo Bluetooth.
+  final bool normalizeAudio;
 
   /// How much bigger than their own size subtitles draw, in either engine.
   final double subtitleScale;
@@ -319,6 +324,7 @@ abstract class PlayerApi {
   void pause(int session);
   void seekTo(int session, int positionMs);
   void setRate(int session, double rate);
+  void setNormalizeAudio(int session, bool enabled);
 
   /// Null turns the track type off.
   void selectAudioTrack(int session, String? id);

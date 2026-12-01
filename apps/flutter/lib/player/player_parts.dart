@@ -307,11 +307,15 @@ String formatSubtitleDelay(AppLocalizations l, int ms) {
 /// The playback stats' entry, which the phone adds to its quality menu.
 typedef StatsToggle = ({bool open, VoidCallback toggle});
 
+/// The loudness normalization entry added to the audio menu.
+typedef NormalizeAudioToggle = ({bool enabled, VoidCallback toggle});
+
 /// What [menu] lists for [sitting], headed by its name. [rate] is the
 /// speed in force and [onRate] picks another. [names] is the platform's
 /// names of languages, for the tracks' labels. With [timing], the
-/// subtitles menu ends with the delay, and with [stats], the quality menu
-/// with the playback stats; the phone has both, the TV neither.
+/// subtitles menu ends with the delay, with [normalizeAudio], the audio menu
+/// ends with loudness normalization, and with [stats], the quality menu
+/// with the playback stats; the phone has timing and stats, the TV neither.
 List<PanelEntry> playerMenuEntries(
   AppLocalizations l,
   PlayerSitting sitting,
@@ -321,6 +325,7 @@ List<PanelEntry> playerMenuEntries(
   DisplayNames names = DisplayNames.none,
   bool timing = false,
   StatsToggle? stats,
+  NormalizeAudioToggle? normalizeAudio,
 }) {
   void run(Future<void> Function() pick) => unawaited(pick());
   final decimal = NumberFormat.decimalPattern(l.localeName);
@@ -349,6 +354,14 @@ List<PanelEntry> playerMenuEntries(
             selected: track.index == sitting.audio?.index,
             pick: () => run(() => sitting.pickAudio(track)),
           ),
+        if (normalizeAudio != null) ...[
+          const PanelDivider(),
+          PanelChoice(
+            l.playerNormalizeAudio,
+            selected: normalizeAudio.enabled,
+            pick: normalizeAudio.toggle,
+          ),
+        ],
       ];
     case PlayerMenu.subtitles:
       return [

@@ -10,6 +10,7 @@ internal interface PlaybackEngine {
     fun pause()
     fun seekTo(positionMs: Long)
     fun setRate(rate: Double)
+    fun setNormalizeAudio(enabled: Boolean)
     fun selectAudioTrack(id: String?)
     fun selectSubtitleTrack(id: String?)
     fun setSourceTracks(tracks: SourceTracksMessage)

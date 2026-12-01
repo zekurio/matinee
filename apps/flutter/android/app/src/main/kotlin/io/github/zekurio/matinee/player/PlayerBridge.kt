@@ -74,6 +74,8 @@ internal class PlayerBridge(private val activity: Activity, private val messenge
         withEngine(session) { setRate(rate) }
     }
 
+    override fun setNormalizeAudio(session: Long, enabled: Boolean) = withEngine(session) { setNormalizeAudio(enabled) }
+
     override fun selectAudioTrack(session: Long, id: String?) = withEngine(session) { selectAudioTrack(id) }
     override fun selectSubtitleTrack(session: Long, id: String?) = withEngine(session) { selectSubtitleTrack(id) }
     override fun setSourceTracks(session: Long, tracks: SourceTracksMessage) = withEngine(session) { setSourceTracks(tracks) }
