@@ -23,6 +23,9 @@ const PAUSED_REPORT_EVERY_MS = 30_000
 // A longer gap between time updates is a stall or a sleeping laptop, not
 // watching.
 const MAX_TICK_MS = 15_000
+// How far short of the file's length an `ended` may stop and still count
+// as reaching the end.
+const ENDED_SLACK_S = 30
 
 /**
  * Counts the time a video spends playing: from `playing` to the next pause,
@@ -76,7 +79,10 @@ export function useProgressReport(
     const length = lengthOf() || undefined
     sentAt = performance.now()
     onProgress({
-      positionSeconds: ended && length ? length : at,
+      // A source a little shorter than the file still ends it. One that
+      // ends far from there broke off, and doesn't make the file watched.
+      positionSeconds:
+        ended && length && length - at <= ENDED_SLACK_S ? length : at,
       durationSeconds: length,
       sessionId: store.getState().sessionId,
       playedSeconds: playedTime.read(),
