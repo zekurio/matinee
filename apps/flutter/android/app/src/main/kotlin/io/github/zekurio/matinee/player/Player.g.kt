@@ -547,6 +547,11 @@ data class OpenMessage (
   val autoplay: Boolean,
   /** Try the device's software decoders before its hardware ones. */
   val softwareDecoders: Boolean,
+  /**
+   * Normalize playback loudness on PCM outputs so movies and shows match
+   * everyday media levels, especially over stereo Bluetooth.
+   */
+  val normalizeAudio: Boolean,
   /** How much bigger than their own size subtitles draw, in either engine. */
   val subtitleScale: Double,
   /**
@@ -575,12 +580,13 @@ data class OpenMessage (
       val tracks = pigeonVar_list[7] as SourceTracksMessage?
       val autoplay = pigeonVar_list[8] as Boolean
       val softwareDecoders = pigeonVar_list[9] as Boolean
-      val subtitleScale = pigeonVar_list[10] as Double
-      val systemSubtitleScale = pigeonVar_list[11] as Boolean
-      val subtitleColor = pigeonVar_list[12] as Long
-      val subtitleBackground = pigeonVar_list[13] as Long
-      val subtitleEdge = pigeonVar_list[14] as SubtitleEdgeMessage
-      return OpenMessage(url, headers, startMs, engine, fit, viewport, sourceKind, tracks, autoplay, softwareDecoders, subtitleScale, systemSubtitleScale, subtitleColor, subtitleBackground, subtitleEdge)
+      val normalizeAudio = pigeonVar_list[10] as Boolean
+      val subtitleScale = pigeonVar_list[11] as Double
+      val systemSubtitleScale = pigeonVar_list[12] as Boolean
+      val subtitleColor = pigeonVar_list[13] as Long
+      val subtitleBackground = pigeonVar_list[14] as Long
+      val subtitleEdge = pigeonVar_list[15] as SubtitleEdgeMessage
+      return OpenMessage(url, headers, startMs, engine, fit, viewport, sourceKind, tracks, autoplay, softwareDecoders, normalizeAudio, subtitleScale, systemSubtitleScale, subtitleColor, subtitleBackground, subtitleEdge)
     }
   }
   fun toList(): List<Any?> {
@@ -595,6 +601,7 @@ data class OpenMessage (
       tracks,
       autoplay,
       softwareDecoders,
+      normalizeAudio,
       subtitleScale,
       systemSubtitleScale,
       subtitleColor,
@@ -610,7 +617,7 @@ data class OpenMessage (
       return true
     }
     val other = other as OpenMessage
-    return PlayerPigeonUtils.deepEquals(this.url, other.url) && PlayerPigeonUtils.deepEquals(this.headers, other.headers) && PlayerPigeonUtils.deepEquals(this.startMs, other.startMs) && PlayerPigeonUtils.deepEquals(this.engine, other.engine) && PlayerPigeonUtils.deepEquals(this.fit, other.fit) && PlayerPigeonUtils.deepEquals(this.viewport, other.viewport) && PlayerPigeonUtils.deepEquals(this.sourceKind, other.sourceKind) && PlayerPigeonUtils.deepEquals(this.tracks, other.tracks) && PlayerPigeonUtils.deepEquals(this.autoplay, other.autoplay) && PlayerPigeonUtils.deepEquals(this.softwareDecoders, other.softwareDecoders) && PlayerPigeonUtils.deepEquals(this.subtitleScale, other.subtitleScale) && PlayerPigeonUtils.deepEquals(this.systemSubtitleScale, other.systemSubtitleScale) && PlayerPigeonUtils.deepEquals(this.subtitleColor, other.subtitleColor) && PlayerPigeonUtils.deepEquals(this.subtitleBackground, other.subtitleBackground) && PlayerPigeonUtils.deepEquals(this.subtitleEdge, other.subtitleEdge)
+    return PlayerPigeonUtils.deepEquals(this.url, other.url) && PlayerPigeonUtils.deepEquals(this.headers, other.headers) && PlayerPigeonUtils.deepEquals(this.startMs, other.startMs) && PlayerPigeonUtils.deepEquals(this.engine, other.engine) && PlayerPigeonUtils.deepEquals(this.fit, other.fit) && PlayerPigeonUtils.deepEquals(this.viewport, other.viewport) && PlayerPigeonUtils.deepEquals(this.sourceKind, other.sourceKind) && PlayerPigeonUtils.deepEquals(this.tracks, other.tracks) && PlayerPigeonUtils.deepEquals(this.autoplay, other.autoplay) && PlayerPigeonUtils.deepEquals(this.softwareDecoders, other.softwareDecoders) && PlayerPigeonUtils.deepEquals(this.normalizeAudio, other.normalizeAudio) && PlayerPigeonUtils.deepEquals(this.subtitleScale, other.subtitleScale) && PlayerPigeonUtils.deepEquals(this.systemSubtitleScale, other.systemSubtitleScale) && PlayerPigeonUtils.deepEquals(this.subtitleColor, other.subtitleColor) && PlayerPigeonUtils.deepEquals(this.subtitleBackground, other.subtitleBackground) && PlayerPigeonUtils.deepEquals(this.subtitleEdge, other.subtitleEdge)
   }
 
   override fun hashCode(): Int {
@@ -625,6 +632,7 @@ data class OpenMessage (
     result = 31 * result + PlayerPigeonUtils.deepHash(this.tracks)
     result = 31 * result + PlayerPigeonUtils.deepHash(this.autoplay)
     result = 31 * result + PlayerPigeonUtils.deepHash(this.softwareDecoders)
+    result = 31 * result + PlayerPigeonUtils.deepHash(this.normalizeAudio)
     result = 31 * result + PlayerPigeonUtils.deepHash(this.subtitleScale)
     result = 31 * result + PlayerPigeonUtils.deepHash(this.systemSubtitleScale)
     result = 31 * result + PlayerPigeonUtils.deepHash(this.subtitleColor)
@@ -633,7 +641,7 @@ data class OpenMessage (
     return result
   }
   override fun toString(): String {
-    return "OpenMessage(url=$url, headers=$headers, startMs=$startMs, engine=$engine, fit=$fit, viewport=$viewport, sourceKind=$sourceKind, tracks=$tracks, autoplay=$autoplay, softwareDecoders=$softwareDecoders, subtitleScale=$subtitleScale, systemSubtitleScale=$systemSubtitleScale, subtitleColor=$subtitleColor, subtitleBackground=$subtitleBackground, subtitleEdge=$subtitleEdge)"
+    return "OpenMessage(url=$url, headers=$headers, startMs=$startMs, engine=$engine, fit=$fit, viewport=$viewport, sourceKind=$sourceKind, tracks=$tracks, autoplay=$autoplay, softwareDecoders=$softwareDecoders, normalizeAudio=$normalizeAudio, subtitleScale=$subtitleScale, systemSubtitleScale=$systemSubtitleScale, subtitleColor=$subtitleColor, subtitleBackground=$subtitleBackground, subtitleEdge=$subtitleEdge)"
   }
 }
 
@@ -1446,6 +1454,7 @@ interface PlayerApi {
   fun pause(session: Long)
   fun seekTo(session: Long, positionMs: Long)
   fun setRate(session: Long, rate: Double)
+  fun setNormalizeAudio(session: Long, enabled: Boolean)
   /** Null turns the track type off. */
   fun selectAudioTrack(session: Long, id: String?)
   fun selectSubtitleTrack(session: Long, id: String?)
@@ -1598,6 +1607,25 @@ interface PlayerApi {
             val rateArg = args[1] as Double
             val wrapped: List<Any?> = try {
               api.setRate(sessionArg, rateArg)
+              listOf(null)
+            } catch (exception: Throwable) {
+              PlayerPigeonUtils.wrapError(exception)
+            }
+            reply.reply(wrapped)
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.matinee.PlayerApi.setNormalizeAudio$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val sessionArg = args[0] as Long
+            val enabledArg = args[1] as Boolean
+            val wrapped: List<Any?> = try {
+              api.setNormalizeAudio(sessionArg, enabledArg)
               listOf(null)
             } catch (exception: Throwable) {
               PlayerPigeonUtils.wrapError(exception)

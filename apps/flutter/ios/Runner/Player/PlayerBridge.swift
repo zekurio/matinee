@@ -89,6 +89,10 @@ final class PlayerBridge: PlayerApi {
     live(session)?.engine?.setRate(rate)
   }
 
+  func setNormalizeAudio(session: Int64, enabled: Bool) throws {
+    live(session)?.engine?.setNormalizeAudio(enabled)
+  }
+
   func selectAudioTrack(session: Int64, id: String?) throws { try live(session)?.engine?.selectAudioTrack(id) }
 
   func selectSubtitleTrack(session: Int64, id: String?) throws { try live(session)?.engine?.selectSubtitleTrack(id) }

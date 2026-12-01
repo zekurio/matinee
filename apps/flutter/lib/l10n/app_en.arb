@@ -2616,6 +2616,10 @@
   "@playbackLanguagesTitle": {
     "description": "strings.xml: Settings"
   },
+  "playbackNormalizeAudioTitle": "Normalize loudness",
+  "@playbackNormalizeAudioTitle": {
+    "description": "Toggle in Playback settings that enables platform loudness normalization on PCM audio."
+  },
   "playbackPassthroughTitle": "Audio passthrough",
   "@playbackPassthroughTitle": {
     "description": "strings.xml"
@@ -2900,6 +2904,10 @@
   "playerMenuSubtitles": "Subtitles",
   "@playerMenuSubtitles": {
     "description": "strings.xml"
+  },
+  "playerNormalizeAudio": "Normalize loudness",
+  "@playerNormalizeAudio": {
+    "description": "Toggle in the player's audio menu that enables platform loudness normalization on PCM audio."
   },
   "playerMore": "More",
   "@playerMore": {

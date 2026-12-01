@@ -21,6 +21,7 @@ class _Native {
       'pause',
       'seekTo',
       'setRate',
+      'setNormalizeAudio',
       'selectAudioTrack',
       'selectSubtitleTrack',
       'setSourceTracks',
@@ -140,6 +141,28 @@ void main() {
         player.open('https://example.test/a.mkv'),
         throwsStateError,
       );
+    },
+  );
+
+  test(
+    'loudness normalization crosses open and stays set across new sources',
+    () async {
+      final player = Player(normalizeAudio: true);
+      addTearDown(player.dispose);
+
+      await player.open('https://example.test/a.mkv');
+      final first = native.named('open').single[1]! as wire.OpenMessage;
+      expect(first.normalizeAudio, isTrue);
+
+      await player.setNormalizeAudio(false);
+      expect(native.named('setNormalizeAudio').single, [
+        native.lastSession,
+        false,
+      ]);
+
+      await player.open('https://example.test/b.mkv');
+      final second = native.named('open').last[1]! as wire.OpenMessage;
+      expect(second.normalizeAudio, isFalse);
     },
   );
 }

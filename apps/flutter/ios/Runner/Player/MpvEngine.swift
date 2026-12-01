@@ -16,6 +16,7 @@ protocol PlaybackOutput: AnyObject {
 /// thread never waits on mpv, not even for a property.
 final class MpvEngine {
   private static let log = Logger(subsystem: "io.github.zekurio.matinee", category: "mpv")
+  private static let loudnormFilter = "lavfi=[loudnorm=I=-14:TP=-1.5:LRA=11]"
   private static let httpError = try! NSRegularExpression(pattern: #"\bHTTP error (\d{3})\b"#)
   private static let connectionError = try! NSRegularExpression(
     pattern: "Connection refused|Connection timed out|Network is unreachable|No route to host|Failed to resolve hostname",
@@ -133,6 +134,9 @@ final class MpvEngine {
       ("demuxer-max-bytes", "64MiB"),
       ("demuxer-max-back-bytes", "32MiB"),
     ]
+    if request.normalizeAudio {
+      options.append(("af", Self.loudnormFilter))
+    }
     #if os(tvOS)
       // An Apple TV keeps mpv's own order, AudioUnit first, which sends
       // multichannel PCM over HDMI. From tvOS 26 mpv-build's spatial output
@@ -196,6 +200,12 @@ final class MpvEngine {
         command(["seek", String(position), "absolute+exact"])
         mpv_set_property_string(mpv, "pause", wantPause ? "yes" : "no")
       }
+    }
+  }
+
+  func setNormalizeAudio(_ enabled: Bool) {
+    enqueue("set audio normalization") { [self] in
+      mpv_set_property_string(mpv, "af", enabled ? Self.loudnormFilter : "")
     }
   }
 

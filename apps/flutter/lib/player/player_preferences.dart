@@ -95,6 +95,7 @@ class PlayerPrefs {
     this.audioCodec = automaticCodec,
     this.convertAudio = const {},
     this.decoders = Decoders.hardware,
+    this.normalizeAudio,
     this.autoplayNext = true,
     this.fillScreen = false,
     this.swipeLevels = true,
@@ -148,6 +149,10 @@ class PlayerPrefs {
         _ => base.convertAudio,
       },
       decoders: pick(Decoders.values, 'decoders', base.decoders),
+      normalizeAudio: switch (json['normalizeAudio']) {
+        final bool value => value,
+        _ => null,
+      },
       autoplayNext: flag('autoplayNext', base.autoplayNext),
       fillScreen: flag('fillScreen', base.fillScreen),
       swipeLevels: flag('swipeLevels', base.swipeLevels),
@@ -217,6 +222,13 @@ class PlayerPrefs {
   final Set<String> convertAudio;
   final Decoders decoders;
 
+  /// Normalize loudness on PCM outputs so movies and shows match everyday
+  /// media levels. Null uses the device default: on for phones and tablets,
+  /// off for TVs.
+  final bool? normalizeAudio;
+
+  bool normalizeAudioFor({required bool tv}) => normalizeAudio ?? !tv;
+
   /// Count down to the next episode and start it.
   final bool autoplayNext;
 
@@ -282,6 +294,7 @@ class PlayerPrefs {
     'audioCodec': audioCodec,
     'convertAudio': (convertAudio.toList()..sort()),
     'decoders': decoders.name,
+    if (normalizeAudio != null) 'normalizeAudio': normalizeAudio,
     'autoplayNext': autoplayNext,
     'fillScreen': fillScreen,
     'swipeLevels': swipeLevels,
@@ -313,6 +326,7 @@ class PlayerPrefs {
     String? audioCodec,
     Set<String>? convertAudio,
     Decoders? decoders,
+    bool? normalizeAudio,
     bool? autoplayNext,
     bool? fillScreen,
     bool? swipeLevels,
@@ -342,6 +356,7 @@ class PlayerPrefs {
     audioCodec: audioCodec ?? this.audioCodec,
     convertAudio: convertAudio ?? this.convertAudio,
     decoders: decoders ?? this.decoders,
+    normalizeAudio: normalizeAudio ?? this.normalizeAudio,
     autoplayNext: autoplayNext ?? this.autoplayNext,
     fillScreen: fillScreen ?? this.fillScreen,
     swipeLevels: swipeLevels ?? this.swipeLevels,

@@ -737,27 +737,49 @@ class _TvPlaybackState extends ConsumerState<_TvPlayback> {
 
   /// The phone's entries for [menu] ([playerMenuEntries]), and in settings
   /// how the picture fills the screen, which a phone switches with a pinch.
-  List<PanelEntry> _entries(AppLocalizations l, TvPlayerMenu menu) => [
-    for (final part in _menusOf(menu))
-      if (part != PlayerMenu.quality || offersQuality(_session))
-        ...playerMenuEntries(
-          l,
-          _session,
-          part,
-          rate: _speed.value,
-          onRate: (speed) => setState(() => _speed.pick(speed)),
-        ),
-    if (menu == TvPlayerMenu.settings) ...[
-      const PanelDivider(),
-      PanelHeading(l.playerPicture),
-      for (final fill in [false, true])
-        PanelChoice(
-          fill ? l.playerFill : l.playerFit,
-          selected: _fill == fill,
-          pick: () => _pickFill(fill),
-        ),
-    ],
-  ];
+  List<PanelEntry> _entries(AppLocalizations l, TvPlayerMenu menu) {
+    final prefs = ref.read(playerPrefsProvider).value ?? const PlayerPrefs();
+    return [
+      for (final part in _menusOf(menu))
+        if (part != PlayerMenu.quality || offersQuality(_session))
+          ...playerMenuEntries(
+            l,
+            _session,
+            part,
+            rate: _speed.value,
+            onRate: (speed) => setState(() => _speed.pick(speed)),
+            normalizeAudio: (
+              enabled: prefs.normalizeAudioFor(tv: true),
+              toggle: _toggleNormalizeAudio,
+            ),
+          ),
+      if (menu == TvPlayerMenu.settings) ...[
+        const PanelDivider(),
+        PanelHeading(l.playerPicture),
+        for (final fill in [false, true])
+          PanelChoice(
+            fill ? l.playerFill : l.playerFit,
+            selected: _fill == fill,
+            pick: () => _pickFill(fill),
+          ),
+      ],
+    ];
+  }
+
+  void _toggleNormalizeAudio() {
+    final current = (ref.read(playerPrefsProvider).value ?? const PlayerPrefs())
+        .normalizeAudioFor(tv: true);
+    final next = !current;
+    unawaited(
+      _session.player.setNormalizeAudio(next).catchError((Object _) {}),
+    );
+    unawaited(
+      ref
+          .read(playerPrefsProvider.notifier)
+          .change((prefs) => prefs.copyWith(normalizeAudio: next))
+          .catchError((Object _) {}),
+    );
+  }
 
   /// [entries] as the panel's rows: the current choice checked and focused
   /// first, a pick closing the panel before it runs. The panel's heading

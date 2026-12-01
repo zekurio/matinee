@@ -427,6 +427,9 @@ class FakePlayer implements Player {
   Future<void> setRate(double rate) async {}
 
   @override
+  Future<void> setNormalizeAudio(bool enabled) async {}
+
+  @override
   Future<void> selectAudioTrack(String? id) => throw UnimplementedError();
 
   @override

@@ -35,14 +35,15 @@ import 'video_gestures.dart';
 import 'video_view.dart';
 
 final playbackPlayerFactoryProvider =
-    Provider<Player Function(PlayerEngine, PlayerPrefs)>(
-      (ref) =>
-          (engine, prefs) => Player(
-            engine: engine,
-            softwareDecoders: prefs.decoders == Decoders.software,
-            subtitles: playerSubtitles(prefs),
-          ),
-    );
+    Provider<Player Function(PlayerEngine, PlayerPrefs)>((ref) {
+      final tv = ref.watch(deviceProvider).isTv;
+      return (engine, prefs) => Player(
+        engine: engine,
+        softwareDecoders: prefs.decoders == Decoders.software,
+        normalizeAudio: prefs.normalizeAudioFor(tv: tv),
+        subtitles: playerSubtitles(prefs),
+      );
+    });
 final playbackFullscreenProvider = Provider<Future<void> Function(int, bool)>(
   (ref) => wire.PlayerApi().setFullscreen,
 );
@@ -788,6 +789,22 @@ class _PlaybackControlsState extends ConsumerState<PlaybackControls> {
     _syncMedia();
   }
 
+  void _toggleNormalizeAudio() {
+    final tv = ref.read(deviceProvider).isTv;
+    final current = (ref.read(playerPrefsProvider).value ?? const PlayerPrefs())
+        .normalizeAudioFor(tv: tv);
+    final next = !current;
+    unawaited(
+      _session.player.setNormalizeAudio(next).catchError((Object _) {}),
+    );
+    unawaited(
+      ref
+          .read(playerPrefsProvider.notifier)
+          .change((prefs) => prefs.copyWith(normalizeAudio: next))
+          .catchError((Object _) {}),
+    );
+  }
+
   void _pinch(bool want) {
     if (want == _fill) return;
     setState(() {
@@ -1091,6 +1108,12 @@ class _PlaybackControlsState extends ConsumerState<PlaybackControls> {
                       names: languages,
                       timing: true,
                       stats: (open: _stats, toggle: _toggleStats),
+                      normalizeAudio: (
+                        enabled: prefs.normalizeAudioFor(
+                          tv: ref.watch(deviceProvider).isTv,
+                        ),
+                        toggle: _toggleNormalizeAudio,
+                      ),
                     ),
               dismissLabel: l.a11yPlayerCloseMenu,
               onDismiss: _closeMenu,

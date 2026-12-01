@@ -467,6 +467,9 @@ struct OpenMessage: Hashable, CustomStringConvertible {
   var autoplay: Bool
   /// Try the device's software decoders before its hardware ones.
   var softwareDecoders: Bool
+  /// Normalize playback loudness on PCM outputs so movies and shows match
+  /// everyday media levels, especially over stereo Bluetooth.
+  var normalizeAudio: Bool
   /// How much bigger than their own size subtitles draw, in either engine.
   var subtitleScale: Double
   /// The system's caption size in place of [subtitleScale], when Settings
@@ -491,11 +494,12 @@ struct OpenMessage: Hashable, CustomStringConvertible {
     let tracks: SourceTracksMessage? = nilOrValue(pigeonVar_list[7])
     let autoplay = pigeonVar_list[8] as! Bool
     let softwareDecoders = pigeonVar_list[9] as! Bool
-    let subtitleScale = pigeonVar_list[10] as! Double
-    let systemSubtitleScale = pigeonVar_list[11] as! Bool
-    let subtitleColor = pigeonVar_list[12] as! Int64
-    let subtitleBackground = pigeonVar_list[13] as! Int64
-    let subtitleEdge = pigeonVar_list[14] as! SubtitleEdgeMessage
+    let normalizeAudio = pigeonVar_list[10] as! Bool
+    let subtitleScale = pigeonVar_list[11] as! Double
+    let systemSubtitleScale = pigeonVar_list[12] as! Bool
+    let subtitleColor = pigeonVar_list[13] as! Int64
+    let subtitleBackground = pigeonVar_list[14] as! Int64
+    let subtitleEdge = pigeonVar_list[15] as! SubtitleEdgeMessage
 
     return OpenMessage(
       url: url,
@@ -508,6 +512,7 @@ struct OpenMessage: Hashable, CustomStringConvertible {
       tracks: tracks,
       autoplay: autoplay,
       softwareDecoders: softwareDecoders,
+      normalizeAudio: normalizeAudio,
       subtitleScale: subtitleScale,
       systemSubtitleScale: systemSubtitleScale,
       subtitleColor: subtitleColor,
@@ -527,6 +532,7 @@ struct OpenMessage: Hashable, CustomStringConvertible {
       tracks,
       autoplay,
       softwareDecoders,
+      normalizeAudio,
       subtitleScale,
       systemSubtitleScale,
       subtitleColor,
@@ -538,7 +544,7 @@ struct OpenMessage: Hashable, CustomStringConvertible {
     if Swift.type(of: lhs) != Swift.type(of: rhs) {
       return false
     }
-    return PlayerPigeonInternal.deepEquals(lhs.url, rhs.url) && PlayerPigeonInternal.deepEquals(lhs.headers, rhs.headers) && PlayerPigeonInternal.deepEquals(lhs.startMs, rhs.startMs) && PlayerPigeonInternal.deepEquals(lhs.engine, rhs.engine) && PlayerPigeonInternal.deepEquals(lhs.fit, rhs.fit) && PlayerPigeonInternal.deepEquals(lhs.viewport, rhs.viewport) && PlayerPigeonInternal.deepEquals(lhs.sourceKind, rhs.sourceKind) && PlayerPigeonInternal.deepEquals(lhs.tracks, rhs.tracks) && PlayerPigeonInternal.deepEquals(lhs.autoplay, rhs.autoplay) && PlayerPigeonInternal.deepEquals(lhs.softwareDecoders, rhs.softwareDecoders) && PlayerPigeonInternal.deepEquals(lhs.subtitleScale, rhs.subtitleScale) && PlayerPigeonInternal.deepEquals(lhs.systemSubtitleScale, rhs.systemSubtitleScale) && PlayerPigeonInternal.deepEquals(lhs.subtitleColor, rhs.subtitleColor) && PlayerPigeonInternal.deepEquals(lhs.subtitleBackground, rhs.subtitleBackground) && PlayerPigeonInternal.deepEquals(lhs.subtitleEdge, rhs.subtitleEdge)
+    return PlayerPigeonInternal.deepEquals(lhs.url, rhs.url) && PlayerPigeonInternal.deepEquals(lhs.headers, rhs.headers) && PlayerPigeonInternal.deepEquals(lhs.startMs, rhs.startMs) && PlayerPigeonInternal.deepEquals(lhs.engine, rhs.engine) && PlayerPigeonInternal.deepEquals(lhs.fit, rhs.fit) && PlayerPigeonInternal.deepEquals(lhs.viewport, rhs.viewport) && PlayerPigeonInternal.deepEquals(lhs.sourceKind, rhs.sourceKind) && PlayerPigeonInternal.deepEquals(lhs.tracks, rhs.tracks) && PlayerPigeonInternal.deepEquals(lhs.autoplay, rhs.autoplay) && PlayerPigeonInternal.deepEquals(lhs.softwareDecoders, rhs.softwareDecoders) && PlayerPigeonInternal.deepEquals(lhs.normalizeAudio, rhs.normalizeAudio) && PlayerPigeonInternal.deepEquals(lhs.subtitleScale, rhs.subtitleScale) && PlayerPigeonInternal.deepEquals(lhs.systemSubtitleScale, rhs.systemSubtitleScale) && PlayerPigeonInternal.deepEquals(lhs.subtitleColor, rhs.subtitleColor) && PlayerPigeonInternal.deepEquals(lhs.subtitleBackground, rhs.subtitleBackground) && PlayerPigeonInternal.deepEquals(lhs.subtitleEdge, rhs.subtitleEdge)
   }
 
   func hash(into hasher: inout Hasher) {
@@ -553,6 +559,7 @@ struct OpenMessage: Hashable, CustomStringConvertible {
     PlayerPigeonInternal.deepHash(value: tracks, hasher: &hasher)
     PlayerPigeonInternal.deepHash(value: autoplay, hasher: &hasher)
     PlayerPigeonInternal.deepHash(value: softwareDecoders, hasher: &hasher)
+    PlayerPigeonInternal.deepHash(value: normalizeAudio, hasher: &hasher)
     PlayerPigeonInternal.deepHash(value: subtitleScale, hasher: &hasher)
     PlayerPigeonInternal.deepHash(value: systemSubtitleScale, hasher: &hasher)
     PlayerPigeonInternal.deepHash(value: subtitleColor, hasher: &hasher)
@@ -561,7 +568,7 @@ struct OpenMessage: Hashable, CustomStringConvertible {
   }
 
   public var description: String {
-    return "OpenMessage(url: \(String(describing: url)), headers: \(String(describing: headers)), startMs: \(String(describing: startMs)), engine: \(String(describing: engine)), fit: \(String(describing: fit)), viewport: \(String(describing: viewport)), sourceKind: \(String(describing: sourceKind)), tracks: \(String(describing: tracks)), autoplay: \(String(describing: autoplay)), softwareDecoders: \(String(describing: softwareDecoders)), subtitleScale: \(String(describing: subtitleScale)), systemSubtitleScale: \(String(describing: systemSubtitleScale)), subtitleColor: \(String(describing: subtitleColor)), subtitleBackground: \(String(describing: subtitleBackground)), subtitleEdge: \(String(describing: subtitleEdge)))"
+    return "OpenMessage(url: \(String(describing: url)), headers: \(String(describing: headers)), startMs: \(String(describing: startMs)), engine: \(String(describing: engine)), fit: \(String(describing: fit)), viewport: \(String(describing: viewport)), sourceKind: \(String(describing: sourceKind)), tracks: \(String(describing: tracks)), autoplay: \(String(describing: autoplay)), softwareDecoders: \(String(describing: softwareDecoders)), normalizeAudio: \(String(describing: normalizeAudio)), subtitleScale: \(String(describing: subtitleScale)), systemSubtitleScale: \(String(describing: systemSubtitleScale)), subtitleColor: \(String(describing: subtitleColor)), subtitleBackground: \(String(describing: subtitleBackground)), subtitleEdge: \(String(describing: subtitleEdge)))"
   }
 }
 
@@ -1343,6 +1350,7 @@ protocol PlayerApi {
   func pause(session: Int64) throws
   func seekTo(session: Int64, positionMs: Int64) throws
   func setRate(session: Int64, rate: Double) throws
+  func setNormalizeAudio(session: Int64, enabled: Bool) throws
   /// Null turns the track type off.
   func selectAudioTrack(session: Int64, id: String?) throws
   func selectSubtitleTrack(session: Int64, id: String?) throws
@@ -1480,6 +1488,22 @@ class PlayerApiSetup {
       }
     } else {
       setRateChannel.setMessageHandler(nil)
+    }
+    let setNormalizeAudioChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.matinee.PlayerApi.setNormalizeAudio\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      setNormalizeAudioChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let sessionArg = args[0] as! Int64
+        let enabledArg = args[1] as! Bool
+        do {
+          try api.setNormalizeAudio(session: sessionArg, enabled: enabledArg)
+          reply(wrapResult(nil))
+        } catch {
+          reply(wrapError(error))
+        }
+      }
+    } else {
+      setNormalizeAudioChannel.setMessageHandler(nil)
     }
     /// Null turns the track type off.
     let selectAudioTrackChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.matinee.PlayerApi.selectAudioTrack\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)

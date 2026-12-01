@@ -451,6 +451,7 @@ class OpenMessage {
     this.tracks,
     this.autoplay = true,
     this.softwareDecoders = false,
+    this.normalizeAudio = false,
     this.subtitleScale = 1,
     this.systemSubtitleScale = false,
     this.subtitleColor = 0xFFFFFFFF,
@@ -479,6 +480,10 @@ class OpenMessage {
   /// Try the device's software decoders before its hardware ones.
   bool softwareDecoders;
 
+  /// Normalize playback loudness on PCM outputs so movies and shows match
+  /// everyday media levels, especially over stereo Bluetooth.
+  bool normalizeAudio;
+
   /// How much bigger than their own size subtitles draw, in either engine.
   double subtitleScale;
 
@@ -506,6 +511,7 @@ class OpenMessage {
       tracks,
       autoplay,
       softwareDecoders,
+      normalizeAudio,
       subtitleScale,
       systemSubtitleScale,
       subtitleColor,
@@ -530,11 +536,12 @@ class OpenMessage {
       tracks: result[7] as SourceTracksMessage?,
       autoplay: result[8]! as bool,
       softwareDecoders: result[9]! as bool,
-      subtitleScale: result[10]! as double,
-      systemSubtitleScale: result[11]! as bool,
-      subtitleColor: result[12]! as int,
-      subtitleBackground: result[13]! as int,
-      subtitleEdge: result[14]! as SubtitleEdgeMessage,
+      normalizeAudio: result[10]! as bool,
+      subtitleScale: result[11]! as double,
+      systemSubtitleScale: result[12]! as bool,
+      subtitleColor: result[13]! as int,
+      subtitleBackground: result[14]! as int,
+      subtitleEdge: result[15]! as SubtitleEdgeMessage,
     );
   }
 
@@ -547,7 +554,7 @@ class OpenMessage {
     if (identical(this, other)) {
       return true;
     }
-    return _deepEquals(url, other.url) && _deepEquals(headers, other.headers) && _deepEquals(startMs, other.startMs) && _deepEquals(engine, other.engine) && _deepEquals(fit, other.fit) && _deepEquals(viewport, other.viewport) && _deepEquals(sourceKind, other.sourceKind) && _deepEquals(tracks, other.tracks) && _deepEquals(autoplay, other.autoplay) && _deepEquals(softwareDecoders, other.softwareDecoders) && _deepEquals(subtitleScale, other.subtitleScale) && _deepEquals(systemSubtitleScale, other.systemSubtitleScale) && _deepEquals(subtitleColor, other.subtitleColor) && _deepEquals(subtitleBackground, other.subtitleBackground) && _deepEquals(subtitleEdge, other.subtitleEdge);
+    return _deepEquals(url, other.url) && _deepEquals(headers, other.headers) && _deepEquals(startMs, other.startMs) && _deepEquals(engine, other.engine) && _deepEquals(fit, other.fit) && _deepEquals(viewport, other.viewport) && _deepEquals(sourceKind, other.sourceKind) && _deepEquals(tracks, other.tracks) && _deepEquals(autoplay, other.autoplay) && _deepEquals(softwareDecoders, other.softwareDecoders) && _deepEquals(normalizeAudio, other.normalizeAudio) && _deepEquals(subtitleScale, other.subtitleScale) && _deepEquals(systemSubtitleScale, other.systemSubtitleScale) && _deepEquals(subtitleColor, other.subtitleColor) && _deepEquals(subtitleBackground, other.subtitleBackground) && _deepEquals(subtitleEdge, other.subtitleEdge);
   }
 
   @override
@@ -556,7 +563,7 @@ class OpenMessage {
 
   @override
   String toString() {
-    return 'OpenMessage(url: $url, headers: $headers, startMs: $startMs, engine: $engine, fit: $fit, viewport: $viewport, sourceKind: $sourceKind, tracks: $tracks, autoplay: $autoplay, softwareDecoders: $softwareDecoders, subtitleScale: $subtitleScale, systemSubtitleScale: $systemSubtitleScale, subtitleColor: $subtitleColor, subtitleBackground: $subtitleBackground, subtitleEdge: $subtitleEdge)';
+    return 'OpenMessage(url: $url, headers: $headers, startMs: $startMs, engine: $engine, fit: $fit, viewport: $viewport, sourceKind: $sourceKind, tracks: $tracks, autoplay: $autoplay, softwareDecoders: $softwareDecoders, normalizeAudio: $normalizeAudio, subtitleScale: $subtitleScale, systemSubtitleScale: $systemSubtitleScale, subtitleColor: $subtitleColor, subtitleBackground: $subtitleBackground, subtitleEdge: $subtitleEdge)';
   }
 }
 
@@ -1539,6 +1546,23 @@ class PlayerApi {
       binaryMessenger: pigeonVar_binaryMessenger,
     );
     final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[session, rate]);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    _extractReplyValueOrThrow(
+        pigeonVar_replyList,
+        pigeonVar_channelName,
+        isNullValid: true,
+    )
+    ;
+  }
+
+  Future<void> setNormalizeAudio(int session, bool enabled) async {
+    final pigeonVar_channelName = 'dev.flutter.pigeon.matinee.PlayerApi.setNormalizeAudio$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[session, enabled]);
     final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
     _extractReplyValueOrThrow(
         pigeonVar_replyList,
