@@ -1,0 +1,10 @@
+# Gradle and Android Studio
+.gradle/
+.kotlin/
+build/
+.idea/
+*.iml
+captures/
+
+# The server and session token a local build signs in with
+local.properties

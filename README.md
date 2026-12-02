@@ -33,6 +33,8 @@ README with the details.
 - [The Flutter app](apps/flutter) runs on Android phones, tablets, and
   Android TV, iPhone, iPad, and Apple TV, and keeps downloads for watching
   offline.
+- [The Android app](apps/android) is a prototype of a native phone app
+  in Kotlin and Jetpack Compose. It doesn't ship yet.
 - [Brand](brand) has the logo, the app icons, and the scripts that draw
   them.
 

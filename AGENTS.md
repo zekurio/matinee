@@ -49,6 +49,12 @@ hosting, NixOS included, configuration, auth, and how the server behaves,
   app's kit; only the kit and `lib/app.dart` import Material or Cupertino,
   and `test/kit_boundary_test.dart` holds that. Strings live in ARB files
   in `lib/l10n`. See `apps/flutter/AGENTS.md` and `apps/flutter/README.md`.
+- `apps/android`: a prototype of a native Android phone app, in Kotlin
+  with Jetpack Compose, Material 3 Expressive, and Media3. It doesn't
+  ship and has no sign-in yet: a build reads its server and API token
+  from the gitignored `apps/android/local.properties`. Build it with
+  `nix develop .#android -c ./gradlew assembleDebug` from that folder.
+  `pnpm verify` and CI don't build it. See `apps/android/README.md`.
 - `tools/`: repository tooling, scripts, and custom lint rules. See
   `tools/README.md` for the full command-to-script table:
   - `tools/lib.mjs`: shared zero-dependency Node helpers.
@@ -61,8 +67,9 @@ hosting, NixOS included, configuration, auth, and how the server behaves,
   - `tools/release/`: scripts behind `just tag` and
     `.github/workflows/release.yml`, on Node's own modules only.
 - `nix/`: the flake's package (`package.nix`), dev shells (`dev-shell.nix`,
-  `flutter.nix`, `dev-postgres.sh`), source filter (`source.nix`), and
-  NixOS module (`module.nix`), with tests in `nix/tests`. A server variable
+  `flutter.nix`, `android.nix`, `dev-postgres.sh`), source filter
+  (`source.nix`), and NixOS module (`module.nix`), with tests in
+  `nix/tests`. A server variable
   the module should set for people gets a typed option there; any other
   goes through the module's `settings`, and a secret through `secrets`.
 

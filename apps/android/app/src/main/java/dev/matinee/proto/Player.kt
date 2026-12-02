@@ -1,0 +1,1920 @@
+package dev.matinee.proto
+
+import android.app.Activity
+import android.app.PictureInPictureParams
+import android.content.Context
+import android.content.ContextWrapper
+import android.content.Intent
+import android.media.AudioManager
+import android.media.MediaRouter2
+import android.os.Build
+import android.provider.Settings as AndroidSettings
+import android.graphics.Typeface
+import android.util.TypedValue
+import android.view.accessibility.CaptioningManager
+import android.util.Rational
+import android.view.WindowManager
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.annotation.OptIn as AndroidOptIn
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.filled.BrightnessMedium
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.FastForward
+import androidx.compose.material.icons.filled.Forward10
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Replay10
+import androidx.compose.material.icons.filled.SkipNext
+import androidx.compose.material.icons.outlined.AspectRatio
+import androidx.compose.material.icons.outlined.Cast
+import androidx.compose.material.icons.outlined.ClosedCaption
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.PictureInPictureAlt
+import androidx.compose.material.icons.outlined.HighQuality
+import androidx.compose.material.icons.outlined.Speed
+import androidx.compose.material.icons.outlined.VideoLibrary
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ButtonGroupDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.SliderState
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.ToggleButton
+import androidx.compose.material3.rememberSliderState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.AwaitPointerEventScope
+import androidx.compose.ui.input.pointer.PointerId
+import androidx.compose.ui.input.pointer.PointerInputScope
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.app.PictureInPictureModeChangedInfo
+import androidx.core.util.Consumer
+import androidx.media3.common.Player
+import androidx.media3.common.VideoSize
+import androidx.media3.common.text.CueGroup
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.ui.CaptionStyleCompat
+import androidx.media3.ui.SubtitleView
+import androidx.media3.ui.compose.ContentFrame
+import coil3.SingletonImageLoader
+import coil3.request.ImageRequest
+import coil3.request.SuccessResult
+import coil3.request.allowHardware
+import coil3.toBitmap
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.roundToInt
+import kotlin.math.sin
+
+/** The speeds the sheet offers as one-press presets. The slider goes finer, by 0.05. */
+private val SPEED_PRESETS = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f)
+private const val MIN_SPEED = .25f
+private const val MAX_SPEED = 2f
+
+/** "1×", "1.25×", "0.5×": the speed with no trailing zeros. */
+private fun speedLabel(speed: Float): String {
+    val hundredths = (speed * 100).roundToInt()
+    val whole = hundredths / 100
+    val fraction = hundredths % 100
+    val decimal = when {
+        fraction == 0 -> ""
+        fraction % 10 == 0 -> ".${fraction / 10}"
+        else -> ".${fraction.toString().padStart(2, '0')}"
+    }
+    return "$whole$decimal×"
+}
+
+private fun formatTime(totalSeconds: Int): String {
+    val safe = totalSeconds.coerceAtLeast(0)
+    val h = safe / 3600
+    val m = (safe % 3600) / 60
+    val s = (safe % 60).toString().padStart(2, '0')
+    return if (h > 0) "$h:${m.toString().padStart(2, '0')}:$s" else "$m:$s"
+}
+
+private fun deltaText(seconds: Int): String = (if (seconds < 0) "-" else "+") + formatTime(abs(seconds))
+
+private fun chapterAt(start: PlaybackStart, seconds: Double): String? =
+    start.chapters.lastOrNull { seconds >= it.startSeconds }?.title
+
+/** The picture's shape for the PiP window, at most 2.39:1 either way, 16:9 until the first frame. */
+private fun pipRatio(size: VideoSize): Rational {
+    if (size.width <= 0 || size.height <= 0) return Rational(16, 9)
+    val ratio = size.width.toFloat() / size.height
+    return when {
+        ratio > 2.39f -> Rational(239, 100)
+        ratio < 1f / 2.39f -> Rational(100, 239)
+        else -> Rational(size.width, size.height)
+    }
+}
+
+private fun pipParams(ratio: Rational, autoEnter: Boolean): PictureInPictureParams {
+    val builder = PictureInPictureParams.Builder().setAspectRatio(ratio)
+    if (Build.VERSION.SDK_INT >= 31) builder.setAutoEnterEnabled(autoEnter)
+    return builder.build()
+}
+
+/** Which side sheet is up. [Tracks] opens on its tab: 0 subtitles, 1 audio, 2 quality. */
+private sealed interface Sheet {
+    data class Tracks(val tab: Int) : Sheet
+    data object Quality : Sheet
+    data object Speed : Sheet
+    data object Episodes : Sheet
+}
+
+@AndroidOptIn(UnstableApi::class)
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun PlayerScreen(itemId: String, onBack: () -> Unit, local: DownloadEntry? = null) {
+    val context = LocalContext.current
+    val controller = remember(itemId) { PlaybackController(context.applicationContext, itemId, local) }
+    DisposableEffect(controller) { onDispose { controller.release() } }
+    val view = LocalView.current
+    DisposableEffect(Unit) {
+        view.keepScreenOn = true
+        onDispose { view.keepScreenOn = false }
+    }
+
+    // Picture-in-picture: the activity says when the window is down to the picture.
+    val host = remember(context) { context.activityOrNull() as? ComponentActivity }
+    var inPip by remember { mutableStateOf(host?.isInPictureInPictureMode == true) }
+    DisposableEffect(host) {
+        if (host == null) return@DisposableEffect onDispose { }
+        val listener = Consumer<PictureInPictureModeChangedInfo> { info -> inPip = info.isInPictureInPictureMode }
+        host.addOnPictureInPictureModeChangedListener(listener)
+        onDispose { host.removeOnPictureInPictureModeChangedListener(listener) }
+    }
+
+    // Going home while it plays drops into the corner by itself, on Android 12 and up.
+    var playing by remember { mutableStateOf(false) }
+    var ratio by remember { mutableStateOf(Rational(16, 9)) }
+    LaunchedEffect(controller) {
+        while (true) {
+            playing = controller.player.isPlaying
+            ratio = pipRatio(controller.player.videoSize)
+            delay(250)
+        }
+    }
+    LaunchedEffect(host, playing, ratio) {
+        if (Build.VERSION.SDK_INT >= 31) {
+            runCatching { host?.setPictureInPictureParams(pipParams(ratio, autoEnter = playing)) }
+        }
+    }
+    val latestRatio by rememberUpdatedState(ratio)
+    DisposableEffect(host) {
+        onDispose {
+            if (Build.VERSION.SDK_INT >= 31) {
+                runCatching { host?.setPictureInPictureParams(pipParams(latestRatio, autoEnter = false)) }
+            }
+        }
+    }
+
+    val start = controller.start
+    // Subtitles move up while the controls show, so the seek bar never sits on a line of dialogue.
+    var chromeUp by remember { mutableStateOf(false) }
+    // Fill crops the picture to the screen; the pinch and the action row both set it.
+    var fill by remember { mutableStateOf(false) }
+    Box(Modifier.fillMaxSize().background(Color.Black)) {
+        ContentFrame(
+            player = controller.player,
+            modifier = Modifier.fillMaxSize(),
+            contentScale = if (fill) ContentScale.Crop else ContentScale.Fit,
+        )
+        val chromeShown = chromeUp && start != null && !inPip
+        AnimatedVisibility(
+            visible = chromeShown,
+            enter = fadeIn(MaterialTheme.motionScheme.fastEffectsSpec()),
+            exit = fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()),
+        ) {
+            ChromeScrims()
+        }
+        Subtitles(controller.player, lifted = chromeShown)
+        when {
+            start != null -> PlayerChrome(
+                controller = controller,
+                start = start,
+                offline = local != null,
+                inPip = inPip,
+                fill = fill,
+                onFill = { fill = it },
+                onBack = onBack,
+                onChrome = { chromeUp = it },
+            )
+            // In PiP the picture and its subtitles are all that's left.
+            inPip -> Unit
+            else -> {
+                BackHandler(onBack = onBack)
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    val error = controller.error
+                    if (error != null) {
+                        Text(error, color = Color.White, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(48.dp))
+                    } else {
+                        LoadingIndicator()
+                    }
+                }
+                IconButton(onClick = onBack, modifier = Modifier.padding(start = 24.dp, top = 16.dp)) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Color.White)
+                }
+            }
+        }
+    }
+}
+
+/** Media3 draws cues, PGS pictures included, through its SubtitleView. */
+@AndroidOptIn(UnstableApi::class)
+@Composable
+private fun Subtitles(player: Player, lifted: Boolean) {
+    val context = LocalContext.current
+    // Android's caption preferences win where someone set them; the rest comes from Matinee's style.
+    val captioning = remember(context) { context.getSystemService(CaptioningManager::class.java) }
+    val style = remember(captioning) { subtitleStyle(captioning) }
+    val fontScale = captioning?.takeIf { it.isEnabled }?.fontScale ?: 1f
+    var subtitleView by remember { mutableStateOf<SubtitleView?>(null) }
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        // Cues often carry their own line, which SubtitleView's bottom padding fraction ignores, so the
+        // view itself gets a bottom inset: a margin over the edge, or room for the controls under it.
+        val rest = maxHeight * .05f
+        val inset by animateDpAsState(
+            targetValue = if (lifted) SubtitleLiftedInset else rest,
+            animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
+            label = "subtitleInset",
+        )
+        // Sized against the whole screen rather than the inset view, so a line keeps its size when it lifts.
+        val textPx = with(LocalDensity.current) { maxHeight.toPx() } * SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * 1.1f * fontScale
+        AndroidView(
+            factory = { SubtitleView(it).apply { setBottomPaddingFraction(0f) }.also { v -> subtitleView = v } },
+            update = { v ->
+                v.setFixedTextSize(TypedValue.COMPLEX_UNIT_PX, textPx)
+                v.setStyle(style)
+            },
+            // The spring overshoots on its way down, and padding can't go below zero.
+            modifier = Modifier.fillMaxSize().padding(bottom = inset.coerceAtLeast(0.dp)),
+        )
+    }
+    DisposableEffect(player, subtitleView) {
+        val listener = object : Player.Listener {
+            override fun onCues(cueGroup: CueGroup) {
+                subtitleView?.setCues(cueGroup.cues)
+            }
+        }
+        player.addListener(listener)
+        onDispose { player.removeListener(listener) }
+    }
+}
+
+/** Where the times row over the seek bar starts, from the bottom: 92 dp of padding and a 20 dp line. */
+private val BottomChromeHeight = 112.dp
+
+/** The top bar's height: 12 dp of padding, the title and the line under it. */
+private val TopChromeHeight = 60.dp
+
+/** While the controls show, a cue's last line sits just over the times row. */
+private val SubtitleLiftedInset = BottomChromeHeight + 8.dp
+
+/** White text with a dark outline instead of a black box, so a line reads on any frame and covers less of it. */
+@AndroidOptIn(UnstableApi::class)
+private val SubtitleStyle = CaptionStyleCompat(
+    android.graphics.Color.WHITE,
+    android.graphics.Color.TRANSPARENT,
+    android.graphics.Color.TRANSPARENT,
+    CaptionStyleCompat.EDGE_TYPE_OUTLINE,
+    android.graphics.Color.BLACK,
+    Typeface.create(Typeface.DEFAULT, 500, false),
+)
+
+/**
+ * Turning captions on in Android's settings leaves every colour "unspecified" until someone picks
+ * one, and Media3 reads unspecified as its black box. Only what was set overrides Matinee's style.
+ */
+@AndroidOptIn(UnstableApi::class)
+private fun subtitleStyle(captioning: CaptioningManager?): CaptionStyleCompat {
+    val user = captioning?.takeIf { it.isEnabled }?.userStyle ?: return SubtitleStyle
+    val base = SubtitleStyle
+    return CaptionStyleCompat(
+        if (user.hasForegroundColor()) user.foregroundColor else base.foregroundColor,
+        if (user.hasBackgroundColor()) user.backgroundColor else base.backgroundColor,
+        if (user.hasWindowColor()) user.windowColor else base.windowColor,
+        if (user.hasEdgeType()) user.edgeType else base.edgeType,
+        if (user.hasEdgeColor()) user.edgeColor else base.edgeColor,
+        user.typeface ?: base.typeface,
+    )
+}
+
+/** So the copy and the icons read on a bright scene: a quiet veil, and scrims at both ends. */
+@Composable
+private fun ChromeScrims() {
+    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .2f))) {
+        Box(
+            Modifier.align(Alignment.TopCenter).fillMaxWidth().height(120.dp)
+                .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = .65f), Color.Transparent))),
+        )
+        Box(
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(200.dp)
+                .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = .75f)))),
+        )
+    }
+}
+
+/** One skip or a burst of them on one side of the picture, and how far they add up to. */
+private data class SkipFeedback(val left: Boolean, val seconds: Int)
+
+/** Brightness or volume while a drag changes it. */
+private data class LevelFeedback(val left: Boolean, val value: Float)
+
+@AndroidOptIn(UnstableApi::class)
+@OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalMaterial3Api::class)
+@Composable
+private fun PlayerChrome(
+    controller: PlaybackController,
+    start: PlaybackStart,
+    offline: Boolean,
+    inPip: Boolean,
+    fill: Boolean,
+    onFill: (Boolean) -> Unit,
+    onBack: () -> Unit,
+    onChrome: (Boolean) -> Unit,
+) {
+    val context = LocalContext.current
+    val activity = remember(context) { context.activityOrNull() }
+    val audio = remember(context) { context.getSystemService(AudioManager::class.java) }
+    val duration = controller.duration.toFloat().coerceAtLeast(1f)
+    var controlsVisible by remember { mutableStateOf(true) }
+    var sheet by remember { mutableStateOf<Sheet?>(null) }
+    // The sheet that slid out last, so its exit animation still has something to draw.
+    var lastSheet by remember { mutableStateOf<Sheet>(Sheet.Speed) }
+    var locked by remember { mutableStateOf(false) }
+    var unlockShown by remember { mutableStateOf(false) }
+    var unlockTick by remember { mutableIntStateOf(0) }
+    var playing by remember { mutableStateOf(true) }
+    var buffering by remember { mutableStateOf(false) }
+    var touched by remember { mutableIntStateOf(0) }
+    var speed by remember { mutableFloatStateOf(1f) }
+    var holding by remember { mutableStateOf(false) }
+    var speedBeforeHold by remember { mutableFloatStateOf(1f) }
+    var skipFeedback by remember { mutableStateOf(SkipFeedback(left = false, seconds = 10)) }
+    var skipShown by remember { mutableStateOf(false) }
+    var skipTick by remember { mutableIntStateOf(0) }
+    var lastSkipAt by remember { mutableLongStateOf(0L) }
+    var levelFeedback by remember { mutableStateOf(LevelFeedback(left = true, value = .5f)) }
+    var levelShown by remember { mutableStateOf(false) }
+    var levelDragging by remember { mutableStateOf(false) }
+    var levelLeft by remember { mutableStateOf(true) }
+    var levelBase by remember { mutableFloatStateOf(.5f) }
+    var levelTick by remember { mutableIntStateOf(0) }
+    // A new episode is a new scale: the bar is rebuilt for the item that's playing.
+    val sliderState = remember(start.item.id) {
+        SliderState(controller.filePosition.toFloat().coerceIn(0f, duration), 0, 0f..duration)
+    }
+    val seekInteraction = remember { MutableInteractionSource() }
+    val scrubbing by seekInteraction.collectIsDraggedAsState()
+    val isScrubbing by rememberUpdatedState(scrubbing)
+    var dragStart by remember { mutableFloatStateOf(0f) }
+    val motion = MaterialTheme.motionScheme
+    val sheetOpen = sheet != null && !inPip
+
+    // Follow the player while nobody holds the bar.
+    LaunchedEffect(controller) {
+        while (true) {
+            if (!isScrubbing) sliderState.value = controller.filePosition.toFloat().coerceIn(0f, duration)
+            playing = controller.player.playWhenReady
+            buffering = controller.player.playbackState == Player.STATE_BUFFERING
+            delay(250)
+        }
+    }
+    LaunchedEffect(scrubbing) { if (scrubbing) dragStart = sliderState.value }
+    // Hide the chrome after a few quiet seconds of playing.
+    LaunchedEffect(controlsVisible, scrubbing) { onChrome(controlsVisible || scrubbing) }
+    LaunchedEffect(controlsVisible, playing, sheet, touched, locked, inPip) {
+        if (controlsVisible && playing && sheet == null && !locked && !inPip) {
+            delay(4_000)
+            controlsVisible = false
+        }
+    }
+    // Bursts of double taps fade away a moment after the last one.
+    LaunchedEffect(skipTick) {
+        if (skipShown) {
+            delay(700)
+            skipShown = false
+        }
+    }
+    LaunchedEffect(levelTick, levelDragging) {
+        if (levelShown && !levelDragging) {
+            delay(600)
+            levelShown = false
+        }
+    }
+    // The unlock button goes away on its own after a few seconds.
+    LaunchedEffect(unlockTick) {
+        if (unlockShown) {
+            delay(3_000)
+            unlockShown = false
+        }
+    }
+    // Nothing of the chrome belongs in the corner.
+    LaunchedEffect(inPip) {
+        if (inPip) {
+            sheet = null
+            unlockShown = false
+        }
+    }
+    // Leaving the player puts the screen's own brightness and the 1x speed back.
+    DisposableEffect(Unit) {
+        onDispose {
+            runCatching { controller.player.setPlaybackSpeed(1f) }
+            activity?.window?.let { window ->
+                val params = window.attributes
+                params.screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+                window.attributes = params
+            }
+        }
+    }
+    BackHandler { if (sheet != null) sheet = null else onBack() }
+
+    fun openSheet(next: Sheet) {
+        lastSheet = next
+        sheet = next
+        touched++
+    }
+
+    fun enterPip() {
+        touched++
+        runCatching {
+            activity?.enterPictureInPictureMode(pipParams(pipRatio(controller.player.videoSize), autoEnter = false))
+        }
+    }
+
+    fun toggleFill() {
+        onFill(!fill)
+        touched++
+    }
+
+    fun skipSide(left: Boolean) {
+        val now = System.currentTimeMillis()
+        skipFeedback = if (skipFeedback.left == left && skipShown && now - lastSkipAt <= 700) {
+            skipFeedback.copy(seconds = skipFeedback.seconds + 10)
+        } else {
+            SkipFeedback(left, 10)
+        }
+        lastSkipAt = now
+        skipShown = true
+        skipTick++
+        controller.skip(if (left) -10.0 else 10.0)
+        touched++
+    }
+
+    fun readLevel(left: Boolean): Float {
+        if (left) {
+            val window = activity?.window ?: return .5f
+            val set = window.attributes.screenBrightness
+            val level = if (set >= 0f) {
+                set
+            } else {
+                runCatching {
+                    AndroidSettings.System.getInt(context.contentResolver, AndroidSettings.System.SCREEN_BRIGHTNESS, 128)
+                }.getOrDefault(128) / 255f
+            }
+            return level.coerceIn(.01f, 1f)
+        }
+        val manager = audio ?: return .5f
+        val max = manager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+        return manager.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat() / max
+    }
+
+    fun writeLevel(left: Boolean, level: Float) {
+        if (left) {
+            val window = activity?.window ?: return
+            val params = window.attributes
+            params.screenBrightness = level.coerceIn(.01f, 1f)
+            window.attributes = params
+        } else {
+            val manager = audio ?: return
+            val max = manager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+            runCatching {
+                // The 0 flag keeps Android's own volume panel off the picture.
+                manager.setStreamVolume(AudioManager.STREAM_MUSIC, (level * max).roundToInt().coerceIn(0, max), 0)
+            }
+        }
+    }
+
+    fun startHold() {
+        speedBeforeHold = controller.player.playbackParameters.speed
+        runCatching { controller.player.setPlaybackSpeed(2f) }
+        holding = true
+        touched++
+    }
+
+    fun endHold() {
+        if (!holding) return
+        runCatching { controller.player.setPlaybackSpeed(speedBeforeHold) }
+        holding = false
+    }
+
+    val position = sliderState.value.toDouble()
+    val segment = start.segments.firstOrNull { it.kind in setOf("intro", "recap") && position >= it.start && position < it.end - 1 }
+    val credits = start.next != null && start.segments.any { it.kind == "credits" && position >= it.start }
+    val showEpisodes = !offline && (start.item.episode != null || start.item.title.kind == "show")
+
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        // Gestures over the picture: a tap for the chrome, a double tap to skip, a hold for 2x,
+        // a drag on either half for brightness or volume, and a pinch for fill. While locked only
+        // the tap is left, and it wakes the unlock button. In PiP the touches belong to the system.
+        Box(
+            Modifier.fillMaxSize().pointerInput(sheetOpen, locked, inPip, fill) {
+                if (sheetOpen || inPip) return@pointerInput
+                if (locked) {
+                    lockedGestures(onTap = {
+                        unlockShown = true
+                        unlockTick++
+                        touched++
+                    })
+                    return@pointerInput
+                }
+                playerGestures(
+                    onTap = {
+                        controlsVisible = !controlsVisible
+                        touched++
+                    },
+                    onSkip = { left -> skipSide(left) },
+                    onHoldStart = { startHold() },
+                    onHoldEnd = { endHold() },
+                    onLevelStart = { left ->
+                        levelLeft = left
+                        levelBase = readLevel(left)
+                        levelFeedback = LevelFeedback(left, levelBase)
+                        levelDragging = true
+                        levelShown = true
+                        levelTick++
+                    },
+                    onLevelDrag = { fraction ->
+                        val level = (levelBase + fraction).coerceIn(if (levelLeft) .01f else 0f, 1f)
+                        writeLevel(levelLeft, level)
+                        levelFeedback = LevelFeedback(levelLeft, level)
+                        levelTick++
+                    },
+                    onLevelEnd = {
+                        levelDragging = false
+                        levelTick++
+                    },
+                    onPinch = { out ->
+                        if (fill != out) onFill(out)
+                        touched++
+                    },
+                )
+            },
+        )
+
+        if (buffering && !inPip && !locked && !(controlsVisible && !scrubbing)) {
+            LoadingIndicator(Modifier.align(Alignment.Center))
+        }
+
+        AnimatedVisibility(
+            visible = controlsVisible && !scrubbing && !locked && !inPip,
+            enter = fadeIn(motion.fastEffectsSpec()),
+            exit = fadeOut(motion.fastEffectsSpec()),
+        ) {
+            ControlsLayer(
+                start = start,
+                playing = playing,
+                buffering = buffering,
+                position = position,
+                duration = duration.toDouble(),
+                speed = speed,
+                fill = fill,
+                offline = offline,
+                onBack = onBack,
+                onCast = {
+                    openCast(context)
+                    touched++
+                },
+                onPip = { enterPip() },
+                // A download plays the file it saved; there's nothing else to ask the server for.
+                onQuality = if (offline) null else {
+                    { openSheet(Sheet.Quality) }
+                },
+                onTogglePlay = {
+                    controller.player.playWhenReady = !controller.player.playWhenReady
+                    touched++
+                },
+                onSkip = { by ->
+                    controller.skip(by)
+                    touched++
+                },
+                onSpeed = { openSheet(Sheet.Speed) },
+                onLock = {
+                    locked = true
+                    controlsVisible = false
+                    unlockShown = false
+                    touched++
+                },
+                onFill = { toggleFill() },
+                onEpisodes = if (showEpisodes) {
+                    { openSheet(Sheet.Episodes) }
+                } else {
+                    null
+                },
+                onAudioSubtitles = { openSheet(Sheet.Tracks(0)) },
+                onNext = if (start.next != null) {
+                    {
+                        controller.playNext()
+                        touched++
+                    }
+                } else {
+                    null
+                },
+            )
+        }
+
+        AnimatedVisibility(
+            visible = skipShown && !inPip,
+            enter = fadeIn(motion.fastEffectsSpec()),
+            exit = fadeOut(motion.fastEffectsSpec()),
+        ) {
+            SkipSideFeedback(skipFeedback)
+        }
+
+        AnimatedVisibility(
+            visible = levelShown && !inPip,
+            enter = fadeIn(motion.fastEffectsSpec()),
+            exit = fadeOut(motion.fastEffectsSpec()),
+        ) {
+            LevelGauge(levelFeedback)
+        }
+
+        AnimatedVisibility(
+            visible = holding && !inPip,
+            modifier = Modifier.align(Alignment.TopCenter).padding(top = 84.dp),
+            enter = fadeIn(motion.fastEffectsSpec()),
+            exit = fadeOut(motion.fastEffectsSpec()),
+        ) {
+            HoldPill()
+        }
+
+        // Skip buttons stay up even while the chrome is hidden, as the server's segments say.
+        val skipLabel = when {
+            segment?.kind == "intro" -> "Skip intro"
+            segment?.kind == "recap" -> "Skip recap"
+            credits -> "Next episode"
+            else -> null
+        }
+        AnimatedVisibility(
+            visible = skipLabel != null && !scrubbing && !sheetOpen && !locked && !inPip,
+            modifier = Modifier.align(Alignment.BottomEnd).padding(end = 24.dp, bottom = 140.dp),
+            enter = fadeIn(motion.fastEffectsSpec()),
+            exit = fadeOut(motion.fastEffectsSpec()),
+        ) {
+            val scheme = MaterialTheme.colorScheme
+            Button(
+                onClick = { if (segment != null) controller.seekTo(segment.end) else controller.playNext() },
+                colors = ButtonDefaults.buttonColors(containerColor = scheme.tertiaryContainer, contentColor = scheme.onTertiaryContainer),
+            ) {
+                Icon(Icons.Filled.SkipNext, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(skipLabel ?: "")
+            }
+        }
+
+        // The one thing a locked screen answers: a button that lets go.
+        AnimatedVisibility(
+            visible = locked && unlockShown && !inPip,
+            enter = fadeIn(motion.fastEffectsSpec()),
+            exit = fadeOut(motion.fastEffectsSpec()),
+        ) {
+            // Top centre, where no control of the unlocked chrome sits, so a quick second tap
+            // can't land on play or the seek bar as they come back.
+            Box(Modifier.fillMaxSize().padding(top = 20.dp), contentAlignment = Alignment.TopCenter) {
+                FilledTonalButton(
+                    onClick = {
+                        locked = false
+                        unlockShown = false
+                        controlsVisible = true
+                        touched++
+                    },
+                ) {
+                    Icon(Icons.Filled.Lock, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("Tap to unlock")
+                }
+            }
+        }
+
+        AnimatedVisibility(
+            visible = scrubbing && !inPip,
+            enter = fadeIn(motion.fastEffectsSpec()),
+            exit = fadeOut(motion.fastEffectsSpec()),
+        ) {
+            ScrubOverlay(
+                start = start,
+                trickplay = controller.trickplay,
+                seconds = sliderState.value,
+                dragStart = dragStart,
+                duration = duration,
+                screenWidth = maxWidth,
+            )
+        }
+
+        AnimatedVisibility(
+            visible = (controlsVisible || scrubbing) && !locked && !inPip,
+            modifier = Modifier.align(Alignment.BottomCenter),
+            enter = fadeIn(motion.fastEffectsSpec()),
+            exit = fadeOut(motion.fastEffectsSpec()),
+        ) {
+            PlayerSeekBar(
+                sliderState = sliderState,
+                interactionSource = seekInteraction,
+                scrubbing = scrubbing,
+                playing = playing && !buffering,
+                chapters = start.chapters.map { (it.startSeconds / duration).toFloat() }.filter { it in 0.01f..0.99f },
+                onSeek = {
+                    controller.seekTo(sliderState.value.toDouble())
+                    touched++
+                },
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 52.dp).height(40.dp),
+            )
+        }
+
+        AnimatedVisibility(visible = sheetOpen, enter = fadeIn(motion.fastEffectsSpec()), exit = fadeOut(motion.fastEffectsSpec())) {
+            Box(
+                Modifier.fillMaxSize().background(Color.Black.copy(alpha = .5f))
+                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { sheet = null },
+            )
+        }
+        AnimatedVisibility(
+            visible = sheetOpen,
+            modifier = Modifier.align(Alignment.CenterEnd),
+            enter = slideInHorizontally(motion.defaultSpatialSpec()) { it } + fadeIn(),
+            exit = slideOutHorizontally(motion.defaultSpatialSpec()) { it } + fadeOut(),
+        ) {
+            when (val open = sheet ?: lastSheet) {
+                is Sheet.Tracks -> TrackSheet(
+                    start = start,
+                    serverSubtitle = controller.serverSubtitle,
+                    serverAudio = controller.serverAudio,
+                    initialTab = open.tab,
+                    onChoose = { choice ->
+                        controller.choose(choice)
+                        sheet = null
+                    },
+                    onClose = { sheet = null },
+                )
+                Sheet.Quality -> QualitySheet(
+                    start = start,
+                    onChoose = { choice ->
+                        controller.choose(choice)
+                        sheet = null
+                    },
+                    onClose = { sheet = null },
+                )
+                Sheet.Speed -> SpeedSheet(
+                    speed = speed,
+                    onSpeed = { picked ->
+                        speed = picked
+                        runCatching { controller.player.setPlaybackSpeed(picked) }
+                    },
+                    onClose = { sheet = null },
+                )
+                Sheet.Episodes -> EpisodesSheet(
+                    start = start,
+                    onPlay = { id ->
+                        controller.playItem(id)
+                        sheet = null
+                    },
+                    onClose = { sheet = null },
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun ControlsLayer(
+    start: PlaybackStart,
+    playing: Boolean,
+    buffering: Boolean,
+    position: Double,
+    duration: Double,
+    speed: Float,
+    fill: Boolean,
+    offline: Boolean,
+    onBack: () -> Unit,
+    onCast: () -> Unit,
+    onPip: () -> Unit,
+    onQuality: (() -> Unit)?,
+    onTogglePlay: () -> Unit,
+    onSkip: (Double) -> Unit,
+    onSpeed: () -> Unit,
+    onLock: () -> Unit,
+    onFill: () -> Unit,
+    onEpisodes: (() -> Unit)?,
+    onAudioSubtitles: () -> Unit,
+    onNext: (() -> Unit)?,
+) {
+    val item = start.item
+    val code = if (item.seasonNumber != null && item.episodeNumber != null) "S${item.seasonNumber} E${item.episodeNumber}" else null
+    val episode = item.episode?.name?.takeIf { it.isNotBlank() }
+    // One line under the title: which episode, or the year, then how the server sends it.
+    val subheading = listOfNotNull(
+        listOfNotNull(code, episode).joinToString(" · ").ifEmpty { item.title.year?.toString() },
+        methodLabel(start),
+    ).joinToString("  ·  ")
+
+    Box(Modifier.fillMaxSize()) {
+        Row(
+            Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(start = 16.dp, end = 20.dp, top = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconButton(onClick = onBack) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Color.White)
+            }
+            Column(Modifier.weight(1f).padding(start = 4.dp)) {
+                Text(
+                    item.title.name,
+                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
+                    color = Color.White,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    subheading,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = Color.White.copy(alpha = .8f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            // Every extra action in one pill, so the corners don't fill up with loose icons.
+            Row(
+                Modifier.clip(CircleShape).background(Color.Black.copy(alpha = .4f)).padding(horizontal = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (!offline) {
+                    IconButton(onClick = onCast) {
+                        Icon(Icons.Outlined.Cast, contentDescription = "Cast", tint = Color.White)
+                    }
+                }
+                IconButton(onClick = onPip) {
+                    Icon(Icons.Outlined.PictureInPictureAlt, contentDescription = "Picture in picture", tint = Color.White)
+                }
+                // Named like Speed (1×) in the bottom row: what it's set to, which is also how to change it.
+                if (onQuality != null) {
+                    Row(
+                        Modifier.height(48.dp).clip(CircleShape).clickable(onClickLabel = "Change quality", role = Role.Button, onClick = onQuality)
+                            .padding(start = 10.dp, end = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Icon(Icons.Outlined.HighQuality, contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp))
+                        Text(qualityLabel(start), style = MaterialTheme.typography.labelLarge, color = Color.White, maxLines = 1)
+                    }
+                }
+            }
+        }
+
+        // Centred between the top bar and the times row rather than on the screen, which leaves room
+        // under the play button for two lifted lines of dialogue.
+        Row(
+            Modifier.align(Alignment.Center).padding(top = TopChromeHeight, bottom = BottomChromeHeight),
+            horizontalArrangement = Arrangement.spacedBy(32.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            SkipWell(Icons.Filled.Replay10, "Back 10 seconds") { onSkip(-10.0) }
+            PlayPauseButton(playing = playing, buffering = buffering, onToggle = onTogglePlay)
+            SkipWell(Icons.Filled.Forward10, "Forward 10 seconds") { onSkip(10.0) }
+        }
+
+        // Above the seek bar: where you are and the chapter on the left, what's left on the right.
+        Row(
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(start = 28.dp, end = 28.dp, bottom = BottomChromeHeight - 20.dp),
+            verticalAlignment = Alignment.Bottom,
+        ) {
+            val numbers = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold, fontFeatureSettings = "tnum")
+            Text(formatTime(position.roundToInt()), style = numbers, color = Color.White, maxLines = 1)
+            val chapter = chapterAt(start, position)
+            Text(
+                chapter?.let { "  ·  $it" }.orEmpty(),
+                style = MaterialTheme.typography.bodyMedium,
+                color = Color.White.copy(alpha = .75f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                "−" + formatTime((duration - position).roundToInt()),
+                style = numbers,
+                color = Color.White.copy(alpha = .75f),
+                maxLines = 1,
+            )
+        }
+
+        // Under the seek bar: what this player can do, in the shape phones' players use.
+        Box(
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(bottom = 8.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Row(
+                Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                ActionButton(
+                    icon = Icons.Outlined.Speed,
+                    label = "Speed (${speedLabel(speed)})",
+                    on = abs(speed - 1f) > .001f,
+                    onClick = onSpeed,
+                )
+                ActionButton(Icons.Outlined.Lock, "Lock", onClick = onLock)
+                ActionButton(Icons.Outlined.AspectRatio, "Fill screen", on = fill, onClick = onFill)
+                if (onEpisodes != null) ActionButton(Icons.Outlined.VideoLibrary, "Episodes", onClick = onEpisodes)
+                ActionButton(Icons.Outlined.ClosedCaption, "Audio & subtitles", onClick = onAudioSubtitles)
+                if (onNext != null) ActionButton(Icons.Filled.SkipNext, "Next episode", onClick = onNext)
+            }
+        }
+    }
+}
+
+/** A labelled action in the bottom row: an icon and a word in a pill that lights while it's on. */
+@Composable
+private fun ActionButton(icon: ImageVector, label: String, on: Boolean = false, onClick: () -> Unit) {
+    Row(
+        Modifier.height(40.dp)
+            .clip(RoundedCornerShape(50))
+            .background(if (on) Color.White.copy(alpha = .16f) else Color.Transparent)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
+        Text(label, style = MaterialTheme.typography.labelLarge, color = Color.White, maxLines = 1, softWrap = false)
+    }
+}
+
+/** A round, see-through well for a skip, so the icon reads on a bright frame too. */
+@Composable
+private fun SkipWell(icon: ImageVector, description: String, onClick: () -> Unit) {
+    Surface(
+        onClick = onClick,
+        modifier = Modifier.size(64.dp),
+        shape = CircleShape,
+        color = Color.Black.copy(alpha = .4f),
+        contentColor = Color.White,
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(icon, contentDescription = description, modifier = Modifier.size(32.dp))
+        }
+    }
+}
+
+/** The quality picked: the file's own, or the height of the encode. */
+private fun qualityLabel(start: PlaybackStart): String =
+    start.qualities.firstOrNull { it.id == start.quality }?.let { "${it.height}p" } ?: "Original"
+
+/** How the server sends it: the file as it is, the file repackaged, or an encode. */
+private fun methodLabel(start: PlaybackStart): String = when (start.method) {
+    "direct" -> "Direct play"
+    "remux" -> "Remux"
+    else -> "Transcode" + (start.qualities.firstOrNull { it.id == start.quality }?.let { " ${it.height}p" } ?: "")
+}
+
+/**
+ * The one loud thing on screen: the same pink as the title page's Resume button. A rounded square
+ * while playing, a circle when paused, and the loading shape inside it while the player buffers.
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun PlayPauseButton(playing: Boolean, buffering: Boolean, onToggle: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    val radius by animateDpAsState(
+        targetValue = if (playing) 30.dp else 48.dp,
+        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+        label = "playShape",
+    )
+    Surface(
+        onClick = onToggle,
+        modifier = Modifier.size(96.dp),
+        shape = RoundedCornerShape(radius),
+        color = scheme.primary,
+        contentColor = scheme.onPrimary,
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            if (buffering) {
+                LoadingIndicator(color = scheme.onPrimary, modifier = Modifier.size(56.dp))
+            } else {
+                Icon(
+                    if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                    contentDescription = if (playing) "Pause" else "Play",
+                    modifier = Modifier.size(44.dp),
+                )
+            }
+        }
+    }
+}
+
+/**
+ * A tap toggles the chrome, a double tap skips, a hold plays at 2x, a drag sets the level, and a
+ * pinch fills the screen. A pinch never counts as any of the others.
+ */
+private enum class TouchMode { Pending, Level, Hold, Ignored }
+
+private suspend fun PointerInputScope.playerGestures(
+    onTap: () -> Unit,
+    onSkip: (left: Boolean) -> Unit,
+    onHoldStart: () -> Unit,
+    onHoldEnd: () -> Unit,
+    onLevelStart: (left: Boolean) -> Unit,
+    onLevelDrag: (fraction: Float) -> Unit,
+    onLevelEnd: () -> Unit,
+    onPinch: (out: Boolean) -> Unit,
+) {
+    val slop = viewConfiguration.touchSlop
+    val holdMillis = viewConfiguration.longPressTimeoutMillis
+    val doubleTapMillis = viewConfiguration.doubleTapTimeoutMillis
+    val edge = 32.dp.toPx()
+    var lastSkipAt = 0L
+
+    awaitEachGesture {
+        val down = awaitFirstDown()
+        val origin = down.position
+        val left = origin.x < size.width / 2f
+        val inEdge = origin.y < edge || origin.y > size.height - edge
+        var mode = TouchMode.Pending
+        var cancelled = false
+        var released = false
+        var releasedAt = down.uptimeMillis
+        var releasedOffset = origin
+        var lastUptime = down.uptimeMillis
+        var pinched = false
+        var pinchFrom = 0f
+        var pinchDecided = false
+
+        while (!released && !cancelled) {
+            // While the finger is still deciding, wait only as long as the hold needs.
+            val wait = if (mode == TouchMode.Pending) (down.uptimeMillis + holdMillis - lastUptime).coerceAtLeast(0L) else Long.MAX_VALUE
+            val event = withTimeoutOrNull(wait) { awaitPointerEvent() }
+            if (event == null) {
+                // The finger may have lifted just as the hold began: then it was a tap after all.
+                val latest = currentEvent.changes.firstOrNull { it.id == down.id }
+                if (latest != null && !latest.pressed) {
+                    released = true
+                    releasedAt = latest.uptimeMillis
+                    releasedOffset = latest.position
+                    break
+                }
+                mode = TouchMode.Hold
+                onHoldStart()
+                continue
+            }
+
+            // Two fingers are a pinch: it takes over from whatever the first one was doing.
+            val pressed = event.changes.filter { it.pressed }
+            if (pressed.size >= 2) {
+                if (!pinched) {
+                    pinched = true
+                    when (mode) {
+                        TouchMode.Hold -> onHoldEnd()
+                        TouchMode.Level -> onLevelEnd()
+                        else -> Unit
+                    }
+                    mode = TouchMode.Ignored
+                    pinchFrom = (pressed[0].position - pressed[1].position).getDistance()
+                } else if (!pinchDecided && pinchFrom > 0f) {
+                    val span = (pressed[0].position - pressed[1].position).getDistance()
+                    val spread = span / pinchFrom
+                    when {
+                        spread > 1.15f -> {
+                            pinchDecided = true
+                            onPinch(true)
+                        }
+                        spread < .87f -> {
+                            pinchDecided = true
+                            onPinch(false)
+                        }
+                    }
+                }
+            }
+
+            val change = event.changes.firstOrNull { it.id == down.id } ?: break
+            lastUptime = change.uptimeMillis
+            if (!change.pressed) {
+                released = true
+                releasedAt = change.uptimeMillis
+                releasedOffset = change.position
+                break
+            }
+            if (change.isConsumed) {
+                cancelled = true
+                break
+            }
+            val dx = change.position.x - origin.x
+            val dy = change.position.y - origin.y
+            when (mode) {
+                TouchMode.Pending -> when {
+                    abs(dy) > slop && abs(dy) >= abs(dx) -> {
+                        // The top and bottom strips belong to the system's own gestures.
+                        if (inEdge) {
+                            mode = TouchMode.Ignored
+                        } else {
+                            mode = TouchMode.Level
+                            change.consume()
+                            onLevelStart(left)
+                            onLevelDrag(dy / size.height)
+                        }
+                    }
+                    abs(dx) > slop -> mode = TouchMode.Ignored
+                }
+                TouchMode.Level -> {
+                    change.consume()
+                    onLevelDrag(dy / size.height)
+                }
+                else -> Unit
+            }
+        }
+
+        when (mode) {
+            TouchMode.Hold -> onHoldEnd()
+            TouchMode.Level -> onLevelEnd()
+            else -> Unit
+        }
+        if (cancelled || mode != TouchMode.Pending || !released) return@awaitEachGesture
+        if (abs(releasedOffset.x - origin.x) > slop || abs(releasedOffset.y - origin.y) > slop) return@awaitEachGesture
+
+        // A tap. A second one straight after it is a skip, and the taps keep on counting.
+        if (releasedAt - lastSkipAt <= doubleTapMillis) {
+            onSkip(left)
+            lastSkipAt = releasedAt
+            return@awaitEachGesture
+        }
+        val second = withTimeoutOrNull(doubleTapMillis) { awaitFirstDown(requireUnconsumed = false) }
+        if (second == null) {
+            onTap()
+            return@awaitEachGesture
+        }
+        onSkip(left)
+        lastSkipAt = awaitUp(second.id, doubleTapMillis) ?: second.uptimeMillis
+    }
+}
+
+/** While locked, a single tap (and nothing else) wakes the unlock button. */
+private suspend fun PointerInputScope.lockedGestures(onTap: () -> Unit) {
+    val slop = viewConfiguration.touchSlop
+    awaitEachGesture {
+        val down = awaitFirstDown()
+        val origin = down.position
+        val edge = 32.dp.toPx()
+        if (origin.y < edge || origin.y > size.height - edge) return@awaitEachGesture
+        var up: Offset? = null
+        var cancelled = false
+        while (up == null && !cancelled) {
+            val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+            if (change.isConsumed) {
+                cancelled = true
+            } else if (!change.pressed) {
+                up = change.position
+            }
+        }
+        val end = up
+        if (!cancelled && end != null && (end - origin).getDistance() <= slop) onTap()
+    }
+}
+
+private suspend fun AwaitPointerEventScope.awaitUp(id: PointerId, timeoutMillis: Long): Long? =
+    withTimeoutOrNull(timeoutMillis) {
+        var up: Long? = null
+        while (up == null) {
+            val change = awaitPointerEvent().changes.firstOrNull { it.id == id } ?: break
+            if (!change.pressed) up = change.uptimeMillis
+        }
+        up
+    }
+
+/** Where the skip went: a half moon on that side with the icon and how far it adds up to. */
+@Composable
+private fun SkipSideFeedback(feedback: SkipFeedback) {
+    val left = feedback.left
+    Box(Modifier.fillMaxSize()) {
+        Box(
+            Modifier.align(if (left) Alignment.CenterStart else Alignment.CenterEnd)
+                .offset(x = if (left) (-56).dp else 56.dp)
+                .size(208.dp)
+                .background(Color.White.copy(alpha = .1f), CircleShape),
+        )
+        Column(
+            Modifier.align(if (left) Alignment.CenterStart else Alignment.CenterEnd).padding(horizontal = 36.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Icon(
+                if (left) Icons.Filled.Replay10 else Icons.Filled.Forward10,
+                contentDescription = null,
+                modifier = Modifier.size(56.dp),
+                tint = Color.White,
+            )
+            Spacer(Modifier.height(4.dp))
+            Text("${feedback.seconds} s", style = MaterialTheme.typography.titleMedium, color = Color.White)
+        }
+    }
+}
+
+/** A pill track on the side the drag started, filled to the brightness or volume it set. */
+@Composable
+private fun LevelGauge(level: LevelFeedback) {
+    val left = level.left
+    val value = level.value.coerceIn(0f, 1f)
+    Box(Modifier.fillMaxSize()) {
+        Column(
+            Modifier.align(if (left) Alignment.CenterStart else Alignment.CenterEnd)
+                .padding(horizontal = 48.dp)
+                .width(64.dp)
+                .height(232.dp)
+                .background(Color.Black.copy(alpha = .55f), RoundedCornerShape(32.dp))
+                .padding(horizontal = 12.dp, vertical = 16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Icon(
+                if (left) Icons.Filled.BrightnessMedium else Icons.AutoMirrored.Filled.VolumeUp,
+                contentDescription = if (left) "Brightness" else "Volume",
+                modifier = Modifier.size(24.dp),
+                tint = Color.White,
+            )
+            Box(
+                Modifier.weight(1f).width(10.dp).clip(RoundedCornerShape(5.dp)).background(Color.White.copy(alpha = .25f)),
+                contentAlignment = Alignment.BottomCenter,
+            ) {
+                Box(Modifier.fillMaxWidth().fillMaxHeight(value).background(Color.White, RoundedCornerShape(5.dp)))
+            }
+            Text("${(value * 100).roundToInt()}%", style = MaterialTheme.typography.labelMedium, color = Color.White)
+        }
+    }
+}
+
+@Composable
+private fun HoldPill() {
+    Row(
+        Modifier.height(36.dp).background(Color.Black.copy(alpha = .6f), RoundedCornerShape(50)).padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Text("2×", style = MaterialTheme.typography.titleSmall, color = Color.White)
+        Icon(Icons.Filled.FastForward, contentDescription = null, modifier = Modifier.size(20.dp), tint = Color.White)
+    }
+}
+
+/** The activity behind a theme-wrapped context, for the window's brightness. */
+private fun Context.activityOrNull(): Activity? {
+    var cursor: Context = this
+    while (cursor is ContextWrapper) {
+        if (cursor is Activity) return cursor
+        cursor = cursor.baseContext
+    }
+    return null
+}
+
+/** The system's own output switcher when it has one, else the cast settings screen. Never throws. */
+private fun openCast(context: Context) {
+    val shown = if (Build.VERSION.SDK_INT >= 34) {
+        runCatching { MediaRouter2.getInstance(context).showSystemOutputSwitcher() }.getOrDefault(false)
+    } else {
+        false
+    }
+    if (shown) return
+    runCatching {
+        context.startActivity(Intent(AndroidSettings.ACTION_CAST_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
+}
+
+/**
+ * The seek bar. The played part waves while the video plays, like the system's own media controls,
+ * and lies flat and thickens while a finger holds it.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun PlayerSeekBar(
+    sliderState: SliderState,
+    interactionSource: MutableInteractionSource,
+    scrubbing: Boolean,
+    playing: Boolean,
+    chapters: List<Float>,
+    onSeek: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val motion = MaterialTheme.motionScheme
+    val stroke by animateDpAsState(if (scrubbing) 10.dp else 5.dp, motion.defaultSpatialSpec(), label = "stroke")
+    val amplitude by animateDpAsState(if (playing && !scrubbing) 3.dp else 0.dp, motion.slowSpatialSpec(), label = "amplitude")
+    val thumbHeight by animateDpAsState(if (scrubbing) 40.dp else 24.dp, motion.defaultSpatialSpec(), label = "thumbHeight")
+    val phase by rememberInfiniteTransition(label = "wave").animateFloat(
+        initialValue = 0f,
+        targetValue = (2 * PI).toFloat(),
+        animationSpec = infiniteRepeatable(tween(1600, easing = LinearEasing)),
+        label = "phase",
+    )
+    val active = scheme.primary
+    val inactive = Color.White.copy(alpha = .3f)
+    val colors = SliderDefaults.colors(thumbColor = active, activeTrackColor = active, inactiveTrackColor = inactive)
+    Slider(
+        state = sliderState,
+        onValueChange = { sliderState.value = it },
+        onValueChangeFinished = onSeek,
+        modifier = modifier,
+        colors = colors,
+        interactionSource = interactionSource,
+        thumb = {
+            SliderDefaults.Thumb(interactionSource = interactionSource, colors = colors, thumbSize = DpSize(4.dp, thumbHeight))
+        },
+        track = { state ->
+            val fraction = state.coercedValueAsFraction
+            Canvas(Modifier.fillMaxWidth().height(24.dp)) {
+                val y = size.height / 2f
+                val width = stroke.toPx()
+                val gap = 6.dp.toPx() + width / 2f
+                val x = size.width * fraction
+                if (x + gap < size.width) {
+                    drawLine(inactive, Offset(x + gap, y), Offset(size.width, y), width, StrokeCap.Round)
+                }
+                val end = x - gap
+                if (end > 0f) {
+                    val amp = amplitude.toPx()
+                    if (amp < .5f) {
+                        drawLine(active, Offset(0f, y), Offset(end, y), width, StrokeCap.Round)
+                    } else {
+                        val wavelength = 28.dp.toPx()
+                        val path = Path()
+                        var px = 0f
+                        path.moveTo(0f, y + amp * sin(phase))
+                        while (px < end) {
+                            px = (px + 2f).coerceAtMost(end)
+                            path.lineTo(px, y + amp * sin(px / wavelength * 2f * PI.toFloat() - phase))
+                        }
+                        drawPath(path, active, style = Stroke(width = width, cap = StrokeCap.Round))
+                    }
+                }
+                chapters.forEach { at ->
+                    val cx = size.width * at
+                    if (abs(cx - x) > gap) drawCircle(Color.Black.copy(alpha = .6f), width / 3f, Offset(cx, y))
+                }
+            }
+        },
+    )
+}
+
+@Composable
+private fun ScrubOverlay(
+    start: PlaybackStart,
+    trickplay: TrickplayImages?,
+    seconds: Float,
+    dragStart: Float,
+    duration: Float,
+    screenWidth: Dp,
+) {
+    val delta = (seconds - dragStart).roundToInt()
+    val ratio = trickplay?.let { it.width.toFloat() / it.height } ?: (16f / 9f)
+
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .55f)))
+        // Centred above the seek bar, as big as the space allows: about half the width, and short
+        // enough that the still, the time and the chapter clear the bar (its top is ~92 dp up).
+        val above = 24.dp
+        val below = 104.dp
+        val caption = 72.dp
+        val fitHeight = (maxHeight - above - below - caption).coerceAtLeast(96.dp) * ratio
+        val cardWidth = minOf(maxWidth * .46f, fitHeight, screenWidth)
+        Column(
+            Modifier.fillMaxSize().padding(top = above, bottom = below),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            Box(
+                Modifier.width(cardWidth).aspectRatio(ratio)
+                    .clip(RoundedCornerShape(20.dp))
+                    .border(2.dp, Color.White.copy(alpha = .9f), RoundedCornerShape(20.dp)),
+            ) {
+                if (trickplay != null) {
+                    TrickplayFrame(start.item.id, trickplay, seconds.toDouble(), Modifier.fillMaxSize())
+                } else {
+                    ArtImage(start.item.episode?.still ?: start.item.title.images.backdrop, Modifier.fillMaxSize())
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            Row(verticalAlignment = Alignment.Bottom) {
+                Text(
+                    formatTime(seconds.roundToInt()),
+                    style = MaterialTheme.typography.displaySmall.copy(
+                        fontFamily = Display,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 30.sp,
+                        lineHeight = 36.sp,
+                        fontFeatureSettings = "tnum",
+                    ),
+                    color = Color.White,
+                )
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    deltaText(delta),
+                    style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
+                    color = Color.White.copy(alpha = .75f),
+                    modifier = Modifier.padding(bottom = 4.dp),
+                )
+            }
+            chapterAt(start, seconds.toDouble())?.let {
+                Text(it, style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = .75f), maxLines = 1)
+            }
+        }
+        Text(
+            "-${formatTime((duration - seconds).roundToInt())}",
+            style = MaterialTheme.typography.bodySmall,
+            color = Color.White.copy(alpha = .7f),
+            modifier = Modifier.align(Alignment.BottomEnd).padding(end = 24.dp, bottom = 38.dp),
+        )
+    }
+}
+
+/** One thumbnail cut from the server's trickplay tiles. Tiles are kept once loaded. */
+@Composable
+private fun TrickplayFrame(itemId: String, images: TrickplayImages, seconds: Double, modifier: Modifier) {
+    val context = LocalContext.current
+    val perTile = images.columns * images.rows
+    val n = (seconds / images.intervalSeconds).toInt().coerceIn(0, images.count - 1)
+    val tile = n / perTile
+    val tiles = remember(itemId) { mutableStateMapOf<Int, ImageBitmap>() }
+    LaunchedEffect(itemId, tile) {
+        if (tile in tiles) return@LaunchedEffect
+        val request = ImageRequest.Builder(context).data(images.tileUrl(itemId, tile)).allowHardware(false).build()
+        val result = SingletonImageLoader.get(context).execute(request)
+        (result as? SuccessResult)?.image?.toBitmap()?.asImageBitmap()?.let { tiles[tile] = it }
+    }
+    val loaded = tiles[tile]
+    Canvas(modifier.background(Color.Black)) {
+        val b = loaded ?: return@Canvas
+        val i = n % perTile
+        drawImage(
+            b,
+            srcOffset = IntOffset((i % images.columns) * images.width, (i / images.columns) * images.height),
+            srcSize = IntSize(images.width, images.height),
+            dstSize = IntSize(size.width.toInt(), size.height.toInt()),
+            // The stills are small; drawn this big they need the smooth filter, not the blocky one.
+            filterQuality = FilterQuality.High,
+        )
+    }
+}
+
+private data class SheetRow(val label: String, val detail: String?, val selected: Boolean, val serverPick: Boolean, val choice: TrackChoice)
+
+/** The sheet that slides in from the right. Tracks, speed and episodes all share its frame. */
+@Composable
+private fun SideSheet(title: String, onClose: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    Column(
+        Modifier.fillMaxHeight().width(340.dp)
+            .background(scheme.surfaceContainerLow, RoundedCornerShape(topStart = 28.dp, bottomStart = 28.dp))
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
+            .padding(horizontal = 20.dp, vertical = 12.dp),
+    ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(title, style = MaterialTheme.typography.titleLarge)
+            IconButton(onClick = onClose) { Icon(Icons.Filled.Close, contentDescription = "Close") }
+        }
+        content()
+    }
+}
+
+/** Subtitles and audio as the server offers them. A pick asks the server again from here. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun TrackSheet(
+    start: PlaybackStart,
+    serverSubtitle: String?,
+    serverAudio: Int?,
+    initialTab: Int,
+    onChoose: (TrackChoice) -> Unit,
+    onClose: () -> Unit,
+) {
+    val scheme = MaterialTheme.colorScheme
+    var tab by remember(initialTab) { mutableIntStateOf(initialTab) }
+    val tabs = listOf("Subtitles", "Audio")
+    val current = TrackChoice(
+        audio = start.audio?.index,
+        subtitleId = start.subtitle?.id,
+        subtitlesOff = start.subtitle == null,
+        quality = start.quality,
+    )
+
+    val rows = when (tab) {
+        0 -> listOf(SheetRow("Off", "No subtitles", start.subtitle == null, serverSubtitle == null, current.copy(subtitleId = null, subtitlesOff = true))) +
+            start.subtitleTracks.map { t ->
+                SheetRow(
+                    t.label,
+                    listOfNotNull(t.format, if (t.forced) "forced" else null).joinToString(" · ").ifEmpty { null },
+                    start.subtitle?.id == t.id,
+                    serverSubtitle == t.id,
+                    current.copy(subtitleId = t.id, subtitlesOff = false),
+                )
+            }
+        else -> start.audioTracks.map { t ->
+            SheetRow(t.label, t.language, start.audio?.index == t.index, serverAudio == t.index, current.copy(audio = t.index))
+        }
+    }
+
+    SideSheet("Subtitles and audio", onClose) {
+        Spacer(Modifier.height(6.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)) {
+            tabs.forEachIndexed { index, label ->
+                ToggleButton(
+                    checked = tab == index,
+                    onCheckedChange = { tab = index },
+                    shapes = when (index) {
+                        0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+                        tabs.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
+                        else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
+                    },
+                    contentPadding = PaddingValues(horizontal = 8.dp),
+                    modifier = Modifier.weight(1f),
+                ) { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        ChoiceRows(rows, onChoose)
+    }
+}
+
+/** The file as it is, or one of the encodes the server offers for a slow connection. */
+@Composable
+private fun QualitySheet(start: PlaybackStart, onChoose: (TrackChoice) -> Unit, onClose: () -> Unit) {
+    val current = TrackChoice(
+        audio = start.audio?.index,
+        subtitleId = start.subtitle?.id,
+        subtitlesOff = start.subtitle == null,
+        quality = start.quality,
+    )
+    val video = start.item.probe?.video
+    val original = listOfNotNull(
+        video?.resolution?.let { if (it == "2160p") "4K" else it },
+        video?.dynamicRange?.takeIf { it != "SDR" },
+        video?.format,
+    ).joinToString(" · ").ifEmpty { "The file as it is" }
+    val rows = listOf(SheetRow("Original", original, start.quality == "original", false, current.copy(quality = "original"))) +
+        start.qualities.map { q ->
+            SheetRow("${q.height}p", "%.0f Mbps".format(q.bitrate / 1_000_000.0), start.quality == q.id, false, current.copy(quality = q.id))
+        }
+    SideSheet("Quality", onClose) {
+        Spacer(Modifier.height(8.dp))
+        ChoiceRows(rows, onChoose)
+    }
+}
+
+/** One radio row per choice; picking the one that's on does nothing. */
+@Composable
+private fun ColumnScope.ChoiceRows(rows: List<SheetRow>, onChoose: (TrackChoice) -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+        rows.forEach { row ->
+            Row(
+                Modifier.fillMaxWidth()
+                    .clickable { if (!row.selected) onChoose(row.choice) }
+                    .padding(vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                RadioButton(selected = row.selected, onClick = null)
+                Spacer(Modifier.width(8.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(row.label, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    row.detail?.let {
+                        Text(it, style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+                if (row.serverPick) {
+                    Box(Modifier.background(scheme.secondaryContainer, RoundedCornerShape(6.dp)).padding(horizontal = 8.dp, vertical = 2.dp)) {
+                        Text("Server pick", style = MaterialTheme.typography.labelSmall, color = scheme.onSecondaryContainer)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Speed as a dial: the big number, a fine slider, and the usual presets in one button group. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalMaterial3Api::class)
+@Composable
+private fun SpeedSheet(speed: Float, onSpeed: (Float) -> Unit, onClose: () -> Unit) {
+    var current by remember { mutableFloatStateOf(speed) }
+    val sliderState = rememberSliderState(value = speed, steps = 34, trackRange = MIN_SPEED..MAX_SPEED)
+
+    SideSheet("Playback speed", onClose) {
+        Spacer(Modifier.height(16.dp))
+        Text(speedLabel(current), style = MaterialTheme.typography.displaySmall)
+        Spacer(Modifier.height(8.dp))
+        Slider(
+            state = sliderState,
+            onValueChange = { value ->
+                // The steps are 0.05 apart; land on them exactly so the label never reads 1.2500001.
+                val snapped = (value * 20f).roundToInt() / 20f
+                sliderState.value = snapped
+                if (snapped != current) {
+                    current = snapped
+                    onSpeed(snapped)
+                }
+            },
+            modifier = Modifier.fillMaxWidth(),
+            // 34 steps make a row of dots; the presets below already mark the usual speeds.
+            track = { state -> SliderDefaults.Track(sliderState = state, drawTick = { _, _ -> }) },
+        )
+        Spacer(Modifier.height(16.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)) {
+            SPEED_PRESETS.forEachIndexed { index, preset ->
+                ToggleButton(
+                    checked = abs(current - preset) < .001f,
+                    onCheckedChange = { checked ->
+                        if (checked) {
+                            current = preset
+                            sliderState.value = preset
+                            onSpeed(preset)
+                        }
+                    },
+                    shapes = when (index) {
+                        0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+                        SPEED_PRESETS.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
+                        else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
+                    },
+                    contentPadding = PaddingValues(horizontal = 4.dp),
+                    modifier = Modifier.weight(1f),
+                ) { Text(speedLabel(preset), maxLines = 1, softWrap = false) }
+            }
+        }
+    }
+}
+
+private data class SeasonPick(val number: Int, val label: String)
+
+/** The show's episodes, a season at a time, with the one playing in reach. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun EpisodesSheet(start: PlaybackStart, onPlay: (String) -> Unit, onClose: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    val titleId = start.item.title.id
+    var attempt by remember { mutableIntStateOf(0) }
+    val loaded by load(titleId to attempt) { Api.title(titleId) }
+    val result = loaded
+
+    SideSheet("Episodes", onClose) {
+        Spacer(Modifier.height(6.dp))
+        when {
+            result == null -> Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) { LoadingIndicator() }
+            result.isFailure -> Column(
+                Modifier.fillMaxWidth().weight(1f),
+                verticalArrangement = Arrangement.Center,
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(
+                    result.exceptionOrNull()?.message ?: "Could not load the episodes",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = scheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(12.dp))
+                Button(onClick = { attempt++ }) { Text("Retry") }
+            }
+            else -> {
+                val detail = result.getOrNull()
+                val seasons = remember(detail) {
+                    buildList {
+                        detail?.seasons?.forEach { add(SeasonPick(it.number, it.name ?: "Season ${it.number}")) }
+                        detail?.specials?.let { add(SeasonPick(it.number, "Specials")) }
+                    }
+                }
+                if (detail == null || seasons.isEmpty()) {
+                    Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+                        Text("No episodes", style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant)
+                    }
+                } else {
+                    EpisodesBody(detail, seasons, start, onPlay)
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun ColumnScope.EpisodesBody(
+    detail: TitleDetail,
+    seasons: List<SeasonPick>,
+    start: PlaybackStart,
+    onPlay: (String) -> Unit,
+) {
+    val scheme = MaterialTheme.colorScheme
+    var picked by remember(detail.id) { mutableStateOf(start.item.seasonNumber) }
+    val season = seasons.firstOrNull { it.number == picked } ?: seasons.first()
+    var episodeAttempt by remember { mutableIntStateOf(0) }
+    val episodes by load(detail.id to season.number to episodeAttempt) { Api.items(detail.id, season.number) }
+
+    LazyRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        items(seasons, key = { it.number }) { choice ->
+            FilterChip(
+                selected = choice.number == season.number,
+                onClick = { picked = choice.number },
+                label = { Text(choice.label) },
+            )
+        }
+    }
+    Spacer(Modifier.height(8.dp))
+
+    val state = episodes
+    when {
+        state == null -> Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) { LoadingIndicator() }
+        state.isFailure -> Column(
+            Modifier.fillMaxWidth().weight(1f),
+            verticalArrangement = Arrangement.Center,
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(
+                state.exceptionOrNull()?.message ?: "Could not load the episodes",
+                style = MaterialTheme.typography.bodyMedium,
+                color = scheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(12.dp))
+            Button(onClick = { episodeAttempt++ }) { Text("Retry") }
+        }
+        else -> {
+            val list = state.getOrNull().orEmpty()
+            if (list.isEmpty()) {
+                Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+                    Text("No episodes", style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant)
+                }
+            } else {
+                val listState = rememberLazyListState()
+                val playingIndex = list.indexOfFirst { it.id == start.item.id }
+                LaunchedEffect(list, playingIndex) {
+                    if (playingIndex > 0) listState.scrollToItem(playingIndex)
+                }
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier.fillMaxWidth().weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    items(list, key = { it.id }) { episode ->
+                        EpisodeSheetRow(
+                            episode = episode,
+                            playing = episode.id == start.item.id,
+                            onPlay = { if (episode.id != start.item.id) onPlay(episode.id) },
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun EpisodeSheetRow(episode: MediaItem, playing: Boolean, onPlay: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    val progress = episode.fraction
+    val minutes = episode.episode?.runtimeMinutes ?: episode.durationSeconds?.div(60)?.toInt()
+    val name = episode.episode?.name ?: episode.label?.title ?: "Untitled"
+    val code = episode.episodeNumber?.let { "E$it" }
+    val detail = when {
+        episode.watched -> "Watched"
+        progress != null && episode.minutesLeft != null -> "${episode.minutesLeft} min left"
+        minutes != null -> "$minutes min"
+        else -> ""
+    }
+
+    Row(
+        Modifier.fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(if (playing) scheme.secondaryContainer else Color.Transparent)
+            .clickable(onClick = onPlay)
+            .padding(8.dp),
+        verticalAlignment = Alignment.Top,
+    ) {
+        Box(
+            Modifier.width(120.dp).aspectRatio(16f / 9f)
+                .clip(RoundedCornerShape(12.dp))
+                .background(scheme.surfaceContainerHighest),
+        ) {
+            ArtImage(episode.episode?.still, Modifier.matchParentSize())
+            if (progress != null) {
+                WatchProgress(progress, Modifier.align(Alignment.BottomCenter).padding(6.dp))
+            }
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                listOfNotNull(code, name).joinToString(" · "),
+                style = MaterialTheme.typography.titleSmall,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.height(2.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (episode.watched && !playing) {
+                    Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(14.dp), tint = scheme.primary)
+                    Spacer(Modifier.width(4.dp))
+                }
+                Text(
+                    if (playing) "Playing" else detail,
+                    style = MaterialTheme.typography.bodySmall.copy(fontWeight = if (playing || progress != null) FontWeight.SemiBold else FontWeight.Normal),
+                    color = if (playing) scheme.primary else scheme.onSurfaceVariant,
+                    maxLines = 1,
+                )
+            }
+        }
+    }
+}
