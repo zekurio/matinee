@@ -294,7 +294,7 @@ export function SettingRow(props: {
         </div>
         <div
           class={[
-            "flex shrink-0 items-center gap-2",
+            "flex min-w-0 shrink-0 items-center gap-2",
             {
               "@lg:w-72": layout() === "split",
               "@sm:w-52": layout() === "side",

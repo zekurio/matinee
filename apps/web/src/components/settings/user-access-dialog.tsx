@@ -17,9 +17,10 @@ import { LogIn } from "lucide"
 import { createMemo, For, Show, snapshot, untrack } from "solid-js"
 
 import { tr, translateKnown } from "@/i18n"
-import { Button } from "@/kit/button"
+import { Button, buttonVariants } from "@/kit/button"
 import {
   Dialog,
+  DialogClose,
   DialogDescription,
   DialogFooter,
   DialogHeader,
@@ -27,6 +28,7 @@ import {
 } from "@/kit/dialog"
 import { FeedbackButton } from "@/kit/feedback-button"
 import { Icon } from "@/kit/icon"
+import { Separator } from "@/kit/separator"
 import { Spinner } from "@/kit/spinner"
 import { createForm } from "@/lib/form"
 import { formatDateTime, formatRelative } from "@/lib/format"
@@ -52,7 +54,6 @@ import {
   areaHint,
   areaLabel,
   bitrateLimitLabel,
-  Fact,
   formatList,
   levelLabel,
   librariesLabel,
@@ -257,6 +258,13 @@ function withGroups(options: (current: string) => string[], current: string) {
   return [FROM_GROUPS, ...options(current === FROM_GROUPS ? NO_LIMIT : current)]
 }
 
+/** Quiet styling for inherited controls, crisp accent tint for overrides. */
+function overrideTrigger(overridden: boolean): string {
+  return overridden
+    ? "border-primary/50 bg-primary/[0.06] font-medium hover:border-primary/70"
+    : "text-muted-foreground"
+}
+
 /**
  * One account's access: the groups an admin puts it in, and what's set on
  * the account over them. A save keeps the dialog open, so the admin sees
@@ -271,7 +279,7 @@ export function UserAccessDialog(props: {
 }) {
   return (
     <Dialog open={props.open} onOpenChange={(open) => props.onOpenChange(open)}>
-      <FormDialogContent width="2xl">
+      <FormDialogContent width="xl">
         <Show when={props.userId} keyed>
           {(userId) => (
             <AccessForm
@@ -422,45 +430,57 @@ function AccessEditor(props: { user: AdminUser; oidcName: string | null }) {
       />
 
       <FormDialogBody>
-        <FormColumns count={3}>
+        <FormColumns>
           <FormColumn>
             <FormSection title={tr("access.user.gets", { name: name() })}>
-              <div class="bg-foreground/[0.02] rounded-xl border px-4 py-3">
-                <PolicyFacts
-                  policy={props.user.access.effective}
-                  admin={props.user.role === "admin"}
-                  libraries={librariesData()}
-                  class="text-foreground text-sm"
-                />
+              <div class="bg-foreground/[0.02] overflow-hidden rounded-xl border">
+                <div class="p-3.5">
+                  <PolicyFacts
+                    variant="pills"
+                    policy={props.user.access.effective}
+                    admin={props.user.role === "admin"}
+                    libraries={librariesData()}
+                  />
+                </div>
+                <Show when={props.user.oidcLinked || dirty()}>
+                  <div class="bg-foreground/[0.015] flex flex-col gap-1.5 border-t px-3.5 py-2.5">
+                    <Show when={dirty()}>
+                      <p class="text-primary text-13px leading-5 font-medium">
+                        {tr("access.user.getsAfterSave")}
+                      </p>
+                    </Show>
+                    <Show when={props.user.oidcLinked}>
+                      <p
+                        class="text-muted-foreground text-13px flex items-start gap-2 leading-5"
+                        title={
+                          props.user.claimsSyncedAt
+                            ? formatDateTime(props.user.claimsSyncedAt)
+                            : undefined
+                        }
+                      >
+                        <Icon
+                          icon={LogIn}
+                          class="mt-0.5 size-3.5 shrink-0 opacity-80"
+                        />
+                        <span class="min-w-0 break-words">
+                          {props.user.claimsSyncedAt
+                            ? tr("access.user.claimsSynced", {
+                                provider: provider(),
+                                when: formatRelative(props.user.claimsSyncedAt),
+                              })
+                            : tr("access.user.claimsNever", {
+                                provider: provider(),
+                              })}
+                        </span>
+                      </p>
+                    </Show>
+                  </div>
+                </Show>
               </div>
-              <Show when={dirty()}>
-                <SettingNote>{tr("access.user.getsAfterSave")}</SettingNote>
-              </Show>
-              <Show when={props.user.oidcLinked}>
-                <SettingNote>
-                  <span
-                    class="inline-flex"
-                    title={
-                      props.user.claimsSyncedAt
-                        ? formatDateTime(props.user.claimsSyncedAt)
-                        : undefined
-                    }
-                  >
-                    <Fact icon={<Icon icon={LogIn} />}>
-                      {props.user.claimsSyncedAt
-                        ? tr("access.user.claimsSynced", {
-                            provider: provider(),
-                            when: formatRelative(props.user.claimsSyncedAt),
-                          })
-                        : tr("access.user.claimsNever", {
-                            provider: provider(),
-                          })}
-                    </Fact>
-                  </span>
-                </SettingNote>
-              </Show>
             </FormSection>
+          </FormColumn>
 
+          <FormColumn>
             <FormSection title={tr("access.user.groups")}>
               <SettingRows>
                 <For
@@ -492,8 +512,12 @@ function AccessEditor(props: { user: AdminUser; oidcName: string | null }) {
               </Show>
             </FormSection>
           </FormColumn>
+        </FormColumns>
 
-          <FormColumn tall>
+        <Separator />
+
+        <FormColumns>
+          <FormColumn>
             <FormSection
               title={tr("access.user.override")}
               description={
@@ -515,7 +539,10 @@ function AccessEditor(props: { user: AdminUser; oidcName: string | null }) {
                   form={form}
                   name="libraries"
                   title={tr("access.libraries")}
-                  layout="side"
+                  layout="split"
+                  triggerClass={overrideTrigger(
+                    values().libraries !== FROM_GROUPS,
+                  )}
                   options={LIBRARY_CHOICES}
                   labelOf={(choice) =>
                     choice === FROM_GROUPS
@@ -548,7 +575,10 @@ function AccessEditor(props: { user: AdminUser; oidcName: string | null }) {
                   form={form}
                   name="maxBitrate"
                   title={tr("access.bitrate")}
-                  layout="side"
+                  layout="split"
+                  triggerClass={overrideTrigger(
+                    values().maxBitrate !== FROM_GROUPS,
+                  )}
                   options={withGroups(bitrateOptions, values().maxBitrate)}
                   labelOf={limitLabel(bitrateLabel, () =>
                     bitrateLimitLabel(fromGroups().maxBitrate),
@@ -558,7 +588,10 @@ function AccessEditor(props: { user: AdminUser; oidcName: string | null }) {
                   form={form}
                   name="transcode"
                   title={tr("access.transcode")}
-                  layout="side"
+                  layout="split"
+                  triggerClass={overrideTrigger(
+                    values().transcode !== FROM_GROUPS,
+                  )}
                   options={SWITCH_CHOICES}
                   labelOf={switchLabel(() => fromGroups().transcode)}
                 />
@@ -566,7 +599,10 @@ function AccessEditor(props: { user: AdminUser; oidcName: string | null }) {
                   form={form}
                   name="maxStreams"
                   title={tr("access.streams")}
-                  layout="side"
+                  layout="split"
+                  triggerClass={overrideTrigger(
+                    values().maxStreams !== FROM_GROUPS,
+                  )}
                   options={withGroups(streamOptions, values().maxStreams)}
                   labelOf={limitLabel(streamLabel, () =>
                     streamLimitLabel(fromGroups().maxStreams),
@@ -576,7 +612,10 @@ function AccessEditor(props: { user: AdminUser; oidcName: string | null }) {
                   form={form}
                   name="downloads"
                   title={tr("access.downloads")}
-                  layout="side"
+                  layout="split"
+                  triggerClass={overrideTrigger(
+                    values().downloads !== FROM_GROUPS,
+                  )}
                   options={SWITCH_CHOICES}
                   labelOf={switchLabel(() => fromGroups().downloads)}
                 />
@@ -584,7 +623,10 @@ function AccessEditor(props: { user: AdminUser; oidcName: string | null }) {
                   form={form}
                   name="requests"
                   title={tr("access.requests")}
-                  layout="side"
+                  layout="split"
+                  triggerClass={overrideTrigger(
+                    values().requests !== FROM_GROUPS,
+                  )}
                   options={REQUEST_CHOICES}
                   labelOf={(choice) =>
                     choice === FROM_GROUPS
@@ -595,7 +637,10 @@ function AccessEditor(props: { user: AdminUser; oidcName: string | null }) {
                 <Show when={requests() !== "off"}>
                   <SelectRow
                     title={tr("access.requestLimit")}
-                    layout="side"
+                    layout="split"
+                    triggerClass={overrideTrigger(
+                      values().requestLimit !== undefined,
+                    )}
                     options={QUOTA_CHOICES}
                     value={quotaChoice(values().requestLimit)}
                     labelOf={(choice) =>
@@ -631,13 +676,19 @@ function AccessEditor(props: { user: AdminUser; oidcName: string | null }) {
                   form={form}
                   name="apiTokens"
                   title={tr("access.apiTokens")}
-                  layout="side"
+                  layout="split"
+                  triggerClass={overrideTrigger(
+                    values().apiTokens !== FROM_GROUPS,
+                  )}
                   options={SWITCH_CHOICES}
                   labelOf={switchLabel(() => fromGroups().apiTokens)}
                 />
                 <SelectRow
                   title={tr("access.section.parental")}
-                  layout="side"
+                  layout="split"
+                  triggerClass={overrideTrigger(
+                    values().parentalMode !== FROM_GROUPS,
+                  )}
                   options={PARENTAL_CHOICES}
                   value={values().parentalMode}
                   labelOf={(choice) => {
@@ -687,7 +738,10 @@ function AccessEditor(props: { user: AdminUser; oidcName: string | null }) {
                   {(area) => (
                     <SelectRow
                       title={areaLabel(area)}
-                      layout="side"
+                      layout="split"
+                      triggerClass={overrideTrigger(
+                        values().manages[area] !== FROM_GROUPS,
+                      )}
                       options={[FROM_GROUPS, ...areaLevels(area)]}
                       value={values().manages[area]}
                       labelOf={(choice) =>
@@ -714,6 +768,9 @@ function AccessEditor(props: { user: AdminUser; oidcName: string | null }) {
       </FormDialogBody>
 
       <DialogFooter class="m-0 px-6 py-4">
+        <DialogClose class={buttonVariants({ variant: "ghost" })}>
+          {dirty() ? tr("common.cancel") : tr("access.done")}
+        </DialogClose>
         <FeedbackButton
           type="submit"
           state={feedback().state}

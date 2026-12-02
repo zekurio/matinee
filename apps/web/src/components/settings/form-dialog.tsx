@@ -32,7 +32,7 @@ const WIDTHS = {
    * While the form shows only two, it is as wide as `lg`.
    */
   "2xl":
-    "sm:max-w-5xl sm:has-[[data-columns=3]]:max-w-7xl 2xl:has-[[data-columns=3]]:max-w-[96rem]",
+    "sm:max-w-5xl sm:has-[[data-columns='3']]:max-w-7xl 2xl:has-[[data-columns='3']]:max-w-[96rem]",
 } satisfies Record<string, string>
 
 export function FormDialogContent(props: {
