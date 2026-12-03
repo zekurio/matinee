@@ -1,15 +1,30 @@
 package dev.matinee.proto
 
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.Context
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.os.Build
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.snapshots.SnapshotStateList
+import androidx.core.app.NotificationCompat
+import androidx.work.BackoffPolicy
+import androidx.work.Constraints
+import androidx.work.CoroutineWorker
+import androidx.work.ExistingWorkPolicy
+import androidx.work.ForegroundInfo
+import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.WorkerParameters
+import androidx.work.workDataOf
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancelAndJoin
-import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
@@ -17,25 +32,28 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
-import kotlinx.serialization.json.putJsonArray
-import kotlinx.serialization.json.putJsonObject
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.Response
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
 import java.io.InputStream
-import java.util.concurrent.ConcurrentHashMap
+import java.io.RandomAccessFile
 import java.util.concurrent.TimeUnit
 
 /**
  * One thing kept on the phone: an episode or a film, the bytes of it, and where the transfer is.
  *
- * [art] is what to draw beside it, [path] is the file that plays, and [serverId] is the server's
- * download, which `remove` tells the server to forget. [bytes] is how much is here now, across
- * [estimatedBytes], which the server worked out when it resolved the download.
+ * [kind] is "original" for the file as it is on the server, fetched with byte ranges, or "device"
+ * for a version the server makes from [spec], fetched as `init.mp4` and numbered segments.
+ * [segment] is the next segment to fetch (-1 until `init.mp4` is in) and [bytes] how much of the
+ * file is safely written, so a transfer that stops picks up where it was. [estimatedBytes] is the
+ * server's estimate for a device version and the real size for an original.
  */
 @Serializable
 data class DownloadEntry(
@@ -51,44 +69,57 @@ data class DownloadEntry(
     val durationSeconds: Double?,
     val state: String,
     val error: String? = null,
+    val accountId: String? = null,
+    val kind: String = "device",
+    val spec: JsonObject? = null,
+    /** What was picked, for the list: "1080p · 10 Mbps", "Original", "For this device". */
+    val quality: String? = null,
+    /** Which file of the title, when it has several: "4K · Dolby Vision". */
+    val version: String? = null,
+    val segment: Int = -1,
+    val wifiOnly: Boolean = false,
+)
+
+/** What the download sheet hands over: which file, and what to make of it. */
+class DownloadRequest(
+    val item: MediaItem,
+    val kind: String,
+    val spec: JsonObject?,
+    val estimatedBytes: Long,
+    val quality: String,
+    val version: String?,
 )
 
 /**
  * The downloads on this phone: the index in `filesDir/downloads/index.json`, the files beside it,
- * and one transfer at a time from the queue.
+ * and one WorkManager job per transfer.
  *
- * The server decides what a download holds. It resolves an item to a spec and a plan, the app
- * starts the download with that spec as it came, and then it only moves bytes: no track or quality
- * picking happens here.
+ * The server decides what a download holds. The sheet asks `downloads.resolve` and hands the spec
+ * it answered to [start] as it came; this only moves bytes. Jobs run in the foreground with a
+ * notification, wait for the network they're allowed (Wi-Fi only, if asked), outlive the app, and
+ * pick up after a restart where the last one stopped.
  */
 object DownloadStore {
-    private const val QUEUED = "queued"
-    private const val DOWNLOADING = "downloading"
-    private const val DONE = "done"
-    private const val FAILED = "failed"
+    const val QUEUED = "queued"
+    const val DOWNLOADING = "downloading"
+    const val DONE = "done"
+    const val FAILED = "failed"
 
-    /** The list of entries, written beside the files so a restart keeps what's already here. */
     private const val INDEX_NAME = "index.json"
     private const val INDEX_TEMP = "index.json.tmp"
-
-    /** Progress redraws often; the index is written every couple of seconds, not every read. */
-    private const val PROGRESS_MS = 150L
+    private const val CHANNEL = "downloads"
+    private const val PROGRESS_MS = 250L
+    private const val NOTIFY_MS = 1_000L
     private const val SAVE_MS = 2_000L
-
-    /** A 503 is the server asking us to come back; about ten minutes of it is enough. */
-    private const val BUSY_TRIES = 60
-    private const val MAX_WAIT_S = 30L
-
     private const val BUFFER = 64 * 1024
 
+    /** A connection that drops is tried again with growing waits; this many times in all. */
+    private const val MAX_ATTEMPTS = 8
+
+    /** The server changed its copy under us (404, 409, 416): start that many times over, then stop. */
+    private const val MAX_RESTARTS = 2
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-
-    /** Item ids waiting for their turn, one download at a time. */
-    private val queue = Channel<String>(Channel.UNLIMITED)
-
-    /** The transfer running for each item, so `remove` can stop it before it deletes the file. */
-    private val running = ConcurrentHashMap<String, Job>()
-
     private var appContext: Context? = null
     private var folder: File? = null
 
@@ -96,81 +127,422 @@ object DownloadStore {
     val entries: SnapshotStateList<DownloadEntry> = mutableStateListOf()
 
     /**
-     * Reads the index and starts the queue. Idempotent: the second call does nothing, so a screen
-     * that mounts twice at once is safe. The index is a few kilobytes, so it lands on the first
-     * frame rather than behind a spinner.
+     * Reads the index and hands WorkManager any transfer that wasn't finished. Idempotent: the app
+     * and a job that starts first can both call it.
      */
     fun init(context: Context) {
         if (appContext != null) return
         val app = context.applicationContext
-        val dir = File(app.filesDir, "downloads")
-        dir.mkdirs()
+        val dir = File(app.filesDir, "downloads").apply { mkdirs() }
         appContext = app
         folder = dir
         load(dir)
-        scope.launch { work() }
+        entries.filter { it.state == QUEUED || it.state == DOWNLOADING }.forEach { enqueue(app, it, ExistingWorkPolicy.KEEP) }
     }
 
-    /**
-     * Queues [item] for download, unless it is already queued, downloading, or done. A failed
-     * entry is replaced by a fresh attempt.
-     */
-    fun start(context: Context, item: MediaItem) {
-        val dir = ensure(context)
+    /** Starts a download of [request]'s file, unless it's already here or on its way. */
+    fun start(context: Context, request: DownloadRequest) {
+        init(context)
+        val item = request.item
         if (entries.any { it.itemId == item.id && it.state != FAILED }) return
+        val dir = folder ?: return
         val entry = DownloadEntry(
             itemId = item.id,
             titleId = item.title.id,
             name = item.title.name,
             subtitle = subtitleFor(item),
             art = item.episode?.still ?: item.title.images.backdrop ?: item.title.images.poster,
-            serverId = null, // Answered by `downloads.start`, below.
-            path = File(dir, "${item.id}.mp4").absolutePath,
+            serverId = null,
+            path = File(dir, "${item.id}.${if (request.kind == "original") item.container ?: "mkv" else "mp4"}").absolutePath,
             bytes = 0,
-            estimatedBytes = 0,
+            estimatedBytes = request.estimatedBytes,
             durationSeconds = item.durationSeconds,
             state = QUEUED,
+            accountId = Accounts.activeId,
+            kind = request.kind,
+            spec = request.spec,
+            quality = request.quality,
+            version = request.version,
+            wifiOnly = DevicePrefs.downloadWifiOnly,
         )
         entries.removeAll { it.itemId == item.id }
         entries.add(0, entry)
         save()
-        queue.trySend(item.id)
+        enqueue(context, entry, ExistingWorkPolicy.REPLACE)
     }
 
-    /** Tries a failed entry again from the start, asking the server to resolve it afresh. */
+    /** Tries a failed download again, from where it stopped. */
     fun retry(context: Context, itemId: String) {
-        ensure(context)
+        init(context)
         val entry = entries.firstOrNull { it.itemId == itemId } ?: return
         if (entry.state != FAILED) return
-        mutate(entry.itemId) {
-            it.copy(state = QUEUED, error = null, bytes = 0, estimatedBytes = 0, serverId = null)
-        }
+        mutate(itemId) { it.copy(state = QUEUED, error = null) }
         save()
-        queue.trySend(itemId)
+        enqueue(context, entry, ExistingWorkPolicy.REPLACE)
     }
 
-    /**
-     * Stops the transfer if it is running, deletes the file and its part, tells the server to
-     * forget its copy, and drops the entry.
-     */
+    /** Stops the transfer, deletes the file, tells the server to forget its copy, and drops the entry. */
     fun remove(context: Context, itemId: String) {
-        ensure(context)
+        init(context)
         val entry = entries.firstOrNull { it.itemId == itemId } ?: return
         entries.removeAll { it.itemId == itemId }
         save()
-        val transfer = running.remove(itemId)
+        WorkManager.getInstance(context).cancelUniqueWork(work(itemId))
         scope.launch {
-            // The writer has to be done with the file before it goes.
-            transfer?.cancelAndJoin()
-            if (entry.path.isNotEmpty()) {
-                File(entry.path).delete()
-                File("${entry.path}.part").delete()
-            }
-            entry.serverId?.let(::forget)
+            File(entry.path).delete()
+            File("${entry.path}.part").delete()
+            val account = accountFor(entry)
+            if (entry.serverId != null && account != null) forget(account, entry.serverId)
         }
     }
 
     fun entryFor(itemId: String): DownloadEntry? = entries.firstOrNull { it.itemId == itemId }
+
+    private fun work(itemId: String) = "download:$itemId"
+
+    private fun accountFor(entry: DownloadEntry): ServerAccount? =
+        Accounts.all.firstOrNull { it.id == entry.accountId } ?: Accounts.active.takeIf { entry.accountId == null }
+
+    private fun enqueue(context: Context, entry: DownloadEntry, policy: ExistingWorkPolicy) {
+        val constraints = Constraints.Builder()
+            .setRequiredNetworkType(if (entry.wifiOnly) NetworkType.UNMETERED else NetworkType.CONNECTED)
+            .setRequiresStorageNotLow(true)
+            .build()
+        val request = OneTimeWorkRequestBuilder<DownloadWorker>()
+            .setInputData(workDataOf(DownloadWorker.ITEM to entry.itemId))
+            .setConstraints(constraints)
+            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
+            .addTag("download")
+            .build()
+        WorkManager.getInstance(context).enqueueUniqueWork(work(entry.itemId), policy, request)
+    }
+
+    // ---- The transfer, run by DownloadWorker ----
+
+    /** Thrown when the server won't give this download at all; trying again won't help. */
+    private class Refused(message: String) : IOException(message)
+
+    /** Thrown when the server's copy changed or went (404, 409, 416): start the download over. */
+    private class Restart : IOException("The server's copy changed.")
+
+    /**
+     * The stream holds the line open between segments, so a read timeout means the server really
+     * went. Its own client: the token is the download's account's, which may not be the one showing.
+     */
+    private val http by lazy {
+        OkHttpClient.Builder().connectTimeout(15, TimeUnit.SECONDS).readTimeout(60, TimeUnit.SECONDS).build()
+    }
+
+    internal suspend fun transfer(worker: CoroutineWorker, itemId: String): androidx.work.ListenableWorker.Result {
+        val entry = entries.firstOrNull { it.itemId == itemId } ?: return androidx.work.ListenableWorker.Result.success()
+        if (entry.state == DONE) return androidx.work.ListenableWorker.Result.success()
+        val account = accountFor(entry)
+        if (account == null) {
+            fail(itemId, "Sign in to the server this came from to finish it.")
+            return androidx.work.ListenableWorker.Result.failure()
+        }
+        replace(itemId) { it.copy(state = DOWNLOADING, error = null) }
+        save()
+        val notifier = Notifier(worker, itemId)
+        notifier.show(force = true)
+        return try {
+            if (entry.kind == "original") fetchOriginal(account, itemId, notifier) else fetchSegments(account, itemId, notifier)
+            finish(account, itemId)
+            androidx.work.ListenableWorker.Result.success()
+        } catch (stopped: CancellationException) {
+            // Removed, or the network it may use went away: WorkManager runs it again when it can.
+            withContext(NonCancellable) {
+                replace(itemId) { if (it.state == DOWNLOADING) it.copy(state = QUEUED) else it }
+                save()
+            }
+            throw stopped
+        } catch (refused: Refused) {
+            fail(itemId, refused.message ?: "Matinee can't make this download.")
+            androidx.work.ListenableWorker.Result.failure()
+        } catch (failure: IOException) {
+            if (worker.runAttemptCount + 1 >= MAX_ATTEMPTS) {
+                fail(itemId, "The connection kept dropping. Try again.")
+                androidx.work.ListenableWorker.Result.failure()
+            } else {
+                replace(itemId) { it.copy(state = QUEUED) }
+                save()
+                androidx.work.ListenableWorker.Result.retry()
+            }
+        }
+    }
+
+    /** The file as it is: `/api/media/{id}/stream`, resumed with a byte range. */
+    private suspend fun fetchOriginal(account: ServerAccount, itemId: String, notifier: Notifier) {
+        val entry = entries.first { it.itemId == itemId }
+        val part = File("${entry.path}.part")
+        val have = if (part.exists()) part.length() else 0L
+        val request = Request.Builder().url("${account.url}/api/media/$itemId/stream").header("Authorization", "Bearer ${account.token}")
+        if (have > 0) request.header("Range", "bytes=$have-")
+        execute(request.build()).use { response ->
+            when (response.code) {
+                200, 206 -> {
+                    val append = response.code == 206
+                    val start = if (append) have else 0L
+                    val length = response.body.contentLength()
+                    if (length > 0) replace(itemId) { it.copy(estimatedBytes = start + length) }
+                    copy(response.body.byteStream(), part, append, start, itemId, notifier)
+                }
+                // Asked past the end: what's here is the whole file.
+                416 -> if (have <= 0) throw IOException("The server sent nothing.")
+                401, 403 -> throw Refused("You can't download this.")
+                404 -> throw Refused("This file isn't on the server anymore.")
+                else -> throw IOException("HTTP ${response.code}")
+            }
+        }
+    }
+
+    /**
+     * A version the server makes: start it with the spec resolve gave, then `init.mp4` and each
+     * segment in order, appending. Each written segment is synced and recorded before the next is
+     * asked for, since the server deletes the ones behind the newest asked for.
+     */
+    private suspend fun fetchSegments(account: ServerAccount, itemId: String, notifier: Notifier) {
+        var restarts = 0
+        while (true) {
+            var entry = entries.firstOrNull { it.itemId == itemId } ?: return
+            val part = File("${entry.path}.part")
+            try {
+                if (entry.serverId == null) {
+                    val spec = entry.spec ?: throw Refused("This download has nothing to make. Download it again.")
+                    val started = postJson<DownloadStarted>(account, "/api/v1/media/$itemId/downloads", buildJsonObject { put("spec", spec) })
+                    part.delete()
+                    replace(itemId) {
+                        it.copy(
+                            serverId = started.id,
+                            segment = -1,
+                            bytes = 0,
+                            estimatedBytes = started.plan?.estimatedBytes?.takeIf { b -> b > 0 } ?: it.estimatedBytes,
+                            durationSeconds = started.plan?.durationSeconds ?: it.durationSeconds,
+                        )
+                    }
+                    save()
+                    entry = entries.first { it.itemId == itemId }
+                }
+                val serverId = entry.serverId ?: return
+                // Anything past the last recorded segment is half a segment from before: drop it.
+                if (part.exists() && part.length() != entry.bytes) RandomAccessFile(part, "rw").use { it.setLength(entry.bytes) }
+                if (entry.segment < 0) {
+                    val bytes = fetchPiece(account, "/api/downloads/$serverId/init.mp4", notifier) ?: throw IOException("No init segment.")
+                    writePiece(part, bytes, append = false)
+                    replace(itemId) { it.copy(segment = 0, bytes = bytes.size.toLong()) }
+                    save()
+                }
+                while (true) {
+                    val current = entries.firstOrNull { it.itemId == itemId } ?: return
+                    val response = fetchSegment(account, "/api/downloads/$serverId/${current.segment}.m4s", notifier) ?: return
+                    writePiece(part, response.bytes, append = true)
+                    replace(itemId) { it.copy(segment = it.segment + 1, bytes = it.bytes + response.bytes.size) }
+                    save()
+                    notifier.show()
+                    if (response.last) return
+                }
+            } catch (gone: Restart) {
+                restarts++
+                if (restarts > MAX_RESTARTS) throw Refused("The server's copy keeps changing. Try again later.")
+                replace(itemId) { it.copy(serverId = null, segment = -1, bytes = 0) }
+                save()
+            }
+        }
+    }
+
+    private class Segment(val bytes: ByteArray, val last: Boolean)
+
+    /** One segment, waiting out the server's 503s; null past the end (204). */
+    private suspend fun fetchSegment(account: ServerAccount, path: String, notifier: Notifier): Segment? {
+        while (true) {
+            currentCoroutineContext().ensureActive()
+            val request = Request.Builder().url(account.url + path).header("Authorization", "Bearer ${account.token}").build()
+            var wait = 0L
+            val segment = execute(request).use { response ->
+                when (response.code) {
+                    200 -> Segment(response.body.bytes(), response.header("X-Matinee-Last-Segment") == "1")
+                    204 -> return null
+                    // No turn in the server's queue yet; nothing was sent, so ask again when it says.
+                    503 -> {
+                        wait = retryAfter(response)
+                        null
+                    }
+                    else -> refuse(response)
+                }
+            }
+            if (segment != null) return segment
+            notifier.waiting()
+            delay(wait * 1_000L)
+        }
+    }
+
+    private suspend fun fetchPiece(account: ServerAccount, path: String, notifier: Notifier): ByteArray? =
+        fetchSegment(account, path, notifier)?.bytes
+
+    private fun refuse(response: Response): Nothing = when (response.code) {
+        404, 409, 416 -> throw Restart()
+        401, 403 -> throw Refused("You can't download this.")
+        else -> throw IOException("HTTP ${response.code}")
+    }
+
+    private fun retryAfter(response: Response): Long = (response.header("Retry-After")?.toLongOrNull() ?: 5L).coerceIn(1L, 60L)
+
+    private fun writePiece(part: File, bytes: ByteArray, append: Boolean) {
+        FileOutputStream(part, append).use { out ->
+            out.write(bytes)
+            out.flush()
+            out.fd.sync()
+        }
+    }
+
+    private suspend fun execute(request: Request): Response = withContext(Dispatchers.IO) {
+        val call = http.newCall(request)
+        // Stopping the job closes the socket, so a read waiting on the server ends at once.
+        val guard = currentCoroutineContext()[kotlinx.coroutines.Job]?.invokeOnCompletion { call.cancel() }
+        try {
+            call.execute()
+        } finally {
+            guard?.dispose()
+        }
+    }
+
+    private suspend inline fun <reified T> postJson(account: ServerAccount, path: String, body: JsonObject): T {
+        val request = Request.Builder()
+            .url(account.url + path)
+            .header("Authorization", "Bearer ${account.token}")
+            .post(body.toString().toRequestBody("application/json".toMediaType()))
+            .build()
+        return execute(request).use { response ->
+            val text = response.body.string()
+            when {
+                response.isSuccessful -> Server.json.decodeFromString<T>(text)
+                response.code == 401 || response.code == 403 -> throw Refused("You can't download this.")
+                response.code in 400..499 -> throw Refused(
+                    runCatching { Server.json.decodeFromString<ApiError>(text).message }.getOrNull() ?: "The server can't make this download.",
+                )
+                else -> throw IOException("HTTP ${response.code}")
+            }
+        }
+    }
+
+    /** Moves [stream] into [part], reporting as it goes. */
+    private suspend fun copy(stream: InputStream, part: File, append: Boolean, start: Long, itemId: String, notifier: Notifier) {
+        var written = start
+        var lastReport = 0L
+        var lastSave = System.currentTimeMillis()
+        val buffer = ByteArray(BUFFER)
+        withContext(Dispatchers.IO) {
+            FileOutputStream(part, append).use { out ->
+                while (true) {
+                    currentCoroutineContext().ensureActive()
+                    val read = stream.read(buffer)
+                    if (read < 0) break
+                    out.write(buffer, 0, read)
+                    written += read
+                    val now = System.currentTimeMillis()
+                    if (now - lastReport >= PROGRESS_MS) {
+                        lastReport = now
+                        replace(itemId) { it.copy(bytes = written) }
+                        notifier.show()
+                    }
+                    // So the list is right after a restart; resuming goes by the part's own size.
+                    if (now - lastSave >= SAVE_MS) {
+                        lastSave = now
+                        save()
+                    }
+                }
+                out.flush()
+                out.fd.sync()
+            }
+        }
+        replace(itemId) { it.copy(bytes = written) }
+        save()
+    }
+
+    private suspend fun finish(account: ServerAccount, itemId: String) {
+        val entry = entries.firstOrNull { it.itemId == itemId } ?: return
+        val part = File("${entry.path}.part")
+        val target = File(entry.path)
+        if (!part.renameTo(target)) {
+            target.delete()
+            if (!part.renameTo(target)) throw IOException("The phone couldn't keep the file.")
+        }
+        replace(itemId) { it.copy(state = DONE, bytes = target.length(), estimatedBytes = target.length(), error = null) }
+        save()
+        // The server keeps nothing once it's here.
+        entry.serverId?.let { forget(account, it) }
+    }
+
+    private suspend fun fail(itemId: String, message: String) {
+        replace(itemId) { it.copy(state = FAILED, error = message) }
+        save()
+    }
+
+    /** Tells the server to forget a download of its own. Best effort. */
+    private fun forget(account: ServerAccount, downloadId: String) {
+        runCatching {
+            val request = Request.Builder()
+                .url("${account.url}/api/v1/downloads/$downloadId")
+                .header("Authorization", "Bearer ${account.token}")
+                .delete()
+                .build()
+            http.newCall(request).execute().close()
+        }
+    }
+
+    // ---- The notification ----
+
+    /** The foreground notification for one transfer, refreshed at most once a second. */
+    private class Notifier(private val worker: CoroutineWorker, private val itemId: String) {
+        private var last = 0L
+
+        suspend fun show(force: Boolean = false, waiting: Boolean = false) {
+            val now = System.currentTimeMillis()
+            if (!force && now - last < NOTIFY_MS) return
+            last = now
+            runCatching { worker.setForeground(foregroundInfo(worker.applicationContext, itemId, waiting)) }
+        }
+
+        suspend fun waiting() = show(force = true, waiting = true)
+    }
+
+    internal fun foregroundInfo(context: Context, itemId: String?, waiting: Boolean = false): ForegroundInfo {
+        val manager = context.getSystemService(NotificationManager::class.java)
+        if (manager.getNotificationChannel(CHANNEL) == null) {
+            manager.createNotificationChannel(NotificationChannel(CHANNEL, "Downloads", NotificationManager.IMPORTANCE_LOW))
+        }
+        val entry = itemId?.let { id -> entries.firstOrNull { it.itemId == id } }
+        val open = PendingIntent.getActivity(
+            context,
+            0,
+            Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        val total = entry?.estimatedBytes ?: 0
+        val percent = if (entry != null && total > 0) ((entry.bytes * 100) / total).toInt().coerceIn(0, 99) else 0
+        val text = when {
+            entry == null -> null
+            waiting -> "Waiting for the server"
+            total > 0 -> "$percent% · ${formatBytes(entry.bytes)} of ${formatBytes(total)}"
+            else -> formatBytes(entry.bytes)
+        }
+        val notification = NotificationCompat.Builder(context, CHANNEL)
+            .setSmallIcon(android.R.drawable.stat_sys_download)
+            .setContentTitle(entry?.let { e -> listOfNotNull(e.name, e.subtitle).joinToString(" · ") } ?: "Downloading")
+            .setContentText(text)
+            .setProgress(100, percent, entry == null || waiting || total <= 0)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setSilent(true)
+            .setContentIntent(open)
+            .build()
+        val id = (itemId ?: "downloads").hashCode()
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            ForegroundInfo(id, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+        } else {
+            ForegroundInfo(id, notification)
+        }
+    }
 
     // ---- The index ----
 
@@ -181,23 +553,17 @@ object DownloadStore {
         val saved = runCatching {
             Server.json.decodeFromString(DownloadIndex.serializer(), File(dir, INDEX_NAME).readText())
         }.getOrNull() ?: return
-        val kept = saved.entries.mapNotNull { entry ->
-            when {
-                // A file the person deleted from a file browser has no place in the list.
-                entry.state == DONE && !File(entry.path).exists() -> null
-                // The app stopped taking bytes mid-way, so this one needs a person's say-so.
-                entry.state == QUEUED || entry.state == DOWNLOADING ->
-                    entry.copy(state = FAILED, error = "Downloading stopped when the app closed.")
-                else -> entry
-            }
-        }
+        // A file deleted from a file browser has no place in the list.
+        val kept = saved.entries.filterNot { it.state == DONE && !File(it.path).exists() }
         entries.clear()
         entries.addAll(kept)
-        // A part file no entry points at is left over from a crash; nothing will finish it.
-        dir.listFiles { file -> file.name.endsWith(".part") }?.forEach { it.delete() }
+        // A part no entry points at is left from something removed mid-way.
+        val parts = kept.map { "${it.path}.part" }.toSet()
+        dir.listFiles { file -> file.name.endsWith(".part") }?.filter { it.absolutePath !in parts }?.forEach { it.delete() }
     }
 
     /** Writes the index beside the downloads, through a temp file so a crash can't halve it. */
+    @Synchronized
     private fun save() {
         val dir = folder ?: return
         runCatching {
@@ -211,210 +577,7 @@ object DownloadStore {
         }
     }
 
-    private fun ensure(context: Context): File {
-        init(context)
-        return folder ?: File(context.applicationContext.filesDir, "downloads")
-    }
-
-    // ---- The queue ----
-
-    private suspend fun work() {
-        for (itemId in queue) {
-            val entry = entries.firstOrNull { it.itemId == itemId } ?: continue
-            // A second tap, or a retry queued twice, is not a second download.
-            if (entry.state != QUEUED) continue
-            val transfer = scope.launch {
-                try {
-                    transfer(itemId)
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (failure: Exception) {
-                    fail(itemId, failure.message ?: "The download stopped.")
-                }
-            }
-            running[itemId] = transfer
-            transfer.join()
-            running.remove(itemId)
-        }
-    }
-
-    /** One download: resolve it, start it, then stream its bytes to a `.part` file. */
-    private suspend fun transfer(itemId: String) {
-        val resolution = resolve(itemId)
-        val spec = resolution.spec
-        if (resolution.status != "ready" || spec == null) {
-            fail(itemId, resolution.message ?: "Matinee can't make this download.")
-            return
-        }
-
-        val started = Server.post<DownloadStarted>(
-            "/media/$itemId/downloads",
-            buildJsonObject { put("spec", spec) },
-        )
-        val estimate = started.plan?.estimatedBytes ?: 0
-        replace(itemId) {
-            it.copy(
-                serverId = started.id,
-                estimatedBytes = estimate.coerceAtLeast(0),
-                durationSeconds = started.plan?.durationSeconds ?: it.durationSeconds,
-                bytes = 0,
-                state = DOWNLOADING,
-                error = null,
-            )
-        }
-        save()
-
-        val target = File(entries.firstOrNull { it.itemId == itemId }?.path ?: return)
-        val part = File(target.parentFile, "${target.name}.part")
-        target.parentFile?.mkdirs()
-
-        val url = Server.url("/api/downloads/${started.id}/file.mp4")
-        var busy = 0
-        while (true) {
-            currentCoroutineContext().ensureActive()
-            val request = Request.Builder().url(url).build()
-            val call = streamClient.newCall(request)
-            // Stopping the download ends the job, and closing the socket ends a read that's waiting
-            // on the server, so the file can be deleted without waiting out a timeout.
-            val guard = currentCoroutineContext()[Job]?.invokeOnCompletion { call.cancel() }
-            try {
-                call.execute().use { response ->
-                    when {
-                        // No turn in the server's own queue yet: nothing was sent, so ask again later.
-                        response.code == 503 -> {
-                            busy++
-                            if (busy > BUSY_TRIES) {
-                                fail(itemId, "The server is busy with other downloads. Try again later.")
-                                return
-                            }
-                            part.delete()
-                            // Waiting moves no bytes, so the screen goes flat and says what it waits for.
-                            replace(itemId) { it.copy(state = QUEUED) }
-                            save()
-                            val wait = (response.header("Retry-After")?.toLongOrNull() ?: 5L)
-                                .coerceIn(1L, MAX_WAIT_S)
-                            delay(wait * 1_000)
-                            replace(itemId) { it.copy(state = DOWNLOADING) }
-                            save()
-                        }
-                        response.code == 404 -> {
-                            fail(itemId, "This download has expired. Download it again.")
-                            return
-                        }
-                        response.code == 409 -> {
-                            fail(itemId, "The server's copy changed. Download it again.")
-                            return
-                        }
-                        response.code == 401 || response.code == 403 -> {
-                            fail(itemId, "You can't download this.")
-                            return
-                        }
-                        !response.isSuccessful -> {
-                            fail(itemId, "The download failed (HTTP ${response.code}).")
-                            return
-                        }
-                        else -> {
-                            part.delete()
-                            val saved = copyBytes(response.body.byteStream(), part, itemId)
-                            // The server sends the file as it makes it, with no length to check
-                            // against, so a stream that ends at once is the only wrong size we see.
-                            if (saved <= 0) throw IOException("The server sent no data.")
-                            if (!part.renameTo(target)) {
-                                target.delete()
-                                if (!part.renameTo(target)) {
-                                    throw IOException("The phone couldn't keep the file.")
-                                }
-                            }
-                            replace(itemId) {
-                                it.copy(path = target.absolutePath, bytes = saved, state = DONE, error = null)
-                            }
-                            save()
-                            return
-                        }
-                    }
-                }
-            } finally {
-                guard?.dispose()
-            }
-        }
-    }
-
-    /** What the server makes of [itemId] for this phone, in the server's own words. */
-    private suspend fun resolve(itemId: String): DownloadResolution = Server.post<List<DownloadResolution>>(
-        "/downloads/resolve",
-        buildJsonObject {
-            putJsonArray("ids") { add(itemId) }
-            put("device", Device.json())
-            putJsonObject("wishes") {
-                put("container", "mp4")
-                putJsonObject("preset") {
-                    put("height", 1080)
-                    put("bitrate", 8_000_000)
-                }
-                put("audio", "preferred")
-                put("subtitles", "used")
-            }
-        },
-    ).firstOrNull { it.id == itemId } ?: throw IOException("The server had nothing to download.")
-
-    /**
-     * Moves [stream] into [part], reporting how much arrived. Returns the bytes written.
-     *
-     * There is no Content-Length, so the plan's estimate stands in for the total. A broken read
-     * throws, and the queue marks the entry failed with what the error said.
-     */
-    private suspend fun copyBytes(stream: InputStream, part: File, itemId: String): Long {
-        var written = 0L
-        var lastReport = 0L
-        var lastSave = System.currentTimeMillis()
-        val buffer = ByteArray(BUFFER)
-        FileOutputStream(part).use { out ->
-            while (true) {
-                currentCoroutineContext().ensureActive()
-                val read = stream.read(buffer)
-                if (read < 0) break
-                out.write(buffer, 0, read)
-                written += read
-                val now = System.currentTimeMillis()
-                if (now - lastReport >= PROGRESS_MS) {
-                    lastReport = now
-                    replace(itemId) { it.copy(bytes = written) }
-                }
-                if (now - lastSave >= SAVE_MS) {
-                    lastSave = now
-                    save()
-                }
-            }
-            out.flush()
-        }
-        return written
-    }
-
-    private suspend fun fail(itemId: String, message: String) {
-        val entry = entries.firstOrNull { it.itemId == itemId } ?: return
-        if (entry.path.isNotEmpty()) File("${entry.path}.part").delete()
-        replace(itemId) { it.copy(state = FAILED, error = message) }
-        save()
-    }
-
-    /** Tells the server to forget a download of its own. Best effort: the file is already gone. */
-    private fun forget(downloadId: String) {
-        runCatching {
-            val request = Request.Builder().url(Server.url("/api/v1/downloads/$downloadId")).delete().build()
-            Server.http.newCall(request).execute().close()
-        }
-    }
-
-    /**
-     * The stream is the server making the file as it sends it. It holds the line open between
-     * segments with keepalive boxes, so a read timeout means the server really has gone; it is
-     * longer than [Server.http]'s, since a segment of an encode can take a while to come.
-     */
-    private val streamClient by lazy {
-        Server.http.newBuilder().readTimeout(60, TimeUnit.SECONDS).build()
-    }
-
-    /** Changes one entry in place. Main thread only: the queue goes through [replace]. */
+    /** Changes one entry in place. Main thread only: jobs go through [replace]. */
     private fun mutate(itemId: String, change: (DownloadEntry) -> DownloadEntry) {
         val index = entries.indexOfFirst { it.itemId == itemId }
         if (index >= 0) entries[index] = change(entries[index])
@@ -433,31 +596,28 @@ object DownloadStore {
         } else {
             item.label?.shortCode ?: item.label?.code
         }
-        return listOfNotNull(code, item.episode?.name ?: item.label?.title).joinToString(" · ")
-            .takeIf { it.isNotEmpty() }
+        return listOfNotNull(code, item.episode?.name ?: item.label?.title).joinToString(" · ").takeIf { it.isNotEmpty() }
     }
-
-    // ---- What the server answers ----
 
     @Serializable
     private data class DownloadPlanInfo(val estimatedBytes: Long = 0, val durationSeconds: Double? = null)
 
-    /** `downloads.resolve` answers one of these per item: ready with a spec, or unavailable. */
     @Serializable
-    private data class DownloadResolution(
-        val status: String,
-        val id: String? = null,
-        val message: String? = null,
-        /** Handed back to `downloads.start` as it came, never rebuilt here. */
-        val spec: JsonObject? = null,
-        val plan: DownloadPlanInfo? = null,
-    )
+    private data class DownloadStarted(val id: String, val plan: DownloadPlanInfo? = null)
+}
 
-    @Serializable
-    private data class DownloadStarted(
-        val id: String,
-        val itemId: String? = null,
-        val fileName: String? = null,
-        val plan: DownloadPlanInfo? = null,
-    )
+/** Runs one download in the foreground; [DownloadStore.transfer] does the work. */
+class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
+    override suspend fun doWork(): Result {
+        val itemId = inputData.getString(ITEM) ?: return Result.failure()
+        withContext(Dispatchers.Main) { DownloadStore.init(applicationContext) }
+        return DownloadStore.transfer(this, itemId)
+    }
+
+    override suspend fun getForegroundInfo(): ForegroundInfo =
+        DownloadStore.foregroundInfo(applicationContext, inputData.getString(ITEM))
+
+    companion object {
+        const val ITEM = "item"
+    }
 }

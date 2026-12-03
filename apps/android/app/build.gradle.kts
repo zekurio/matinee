@@ -57,6 +57,8 @@ android {
         compose = true
         buildConfig = true
     }
+    // The canonical adaptive icon and its themed layer, from brand/.
+    sourceSets.getByName("main").res.directories.add(rootProject.file("../../brand/android/res").path)
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -67,6 +69,8 @@ val media3 = "1.11.1"
 
 dependencies {
     implementation("androidx.activity:activity-compose:1.13.0")
+    implementation("androidx.browser:browser:1.8.0")
+    implementation("androidx.work:work-runtime-ktx:2.10.1")
     implementation("androidx.compose.material3:material3:1.5.0")
     implementation("androidx.compose.foundation:foundation:1.13.0")
     implementation("androidx.compose.ui:ui:1.13.0")

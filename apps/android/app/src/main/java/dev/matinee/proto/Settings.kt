@@ -26,6 +26,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.ClosedCaption
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.HighQuality
+import androidx.compose.material.icons.automirrored.outlined.Logout
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.outlined.DeleteSweep
 import androidx.compose.material.icons.outlined.Dns
 import androidx.compose.material.icons.outlined.FastForward
@@ -118,10 +122,31 @@ data class PlaybackPrefs(
 data class PlaybackOptions(
     val qualities: List<QualityPreset> = emptyList(),
     val downloads: Boolean = false,
+    /** What a download can be made at; empty when this account can't have one made. */
+    val downloadVideoPresets: List<VideoPreset> = emptyList(),
     val skipSteps: List<Int> = listOf(5, 10, 15, 20, 30, 45, 60),
     val audioLanguages: List<String> = emptyList(),
     val subtitleLanguages: List<String> = emptyList(),
 )
+
+/** A height and a bitrate a download can be made at, from the server's list. */
+@Serializable
+data class VideoPreset(val height: Int, val bitrate: Long) {
+    val id: String get() = "${height}p-$bitrate"
+
+    /** "4K · 20 Mbps", "720p · 2.5 Mbps", "360p · 800 kbps". */
+    val label: String
+        get() {
+            val size = if (height >= 2160) "4K" else "${height}p"
+            val rate = if (bitrate >= 1_000_000) {
+                val mbps = bitrate / 1_000_000.0
+                (if (mbps % 1.0 == 0.0) "${mbps.toInt()}" else String.format(AppLocale, "%.1f", mbps)) + " Mbps"
+            } else {
+                "${bitrate / 1000} kbps"
+            }
+            return "$size · $rate"
+        }
+}
 
 /** This phone's own choices, kept in its preferences file. */
 object DevicePrefs {
@@ -139,6 +164,8 @@ object DevicePrefs {
         wifiQuality = prefs.getString("quality.wifi", ORIGINAL) ?: ORIGINAL
         cellularQuality = prefs.getString("quality.cellular", ORIGINAL) ?: ORIGINAL
         recentSearches = prefs.getString("search.recent", null)?.split('\n')?.filter { it.isNotBlank() }.orEmpty()
+        downloadQuality = prefs.getString("download.quality", "device") ?: "device"
+        downloadWifiOnly = prefs.getBoolean("download.wifiOnly", false)
     }
 
     /** What you searched for last, newest first, kept on this phone only. */
@@ -168,6 +195,24 @@ object DevicePrefs {
     fun pickCellularQuality(id: String) {
         cellularQuality = id
         prefs.edit().putString("quality.cellular", id).apply()
+    }
+
+    /** What the download sheet picks first: "device", "original", or a [VideoPreset.id]. */
+    var downloadQuality by mutableStateOf("device")
+        private set
+
+    /** Downloads wait for Wi-Fi or another network that isn't metered. */
+    var downloadWifiOnly by mutableStateOf(false)
+        private set
+
+    fun pickDownloadQuality(id: String) {
+        downloadQuality = id
+        prefs.edit().putString("download.quality", id).apply()
+    }
+
+    fun pickDownloadWifiOnly(on: Boolean) {
+        downloadWifiOnly = on
+        prefs.edit().putBoolean("download.wifiOnly", on).apply()
     }
 
     /** The quality to ask the server for on the network the phone is on now; null plays the original. */
@@ -207,7 +252,7 @@ private data class Picker(
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun SettingsScreen(onBack: () -> Unit) {
+fun SettingsScreen(onBack: () -> Unit, onAddServer: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     LaunchedEffect(Unit) { Account.ensure() }
@@ -217,6 +262,7 @@ fun SettingsScreen(onBack: () -> Unit) {
     var failure by remember { mutableStateOf<String?>(null) }
     var confirmClear by remember { mutableStateOf(false) }
     var showLicenses by remember { mutableStateOf(false) }
+    var confirmSignOut by remember { mutableStateOf(false) }
 
     val prefs = me?.playback ?: PlaybackPrefs()
     fun save(next: PlaybackPrefs) {
@@ -289,6 +335,34 @@ fun SettingsScreen(onBack: () -> Unit) {
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 12.dp),
                     )
                 }
+            }
+
+            group("Servers") {
+                val active = Accounts.active
+                Accounts.all.map { account ->
+                    @Composable {
+                        ServerRow(account, active = account.id == active?.id, onClick = { Accounts.switchTo(account.id) })
+                    }
+                } + listOf(
+                    {
+                        SettingRow(
+                            icon = Icons.Outlined.Add,
+                            title = "Add server",
+                            value = null,
+                            trailingArrow = true,
+                            onClick = onAddServer,
+                        )
+                    },
+                    {
+                        SettingRow(
+                            icon = Icons.AutoMirrored.Outlined.Logout,
+                            title = "Sign out of ${active?.host ?: "this server"}",
+                            value = null,
+                            destructive = true,
+                            onClick = { confirmSignOut = true },
+                        )
+                    },
+                )
             }
 
             group("Languages", "Saved to your account, so every device plays the same") {
@@ -427,10 +501,34 @@ fun SettingsScreen(onBack: () -> Unit) {
                 )
             }
 
-            group("Downloads") {
+            group("Downloads", "On this device only") {
                 val done = DownloadStore.entries.filter { it.state == "done" }
                 val bytes = DownloadStore.entries.sumOf { it.bytes }
+                val presets = options?.downloadVideoPresets.orEmpty()
+                val downloadOptions = listOf<Triple<String?, String, String?>>(
+                    Triple("device", "For this phone", "What the server picks for what this phone plays"),
+                ) + presets.map { Triple(it.id, it.label, null) } +
+                    Triple("original", "Original", "The file as it is, the largest")
+                val downloadQualityName = downloadOptions.firstOrNull { it.first == DevicePrefs.downloadQuality }?.second
+                    ?: DevicePrefs.downloadQuality.substringBefore('-')
                 listOf(
+                    {
+                        SettingRow(
+                            icon = Icons.Outlined.HighQuality,
+                            title = "Quality",
+                            value = "$downloadQualityName, unless you pick another when you download",
+                            onClick = { picker = Picker("Download quality", downloadOptions, DevicePrefs.downloadQuality) { DevicePrefs.pickDownloadQuality(it ?: "device") } },
+                        )
+                    },
+                    {
+                        SwitchRow(
+                            icon = Icons.Outlined.Wifi,
+                            title = "Wi-Fi only",
+                            supporting = "Downloads wait until you're off mobile data",
+                            checked = DevicePrefs.downloadWifiOnly,
+                            onChange = DevicePrefs::pickDownloadWifiOnly,
+                        )
+                    },
                     {
                         SettingRow(
                             icon = Icons.Outlined.SdStorage,
@@ -454,23 +552,6 @@ fun SettingsScreen(onBack: () -> Unit) {
 
             group("About") {
                 listOf(
-                    {
-                        // Who's signed in. Profile is where this page was opened from, so it isn't a link back.
-                        SettingRow(
-                            icon = Icons.Outlined.AccountCircle,
-                            title = "Signed in as ${me?.displayName ?: me?.username ?: "…"}",
-                            value = listOfNotNull(me?.username?.let { "@$it" }, me?.role?.replaceFirstChar { it.titlecase(AppLocale) }).joinToString(" · "),
-                            onClick = null,
-                        )
-                    },
-                    {
-                        SettingRow(
-                            icon = Icons.Outlined.Dns,
-                            title = "Server",
-                            value = Server.baseUrl.removePrefix("https://").removePrefix("http://"),
-                            onClick = null,
-                        )
-                    },
                     {
                         SettingRow(
                             icon = Icons.Outlined.Info,
@@ -512,6 +593,35 @@ fun SettingsScreen(onBack: () -> Unit) {
         )
     }
 
+    if (confirmSignOut) {
+        val active = Accounts.active
+        AlertDialog(
+            onDismissRequest = { confirmSignOut = false },
+            title = { Text("Sign out of ${active?.host ?: "this server"}?") },
+            text = {
+                Text(
+                    if (Accounts.all.size > 1) {
+                        "This phone forgets the server. Its downloads stay until you remove them."
+                    } else {
+                        "This phone forgets the server, and you'll need to sign in again to use Matinee."
+                    },
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmSignOut = false
+                    val leaving = active ?: return@TextButton
+                    scope.launch {
+                        // Ends this phone's session on the server; a server that can't be reached is forgotten anyway.
+                        attempt { Server.call("/auth/sign-out", "{}") }
+                        Accounts.remove(leaving.id)
+                    }
+                }) { Text("Sign out") }
+            },
+            dismissButton = { TextButton(onClick = { confirmSignOut = false }) { Text("Cancel") } },
+        )
+    }
+
     if (showLicenses) {
         AlertDialog(
             onDismissRequest = { showLicenses = false },
@@ -531,9 +641,9 @@ fun SettingsScreen(onBack: () -> Unit) {
 }
 
 fun formatBytes(bytes: Long): String = when {
-    bytes >= 1L shl 30 -> String.format(Locale.getDefault(), "%.1f GB", bytes / (1L shl 30).toDouble())
-    bytes >= 1L shl 20 -> String.format(Locale.getDefault(), "%.0f MB", bytes / (1L shl 20).toDouble())
-    else -> String.format(Locale.getDefault(), "%.0f KB", bytes / 1024.0)
+    bytes >= 1L shl 30 -> String.format(AppLocale, "%.1f GB", bytes / (1L shl 30).toDouble())
+    bytes >= 1L shl 20 -> String.format(AppLocale, "%.0f MB", bytes / (1L shl 20).toDouble())
+    else -> String.format(AppLocale, "%.0f KB", bytes / 1024.0)
 }
 
 /**
@@ -570,6 +680,33 @@ private fun LazyListScope.group(title: String, supporting: String? = null, rows:
                 }
             }
         }
+    }
+}
+
+/** A server this phone is signed in to: tap to show it, with a check on the one showing. */
+@Composable
+private fun ServerRow(account: ServerAccount, active: Boolean, onClick: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    Row(
+        Modifier.fillMaxWidth()
+            .heightIn(min = 64.dp)
+            .clickable(enabled = !active, role = Role.RadioButton, onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Outlined.Dns, contentDescription = null, tint = if (active) scheme.primary else scheme.onSurfaceVariant)
+        Spacer(Modifier.width(16.dp))
+        Column(Modifier.weight(1f)) {
+            Text(account.host, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                (account.displayName ?: account.userName)?.let { "Signed in as $it" } ?: "Signed in",
+                style = MaterialTheme.typography.bodyMedium,
+                color = scheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        if (active) Icon(Icons.Filled.Check, contentDescription = "Showing now", tint = scheme.primary)
     }
 }
 

@@ -37,6 +37,7 @@ import java.util.concurrent.TimeUnit
 class MatineeApp : Application(), SingletonImageLoader.Factory {
     override fun onCreate() {
         super.onCreate()
+        Accounts.init(this)
         DownloadStore.init(this)
         DevicePrefs.init(this)
     }
@@ -48,17 +49,18 @@ class MatineeApp : Application(), SingletonImageLoader.Factory {
             .build()
 }
 
-/** The server this build talks to and the session it signs in with, from BuildConfig. */
+/** The server the app shows, and the token it signs in with: the active [Account]. */
 object Server {
-    val baseUrl: String = BuildConfig.MATINEE_URL.trimEnd('/')
-    private val token: String = BuildConfig.MATINEE_TOKEN
+    val baseUrl: String get() = Accounts.active?.url?.trimEnd('/').orEmpty()
+    private val token: String get() = Accounts.active?.token.orEmpty()
 
     val http: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
         .addInterceptor { chain ->
             val request = chain.request()
-            val signed = if (request.url.host == baseUrl.toHttpHost() && token.isNotEmpty()) {
+            // Only the active server gets the token; artwork and anything else go without it.
+            val signed = if (request.url.host == baseUrl.toHttpHost() && token.isNotEmpty() && request.header("Authorization") == null) {
                 request.newBuilder().header("Authorization", "Bearer $token").build()
             } else {
                 request
@@ -74,7 +76,7 @@ object Server {
     }
 
     /** The headers a player sends with a stream, since it doesn't go through [http]'s interceptor. */
-    val authHeaders: Map<String, String> = if (token.isEmpty()) emptyMap() else mapOf("Authorization" to "Bearer $token")
+    val authHeaders: Map<String, String> get() = if (token.isEmpty()) emptyMap() else mapOf("Authorization" to "Bearer $token")
 
     fun url(path: String): String = if (path.startsWith("http")) path else baseUrl + path
 
@@ -212,6 +214,14 @@ data class MediaItem(
     val progress: Progress? = null,
     val label: ItemLabel? = null,
     val probe: Probe? = null,
+    /** "main" for the feature or episode itself; extras have their own. */
+    val role: String? = null,
+    /** Which cut, like "Director's Cut". */
+    val edition: String? = null,
+    val sizeBytes: Long? = null,
+    val container: String? = null,
+    /** For a film split into files, like CD1 and CD2. */
+    val partNumber: Int? = null,
 ) {
     /** How far in, 0 to 1, or null when it hasn't been started or is finished. */
     val fraction: Float?
@@ -382,6 +392,12 @@ object Account {
         if (asked) return
         asked = true
         me = runCatching { Api.me() }.getOrNull()
+    }
+
+    /** Another server, another person: ask again next time. */
+    fun forget() {
+        me = null
+        asked = false
     }
 }
 

@@ -207,6 +207,7 @@ object Device {
 @UnstableApi
 class PlaybackController(context: Context, firstItemId: String, private val local: DownloadEntry? = null) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private val appContext: Context = context.applicationContext
     private val sessionId = UUID.randomUUID().toString()
     private var itemId = firstItemId
     private var failed = mutableListOf<String>()
@@ -216,7 +217,12 @@ class PlaybackController(context: Context, firstItemId: String, private val loca
     val player: ExoPlayer = ExoPlayer.Builder(
         context,
         DefaultRenderersFactory(context).setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON),
-    ).setMediaSourceFactory(DefaultMediaSourceFactory(context).setDataSourceFactory(OkHttpDataSource.Factory(Server.http)))
+    ).setMediaSourceFactory(
+        // Streams go through the signed-in client; a download plays from its file.
+        DefaultMediaSourceFactory(context).setDataSourceFactory(
+            androidx.media3.datasource.DefaultDataSource.Factory(context, OkHttpDataSource.Factory(Server.http)),
+        ),
+    )
         .build()
 
     /** The server's answer for what plays now; null until the first one. */
@@ -279,7 +285,23 @@ class PlaybackController(context: Context, firstItemId: String, private val loca
             hls = false, offset = 0.0, start = 0.0, position = 0.0,
         )
         start = answer
-        play(answer.url, false, 0.0, 0.0, answer)
+        if (entry.kind == "original") {
+            play(answer.url, false, 0.0, 0.0, answer)
+            return
+        }
+        // A version made for this phone is init.mp4 and its segments, one after another.
+        val file = java.io.File(entry.path)
+        scope.launch {
+            withContext(Dispatchers.IO) { runCatching { clampNegativeDecodeTimes(file) } }
+            offset = 0.0
+            val source = androidx.media3.exoplayer.source.ProgressiveMediaSource.Factory(
+                androidx.media3.datasource.DefaultDataSource.Factory(appContext),
+                IndexedFragmentsExtractor.factory(file),
+            ).createMediaSource(androidx.media3.common.MediaItem.fromUri(Uri.fromFile(file)))
+            player.setMediaSource(source)
+            player.prepare()
+            player.play()
+        }
     }
 
     fun choose(next: TrackChoice) {

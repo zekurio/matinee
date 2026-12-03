@@ -256,6 +256,9 @@ private fun TitleHeader(detail: TitleDetail, marks: TitleMarks, onBack: () -> Un
     val next = detail.next
     // The download button keeps what Resume plays: the next episode, or the movie.
     val download = next?.let { DownloadStore.entryFor(it.id) }?.takeIf { it.state != "failed" }
+    // Picking the version and quality comes first, in a sheet.
+    var downloadSheet by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<MediaItem?>(null) }
+    downloadSheet?.let { item -> DownloadSheet(item, onDismiss = { downloadSheet = null }) }
 
     Box(Modifier.fillMaxWidth()) {
         // The backdrop and its fade into the surface.
@@ -356,7 +359,7 @@ private fun TitleHeader(detail: TitleDetail, marks: TitleMarks, onBack: () -> Un
                         enabled = next != null,
                         onCheckedChange = { on ->
                             if (next != null) {
-                                if (on) DownloadStore.start(context, next) else DownloadStore.remove(context, next.id)
+                                if (on) downloadSheet = next else DownloadStore.remove(context, next.id)
                             }
                         },
                         buttonSize = ToggleButtonSize.Medium,
@@ -487,7 +490,7 @@ private fun languageName(code: String?): String? {
  */
 // TODO(contract): the server should send this list, as it does `dynamicRange`,
 // so the web app and the Flutter app name the fallback too.
-private fun dynamicRanges(video: VideoStream): List<String> {
+internal fun dynamicRanges(video: VideoStream): List<String> {
     val main = video.dynamicRange ?: return emptyList()
     if (video.hdr != "dolby-vision") return listOf(main)
     val base = when (video.dolbyVision?.blCompatibilityId) {

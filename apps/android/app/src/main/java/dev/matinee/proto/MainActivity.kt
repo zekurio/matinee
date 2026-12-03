@@ -1,5 +1,6 @@
 package dev.matinee.proto
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -13,6 +14,17 @@ class MainActivity : ComponentActivity() {
             statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
         )
-        setContent { MatineeTheme { App() } }
+        take(intent)
+        setContent { MatineeTheme { Root() } }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        take(intent)
+    }
+
+    /** The browser's way back from signing in: `matinee://proto/auth?code=…&state=…`. */
+    private fun take(intent: Intent?) {
+        intent?.data?.takeIf(BrowserSignIn::accepts)?.let { BrowserSignIn.callback = it }
     }
 }

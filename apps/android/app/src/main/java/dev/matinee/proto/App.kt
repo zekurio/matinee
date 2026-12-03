@@ -36,6 +36,8 @@ import androidx.compose.material3.ShortNavigationBarItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.key
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -65,10 +67,41 @@ sealed interface Route {
     data object Settings : Route
     data class Search(val scope: SearchScope) : Route
     data class Collection(val id: String, val name: String) : Route
+    data object AddServer : Route
 }
 
 /** A route on the stack, with an id of its own so the same title opened twice keeps two states. */
 private data class Page(val id: Int, val route: Route)
+
+/**
+ * The app for the active server, or the way to add one when there's none. A
+ * switch rebuilds everything under it, so nothing of the last server stays,
+ * and the new one fades in over it as a tab change does.
+ */
+@Composable
+fun Root() {
+    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
+        AnimatedContent(
+            targetState = Accounts.activeId,
+            transitionSpec = {
+                (fadeIn(tween(320, delayMillis = 120)) + scaleIn(tween(320, delayMillis = 120), initialScale = .97f)) togetherWith
+                    fadeOut(tween(120))
+            },
+            label = "account",
+        ) { id ->
+            if (id == null) {
+                AddServerScreen(onBack = null)
+            } else {
+                // A sign-in kept from before may not know whose it is yet.
+                LaunchedEffect(id) {
+                    Account.ensure()
+                    Account.me?.let { me -> Accounts.update(id) { it.copy(userName = me.username, displayName = me.displayName) } }
+                }
+                App()
+            }
+        }
+    }
+}
 
 /** The shell: four tabs in a ShortNavigationBar; pages opened from a tab cover the bar. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -164,7 +197,8 @@ fun App() {
                     onOpenTitle = { push(Route.TitlePage(it)) },
                 )
             }
-            Route.Settings -> SettingsScreen(onBack = pop)
+            Route.Settings -> SettingsScreen(onBack = pop, onAddServer = { push(Route.AddServer) })
+            Route.AddServer -> AddServerScreen(onBack = pop)
             is Route.Search -> SearchScreen(
                 initialScope = route.scope,
                 onBack = pop,

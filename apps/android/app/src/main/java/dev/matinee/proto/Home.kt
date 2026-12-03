@@ -56,6 +56,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.animation.togetherWith
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -98,17 +99,33 @@ fun HomeScreen(contentPadding: PaddingValues, onOpenTitle: (String) -> Unit, onP
     val result by cached("home", refresh = attempt) { loadHome() }
     val data = result?.getOrNull()
 
+    // Loading, a problem, or the feed: each fades into the next rather than popping in.
+    val phase = when {
+        result == null -> 0
+        data == null -> 1
+        else -> 2
+    }
     Box(Modifier.fillMaxSize()) {
-        when {
-            result == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { LoadingIndicator() }
-            data == null -> HomeProblem(peopleMessage(result?.exceptionOrNull(), "Couldn't reach the server."), onRetry = { attempt++ })
-            else -> HomeContent(
-                data,
-                contentPadding,
-                onSearch = onSearch,
-                onOpenTitle = onOpenTitle,
-                onPlay = onPlay,
-            )
+        androidx.compose.animation.AnimatedContent(
+            targetState = phase,
+            transitionSpec = {
+                androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(260)) togetherWith
+                    androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(120))
+            },
+            label = "home",
+        ) { shown ->
+            when {
+                shown == 0 -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { LoadingIndicator() }
+                shown == 1 || data == null ->
+                    HomeProblem(peopleMessage(result?.exceptionOrNull(), "Couldn't reach the server."), onRetry = { attempt++ })
+                else -> HomeContent(
+                    data,
+                    contentPadding,
+                    onSearch = onSearch,
+                    onOpenTitle = onOpenTitle,
+                    onPlay = onPlay,
+                )
+            }
         }
 
     }

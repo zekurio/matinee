@@ -309,8 +309,10 @@ private fun ActiveRow(entry: DownloadEntry, onRemove: () -> Unit) {
 }
 
 private fun progressLine(entry: DownloadEntry): String = when {
-    entry.state == "queued" && entry.serverId == null -> "Queued"
-    entry.state == "queued" -> "Waiting for the server"
+    entry.state == "queued" && entry.bytes > 0 && entry.estimatedBytes > 0 ->
+        "Waiting to carry on · ${percent(entry.bytes, entry.estimatedBytes)}%"
+    entry.state == "queued" && entry.wifiOnly -> "Waiting for Wi-Fi"
+    entry.state == "queued" -> "Queued"
     entry.estimatedBytes <= 0 -> bytesText(entry.bytes)
     else -> "${percent(entry.bytes, entry.estimatedBytes)}% · " +
         "${bytesText(entry.bytes)} of ${bytesText(entry.estimatedBytes)}"
@@ -421,6 +423,8 @@ private fun DoneRow(entry: DownloadEntry, showName: Boolean, onPlay: () -> Unit)
     val scheme = MaterialTheme.colorScheme
     Row(
         Modifier.fillMaxWidth()
+            // Opaque, so the delete layer under it only shows while it's swiped.
+            .background(scheme.surface)
             .clip(RoundedCornerShape(12.dp))
             .clickable(onClickLabel = "Play offline", onClick = onPlay)
             .padding(horizontal = 16.dp, vertical = 8.dp),
@@ -463,9 +467,9 @@ private fun DoneRow(entry: DownloadEntry, showName: Boolean, onPlay: () -> Unit)
 private fun doneLine(entry: DownloadEntry, showName: Boolean): String {
     val length = entry.durationSeconds?.takeIf { it > 0 }?.let(::minutesText)
     return if (showName) {
-        listOfNotNull(bytesText(entry.bytes), length).joinToString(" · ")
+        listOfNotNull(bytesText(entry.bytes), length, entry.quality).joinToString(" · ")
     } else {
-        listOfNotNull("Movie", length, bytesText(entry.bytes)).joinToString(" · ")
+        listOfNotNull("Movie", length, bytesText(entry.bytes), entry.quality).joinToString(" · ")
     }
 }
 
@@ -479,6 +483,7 @@ private fun SwipeToRemove(onRemove: () -> Unit, content: @Composable () -> Unit)
         enableDismissFromStartToEnd = false,
         onDismiss = { onRemove() },
         backgroundContent = {
+            if (state.dismissDirection != androidx.compose.material3.SwipeToDismissBoxValue.EndToStart) return@SwipeToDismissBox
             Box(
                 Modifier.fillMaxWidth().fillMaxHeight()
                     .padding(horizontal = 16.dp)
