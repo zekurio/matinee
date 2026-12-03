@@ -94,7 +94,13 @@ private suspend fun loadHome(): HomeData = coroutineScope {
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalMaterial3Api::class)
 @Composable
-fun HomeScreen(contentPadding: PaddingValues, onOpenTitle: (String) -> Unit, onPlay: (itemId: String) -> Unit, onSearch: () -> Unit) {
+fun HomeScreen(
+    contentPadding: PaddingValues,
+    onOpenTitle: (String) -> Unit,
+    onPlay: (itemId: String) -> Unit,
+    onSearch: () -> Unit,
+    onOpenLibrary: (LibraryInfo) -> Unit,
+) {
     var attempt by remember { mutableIntStateOf(0) }
     val result by cached("home", refresh = attempt) { loadHome() }
     val data = result?.getOrNull()
@@ -124,6 +130,7 @@ fun HomeScreen(contentPadding: PaddingValues, onOpenTitle: (String) -> Unit, onP
                     onSearch = onSearch,
                     onOpenTitle = onOpenTitle,
                     onPlay = onPlay,
+                    onOpenLibrary = onOpenLibrary,
                 )
             }
         }
@@ -138,6 +145,7 @@ private fun HomeContent(
     onSearch: () -> Unit,
     onOpenTitle: (String) -> Unit,
     onPlay: (String) -> Unit,
+    onOpenLibrary: (LibraryInfo) -> Unit,
 ) {
     val carousel = rememberCarouselState { data.featured.size }
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
@@ -177,7 +185,7 @@ private fun HomeContent(
                 }
             }
         }
-        data.shelves.forEach { libraryShelf(it, onOpenTitle) }
+        data.shelves.forEach { libraryShelf(it, onOpenTitle, onOpenLibrary) }
     }
     // Once the wash has scrolled away, the clock gets a surface behind it.
     StatusBarScrim(listState, threshold = 200)

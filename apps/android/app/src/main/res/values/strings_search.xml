@@ -6,6 +6,8 @@
     <string name="search_placeholder_library">Search your library</string>
     <string name="search_placeholder_catalog">Search the catalog</string>
     <string name="search_placeholder_all">Search library and catalog</string>
+    <!-- The search field's placeholder when the longer one doesn't fit. -->
+    <string name="search_placeholder_short">Search</string>
     <string name="search_hint_all">Find a movie or show in your library, or something new to request.</string>
     <string name="search_hint_library">Find a movie or show in your library by name.</string>
     <string name="search_hint_catalog">Find any movie or show, and request what your library doesn\'t have.</string>

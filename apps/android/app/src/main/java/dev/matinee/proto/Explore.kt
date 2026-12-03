@@ -29,7 +29,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
@@ -97,6 +96,13 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.encodeToJsonElement
 import kotlinx.serialization.json.put
+import androidx.compose.material.icons.outlined.ReportProblem
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.text.font.FontWeight
+import java.time.OffsetDateTime
+import java.time.ZoneId
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import kotlin.math.roundToInt
@@ -181,6 +187,8 @@ private data class ExploreRequest(
     val scope: ExploreScope? = null,
     val season: ExploreSeason? = null,
     val state: String = "waiting",
+    val createdAt: String? = null,
+    val arrivedAt: String? = null,
 )
 
 @Serializable
@@ -191,6 +199,11 @@ private data class ExploreSeason(
     val number: Int = 0,
     val episodesHere: Int = 0,
     val episodesAired: Int = 0,
+    val progress: Double? = null,
+    val etaSeconds: Long? = null,
+    val releaseDate: String? = null,
+    val stillLooking: Boolean = false,
+    val reason: ExploreReason? = null,
 )
 
 @Serializable
@@ -523,207 +536,223 @@ private fun ExplorePoster(title: ExploreTitle, comingSoon: Boolean, onClick: () 
     }
 }
 
+/** The web's state colours, so a request reads the same on every client. */
+private object RequestTone {
+    val Waiting = Color(0xFFF1BD00)
+    val Upcoming = Color(0xFF00B4F0)
+    val Here = Color(0xFF43C251)
+    val Problem = Color(0xFFFF6367)
+}
+
 /**
- * Where a request is on its way: asked, being fetched, here. The card's
- * bottom slot always shows one of these, so no state leaves it empty.
+ * Where a request stands, as the server says, in one filled pill: the
+ * state's mark and word, and how far along while it's on its way.
+ * [progress] is null for a ring that spins because nothing reports one.
  */
-private sealed interface RequestSlot {
-    /** A stage bar: [done] of three steps finished, and whether the next one is under way. */
-    data class Stage(val label: String, val detail: String?, val done: Int, val moving: Boolean, val quiet: Boolean = false) : RequestSlot
+private class RequestBadge(
+    val label: String,
+    val color: Color,
+    val icon: ImageVector? = null,
+    val ring: Boolean = false,
+    val progress: Float? = null,
+)
 
-    /** A real number: a download's percent, or a season's episodes so far. */
-    data class Progress(val label: String, val detail: String?, val fraction: Float) : RequestSlot
+/**
+ * The card's bottom line: a plain line, or, while it's on its way, a line
+ * over a wavy bar. A null [fraction] is a bar in motion with no number.
+ */
+private sealed interface RequestFoot {
+    data class Line(val text: String) : RequestFoot
 
-    data object Ready : RequestSlot
-
-    data class Problem(val label: String, val note: String) : RequestSlot
+    data class Bar(val text: String?, val detail: String?, val fraction: Float?) : RequestFoot
 }
 
-private fun exploreRequestSlot(request: ExploreRequest): RequestSlot {
-    val availability = request.availability
-    val (label, problem) = exploreRequestLine(request)
-    val season = request.season
-    val progress = availability.progress
-    // The requested season's own state comes first: a show can be in the
-    // library while the season asked for is still on its way.
-    val state = availability.state.takeIf { it != "none" } ?: when (request.state) {
-        "here" -> "here"
-        "onTheWay" -> "coming"
-        "upcoming" -> "release"
-        else -> "asked"
+/** The season asked for when it's still coming, else the title, for its progress and dates. */
+private fun ExploreRequest.progress(): Double? = season?.progress ?: availability.progress
+
+private fun ExploreRequest.releaseDate(): String? = season?.releaseDate ?: availability.releaseDate
+
+@Composable
+private fun requestBadge(request: ExploreRequest): RequestBadge {
+    val primary = MaterialTheme.colorScheme.primary
+    return when (request.state) {
+        "needsAttention" -> RequestBadge(stringResource(R.string.explore_needs_attention), RequestTone.Problem, Icons.Outlined.ReportProblem)
+        "onTheWay" -> {
+            val progress = request.progress()
+            RequestBadge(
+                progress?.let { stringResource(R.string.explore_processing_percent, (it * 100).roundToInt()) }
+                    ?: stringResource(R.string.explore_processing),
+                primary,
+                ring = true,
+                progress = progress?.toFloat(),
+            )
+        }
+        "upcoming" -> RequestBadge(exploreReleaseBadge(request.releaseDate()), RequestTone.Upcoming, Icons.Outlined.Event)
+        "here" -> RequestBadge(stringResource(R.string.explore_available), RequestTone.Here, Icons.Filled.Check)
+        "declined" -> RequestBadge(stringResource(R.string.explore_declined), RequestTone.Problem, Icons.Outlined.Block)
+        else -> RequestBadge(stringResource(R.string.explore_pending), RequestTone.Waiting, Icons.Outlined.Schedule)
     }
-    return when {
-        problem -> RequestSlot.Problem(
-            label,
-            availability.reason?.note?.takeIf { it.isNotBlank() }?.let { AppText.get(R.string.explore_quoted_note, it) } ?: AppText.get(R.string.explore_tap_for_details),
-        )
-        state == "here" -> RequestSlot.Ready
-        state == "coming" && progress != null -> RequestSlot.Progress(
-            AppText.get(R.string.explore_downloading),
-            listOfNotNull("${(progress * 100).roundToInt()}%", exploreEta(availability.etaSeconds)).joinToString(" · "),
-            progress.toFloat(),
-        )
-        state == "coming" && season != null && season.episodesHere > 0 && season.episodesAired > 0 -> RequestSlot.Progress(
-            AppText.get(R.string.explore_processing),
-            AppText.plural(R.plurals.explore_episodes_of, season.episodesAired, season.episodesHere, season.episodesAired),
-            season.episodesHere.toFloat() / season.episodesAired,
-        )
-        state == "coming" -> RequestSlot.Stage(
-            AppText.get(R.string.explore_processing),
-            when {
-                availability.stillLooking -> AppText.get(R.string.explore_still_looking)
-                season != null && season.episodesAired > 0 -> AppText.plural(R.plurals.explore_episodes, season.episodesAired, season.episodesAired)
-                else -> null
-            },
-            done = 1,
-            moving = true,
-        )
-        state == "release" ->
-            RequestSlot.Stage(AppText.get(R.string.explore_upcoming), exploreShortDay(availability.releaseDate)?.let { AppText.get(R.string.explore_out_on, it) }, done = 1, moving = false, quiet = true)
-        else -> RequestSlot.Stage(AppText.get(R.string.explore_requested), null, done = 1, moving = false)
+}
+
+/** "Out Dec 25" while the day is ahead, else just "Upcoming". */
+private fun exploreReleaseBadge(day: String?): String {
+    val date = day?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+    return if (date != null && date.isAfter(LocalDate.now())) {
+        AppText.get(R.string.explore_out_on, date.format(exploreDayFormatter()))
+    } else {
+        AppText.get(R.string.explore_upcoming)
     }
 }
 
 /**
- * A request, always the same size: poster, name, what was asked for, and a
- * bottom slot that shows where it is. Every card in the row lines up at the
- * same top and bottom.
+ * What the card says under its badge: how far it got while it's on its
+ * way, why it was declined when the admin said, when it arrived, and
+ * otherwise when it was asked for.
+ */
+private fun requestFoot(request: ExploreRequest): RequestFoot? {
+    val asked = exploreInstantDay(request.createdAt)?.let { AppText.get(R.string.explore_requested_on, it) }
+    val season = request.season
+    return when (request.state) {
+        "onTheWay" -> {
+            val progress = request.progress()
+            when {
+                progress != null -> RequestFoot.Bar(AppText.get(R.string.explore_downloading), exploreEta(season?.etaSeconds ?: request.availability.etaSeconds), progress.toFloat())
+                season != null && season.episodesHere > 0 && season.episodesAired > 0 -> RequestFoot.Bar(
+                    AppText.plural(R.plurals.explore_episodes_of, season.episodesAired, season.episodesHere, season.episodesAired),
+                    null,
+                    season.episodesHere.toFloat() / season.episodesAired,
+                )
+                season?.stillLooking == true || request.availability.stillLooking -> RequestFoot.Bar(AppText.get(R.string.explore_still_looking), null, null)
+                else -> RequestFoot.Bar(asked, null, null)
+            }
+        }
+        "here" -> (exploreInstantDay(request.arrivedAt)?.let { AppText.get(R.string.explore_arrived_on, it) } ?: asked)?.let { RequestFoot.Line(it) }
+        "declined", "needsAttention" -> {
+            val note = (season?.reason ?: request.availability.reason)?.note?.takeIf { it.isNotBlank() }
+            (note?.let { AppText.get(R.string.explore_quoted_note, it) } ?: asked)?.let { RequestFoot.Line(it) }
+        }
+        else -> asked?.let { RequestFoot.Line(it) }
+    }
+}
+
+/** A day from one of the server's timestamps, in the app's language: "Dec 3", "3. Dez.". */
+private fun exploreInstantDay(timestamp: String?): String? = timestamp?.let {
+    runCatching { OffsetDateTime.parse(it).atZoneSameInstant(ZoneId.systemDefault()).toLocalDate().format(exploreDayFormatter()) }.getOrNull()
+}
+
+/**
+ * A request, laid out as the web's card: the year and what was asked for,
+ * the name, and where it stands, with the poster on the right, all over
+ * the title's backdrop. The backdrop fades into the card from its top left
+ * corner, so the words always sit on the card's own colour. Every card in
+ * the row is the same size, and the whole card opens the title.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun ExploreRequestCard(request: ExploreRequest, onClick: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
-    val slot = exploreRequestSlot(request)
+    val card = scheme.surfaceContainerHigh
+    val badge = requestBadge(request)
+    val foot = requestFoot(request)
+    val subtitle = exploreRequestSubtitle(request)
+    val facts = listOfNotNull(request.title.year?.let { "$it · $subtitle" }, subtitle)
+    val soft = if (request.backdrop != null) scheme.onSurface.copy(alpha = .85f) else scheme.onSurfaceVariant
 
-    Row(
-        Modifier.width(288.dp)
-            .height(116.dp)
-            .clip(RoundedCornerShape(20.dp))
-            .background(scheme.surfaceContainerHigh)
-            .clickable(onClickLabel = stringResource(if (slot == RequestSlot.Ready) R.string.explore_open_in_library else R.string.explore_view_request), onClick = onClick)
-            .padding(12.dp),
-        verticalAlignment = Alignment.CenterVertically,
+    Box(
+        Modifier.width(328.dp)
+            .clip(RoundedCornerShape(24.dp))
+            .background(card)
+            .clickable(
+                onClickLabel = stringResource(if (request.state == "here") R.string.explore_open_in_library else R.string.explore_view_request),
+                onClick = onClick,
+            ),
     ) {
-        ArtImage(
-            request.title.poster ?: request.backdrop,
-            Modifier.size(60.dp, 92.dp).clip(RoundedCornerShape(10.dp)),
-            size = "thumb",
-        )
-        Spacer(Modifier.width(14.dp))
-        Column(Modifier.weight(1f).height(92.dp), verticalArrangement = Arrangement.SpaceBetween) {
-            Column {
-                Text(
-                    request.title.name,
-                    style = MaterialTheme.typography.titleSmall,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    exploreRequestSubtitle(request),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = scheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            when (slot) {
-                RequestSlot.Ready -> Row(
-                    Modifier.height(32.dp).clip(CircleShape).background(scheme.primaryContainer).padding(start = 10.dp, end = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(Icons.Filled.PlayArrow, contentDescription = null, tint = scheme.onPrimaryContainer, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text(stringResource(R.string.explore_watch_now), style = MaterialTheme.typography.labelLarge, color = scheme.onPrimaryContainer)
-                }
-                is RequestSlot.Problem -> Column {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(8.dp).clip(CircleShape).background(scheme.error))
-                        Spacer(Modifier.width(6.dp))
-                        Text(slot.label, style = MaterialTheme.typography.labelLarge, color = scheme.error, maxLines = 1)
-                    }
+        if (request.backdrop != null) {
+            ArtImage(request.backdrop, Modifier.matchParentSize(), size = "medium")
+            Box(
+                Modifier.matchParentSize().background(
+                    Brush.linearGradient(0f to card.copy(alpha = .5f), .75f to card, start = Offset.Zero, end = Offset.Infinite),
+                ),
+            )
+        }
+        Row(Modifier.padding(14.dp)) {
+            Column(Modifier.weight(1f).height(156.dp), verticalArrangement = Arrangement.SpaceBetween) {
+                Column {
+                    FittingText(facts, MaterialTheme.typography.labelMedium, soft)
+                    Spacer(Modifier.height(2.dp))
                     Text(
-                        slot.note,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = scheme.onSurfaceVariant,
-                        maxLines = 1,
+                        request.title.name,
+                        style = MaterialTheme.typography.titleMedium.forNames(),
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
-                }
-                is RequestSlot.Progress -> Column {
-                    SlotLine(slot.label, slot.detail, scheme.tertiary)
-                    Spacer(Modifier.height(6.dp))
-                    LinearWavyProgressIndicator(
-                        progress = { slot.fraction.coerceIn(0f, 1f) },
-                        modifier = Modifier.fillMaxWidth(),
-                        color = scheme.tertiary,
-                        trackColor = scheme.surfaceContainerHighest,
-                    )
-                }
-                is RequestSlot.Stage -> Column {
-                    val tone = when {
-                        slot.quiet -> scheme.onSurfaceVariant
-                        slot.moving -> scheme.tertiary
-                        else -> scheme.secondary
-                    }
-                    SlotLine(slot.label, slot.detail, tone)
                     Spacer(Modifier.height(8.dp))
-                    StageBar(done = slot.done, moving = slot.moving, color = tone)
+                    RequestBadgePill(badge)
+                }
+                when (foot) {
+                    null -> Unit
+                    is RequestFoot.Line -> Text(foot.text, style = MaterialTheme.typography.bodySmall, color = soft, maxLines = 2)
+                    is RequestFoot.Bar -> Column {
+                        if (foot.text != null || foot.detail != null) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(foot.text.orEmpty(), style = MaterialTheme.typography.bodySmall, color = soft, modifier = Modifier.weight(1f))
+                                if (foot.detail != null) {
+                                    Text(foot.detail, style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"), color = soft)
+                                }
+                            }
+                            Spacer(Modifier.height(4.dp))
+                        }
+                        val fraction = foot.fraction
+                        if (fraction != null) {
+                            LinearWavyProgressIndicator(
+                                progress = { fraction.coerceIn(0f, 1f) },
+                                modifier = Modifier.fillMaxWidth(),
+                                color = badge.color,
+                                trackColor = scheme.surfaceContainerHighest,
+                            )
+                        } else {
+                            LinearWavyProgressIndicator(
+                                modifier = Modifier.fillMaxWidth(),
+                                color = badge.color,
+                                trackColor = scheme.surfaceContainerHighest,
+                            )
+                        }
+                    }
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun SlotLine(label: String, detail: String?, tone: Color) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(label, style = MaterialTheme.typography.labelLarge, color = tone, maxLines = 1, modifier = Modifier.weight(1f))
-        if (detail != null) {
-            Text(
-                detail,
-                style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
+            Spacer(Modifier.width(14.dp))
+            ArtImage(
+                request.title.poster,
+                Modifier.size(104.dp, 156.dp).shadow(6.dp, RoundedCornerShape(12.dp)).clip(RoundedCornerShape(12.dp)),
+                size = "small",
             )
         }
     }
 }
 
-/** Three steps, requested, processing, here: finished ones filled, the one under way sweeping. */
+/** A [RequestBadge] drawn: the state's colour filled, its mark and word in near-black. */
 @Composable
-private fun StageBar(done: Int, moving: Boolean, color: Color) {
-    val track = MaterialTheme.colorScheme.surfaceContainerHighest
-    // A band of light moving back and forth inside the step, over a tint that
-    // stays, so the step under way never looks empty on any frame.
-    val sweep by rememberInfiniteTransition(label = "stage").animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(1100), androidx.compose.animation.core.RepeatMode.Reverse),
-        label = "sweep",
-    )
-    Row(Modifier.fillMaxWidth().height(6.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        repeat(3) { index ->
-            val step = Modifier.weight(1f).fillMaxHeight().clip(CircleShape)
-            when {
-                index < done -> Box(step.background(color))
-                index == done && moving -> Box(
-                    step.drawBehind {
-                        drawRect(track)
-                        drawRect(color.copy(alpha = .28f))
-                        val band = size.width * .7f
-                        val start = (size.width - band) * sweep
-                        drawRect(
-                            Brush.horizontalGradient(
-                                listOf(Color.Transparent, color.copy(alpha = .9f), Color.Transparent),
-                                startX = start,
-                                endX = start + band,
-                            ),
-                        )
-                    },
-                )
-                else -> Box(step.background(track))
-            }
+private fun RequestBadgePill(badge: RequestBadge) {
+    val ink = Color(0xFF0E0E10)
+    Row(
+        Modifier.height(26.dp).clip(CircleShape).background(badge.color).padding(start = 8.dp, end = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        when {
+            badge.ring && badge.progress != null -> CircularProgressIndicator(
+                progress = { badge.progress.coerceIn(0f, 1f) },
+                modifier = Modifier.size(14.dp),
+                color = ink,
+                trackColor = ink.copy(alpha = .25f),
+                strokeWidth = 2.dp,
+                gapSize = 0.dp,
+            )
+            badge.ring -> CircularProgressIndicator(modifier = Modifier.size(14.dp), color = ink, trackColor = ink.copy(alpha = .25f), strokeWidth = 2.dp)
+            badge.icon != null -> Icon(badge.icon, contentDescription = null, tint = ink, modifier = Modifier.size(16.dp))
         }
+        Spacer(Modifier.width(5.dp))
+        Text(badge.label, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = ink, maxLines = 1)
     }
 }
 
@@ -1251,31 +1280,6 @@ private fun exploreRequestSubtitle(request: ExploreRequest): String {
         seasons.size == 1 -> AppText.get(R.string.explore_season, seasons.first())
         seasons.size > 1 -> AppText.get(R.string.explore_seasons_range, seasons.min(), seasons.max())
         else -> AppText.get(R.string.common_series)
-    }
-}
-
-/** A request's one line, and whether it reads as a problem. */
-private fun exploreRequestLine(request: ExploreRequest): Pair<String, Boolean> {
-    val availability = request.availability
-    return when (availability.state) {
-        "coming" -> AppText.get(R.string.explore_processing) to false
-        "asked" -> AppText.get(R.string.explore_requested) to false
-        "release" -> exploreReleaseWord(availability.releaseDate) to false
-        "unavailable" -> when (availability.reason?.kind) {
-            "notFound" -> AppText.get(R.string.explore_no_copy_found) to true
-            "declined" -> AppText.get(R.string.explore_declined) to true
-            else -> AppText.get(R.string.explore_not_available) to true
-        }
-        "here" -> AppText.get(R.string.explore_available) to false
-        else -> when (request.state) {
-            "waiting" -> AppText.get(R.string.explore_pending) to false
-            "needsAttention" -> AppText.get(R.string.explore_needs_attention) to true
-            "onTheWay" -> AppText.get(R.string.explore_processing) to false
-            "upcoming" -> AppText.get(R.string.explore_upcoming) to false
-            "here" -> AppText.get(R.string.explore_available) to false
-            "declined" -> AppText.get(R.string.explore_declined) to true
-            else -> request.state to false
-        }
     }
 }
 

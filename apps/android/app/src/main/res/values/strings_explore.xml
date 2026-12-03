@@ -31,7 +31,6 @@
     <string name="explore_out_on">Out %1$s</string>
     <string name="explore_not_out_yet">Not out yet</string>
     <string name="explore_requested">Requested</string>
-    <string name="explore_watch_now">Watch now</string>
     <string name="explore_request_named">Request %1$s</string>
     <string name="explore_title_failed">Couldn\'t load this title.</string>
     <string name="explore_send_failed">Couldn\'t send the request.</string>
@@ -71,4 +70,6 @@
     <string name="explore_available">Available</string>
     <string name="explore_pending">Pending</string>
     <string name="explore_needs_attention">Needs attention</string>
+    <string name="explore_requested_on">Requested %1$s</string>
+    <string name="explore_arrived_on">Added %1$s</string>
 </resources>

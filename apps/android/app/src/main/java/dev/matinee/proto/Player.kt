@@ -921,10 +921,8 @@ private fun ControlsLayer(
     val code = if (item.seasonNumber != null && item.episodeNumber != null) seasonEpisode(item.seasonNumber, item.episodeNumber) else null
     val episode = item.episode?.name?.takeIf { it.isNotBlank() }
     // One line under the title: which episode, or the year, then how the server sends it.
-    val subheading = listOfNotNull(
-        listOfNotNull(code, episode).joinToString(" · ").ifEmpty { item.title.year?.toString() },
-        methodLabel(start),
-    ).joinToString("  ·  ")
+    val which = listOfNotNull(code, episode).joinToString(" · ").ifEmpty { item.title.year?.toString() }
+    val method = methodLabel(start)
 
     Box(Modifier.fillMaxSize()) {
         Row(
@@ -942,13 +940,29 @@ private fun ControlsLayer(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Text(
-                    subheading,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = Color.White.copy(alpha = .8f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                // A long episode name gives way, as names do everywhere; how the server
+                // sends it is the app's own word and always shows whole.
+                Row {
+                    val subStyle = MaterialTheme.typography.bodyMedium
+                    val subColor = Color.White.copy(alpha = .8f)
+                    if (which != null) {
+                        Text(
+                            which,
+                            style = subStyle,
+                            color = subColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                    }
+                    Text(
+                        if (which != null) "  ·  $method" else method,
+                        style = subStyle,
+                        color = subColor,
+                        maxLines = 1,
+                        softWrap = false,
+                    )
+                }
             }
             // Every extra action in one pill, so the corners don't fill up with loose icons.
             Row(
@@ -1017,45 +1031,76 @@ private fun ControlsLayer(
         }
 
         // Under the seek bar: what this player can do, in the shape phones' players use.
-        Box(
+        // When the labels don't all fit across the screen (German, or a large font), the
+        // actions whose icons say enough by themselves drop their words first, so no
+        // label runs off the edge.
+        val actions = listOfNotNull(
+            PlayerAction(Icons.Outlined.Speed, stringResource(R.string.player_speed_button, speedLabel(speed)), abs(speed - 1f) > .001f, dropRank = 5, onSpeed),
+            PlayerAction(Icons.Outlined.Lock, stringResource(R.string.player_lock), on = false, dropRank = 0, onLock),
+            PlayerAction(Icons.Outlined.AspectRatio, stringResource(R.string.player_fill), on = fill, dropRank = 4, onFill),
+            onEpisodes?.let { PlayerAction(Icons.Outlined.VideoLibrary, stringResource(R.string.player_episodes), on = false, dropRank = 3, it) },
+            PlayerAction(Icons.Outlined.ClosedCaption, stringResource(R.string.player_audio_subtitles), on = false, dropRank = 2, onAudioSubtitles),
+            onNext?.let { PlayerAction(Icons.Filled.SkipNext, stringResource(R.string.player_next_episode), on = false, dropRank = 1, it) },
+        )
+        BoxWithConstraints(
             Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(bottom = 8.dp),
             contentAlignment = Alignment.Center,
         ) {
+            val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+            val labelStyle = MaterialTheme.typography.labelLarge
+            val density = LocalDensity.current
+            val labels = actions.map { it.label }
+            val ranks = actions.map { it.dropRank }
+            val worded = remember(labels, ranks, labelStyle, density, maxWidth) {
+                val words = labels.map { with(density) { measurer.measure(it, labelStyle, softWrap = false).size.width.toDp() } }
+                val room = maxWidth - ActionRowPadding * 2 - ActionGap * (labels.size - 1)
+                val shown = BooleanArray(labels.size) { true }
+                var total = words.fold(0.dp) { sum, word -> sum + ActionIconOnly + ActionLabelGap + word }
+                for (index in labels.indices.sortedBy { ranks[it] }) {
+                    if (total <= room) break
+                    shown[index] = false
+                    total -= ActionLabelGap + words[index]
+                }
+                shown.toList()
+            }
             Row(
-                Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = ActionRowPadding),
+                horizontalArrangement = Arrangement.spacedBy(ActionGap),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                ActionButton(
-                    icon = Icons.Outlined.Speed,
-                    label = stringResource(R.string.player_speed_button, speedLabel(speed)),
-                    on = abs(speed - 1f) > .001f,
-                    onClick = onSpeed,
-                )
-                ActionButton(Icons.Outlined.Lock, stringResource(R.string.player_lock), onClick = onLock)
-                ActionButton(Icons.Outlined.AspectRatio, stringResource(R.string.player_fill), on = fill, onClick = onFill)
-                if (onEpisodes != null) ActionButton(Icons.Outlined.VideoLibrary, stringResource(R.string.player_episodes), onClick = onEpisodes)
-                ActionButton(Icons.Outlined.ClosedCaption, stringResource(R.string.player_audio_subtitles), onClick = onAudioSubtitles)
-                if (onNext != null) ActionButton(Icons.Filled.SkipNext, stringResource(R.string.player_next_episode), onClick = onNext)
+                actions.forEachIndexed { index, action ->
+                    ActionButton(action.icon, action.label, on = action.on, showLabel = worded.getOrElse(index) { true }, onClick = action.onClick)
+                }
             }
         }
     }
 }
 
+/** One action in the bottom row. [dropRank] orders which lose their words first when space runs out. */
+private class PlayerAction(val icon: ImageVector, val label: String, val on: Boolean, val dropRank: Int, val onClick: () -> Unit)
+
+private val ActionRowPadding = 8.dp
+private val ActionGap = 8.dp
+/** An action button with its icon only: 14 dp either side of a 20 dp icon. */
+private val ActionIconOnly = 48.dp
+/** What a label adds besides its own width: the gap after the icon. */
+private val ActionLabelGap = 8.dp
+
 /** A labelled action in the bottom row: an icon and a word in a pill that lights while it's on. */
 @Composable
-private fun ActionButton(icon: ImageVector, label: String, on: Boolean = false, onClick: () -> Unit) {
+private fun ActionButton(icon: ImageVector, label: String, on: Boolean = false, showLabel: Boolean = true, onClick: () -> Unit) {
     Row(
         Modifier.height(40.dp)
             .clip(RoundedCornerShape(50))
             .background(if (on) Color.White.copy(alpha = .16f) else Color.Transparent)
-            .clickable(onClick = onClick)
+            .clickable(role = Role.Button, onClick = onClick)
             .padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(ActionLabelGap),
     ) {
-        Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
-        Text(label, style = MaterialTheme.typography.labelLarge, color = Color.White, maxLines = 1, softWrap = false)
+        // Without its words, the icon carries the name for TalkBack.
+        Icon(icon, contentDescription = if (showLabel) null else label, tint = Color.White, modifier = Modifier.size(20.dp))
+        if (showLabel) Text(label, style = MaterialTheme.typography.labelLarge, color = Color.White, maxLines = 1, softWrap = false)
     }
 }
 
@@ -1608,8 +1653,9 @@ private fun SideSheet(title: String, onClose: () -> Unit, content: @Composable C
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
             .padding(horizontal = 20.dp, vertical = 12.dp),
     ) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(title, style = MaterialTheme.typography.titleLarge)
+        // The title takes what the close button leaves and wraps, hyphenated, when it runs long.
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(title, style = MaterialTheme.typography.titleLarge.forNames(), modifier = Modifier.weight(1f))
             IconButton(onClick = onClose) { Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.common_close)) }
         }
         content()
@@ -1715,10 +1761,11 @@ private fun ColumnScope.ChoiceRows(rows: List<SheetRow>, onChoose: (TrackChoice)
             ) {
                 RadioButton(selected = row.selected, onClick = null)
                 Spacer(Modifier.width(8.dp))
+                // The sheet scrolls, so a long track name wraps rather than losing its end.
                 Column(Modifier.weight(1f)) {
-                    Text(row.label, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(row.label, style = MaterialTheme.typography.bodyMedium)
                     row.detail?.let {
-                        Text(it, style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(it, style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
                     }
                 }
                 if (row.serverPick) {
@@ -1758,29 +1805,45 @@ private fun SpeedSheet(speed: Float, onSpeed: (Float) -> Unit, onClose: () -> Un
             track = { state -> SliderDefaults.Track(sliderState = state, drawTick = { _, _ -> }) },
         )
         Spacer(Modifier.height(16.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)) {
-            SPEED_PRESETS.forEachIndexed { index, preset ->
-                ToggleButton(
-                    checked = abs(current - preset) < .001f,
-                    onCheckedChange = { checked ->
-                        if (checked) {
-                            current = preset
-                            sliderState.value = preset
-                            onSpeed(preset)
+        // One row of six when "0.75×" fits a sixth of the sheet; with a large font, two rows of three.
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val gap = ButtonGroupDefaults.ConnectedSpaceBetween
+            val padding = 4.dp
+            val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+            val labelStyle = MaterialTheme.typography.labelLarge
+            val density = LocalDensity.current
+            val widest = remember(labelStyle, density) {
+                with(density) { SPEED_PRESETS.maxOf { measurer.measure(speedLabel(it), labelStyle, softWrap = false).size.width }.toDp() }
+            }
+            val perRow = if (widest + padding * 2 <= (maxWidth - gap * (SPEED_PRESETS.size - 1)) / SPEED_PRESETS.size) SPEED_PRESETS.size else 3
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                SPEED_PRESETS.chunked(perRow).forEach { row ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
+                        row.forEachIndexed { index, preset ->
+                            ToggleButton(
+                                checked = abs(current - preset) < .001f,
+                                onCheckedChange = { checked ->
+                                    if (checked) {
+                                        current = preset
+                                        sliderState.value = preset
+                                        onSpeed(preset)
+                                    }
+                                },
+                                shapes = when (index) {
+                                    0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+                                    row.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
+                                    else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
+                                },
+                                contentPadding = PaddingValues(horizontal = padding),
+                                colors = ToggleButtonDefaults.colors(
+                                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                    contentColor = MaterialTheme.colorScheme.onSurface,
+                                ),
+                                modifier = Modifier.weight(1f),
+                            ) { Text(speedLabel(preset), maxLines = 1, softWrap = false) }
                         }
-                    },
-                    shapes = when (index) {
-                        0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
-                        SPEED_PRESETS.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
-                        else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
-                    },
-                    contentPadding = PaddingValues(horizontal = 4.dp),
-                    colors = ToggleButtonDefaults.colors(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        contentColor = MaterialTheme.colorScheme.onSurface,
-                    ),
-                    modifier = Modifier.weight(1f),
-                ) { Text(speedLabel(preset), maxLines = 1, softWrap = false) }
+                    }
+                }
             }
         }
     }
@@ -1959,7 +2022,6 @@ private fun EpisodeSheetRow(episode: MediaItem, playing: Boolean, onPlay: () -> 
                     if (playing) stringResource(R.string.player_playing) else detail,
                     style = MaterialTheme.typography.bodySmall.copy(fontWeight = if (playing || progress != null) FontWeight.SemiBold else FontWeight.Normal),
                     color = if (playing) scheme.primary else scheme.onSurfaceVariant,
-                    maxLines = 1,
                 )
             }
         }

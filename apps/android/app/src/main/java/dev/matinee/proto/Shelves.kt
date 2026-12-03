@@ -75,11 +75,18 @@ object Shelves {
     }
 }
 
-/** Home's row for one library: "New in Anime", its newest titles as posters. */
-fun LazyListScope.libraryShelf(shelf: LibraryShelf, onOpenTitle: (String) -> Unit) {
+/**
+ * Home's row for one library: "New in Anime", its newest titles as posters.
+ * The heading, chevron and all, opens the whole library.
+ */
+fun LazyListScope.libraryShelf(shelf: LibraryShelf, onOpenTitle: (String) -> Unit, onOpenLibrary: (LibraryInfo) -> Unit) {
     item(key = "shelf-${shelf.library.id}-header") {
         Spacer(Modifier.height(8.dp))
-        SectionHeader(stringResource(R.string.home_new_in, shelf.library.name))
+        SectionHeader(
+            stringResource(R.string.home_new_in, shelf.library.name),
+            modifier = Modifier.clickable(onClickLabel = stringResource(R.string.home_show_library)) { onOpenLibrary(shelf.library) },
+            onMore = { onOpenLibrary(shelf.library) },
+        )
     }
     item(key = "shelf-${shelf.library.id}-row") {
         LazyRow(
@@ -93,30 +100,33 @@ fun LazyListScope.libraryShelf(shelf: LibraryShelf, onOpenTitle: (String) -> Uni
     }
 }
 
-/** What a shelf's poster shows: which poster, and the line under the name. */
-private class ShelfCard(val poster: Artwork?, val meta: String?)
+/**
+ * What a shelf's poster shows: which poster, and the line under the name,
+ * longest first; the caption shows the first that fits rather than cut one.
+ */
+private class ShelfCard(val poster: Artwork?, val meta: List<String>)
 
 /**
  * A movie shows its year. A show that got episodes after the rest says
- * which under its name: the episode when it's one ("S2 E10: Klassenfahrt"),
- * else how many and in which season ("6 new episodes · Season 1"), with
- * that season's poster when they all came in one. Any other show gives its count.
+ * which under its name: the episode when it's one ("S2 E10: Klassenfahrt",
+ * or just "S2 E10" where the name won't fit), else how many and in which
+ * season ("6 new episodes · Season 1", or "6 new episodes"), with that
+ * season's poster when they all came in one. Any other show gives its count.
  */
 private fun shelfCard(entry: ShelfEntry): ShelfCard {
     val title = entry.title
-    if (!title.isShow) return ShelfCard(title.images.poster, title.year?.toString())
-    val added = entry.added ?: return ShelfCard(title.images.poster, episodeCount(entry.count))
+    if (!title.isShow) return ShelfCard(title.images.poster, listOfNotNull(title.year?.toString()))
+    val added = entry.added ?: return ShelfCard(title.images.poster, listOf(episodeCount(entry.count)))
     val poster = added.season?.poster ?: title.images.poster
     if (added.count == 1) {
         val name = added.item.episode?.name ?: added.item.label?.title
         val code = episodeCode(added.item)
-        val line = if (code != null && name != null) AppText.get(R.string.home_episode_line, code, name) else code ?: name
-        return ShelfCard(poster, line)
+        val whole = if (code != null && name != null) AppText.get(R.string.home_episode_line, code, name) else null
+        return ShelfCard(poster, listOfNotNull(whole, code ?: name))
     }
-    val season = added.season?.let { seasonName(it.name, it.number) }
     val fresh = AppText.plural(R.plurals.home_new_episodes, added.count, added.count)
-    // What's new first, so a narrow poster cuts the season rather than the count.
-    return ShelfCard(poster, listOfNotNull(fresh, season).joinToString(" · "))
+    val season = added.season?.let { seasonName(it.name, it.number) }
+    return ShelfCard(poster, listOfNotNull(season?.let { "$fresh · $it" }, fresh))
 }
 
 private fun episodeCount(count: Int): String = AppText.plural(R.plurals.title_episode_count, count, count)
@@ -131,6 +141,6 @@ private fun ShelfPoster(entry: ShelfEntry, onClick: () -> Unit) {
             ArtImage(card.poster, Modifier.fillMaxSize())
         }
         Spacer(Modifier.height(6.dp))
-        PosterCaption(entry.title.name, meta = card.meta, hasMeta = true)
+        PosterCaption(entry.title.name, hasMeta = true, metaChoices = card.meta)
     }
 }

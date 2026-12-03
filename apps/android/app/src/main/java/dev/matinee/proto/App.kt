@@ -67,6 +67,7 @@ sealed interface Route {
     data object Settings : Route
     data class Search(val scope: SearchScope) : Route
     data class Collection(val id: String, val name: String) : Route
+    data class Library(val id: String, val name: String) : Route
     data object AddServer : Route
 }
 
@@ -180,6 +181,7 @@ fun App() {
                             onPlayLocal = { push(Route.Player(it.itemId, local = it)) },
                             onSearch = { push(Route.Search(it)) },
                             onOpenCollection = { push(Route.Collection(it.id, it.name)) },
+                            onOpenLibrary = { push(Route.Library(it.id, it.name)) },
                         )
                     }
                 }
@@ -208,6 +210,12 @@ fun App() {
                 onBack = pop,
                 onOpenTitle = { push(Route.TitlePage(it)) },
             )
+            is Route.Library -> LibraryScreen(
+                id = route.id,
+                name = route.name,
+                onBack = pop,
+                onOpenTitle = { push(Route.TitlePage(it)) },
+            )
         }
         }
     }
@@ -222,9 +230,16 @@ private fun TabContent(
     onPlayLocal: (DownloadEntry) -> Unit,
     onSearch: (SearchScope) -> Unit,
     onOpenCollection: (CollectionSummary) -> Unit,
+    onOpenLibrary: (LibraryInfo) -> Unit,
 ) {
     when (tab) {
-        Tab.Home -> HomeScreen(contentPadding = padding, onOpenTitle = onOpenTitle, onPlay = onPlay, onSearch = { onSearch(SearchScope.All) })
+        Tab.Home -> HomeScreen(
+            contentPadding = padding,
+            onOpenTitle = onOpenTitle,
+            onPlay = onPlay,
+            onSearch = { onSearch(SearchScope.All) },
+            onOpenLibrary = onOpenLibrary,
+        )
         Tab.Media -> MediaScreen(
             contentPadding = padding,
             onOpenTitle = onOpenTitle,

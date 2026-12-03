@@ -324,11 +324,22 @@ object Api {
     suspend fun continueWatching(): List<MediaItem> = Server.get("/home/continue-watching?limit=20")
     suspend fun nextUp(): List<NextUpEntry> = Server.get("/home/next-up?limit=20")
 
-    /** A page of titles. [kind] is "movie", "show", or null for both; [sort] one of name, recent, year, score, runtime. */
-    suspend fun browse(kind: String? = null, sort: String = "recent", watched: String? = null, limit: Int = 60, offset: Int = 0): BrowsedTitles =
+    /**
+     * A page of titles, from one library when [libraryId] names it, else from all of them.
+     * [kind] is "movie", "show", or null for both; [sort] one of name, recent, year, score, runtime.
+     */
+    suspend fun browse(
+        kind: String? = null,
+        sort: String = "recent",
+        watched: String? = null,
+        limit: Int = 60,
+        offset: Int = 0,
+        libraryId: String? = null,
+    ): BrowsedTitles =
         Server.post(
             "/titles/browse",
             buildJsonObject {
+                if (libraryId != null) put("libraryId", libraryId)
                 if (kind != null) put("kind", kind)
                 put("sort", sort)
                 put("order", if (sort == "name") "asc" else "desc")

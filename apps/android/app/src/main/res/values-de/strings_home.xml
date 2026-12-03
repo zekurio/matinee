@@ -5,6 +5,7 @@
     <string name="home_continue_watching">Weiterschauen</string>
     <string name="home_next_up">Als Nächstes</string>
     <string name="home_new_in">Neu in %1$s</string>
+    <string name="home_show_library">Alle anzeigen</string>
     <plurals name="home_new_episodes">
         <item quantity="one">%1$d neue Folge</item>
         <item quantity="other">%1$d neue Folgen</item>

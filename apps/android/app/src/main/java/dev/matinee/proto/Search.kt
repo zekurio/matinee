@@ -360,12 +360,11 @@ private fun SearchField(
             }
             Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
                 if (state.text.isEmpty()) {
-                    Text(
-                        placeholder,
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = scheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                    // "Mediathek und Katalog durchsuchen" doesn't fit in a large font; plain "Suchen" does.
+                    FittingText(
+                        listOf(placeholder, stringResource(R.string.search_placeholder_short)),
+                        MaterialTheme.typography.bodyLarge,
+                        scheme.onSurfaceVariant,
                     )
                 }
                 BasicTextField(
@@ -530,6 +529,7 @@ private fun ResultRow(
     ) {
         ArtImage(poster, Modifier.size(44.dp, 66.dp).clip(RoundedCornerShape(8.dp)), size = "thumb")
         Spacer(Modifier.width(16.dp))
+        // The name keeps to one line; the meta line under it is the app's words and wraps.
         Column(Modifier.weight(1f)) {
             Text(name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (meta.isNotEmpty()) {
@@ -537,8 +537,6 @@ private fun ResultRow(
                     meta,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }

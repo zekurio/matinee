@@ -6,6 +6,7 @@
     <string name="search_placeholder_library">Deine Mediathek durchsuchen</string>
     <string name="search_placeholder_catalog">Den Katalog durchsuchen</string>
     <string name="search_placeholder_all">Mediathek und Katalog durchsuchen</string>
+    <string name="search_placeholder_short">Suchen</string>
     <string name="search_hint_all">Finde einen Film oder eine Serie in deiner Mediathek oder etwas Neues zum Anfragen.</string>
     <string name="search_hint_library">Finde einen Film oder eine Serie in deiner Mediathek nach Namen.</string>
     <string name="search_hint_catalog">Finde jeden Film und jede Serie und frag an, was deiner Mediathek fehlt.</string>

@@ -126,17 +126,22 @@ private enum class MediaWatched(@androidx.annotation.StringRes val label: Int, v
 
 private const val PAGE = 60
 
-/** Every list the grid has shown, so a filter you come back to keeps its pages and its place. */
-private val pagers = mutableMapOf<Triple<String?, String, String?>, TitlePager>()
+/** Which titles a grid lists: one library's, or every library's with [libraryId] null. */
+private data class TitleListKey(val libraryId: String?, val kind: String?, val sort: String, val watched: String?)
 
-private fun pagerFor(kind: String?, sort: String, watched: String?): TitlePager =
-    pagers.getOrPut(Triple(kind, sort, watched)) { TitlePager(kind, sort, watched) }
+/** Every list a grid has shown, so a filter you come back to keeps its pages and its place. */
+private val pagers = mutableMapOf<TitleListKey, TitlePager>()
+
+private fun pagerFor(kind: String?, sort: String, watched: String?, libraryId: String? = null): TitlePager {
+    val key = TitleListKey(libraryId, kind, sort, watched)
+    return pagers.getOrPut(key) { TitlePager(key) }
+}
 
 /**
  * Pages of titles from the server, kept while the grid scrolls: 60 at a time,
  * until [total] is reached.
  */
-private class TitlePager(val kind: String?, val sort: String, val watched: String?) {
+private class TitlePager(val key: TitleListKey) {
     val titles = mutableStateListOf<TitleSummary>()
 
     var total by mutableStateOf(0)
@@ -155,7 +160,14 @@ private class TitlePager(val kind: String?, val sort: String, val watched: Strin
         loading = true
         error = null
         try {
-            val page = Api.browse(kind = kind, sort = sort, watched = watched, limit = PAGE, offset = titles.size)
+            val page = Api.browse(
+                kind = key.kind,
+                sort = key.sort,
+                watched = key.watched,
+                limit = PAGE,
+                offset = titles.size,
+                libraryId = key.libraryId,
+            )
             // A title added or removed while paging can shift the offset, so skip a repeat.
             titles.addAll(page.items.filter { next -> titles.none { it.id == next.id } })
             total = page.total
@@ -225,16 +237,8 @@ fun MediaScreen(contentPadding: PaddingValues, onOpenTitle: (String) -> Unit, on
                         Icon(Icons.Filled.Shuffle, contentDescription = stringResource(R.string.media_random))
                     }
                 }
-                IconButton(onClick = onSearch) { Icon(Icons.Filled.Search, contentDescription = stringResource(R.string.media_search)) }
-                AccountAvatar()
-            }
-
-            // The type group, and at its end the one button for sort and filters.
-            Row(
-                Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                TypeGroup(type, onSelect = { type = it }, modifier = Modifier.weight(1f))
+                // Sort and filters sit up here, as on a library's page, so the type group
+                // below has the whole width and "Sammlungen" fits in a large font too.
                 AnimatedVisibility(
                     visible = !collections,
                     enter = fadeIn(effects) + scaleIn(spatial, initialScale = .6f),
@@ -248,7 +252,11 @@ fun MediaScreen(contentPadding: PaddingValues, onOpenTitle: (String) -> Unit, on
                         onWatched = { watched = it },
                     )
                 }
+                IconButton(onClick = onSearch) { Icon(Icons.Filled.Search, contentDescription = stringResource(R.string.media_search)) }
+                AccountAvatar()
             }
+
+            TypeGroup(type, onSelect = { type = it }, modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 12.dp))
 
             AnimatedContent(
                 targetState = collections,
@@ -286,6 +294,70 @@ fun MediaScreen(contentPadding: PaddingValues, onOpenTitle: (String) -> Unit, on
             }
         }
 
+    }
+}
+
+/**
+ * One library's titles, opened from its shelf on Home: Media's grid with its
+ * sort and watched filter, newest first to begin with. A library holds one
+ * kind, so there's no type group.
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalMaterial3Api::class)
+@Composable
+fun LibraryScreen(id: String, name: String, onBack: () -> Unit, onOpenTitle: (String) -> Unit) {
+    var watched by rememberSaveable { mutableStateOf(MediaWatched.Any) }
+    var sort by rememberSaveable { mutableStateOf(MediaSort.Recent) }
+    val pager = remember(id, sort, watched) { pagerFor(kind = null, sort.value, watched.value, libraryId = id) }
+    // As on Media, a new filter's first page loads under the old grid, dimmed.
+    var settled by remember { mutableStateOf(pager) }
+    LaunchedEffect(pager) {
+        if (pager.titles.isEmpty()) pager.loadMore()
+        settled = pager
+    }
+    val switching = settled !== pager
+    // The count once there is one to trust; a failed first page has none.
+    val count = settled.total.takeIf { settled.titles.isNotEmpty() || (settled.loadedOnce && settled.error == null) }
+    val scrollBehavior = androidx.compose.material3.TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+
+    androidx.compose.material3.Scaffold(
+        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
+        containerColor = MaterialTheme.colorScheme.surface,
+        topBar = {
+            androidx.compose.material3.LargeFlexibleTopAppBar(
+                title = { Text(name) },
+                // Always there, so the bar doesn't change height when the count arrives.
+                subtitle = { Text(count?.let { pluralStringResource(R.plurals.media_titles, it, it) } ?: "") },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.common_back))
+                    }
+                },
+                actions = {
+                    FilterMenu(
+                        sort = sort,
+                        watched = watched,
+                        total = settled.total,
+                        onSort = { sort = it },
+                        onWatched = { watched = it },
+                    )
+                },
+                scrollBehavior = scrollBehavior,
+            )
+        },
+    ) { padding ->
+        Box(Modifier.fillMaxSize().padding(top = padding.calculateTopPadding())) {
+            key(settled) {
+                TitleBrowser(
+                    pager = settled,
+                    contentPadding = padding,
+                    onOpenTitle = onOpenTitle,
+                    modifier = Modifier.graphicsLayer { alpha = if (switching) .5f else 1f },
+                )
+            }
+            if (switching) {
+                LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 16.dp))
+            }
+        }
     }
 }
 

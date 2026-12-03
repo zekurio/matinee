@@ -19,6 +19,7 @@
     <string name="title_track_sdh">SDH</string>
     <string name="title_track_forced">erzwungen</string>
     <string name="title_tracks_none">Keine</string>
+    <string name="title_tracks_more">+%1$d weitere</string>
     <string name="title_track_video">Video</string>
     <string name="title_track_audio">Audio</string>
     <string name="title_track_subtitles">Untertitel</string>

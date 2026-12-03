@@ -33,7 +33,7 @@
     <string name="player_file_as_is">Die Datei, wie sie ist</string>
     <string name="player_quality">Qualität</string>
     <string name="player_default">Standard</string>
-    <string name="player_speed">Wiedergabegeschwindigkeit</string>
+    <string name="player_speed">Wiedergabetempo</string>
     <string name="player_episodes_failed">Die Folgen konnten nicht geladen werden.</string>
     <string name="player_specials">Specials</string>
     <string name="player_no_episodes">Keine Folgen</string>

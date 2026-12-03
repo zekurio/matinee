@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -597,10 +598,11 @@ private fun MethodButton(primary: Boolean, enabled: Boolean, icon: @Composable (
         Spacer(Modifier.width(8.dp))
         Text(label)
     }
+    // At least 56 dp, and taller when a long provider name wraps "Continue with …" to more lines.
     if (primary) {
-        Button(onClick = onClick, enabled = enabled, modifier = Modifier.fillMaxWidth().height(56.dp), content = content)
+        Button(onClick = onClick, enabled = enabled, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp), content = content)
     } else {
-        OutlinedButton(onClick = onClick, enabled = enabled, modifier = Modifier.fillMaxWidth().height(56.dp), content = content)
+        OutlinedButton(onClick = onClick, enabled = enabled, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp), content = content)
     }
 }
 

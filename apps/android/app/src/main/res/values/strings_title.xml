@@ -21,6 +21,8 @@
     <string name="title_track_sdh">SDH</string>
     <string name="title_track_forced">forced</string>
     <string name="title_tracks_none">None</string>
+    <!-- After the languages that fit on a title page's track line: how many more there are. -->
+    <string name="title_tracks_more">+%1$d more</string>
     <string name="title_track_video">Video</string>
     <string name="title_track_audio">Audio</string>
     <string name="title_track_subtitles">Subtitles</string>

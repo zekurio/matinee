@@ -19,6 +19,8 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -352,8 +354,11 @@ private fun TitleHeader(
                 MetaRow(detail)
                 Spacer(Modifier.height(16.dp))
 
+                // The row is as tall as Play's label needs, and the three toggles stretch
+                // with it, so a long label or a large font wraps instead of being cut.
                 Row(
-                    Modifier.fillMaxWidth().onGloballyPositioned { onActionsMoved(it.positionInWindow().y + it.size.height) },
+                    Modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min)
+                        .onGloballyPositioned { onActionsMoved(it.positionInWindow().y + it.size.height) },
                     horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -361,26 +366,20 @@ private fun TitleHeader(
                         onClick = { next?.let { onPlay(it.id) } },
                         enabled = next != null,
                         shapes = ButtonShapes(leading.shape, leading.pressedShape),
-                        modifier = Modifier.weight(1f).height(56.dp),
-                        // Two lines of label need the height the default padding takes.
-                        contentPadding = PaddingValues(start = 20.dp, end = 24.dp),
+                        modifier = Modifier.weight(1f).heightIn(min = 56.dp),
+                        // The label and the time left fill the 56 dp between them.
+                        contentPadding = PaddingValues(start = 20.dp, end = 24.dp, top = 8.dp, bottom = 8.dp),
                     ) {
                         Icon(Icons.Filled.PlayArrow, contentDescription = null)
                         Spacer(Modifier.width(8.dp))
-                        val detailLine = playDetail(detail)
-                        val quiet = LocalContentColor.current.copy(alpha = .78f)
-                        Text(
-                            buildAnnotatedString {
-                                withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { append(playLabel(detail)) }
-                                if (detailLine != null) {
-                                    withStyle(SpanStyle(color = quiet)) { append("  ·  $detailLine") }
-                                }
-                            },
-                            style = MaterialTheme.typography.titleMedium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            autoSize = TextAutoSize.StepBased(minFontSize = 12.sp, maxFontSize = 17.sp),
-                        )
+                        // "Resume S3 E3", then the time left on a line of its own: side by side,
+                        // "S3 F3 fortsetzen · noch 23 Min." didn't fit next to the toggles.
+                        Column {
+                            Text(playLabel(detail), style = MaterialTheme.typography.titleMedium)
+                            playDetail(detail)?.let {
+                                Text(it, style = MaterialTheme.typography.bodySmall, color = LocalContentColor.current.copy(alpha = .78f))
+                            }
+                        }
                     }
                     ToggleButton(
                         checked = marks.watched,
@@ -388,7 +387,7 @@ private fun TitleHeader(
                         buttonSize = ToggleButtonSize.Medium,
                         shapes = middle,
                         contentPadding = PaddingValues(0.dp),
-                        modifier = Modifier.width(52.dp).height(56.dp),
+                        modifier = Modifier.width(52.dp).heightIn(min = 56.dp).fillMaxHeight(),
                     ) {
                         Icon(Icons.Filled.Check, contentDescription = androidx.compose.ui.res.stringResource(R.string.title_watched), modifier = Modifier.size(24.dp))
                     }
@@ -398,7 +397,7 @@ private fun TitleHeader(
                         buttonSize = ToggleButtonSize.Medium,
                         shapes = middle,
                         contentPadding = PaddingValues(0.dp),
-                        modifier = Modifier.width(52.dp).height(56.dp),
+                        modifier = Modifier.width(52.dp).heightIn(min = 56.dp).fillMaxHeight(),
                     ) {
                         Icon(Icons.Filled.Favorite, contentDescription = androidx.compose.ui.res.stringResource(R.string.title_favorite), modifier = Modifier.size(24.dp))
                     }
@@ -409,7 +408,7 @@ private fun TitleHeader(
                         buttonSize = ToggleButtonSize.Medium,
                         shapes = trailing,
                         contentPadding = PaddingValues(0.dp),
-                        modifier = Modifier.width(52.dp).height(56.dp),
+                        modifier = Modifier.width(52.dp).heightIn(min = 56.dp).fillMaxHeight(),
                     ) {
                         DownloadMark(download)
                     }
@@ -589,19 +588,25 @@ private fun TrackSummary(probe: Probe) {
         }
         .distinct()
 
+    val videoLabel = androidx.compose.ui.res.stringResource(R.string.title_track_video)
+    val audioLabel = androidx.compose.ui.res.stringResource(R.string.title_track_audio)
+    val subtitlesLabel = androidx.compose.ui.res.stringResource(R.string.title_track_subtitles)
+    // The labels' column is as wide as its longest word, so "Untertitel" in a large
+    // font keeps to one line instead of breaking inside the word.
+    val labelStyle = MaterialTheme.typography.bodyMedium
+    val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+    val density = LocalDensity.current
+    val labelWidth = remember(videoLabel, audioLabel, subtitlesLabel, labelStyle, density) {
+        val widest = listOf(videoLabel, audioLabel, subtitlesLabel).maxOf { measurer.measure(it, labelStyle, softWrap = false).size.width }
+        maxOf(76.dp, with(density) { widest.toDp() } + 10.dp)
+    }
+
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         if (picture.isNotEmpty()) {
-            TrackLine(Icons.Filled.Movie, androidx.compose.ui.res.stringResource(R.string.title_track_video), AnnotatedString(picture.joinToString(" · ")))
+            TrackLine(Icons.Filled.Movie, videoLabel, labelWidth, listOf(AnnotatedString(picture.joinToString(" · "))))
         }
-        TrackLine(
-            Icons.Filled.GraphicEq,
-            androidx.compose.ui.res.stringResource(R.string.title_track_audio),
-            buildAnnotatedString {
-                append(languageList(audioNames, scheme.onSurfaceVariant, none))
-                sound?.let { append(" · $it") }
-            },
-        )
-        TrackLine(Icons.Filled.Subtitles, androidx.compose.ui.res.stringResource(R.string.title_track_subtitles), languageList(subtitleNames, scheme.onSurfaceVariant, none))
+        TrackLine(Icons.Filled.GraphicEq, audioLabel, labelWidth, languageChoices(audioNames, scheme.onSurfaceVariant, none, tail = sound))
+        TrackLine(Icons.Filled.Subtitles, subtitlesLabel, labelWidth, languageChoices(subtitleNames, scheme.onSurfaceVariant, none))
     }
 }
 
@@ -615,8 +620,22 @@ private fun languageList(names: List<String>, quiet: Color, none: String): Annot
     if (names.size > 1) append(", " + names.drop(1).joinToString(", "))
 }
 
+/**
+ * Every language, then fewer and fewer with a count for the rest ("German,
+ * English +12 more"), so a file with many tracks fits its two lines without
+ * "…". [tail] ("5.1 Atmos") stays on every one.
+ */
+private fun languageChoices(names: List<String>, quiet: Color, none: String, tail: String? = null): List<AnnotatedString> =
+    (if (names.isEmpty()) listOf(0) else (names.size downTo 1).toList()).map { shown ->
+        buildAnnotatedString {
+            append(languageList(names.take(shown), quiet, none))
+            if (shown < names.size) withStyle(SpanStyle(color = quiet)) { append(" " + AppText.get(R.string.title_tracks_more, names.size - shown)) }
+            tail?.let { append(" · $it") }
+        }
+    }
+
 @Composable
-private fun TrackLine(icon: ImageVector, label: String, value: AnnotatedString) {
+private fun TrackLine(icon: ImageVector, label: String, labelWidth: androidx.compose.ui.unit.Dp, choices: List<AnnotatedString>) {
     val scheme = MaterialTheme.colorScheme
     Row(verticalAlignment = Alignment.Top) {
         Icon(icon, contentDescription = null, modifier = Modifier.padding(top = 1.dp).size(18.dp), tint = scheme.onSurfaceVariant)
@@ -625,9 +644,9 @@ private fun TrackLine(icon: ImageVector, label: String, value: AnnotatedString) 
             label,
             style = MaterialTheme.typography.bodyMedium,
             color = scheme.onSurfaceVariant,
-            modifier = Modifier.width(76.dp),
+            modifier = Modifier.width(labelWidth),
         )
-        Text(value, style = MaterialTheme.typography.bodyMedium, color = scheme.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        FittingRichText(choices, MaterialTheme.typography.bodyMedium, scheme.onSurface, maxLines = 2)
     }
 }
 
@@ -642,16 +661,19 @@ private fun EpisodesHeader(
 ) {
     Column {
         Row(
-            Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 4.dp).height(40.dp),
+            Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 4.dp).heightIn(min = 40.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             Text(androidx.compose.ui.res.stringResource(R.string.title_episodes), style = MaterialTheme.typography.titleLarge)
+            Spacer(Modifier.width(12.dp))
+            // A long season name from the provider wraps here instead of pushing past the edge.
             Text(
                 // One season needs no picker; its name goes in this line instead.
                 if (seasons.size == 1) androidx.compose.ui.res.stringResource(R.string.title_season_watched, seasons.first().label, watched, total) else androidx.compose.ui.res.stringResource(R.string.title_watched_of, watched, total),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.End,
+                modifier = Modifier.weight(1f),
             )
         }
         if (seasons.size > 1) LazyRow(

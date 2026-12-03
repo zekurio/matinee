@@ -5,6 +5,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.heightIn
@@ -154,7 +158,9 @@ fun androidx.compose.ui.text.TextStyle.forNames(): androidx.compose.ui.text.Text
  * A poster's caption: its whole name, then its meta line right under it.
  * Room for two lines of name is always kept, so a row of posters stays one
  * height while it scrolls. A grid, whose rows can each be their own height,
- * passes [nameLines] 3 so long names fit in its narrower cells.
+ * passes [nameLines] 3 so long names fit in its narrower cells. The meta
+ * line is never cut: [metaChoices] go longest first, and the first that
+ * fits is shown.
  */
 @Composable
 fun PosterCaption(
@@ -163,6 +169,7 @@ fun PosterCaption(
     hasMeta: Boolean = meta != null,
     nameColor: Color = MaterialTheme.colorScheme.onSurface,
     nameLines: Int = 2,
+    metaChoices: List<String> = listOfNotNull(meta),
 ) {
     val nameStyle = MaterialTheme.typography.titleSmall
     val metaStyle = MaterialTheme.typography.bodySmall
@@ -178,15 +185,7 @@ fun PosterCaption(
             maxLines = nameLines,
             overflow = TextOverflow.Ellipsis,
         )
-        if (!meta.isNullOrEmpty()) {
-            Text(
-                meta,
-                style = metaStyle,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
+        FittingText(metaChoices.filter { it.isNotEmpty() }, metaStyle, MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -239,6 +238,27 @@ fun timeLeft(minutes: Int): String = AppText.get(R.string.common_time_left, form
 
 /** An episode's short code: "S3 E10" ("S3 F10" in German). */
 fun seasonEpisode(season: Int, episode: Int): String = AppText.get(R.string.common_episode_code, season, episode)
+
+/**
+ * The first of [choices] that fits on one line, so copy too long for its
+ * room drops its least important part ("6 new episodes · Season 1" becomes
+ * "6 new episodes") instead of ending in "…". When none fits, the last
+ * one wraps.
+ */
+@Composable
+fun FittingText(choices: List<String>, style: TextStyle, color: Color, modifier: Modifier = Modifier) {
+    if (choices.isEmpty()) return
+    val measurer = rememberTextMeasurer()
+    BoxWithConstraints(modifier) {
+        val width = constraints.maxWidth
+        val text = remember(choices, width, style) {
+            choices.firstOrNull { choice ->
+                !measurer.measure(choice, style, softWrap = false, maxLines = 1, constraints = Constraints(maxWidth = width)).hasVisualOverflow
+            } ?: choices.last()
+        }
+        Text(text, style = style, color = color)
+    }
+}
 
 /**
  * A season's name: the provider's own, like "Part 2", or the app's words
@@ -326,5 +346,31 @@ fun Overview(text: String, key: String, lines: Int = 3) {
                 modifier = Modifier.padding(top = 4.dp),
             )
         }
+    }
+}
+
+/**
+ * [FittingText] for styled text over more than one line: the first of
+ * [choices] that fits in [maxLines], so a long list can end in "+3 more"
+ * instead of "…". When none fits, the last one wraps as far as it needs.
+ */
+@Composable
+fun FittingRichText(
+    choices: List<androidx.compose.ui.text.AnnotatedString>,
+    style: TextStyle,
+    color: Color,
+    maxLines: Int,
+    modifier: Modifier = Modifier,
+) {
+    if (choices.isEmpty()) return
+    val measurer = rememberTextMeasurer()
+    BoxWithConstraints(modifier) {
+        val width = constraints.maxWidth
+        val text = remember(choices, width, style, maxLines) {
+            choices.firstOrNull { choice ->
+                !measurer.measure(choice, style, maxLines = maxLines, constraints = Constraints(maxWidth = width)).hasVisualOverflow
+            } ?: choices.last()
+        }
+        Text(text, style = style, color = color)
     }
 }

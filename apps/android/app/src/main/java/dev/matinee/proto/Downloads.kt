@@ -234,15 +234,14 @@ private fun Legend(label: String, value: String, dot: Color, modifier: Modifier 
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(8.dp).clip(CircleShape).background(dot))
             Spacer(Modifier.width(6.dp))
+            // A third of the card is narrow for "Andere Apps" in a large font, so it wraps.
             Text(
                 label,
                 style = MaterialTheme.typography.labelMedium,
                 color = scheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
             )
         }
-        Text(value, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(value, style = MaterialTheme.typography.bodyMedium)
     }
 }
 
@@ -297,12 +296,11 @@ private fun ActiveRow(entry: DownloadEntry, onRemove: () -> Unit) {
                 )
             }
             Spacer(Modifier.height(6.dp))
+            // The app's own words ("Wartet auf Fortsetzung · 45 %"), so they wrap rather than cut.
             Text(
                 progressLine(entry),
                 style = MaterialTheme.typography.bodySmall,
                 color = scheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
             )
         }
         IconButton(onClick = onRemove) { Icon(Icons.Filled.Close, contentDescription = androidx.compose.ui.res.stringResource(R.string.downloads_stop)) }
@@ -348,12 +346,11 @@ private fun FailedRow(entry: DownloadEntry, onRetry: () -> Unit, onRemove: () ->
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
+                // The whole reason, since it says what to do next.
                 Text(
                     entry.error ?: androidx.compose.ui.res.stringResource(R.string.downloads_failed),
                     style = MaterialTheme.typography.bodySmall,
                     color = scheme.error,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(top = 2.dp),
                 )
             }
@@ -446,12 +443,11 @@ private fun DoneRow(entry: DownloadEntry, showName: Boolean, onPlay: () -> Unit)
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+            // Size, length and quality are the app's words, so they wrap rather than cut.
             Text(
                 doneLine(entry, showName),
                 style = MaterialTheme.typography.bodySmall,
                 color = scheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
             )
         }
         Spacer(Modifier.width(8.dp))

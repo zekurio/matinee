@@ -734,14 +734,13 @@ private fun ServerRow(account: ServerAccount, active: Boolean, onClick: () -> Un
     ) {
         Icon(Icons.Outlined.Dns, contentDescription = null, tint = if (active) scheme.primary else scheme.onSurfaceVariant)
         Spacer(Modifier.width(16.dp))
+        // A long address or name wraps; this row is the one place both show.
         Column(Modifier.weight(1f)) {
-            Text(account.host, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(account.host, style = MaterialTheme.typography.bodyLarge)
             Text(
                 (account.displayName ?: account.userName)?.let { stringResource(R.string.settings_signed_in_as, it) } ?: stringResource(R.string.settings_signed_in),
                 style = MaterialTheme.typography.bodyMedium,
                 color = scheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
             )
         }
         if (active) Icon(Icons.Filled.Check, contentDescription = stringResource(R.string.settings_showing_now), tint = scheme.primary)
@@ -777,8 +776,6 @@ private fun SettingRow(
                     value,
                     style = MaterialTheme.typography.bodyMedium,
                     color = scheme.onSurfaceVariant.copy(alpha = alpha),
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }
