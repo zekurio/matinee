@@ -3,7 +3,6 @@ import {
   artworkPath,
   artworkSrcSet,
   type ArtworkSize,
-  knownChannelLayout,
   type ImagePlaceholder,
   type MediaItem,
   mediaThumbnailPath,
@@ -18,11 +17,6 @@ export function channelLayout(
 ): string | null {
   if (layout || !channels || channels < 1) return layout
   return tr("media.channels", { count: channels })
-}
-
-/** Layout for an output channel count, rather than a probed stream. */
-export function outputChannelLayout(channels: number): string | null {
-  return channelLayout(knownChannelLayout(null, channels), channels)
 }
 
 /**
