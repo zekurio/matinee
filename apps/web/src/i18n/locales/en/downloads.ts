@@ -10,43 +10,15 @@ export default defineMessages("downloads", {
     "Your account can't download. Ask whoever runs this server if you need to.",
   "downloads.off.done": "Close",
   "downloads.title": "Download {name}",
-  "downloads.description": "Download the original or a custom version.",
-  "downloads.version": "Version",
+  "downloads.description": "Choose a quality to download.",
+  "downloads.quality": "Quality",
   "downloads.original": "Original",
   // {format} is the container, like MKV, and {size} the file's size.
   "downloads.original.description": "{format} · {size}",
-  "downloads.custom": "Custom",
-  "downloads.custom.description": "Choose size, tracks, and subtitles.",
-  "downloads.custom.unavailable":
-    "The server hasn't read this file's tracks yet.",
+  // {resolution} like 1080p, {bitrate} like 6 Mbps.
+  "downloads.preset": "{resolution} · {bitrate}",
+  "downloads.loadingOptions": "Checking smaller sizes…",
 
-  "downloads.video": "Video",
-  // {codec} like HEVC, {resolution} like 1080p.
-  "downloads.video.keep": "Original, {codec} {resolution}",
-  // {bitrate} like 6 Mbps.
-  "downloads.video.preset": "{resolution}, {bitrate}",
-  "downloads.container": "Format",
-  "downloads.codec": "Codec",
-  "downloads.keepHdr": "Keep HDR",
-
-  "downloads.audio": "Audio tracks",
-  // {format} like TrueHD Atmos.
-  "downloads.audio.keep": "Keep {format}",
-  // {codec} like AAC, {layout} like Stereo or 5.1.
-  "downloads.audio.convert": "{codec} {layout}",
-  // {track} is the track's name, for screen readers.
-  "downloads.audio.include": "Include {track}",
-  "downloads.audio.format": "Format of {track}",
-  "downloads.audio.none": "Pick at least one audio track.",
-  // In place of a track's format, when the format can't take it at all.
-  "downloads.audio.unavailable": "Not available",
-
-  "downloads.burnIn": "Burn in subtitles",
-  "downloads.burnIn.none": "None",
-  // A custom version: subtitles that go in the file.
-  "downloads.subtitles.inFile": "Subtitles",
-  // {track} is the track's name, for screen readers.
-  "downloads.subtitles.include": "Include {track}",
   "downloads.subtitles": "Subtitle files",
   "downloads.subtitles.description":
     "Files next to the video, not in it. Save the ones you want.",
@@ -54,9 +26,9 @@ export default defineMessages("downloads", {
   "downloads.subtitles.save": "Save {track}",
 
   "downloads.estimate": "About {size}",
-  "downloads.estimating": "Working out the size…",
-  "downloads.estimateToneMapped": "About {size}. HDR is converted to SDR.",
+  "downloads.estimateToneMapped": "About {size} · HDR converted to SDR",
   "downloads.submit": "Download",
+  "downloads.submitWithSize": "Download · {size}",
   "downloads.started": "Download started",
   "downloads.started.description":
     "It's converted as it downloads, so this can take a while.",
@@ -64,7 +36,7 @@ export default defineMessages("downloads", {
   // The same dialog for every file of a show or season. {name} is the
   // show or season.
   "downloads.all.description":
-    "Saves each original file, with every track. For a version made for this device, download an episode on its own.",
+    "Saves each original file, with every track. For a smaller version, download an episode on its own.",
   "downloads.all.files": plural({
     one: "{count} file",
     other: "{count} files",

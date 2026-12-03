@@ -68,8 +68,8 @@ function DownloadsOff(props: { onDone: () => void }) {
 }
 
 /**
- * Save a file to watch offline: as it is, or a version the server makes
- * for this device while the browser saves it.
+ * Save a file to watch offline: as it is, or at a smaller size the server
+ * makes while the browser saves it.
  */
 export function DownloadDialog(props: {
   item: MediaItem
@@ -78,15 +78,25 @@ export function DownloadDialog(props: {
   open: boolean
   onOpenChange: (open: boolean) => void
 }) {
-  const allowed = useDownloadsAllowed()
+  const options = useQuery(() =>
+    orpc.playback.options.queryOptions({
+      select: (data) => ({
+        allowed: data.downloads,
+        canEncode:
+          data.downloadVideoPresets.length > 0 && data.videoCodecs.length > 0,
+      }),
+    }),
+  )
+  const allowed = () => (options.isSuccess ? options.data.allowed : false)
+  const canEncode = () => (options.isSuccess ? options.data.canEncode : false)
   return (
     <Dialog open={props.open} onOpenChange={props.onOpenChange}>
       <DialogContent
         showCloseButton={false}
-        class="max-h-[calc(100dvh-2rem)] gap-5 overflow-y-auto p-6 sm:max-w-lg"
+        class="max-h-[calc(100dvh-2rem)] gap-5 overflow-y-auto p-6 sm:max-w-md"
       >
         {/* The dialog unmounts its content when closed, so each opening
-            starts from the defaults again. */}
+            starts from Original again. */}
         <Show
           when={allowed()}
           fallback={<DownloadsOff onDone={() => props.onOpenChange(false)} />}
@@ -97,6 +107,7 @@ export function DownloadDialog(props: {
             <DownloadForm
               item={props.item}
               name={props.name}
+              canEncode={canEncode()}
               onDone={() => props.onOpenChange(false)}
             />
           </Loading>
