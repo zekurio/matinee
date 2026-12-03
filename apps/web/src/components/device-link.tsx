@@ -1,10 +1,17 @@
 import { ORPCError } from "@matinee/client"
-import { formatUserCode, UserCode } from "@matinee/contracts"
+import { formatUserCode, USER_CODE_LETTERS, UserCode } from "@matinee/contracts"
 import type { JSX } from "@solidjs/web"
 import { useMutation, useQuery } from "@tanstack/solid-query"
 import { getRouteApi } from "@tanstack/solid-router"
 import { Check, RefreshCw } from "lucide"
-import { type Component, Match, onSettled, Show, Switch } from "solid-js"
+import {
+  type Component,
+  createSignal,
+  Match,
+  onSettled,
+  Show,
+  Switch,
+} from "solid-js"
 
 import { DeviceCard } from "@/components/device-card"
 import { tr } from "@/i18n"
@@ -33,6 +40,27 @@ export type DeviceLinkFrame = Component<{
   children: JSX.Element
 }>
 
+// What isn't a code's letter. The second also lets spaces and dashes pass.
+const NOT_CODE_LETTERS = new RegExp(`[^${USER_CODE_LETTERS}]`, "g")
+const NOT_IN_CODE = new RegExp(`[^${USER_CODE_LETTERS}\\s-]`, "iu")
+
+/**
+ * What's typed into the code field, as far as it can be a code: its
+ * letters in capitals, eight at most, with the dash once the second half
+ * starts. Adding the dash only then lets Backspace remove it.
+ */
+function typedUserCode(text: string): string {
+  const letters = text.toUpperCase().replace(NOT_CODE_LETTERS, "").slice(0, 8)
+  return letters.length > 4
+    ? `${letters.slice(0, 4)}-${letters.slice(4)}`
+    : letters
+}
+
+/** The first character in `text` that no code has, besides spaces and dashes. */
+function notInCode(text: string): string | undefined {
+  return NOT_IN_CODE.exec(text)?.[0]
+}
+
 /** The field for the code a TV or app shows. Hands it on as `BCDF-GHJK`. */
 export function DeviceCodeForm(props: {
   code?: string
@@ -43,10 +71,20 @@ export function DeviceCodeForm(props: {
     checks: { code: UserCode },
     onSubmit: (values) => props.onSubmit(formatUserCode(values.code)),
   })
+  // A character typed that no code has, said at once rather than on submit.
+  const [rejected, setRejected] = createSignal<string>()
+  const rejectedMessage = () => {
+    const character = rejected()
+    return character === undefined
+      ? null
+      : tr("link.device.notInCode", { character })
+  }
   // A starting code, as from the address; the form keeps what's typed.
   onSettled(() => {
     const code = props.code
-    if (code) form.reset({ code })
+    if (!code) return
+    setRejected(notInCode(code))
+    form.reset({ code: typedUserCode(code) })
   })
 
   return (
@@ -63,10 +101,14 @@ export function DeviceCodeForm(props: {
         id="device-code"
         label={tr("link.device.code")}
         placeholder="BCDF-GHJK"
+        class="font-mono tracking-wider"
         autocomplete="off"
         autocapitalize="characters"
         spellcheck={false}
-        maxlength={9}
+        format={typedUserCode}
+        // Runs before the field drops what no code has.
+        onInput={(event) => setRejected(notInCode(event.currentTarget.value))}
+        serverError={rejectedMessage()}
       />
       <SubmitButton form={form} size="lg">
         {tr("link.device.continue")}

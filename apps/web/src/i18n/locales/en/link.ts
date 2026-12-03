@@ -9,6 +9,8 @@ export default defineMessages("link", {
   "link.device.enterCodeOrScan":
     "Enter the code your TV or app shows. On a phone, you can scan its QR code with the camera instead.",
   "link.device.code": "Code",
+  // {character} is a letter, digit, or symbol someone typed.
+  "link.device.notInCode": "Codes never contain {character}.",
   "link.device.continue": "Continue",
   "link.device.signedIn": "Signed in",
   // {device} is the device's name, {name} the user's.
