@@ -28,9 +28,9 @@ export const belowHeader = "mb-4 max-sm:mb-2 md:mb-6"
 
 /**
  * A page's name and controls. On phones it's the bar at the top of the
- * page, as the Flutter app has it: on a tab's first page the name under
- * the shell's header band; on a page opened from a tab, Back, the name and
- * `phoneActions` in place of the band. It stays put while the page scrolls.
+ * page: on a tab's first page the name under the shell's header band; on a
+ * page opened from a tab, Back, the name and `phoneActions` in place of
+ * the band. It stays put while the page scrolls.
  */
 export function PageHeader(props: {
   title: string

@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The title page (Title.kt). -->
+<resources>
+    <string name="title_load_failed">Could not load this title</string>
+    <string name="title_episodes_failed">Couldn\'t load the episodes.</string>
+    <string name="title_specials">Specials</string>
+    <string name="title_play">Play</string>
+    <string name="title_resume">Resume</string>
+    <!-- %1$s is the episode's code, like "S3 E3". -->
+    <string name="title_play_episode">Play %1$s</string>
+    <string name="title_resume_episode">Resume %1$s</string>
+    <plurals name="title_season_count">
+        <item quantity="one">%1$d season</item>
+        <item quantity="other">%1$d seasons</item>
+    </plurals>
+    <plurals name="title_episode_count">
+        <item quantity="one">%1$d episode</item>
+        <item quantity="other">%1$d episodes</item>
+    </plurals>
+    <string name="title_language_unknown">Unknown</string>
+    <string name="title_track_sdh">SDH</string>
+    <string name="title_track_forced">forced</string>
+    <string name="title_tracks_none">None</string>
+    <!-- After the languages that fit on a title page's track line: how many more there are. -->
+    <string name="title_tracks_more">+%1$d more</string>
+    <string name="title_track_video">Video</string>
+    <string name="title_track_audio">Audio</string>
+    <string name="title_track_subtitles">Subtitles</string>
+    <string name="title_episodes">Episodes</string>
+    <string name="title_watched_of">%1$d of %2$d watched</string>
+    <!-- One season's name, then how many of its episodes you've watched. -->
+    <string name="title_season_watched">%1$s · %2$d of %3$d watched</string>
+    <string name="title_untitled">Untitled</string>
+    <string name="title_episode_numbered">%1$d. %2$s</string>
+    <string name="title_cast">Cast</string>
+    <string name="title_watched">Watched</string>
+    <string name="title_favorite">Favorite</string>
+    <string name="title_download">Download</string>
+    <string name="title_cancel_download">Cancel download</string>
+    <string name="title_remove_download">Remove download</string>
+</resources>

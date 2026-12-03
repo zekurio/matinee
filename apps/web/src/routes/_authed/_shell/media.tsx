@@ -76,9 +76,8 @@ function preloadMedia(queryClient: QueryClient, search: MediaSearch) {
 
 /**
  * The Media tab: every movie and show the viewer can see, across the
- * libraries, as the Flutter phone's Media does. The kind and the library
- * narrow it from the filter panel, and the sort follows what the server
- * offers for what's picked.
+ * libraries. The kind and the library narrow it from the filter panel, and
+ * the sort follows what the server offers for what's picked.
  */
 function MediaPage() {
   useDocumentTitle(() => tr("shell.media"))

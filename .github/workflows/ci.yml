@@ -16,11 +16,6 @@ on:
 permissions:
   contents: read
 
-# The Flutter the macOS jobs install. The Linux job takes the flake's, and
-# the nix job fails when the two differ.
-env:
-  FLUTTER_VERSION: 3.47.4
-
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   # Cancel stale PR runs, but never abort a main run mid-cachix push.
@@ -34,8 +29,6 @@ jobs:
     outputs:
       pnpm: ${{ steps.changes.outputs.pnpm }}
       shell: ${{ steps.changes.outputs.shell }}
-      flutter: ${{ steps.changes.outputs.flutter }}
-      flutter_ios: ${{ steps.changes.outputs.flutter_ios }}
       nix: ${{ steps.changes.outputs.nix }}
 
     steps:
@@ -49,7 +42,7 @@ jobs:
 
       - name: find the checks to run
         id: changes
-        run: node tools/ci/changes.mjs pnpm shell flutter flutter_ios nix
+        run: node tools/ci/changes.mjs pnpm shell nix
         env:
           GITHUB_EVENT_NAME: ${{ github.event_name }}
           BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
@@ -59,43 +52,7 @@ jobs:
           PATHS_SHELL: |
             **/*.sh
             justfile
-            apps/flutter/justfile
             .github/workflows/ci.yml
-          # The generated API client lives in the app, and the analyzer
-          # checks it, so a contract change runs this too.
-          PATHS_FLUTTER: |
-            apps/flutter/**
-            apps/web/src/i18n/locales/en/*.ts
-            apps/web/src/i18n/locales/de/*.ts
-            brand/android/**
-            packages/contracts/**
-            apps/server/scripts/**
-            nix/flutter.nix
-            flake.nix
-            flake.lock
-            package.json
-            tools/lib.mjs
-            tools/ci/**
-            tools/codegen/**
-            .github/workflows/ci.yml
-            !**/*.md
-          # What the iOS and tvOS builds compile: the Dart and the two
-          # Runners, icons included, and the version they read from the
-          # root package.json.
-          PATHS_FLUTTER_IOS: |
-            apps/flutter/**
-            apps/web/src/i18n/locales/en/*.ts
-            apps/web/src/i18n/locales/de/*.ts
-            packages/contracts/**
-            apps/server/scripts/**
-            package.json
-            tools/lib.mjs
-            tools/ci/**
-            tools/codegen/**
-            .github/workflows/ci.yml
-            !**/*.md
-            !apps/flutter/android/**
-            !apps/flutter/test/**
           # What nix/source.nix gives the package, and the nix files.
           PATHS_NIX: |
             nix/**
@@ -115,7 +72,6 @@ jobs:
             !**/*.md
             !**/*.test.ts
             !**/*.test.mjs
-            !apps/server/scripts/**
 
   checks:
     name: ${{ matrix.name }}
@@ -177,163 +133,6 @@ jobs:
           shellcheck
           nix/dev-postgres.sh
           brand/render.sh
-          apps/flutter/ios/version.sh
-          apps/flutter/tvos/scripts/fetch_engine.sh
-          apps/flutter/tvos/scripts/build.sh
-
-  flutter:
-    name: flutter analyze, test, and build
-    needs: changes
-    # Flutter jobs run on pull requests (and release tags via release.yml);
-    # main push runs stay focused on building and pushing the Nix cache.
-    if: needs.changes.outputs.flutter == 'true' && github.event_name != 'push'
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-
-    steps:
-      - name: checkout repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: install nix
-        uses: cachix/install-nix-action@448cde739abec1eaf0646249e3d25bb8d9bc7702 # v31.11.2
-        with:
-          extra_nix_config: |
-            experimental-features = nix-command flakes
-
-      # Pulls only: the shell holds the unfree Android SDK, which mustn't
-      # go to the public cache.
-      - name: set up cachix
-        uses: cachix/cachix-action@38b082610b782e7e93e209c35fd730d399dee866 # v17
-        with:
-          name: zekurio
-          skipPush: true
-
-      # Caches Gradle's downloads and build cache. Flutter runs Gradle in
-      # the flake's Flutter shell, with its JDK and SDK.
-      - name: set up gradle cache
-        uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
-
-      - name: cache dart packages
-        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
-        with:
-          path: ~/.pub-cache
-          key: ${{ runner.os }}-pub-${{ hashFiles('apps/flutter/pubspec.lock') }}
-          restore-keys: |
-            ${{ runner.os }}-pub-
-
-      - name: analyze, format check, test, android tests, and build debug apk
-        run: nix develop .#flutter -c bash -euo pipefail -c 'just flutter check && just flutter android-test && just flutter build'
-
-  flutter-ios:
-    name: flutter ios build
-    needs: changes
-    if: needs.changes.outputs.flutter_ios == 'true' && github.event_name != 'push'
-    runs-on: macos-26
-    timeout-minutes: 45
-
-    steps:
-      - name: checkout repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: select xcode
-        run: |
-          sudo xcode-select --switch /Applications/Xcode.app/Contents/Developer
-          xcodebuild -version
-
-      # The flake's Flutter shell is Linux-only. The same version as its
-      # nixpkgs, from Flutter's own releases.
-      - name: set up flutter
-        uses: subosito/flutter-action@1508160852fb97248640997f7cfb38da241df0ba # v2.9.1
-        with:
-          flutter-version: ${{ env.FLUTTER_VERSION }}
-          channel: stable
-          cache: true
-
-      # Unsigned, for a device: it compiles the Dart, the Runner's Swift,
-      # and links MPVKit, but nothing runs.
-      - name: build unsigned debug app
-        working-directory: apps/flutter
-        run: flutter build ios --debug --no-codesign
-
-      # Flutter warns that the build name and number are missing, since
-      # pubspec.yaml has no version; the Runner's Version phase writes them
-      # into the app afterwards, and this fails if it didn't.
-      - name: check app version
-        working-directory: apps/flutter
-        run: sh ios/version.sh --check ../../package.json build/ios/iphoneos/Runner.app/Info.plist
-
-  flutter-tvos:
-    name: flutter tvos build
-    needs: changes
-    if: needs.changes.outputs.flutter_ios == 'true' && github.event_name != 'push'
-    runs-on: macos-26
-    timeout-minutes: 60
-
-    steps:
-      - name: checkout repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: select xcode
-        run: |
-          sudo xcode-select --switch /Applications/Xcode.app/Contents/Developer
-          xcodebuild -version
-
-      # The Flutter the other apps build with. It makes the assets and
-      # resolves the packages; the Dart code is compiled by the tvOS
-      # engine's own tools.
-      - name: set up flutter
-        uses: subosito/flutter-action@1508160852fb97248640997f7cfb38da241df0ba # v2.9.1
-        with:
-          flutter-version: ${{ env.FLUTTER_VERSION }}
-          channel: stable
-          cache: true
-
-      - name: fetch dart packages
-        working-directory: apps/flutter
-        run: flutter pub get
-
-      # fetch_engine.sh keeps the engine here, one folder per version, and
-      # skips the download when it's there.
-      - name: cache tvos engine
-        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
-        with:
-          path: ~/.cache/matinee/flutter-tvos-engine
-          key: ${{ runner.os }}-tvos-engine-${{ hashFiles('apps/flutter/tvos/engine.version', 'apps/flutter/tvos/engine.sha256') }}
-
-      # Flutter's engine with Plezy's tvOS patches, checked against the
-      # SHA-256 in tvos/engine.sha256 before it's unpacked.
-      - name: fetch tvos engine
-        run: apps/flutter/tvos/scripts/fetch_engine.sh
-
-      # Unsigned, as the iOS build is. The simulator's app runs the Dart
-      # code from its kernel, on the debug engine.
-      - name: build unsigned debug app for the simulator
-        working-directory: apps/flutter/tvos
-        run: >
-          xcodebuild -project Runner.xcodeproj -scheme Runner
-          -configuration Debug -destination 'generic/platform=tvOS Simulator'
-          -derivedDataPath ../build/tvos-derived
-          CODE_SIGNING_ALLOWED=NO build
-
-      # A device's app is compiled ahead of time, which is what ships, so
-      # that path is built too. Nothing runs.
-      - name: build unsigned release app for a device
-        working-directory: apps/flutter/tvos
-        run: >
-          xcodebuild -project Runner.xcodeproj -scheme Runner
-          -configuration Release -destination 'generic/platform=tvOS'
-          -derivedDataPath ../build/tvos-derived
-          CODE_SIGNING_ALLOWED=NO build
-
-      - name: check app version
-        working-directory: apps/flutter
-        run: sh ios/version.sh --check ../../package.json build/tvos-derived/Build/Products/Release-appletvos/Runner.app/Info.plist
 
   nix:
     name: nix flake check
@@ -369,16 +168,6 @@ jobs:
       - name: check nix formatting
         run: nix fmt -- --ci
 
-      # The macOS jobs install FLUTTER_VERSION; the flake's nixpkgs pins
-      # the one the Linux job and the APKs build with.
-      - name: check the flutter version
-        run: |
-          nix_flutter="$(nix eval --raw --inputs-from . nixpkgs#legacyPackages.x86_64-linux.flutter.version)"
-          test "$nix_flutter" = "$FLUTTER_VERSION" || {
-            echo "::error::ci.yml FLUTTER_VERSION ($FLUTTER_VERSION) != nixpkgs flutter ($nix_flutter)" >&2
-            exit 1
-          }
-
       # A pnpm-lock.yaml change needs a new pnpmDepsHash in nix/package.nix;
       # this step fails with the hash to put there.
       - name: check nix flake
@@ -397,8 +186,7 @@ jobs:
   # fails only on a check that failed or was cancelled, `changes` included.
   ci:
     name: ci
-    needs:
-      [changes, checks, shellcheck, flutter, flutter-ios, flutter-tvos, nix]
+    needs: [changes, checks, shellcheck, nix]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5

@@ -1,8 +1,7 @@
 /*
- * The rules Home's showcase lays itself out by, from the Flutter app's
- * `ShowcaseLayout` (`lib/screens/home/home_layout.dart`), with the room the
- * desktop frame takes. Lengths are CSS pixels. The web has no text scale of
- * its own, so text counts at its set size.
+ * The rules Home's showcase lays itself out by, with the room the desktop
+ * frame takes. Lengths are CSS pixels. The web has no text scale of its
+ * own, so text counts at its set size.
  */
 
 /**
@@ -20,9 +19,8 @@ export const ADVANCE_MS = 8000
 export const FADE_MS = 450
 
 /**
- * The card's share of a landscape window's height: half, under the Flutter
- * tablet's 58%, so a desktop monitor shows the first row whole and the
- * start of the next.
+ * The card's share of a landscape window's height: half, so a desktop
+ * monitor shows the first row whole and the start of the next.
  */
 const LANDSCAPE_SHARE = 0.5
 
@@ -56,7 +54,7 @@ export const WORDS_BOTTOM = SHOWCASE_PADDING + BUTTON_HEIGHT + BUTTON_GAP
 const RAIL = 64
 const BAR = 64
 
-/** The space over the card, under the bar, as the Flutter header leaves. */
+/** The space over the card, under the bar. */
 export const SHOWCASE_TOP = 8
 
 /** Between Home's sections from `sm` up (`home.tsx`), and a heading's row. */

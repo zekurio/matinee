@@ -63,7 +63,7 @@ export default defineMessages("playback", {
   // Audio passthrough.
   "playback.passthrough.title": "Audio passthrough",
 
-  // How subtitles look on this device, as the phone app words it.
+  // How subtitles look on this device.
   "playback.subtitleLook.title": "Subtitles",
   "playback.subtitleLook.size": "Size",
   "playback.subtitleLook.color": "Text color",

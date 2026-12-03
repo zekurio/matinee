@@ -170,7 +170,7 @@ function SettingsBody(
 const iconButton =
   "text-foreground focus-visible:ring-ring grid size-12 place-items-center rounded-full outline-none transition-colors hover:drop-shadow-[0_0_6px_currentColor] focus-visible:ring-2 active:bg-foreground/10 [&_svg]:size-6"
 
-/** The phone title bar: Back, then the title, as the Flutter PageFrame. */
+/** The phone title bar: Back, then the title. */
 function MobileHeader(props: { title: string; leading: JSX.Element }) {
   return (
     <header class="bg-card shrink-0 pt-[env(safe-area-inset-top)]">

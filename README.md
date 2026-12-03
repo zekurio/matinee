@@ -23,16 +23,15 @@ It's an early MVP. Expect breaking changes until the first release.
 
 ## What's in here
 
-One server, and a client for each kind of screen. Every folder has a
-README with the details.
+One server and its clients. Every folder has a README with the details.
 
 - [The server](apps/server) scans libraries, fetches metadata, streams,
   transcodes, and serves the web app, so one process is the whole
   install. Hosting it starts there.
 - [The web app](apps/web) is what you get in a browser, built on Solid.
-- [The Flutter app](apps/flutter) runs on Android phones, tablets, and
-  Android TV, iPhone, iPad, and Apple TV, and keeps downloads for watching
-  offline.
+- [The Android app](apps/android) is a native phone app in Kotlin and
+  Jetpack Compose, and keeps downloads for watching offline. It's a
+  prototype and doesn't ship yet. A native iOS app comes after it.
 - [Brand](brand) has the logo, the app icons, and the scripts that draw
   them.
 
@@ -40,6 +39,4 @@ To work on Matinee, start with [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 
-MIT, except the Flutter app in `apps/flutter`. It ships GPL builds of
-FFmpeg and mpv, so it's GPL-3.0. See [LICENSE](LICENSE) and
-[apps/flutter/LICENSE](apps/flutter/LICENSE).
+MIT. See [LICENSE](LICENSE).

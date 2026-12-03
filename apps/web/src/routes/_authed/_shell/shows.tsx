@@ -7,8 +7,7 @@ import { isPhone } from "@/lib/viewport"
 
 export const Route = createFileRoute("/_authed/_shell/shows")({
   validateSearch: KindSearch,
-  // On a phone this is the Media tab, whose kind is one of its filters, as in
-  // the Flutter app.
+  // On a phone this is the Media tab, whose kind is one of its filters.
   beforeLoad: ({ search }) => {
     if (isPhone())
       throw redirect({ to: "/media", search: { ...search, kind: "show" } })

@@ -1,13 +1,10 @@
 import assert from "node:assert/strict"
-import { execFileSync } from "node:child_process"
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
-import { tmpdir } from "node:os"
+import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import test from "node:test"
 
 import {
   compareDottedVersion,
-  escapePropertiesValue,
   readVersion,
   root,
   VERSION,
@@ -45,58 +42,20 @@ test("versionCode packs major.minor.patch and rejects invalid versions", () => {
   assert.throws(() => versionCode("v1.0.0"))
 })
 
-test("versionCode matches Gradle and iOS version.sh formulas", () => {
+test("versionCode matches the Android app's Gradle formula", () => {
   const gradle = readFileSync(
-    join(root, "apps/flutter/android/app/build.gradle.kts"),
+    join(root, "apps/android/app/build.gradle.kts"),
     "utf8",
   )
   assert.match(
     gradle,
     /major\.toInt\(\) \* 10000 \+ minor\.toInt\(\) \* 100 \+ patch\.toInt\(\)/,
   )
-
-  // Exercise apps/flutter/ios/version.sh against a stub PlistBuddy so the
-  // shell arithmetic is checked on Linux too.
-  const dir = mkdtempSync(join(tmpdir(), "matinee-version-test-"))
-  try {
-    const pkg = join(dir, "package.json")
-    const plist = join(dir, "Info.plist")
-    const stub = join(dir, "plistbuddy")
-    writeFileSync(pkg, '{"version": "1.2.3"}\n')
-    writeFileSync(plist, "")
-    writeFileSync(
-      stub,
-      `#!/usr/bin/env sh
-set -eu
-cmd="$2"
-case "$cmd" in
-  *"CFBundleShortVersionString") printf '%s\\n' "1.2.3" ;;
-  *"CFBundleVersion") printf '%s\\n' "${versionCode("1.2.3")}" ;;
-  *) exit 1 ;;
-esac
-`,
-      { mode: 0o755 },
-    )
-    execFileSync(
-      "sh",
-      [join(root, "apps/flutter/ios/version.sh"), "--check", pkg, plist],
-      { env: { ...process.env, PLISTBUDDY: stub } },
-    )
-  } finally {
-    rmSync(dir, { recursive: true, force: true })
-  }
 })
 
 test("readVersion reads a valid version from the root package.json", () => {
   const version = readVersion()
   assert.equal(VERSION.test(version), true)
-})
-
-test("escapePropertiesValue escapes backslashes, control chars, and leading spaces", () => {
-  assert.equal(escapePropertiesValue("plain-pass_123"), "plain-pass_123")
-  assert.equal(escapePropertiesValue("a\\b\\c"), "a\\\\b\\\\c")
-  assert.equal(escapePropertiesValue("line1\nline2\r\t"), "line1\\nline2\\r\\t")
-  assert.equal(escapePropertiesValue("  lead space "), "\\ \\ lead space ")
 })
 
 test("compareDottedVersion orders numeric segments instead of lexicographic strings", () => {

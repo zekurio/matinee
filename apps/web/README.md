@@ -1,7 +1,7 @@
 # Matinee web
 
 The browser client: Solid 2, ui-sdk, Vite, and TanStack Router and Query.
-It covers desktop and phone width; the Flutter app has screens of its
+It covers desktop and phone width; the Android app has screens of its
 own (see Clients in the root `AGENTS.md`). It talks to the server
 only through `packages/client` and the routes in
 `packages/contracts/src/paths.ts`. The server serves the build, so there's
@@ -175,5 +175,6 @@ Server errors and validation messages arrive in English. The `server` and
 `validation` areas copy them word for word, and `translateKnown()` matches
 incoming text against them, with `{name}` for values. If you change a
 message on the server, change `en/server.ts` or `en/validation.ts` too, or
-it stays in English. Provider metadata like overviews and genres shows as
-the provider sent it.
+it stays in English. `pnpm strings:android` copies these two areas into
+the Android app, and `pnpm verify` checks that it's up to date. Provider
+metadata like overviews and genres shows as the provider sent it.

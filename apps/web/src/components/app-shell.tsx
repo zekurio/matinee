@@ -53,11 +53,11 @@ import { UserAvatar } from "./user-avatar"
 
 /*
  * The signed-in frame. From `sm` up it's a desktop app's: a rail of
- * destinations down the left, the Flutter app's tab bar turned on its side,
+ * destinations down the left, the phone's tab bar turned on its side,
  * and a bar along the top with Back and Forward, search, and the account.
- * Both stay put while the page scrolls under the bar. Phones get the
- * Flutter phone's frame: a header band with the logo, search and the
- * avatar, and the tabs along the bottom.
+ * Both stay put while the page scrolls under the bar. Phones get a phone
+ * app's frame: a header band with the logo, search and the avatar, and
+ * the tabs along the bottom.
  *
  * The page scrolls the window rather than a box of its own, so the
  * browser's scroll restoration, Space and Page Down, and find-in-page all
@@ -66,9 +66,9 @@ import { UserAvatar } from "./user-avatar"
 
 /**
  * The page's side margin, which rows, grids and Home's showcase start at:
- * 16 on a phone as in the Flutter app, 24 beside the rail, 32 once the
- * window is wide enough that cards gain more than margin would.
- * `showcaseGutter` in the showcase reads the same steps.
+ * 16 on a phone, 24 beside the rail, 32 once the window is wide enough that
+ * cards gain more than margin would. `showcaseGutter` in the showcase reads
+ * the same steps.
  */
 export const pageGutter = "px-4 sm:px-6 xl:px-8"
 
@@ -81,8 +81,8 @@ const railItem = "relative w-full py-1.5"
 
 /**
  * The rail: the destinations under the logo's cell, and Settings at its
- * foot, as the TV's drawer has them. Solid, with a hairline on its page
- * side, as the Flutter tab bar has one on its top.
+ * foot. Solid, with a hairline on its page side, as the phone's tab bar
+ * has one on its top.
  */
 function NavRail() {
   const destinations = useDestinations()
@@ -365,11 +365,10 @@ function AccountMenu(props: { user: User; class?: string }) {
 }
 
 /**
- * A phone's Home band, the Flutter phone's: the logo at the start, search
- * as a bare icon, and the avatar at the end, which opens the profile. It
- * stays put while the page scrolls, on the page's own color. The row sits 8
- * under the top, as the Flutter band's does, within a thumb's reach. Other
- * tab roots draw their own `TabHeader`.
+ * A phone's Home band: the logo at the start, search as a bare icon, and
+ * the avatar at the end, which opens the profile. It stays put while the
+ * page scrolls, on the page's own color. The row sits 8 under the top,
+ * within a thumb's reach. Other tab roots draw their own `TabHeader`.
  */
 function PhoneHeader() {
   return (
@@ -401,7 +400,7 @@ export function AppShell(props: ParentProps<{ user: User }>) {
   // The search goes with the account, so the next sign-in starts empty.
   onSettled(() => resetSearch)
   const tab = usePhoneTab()
-  // Media and Explore draw their own tab band, as the Flutter shell does.
+  // Media and Explore draw their own tab band.
   const ownTabHeader = () => tab() === "media" || tab() === "explore"
   return (
     <div class="relative min-h-dvh">

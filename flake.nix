@@ -29,9 +29,9 @@
         {
           default = nixpkgs.legacyPackages.${system}.callPackage ./nix/dev-shell.nix { };
         }
-        # The Android SDK in the Flutter shell is x86_64 only.
+        # The Android SDK in the Android shell is x86_64 only.
         // lib.optionalAttrs (system == "x86_64-linux") (
-          import ./nix/flutter.nix { inherit nixpkgs system; }
+          import ./nix/android.nix { inherit nixpkgs system; }
         )
       );
 

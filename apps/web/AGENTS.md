@@ -23,8 +23,7 @@ Solid 2.0 + TanStack Router + TanStack Query + Vite browser client for desktop a
 
 1. Add user-facing text to the matching area in `src/i18n/locales/en/` and its translation in `src/i18n/locales/de/`.
 2. Call `tr("area.key", params)` (or `trRich` for JSX placeholders) while rendering, never at module scope.
-3. If you add a new locale file in `locales/en/`, classify it in `areas` or `webOnlyAreas` in `apps/flutter/scripts/web_strings.mjs`.
-4. Run `pnpm strings:dart` when editing shared areas, `server.ts`, or `validation.ts`.
+3. Run `pnpm strings:android` (or `pnpm codegen`) after editing `server.ts` or `validation.ts`, so the Android app gets the new translations of the server's messages.
 
 ## Verification
 

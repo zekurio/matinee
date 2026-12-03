@@ -1,0 +1,96 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_title">Einstellungen</string>
+    <string name="settings_save_failed">Das konnte nicht gespeichert werden. Versuch es noch einmal.</string>
+    <string name="settings_original">Original</string>
+
+    <string name="settings_servers">Server</string>
+    <string name="settings_add_server">Server hinzufügen</string>
+    <string name="settings_sign_out_of">Von %1$s abmelden</string>
+    <string name="settings_sign_out_this">Von diesem Server abmelden</string>
+    <string name="settings_signed_in_as">Angemeldet als %1$s</string>
+    <string name="settings_signed_in">Angemeldet</string>
+    <string name="settings_showing_now">Wird gerade angezeigt</string>
+
+    <string name="settings_languages">Sprachen</string>
+    <string name="settings_languages_detail">In deinem Konto gespeichert, damit jedes Gerät gleich abspielt</string>
+    <string name="settings_file_default">Standard der Datei</string>
+    <string name="settings_file_default_detail">Die Spur, die die Datei als Standard markiert</string>
+    <string name="settings_original_language">Originalsprache</string>
+    <string name="settings_original_language_detail">Die Sprache, in der der Titel gedreht wurde</string>
+    <string name="settings_audio">Audio</string>
+    <string name="settings_audio_language">Audiosprache</string>
+    <string name="settings_subtitles">Untertitel</string>
+    <string name="settings_subtitles_default">Wie in der Datei</string>
+    <string name="settings_subtitles_default_detail">Die Spur, die die Datei als Standard markiert, oder eine erzwungene</string>
+    <string name="settings_subtitles_always">Immer</string>
+    <string name="settings_subtitles_always_detail">Eine vollständige Spur in deiner Untertitelsprache</string>
+    <string name="settings_subtitles_foreign">Bei fremdsprachigem Audio</string>
+    <string name="settings_subtitles_foreign_detail">Vollständige Untertitel, wenn das Audio nicht in deiner Sprache ist</string>
+    <string name="settings_subtitles_forced">Nur erzwungene</string>
+    <string name="settings_subtitles_forced_detail">Nur Schilder und fremdsprachige Dialoge</string>
+    <string name="settings_subtitles_off">Aus</string>
+    <string name="settings_subtitles_off_detail">Keine Untertitel, außer du schaltest sie ein</string>
+    <string name="settings_subtitle_language">Untertitelsprache</string>
+    <string name="settings_device_language">Gerätesprache</string>
+    <string name="settings_remember_tracks">Spurauswahl merken</string>
+    <string name="settings_remember_tracks_detail">Audio und Untertitel, die du wählst, gelten auch für die nächsten Folgen</string>
+
+    <string name="settings_player">Player</string>
+    <string name="settings_skip_back">Zurückspringen um</string>
+    <string name="settings_skip_forward">Vorspringen um</string>
+    <plurals name="settings_seconds">
+        <item quantity="one">%1$d Sekunde</item>
+        <item quantity="other">%1$d Sekunden</item>
+    </plurals>
+    <string name="settings_caption_style">Untertitelstil</string>
+    <string name="settings_caption_style_detail">Größe, Farbe und Hintergrund in den Android-Einstellungen</string>
+
+    <string name="settings_library">Mediathek</string>
+    <string name="settings_saved_to_account">In deinem Konto gespeichert</string>
+    <string name="settings_show_specials">Specials anzeigen</string>
+    <string name="settings_show_specials_detail">Staffel 0 erscheint bei den Staffeln, unter „Als Nächstes“ und bei Anfragen</string>
+
+    <string name="settings_appearance">Darstellung</string>
+    <string name="settings_device_only">Nur auf diesem Gerät</string>
+    <string name="settings_wallpaper_colors">Farben vom Hintergrundbild</string>
+    <string name="settings_wallpaper_colors_detail">Färbt die App nach deinem Hintergrundbild statt in Matinees Blau</string>
+
+    <string name="settings_streaming_quality">Streaming-Qualität</string>
+    <string name="settings_original_streaming_detail">Die Datei, wie sie ist, wenn dieses Gerät sie abspielen kann</string>
+    <string name="settings_on_wifi">Im WLAN</string>
+    <string name="settings_quality_wifi">Qualität im WLAN</string>
+    <string name="settings_on_cellular">Mit mobilen Daten</string>
+    <string name="settings_quality_cellular">Qualität mit mobilen Daten</string>
+
+    <string name="settings_downloads">Downloads</string>
+    <string name="settings_download_device">Für dieses Handy</string>
+    <string name="settings_download_device_detail">Was der Server für das wählt, was dieses Handy abspielt</string>
+    <string name="settings_original_download_detail">Die Datei, wie sie ist, am größten</string>
+    <string name="settings_quality">Qualität</string>
+    <string name="settings_download_quality">Download-Qualität</string>
+    <string name="settings_download_quality_value">%1$s, außer du wählst beim Herunterladen etwas anderes</string>
+    <string name="settings_wifi_only">Nur im WLAN</string>
+    <string name="settings_wifi_only_detail">Downloads warten, bis du keine mobilen Daten mehr nutzt</string>
+    <string name="settings_storage">Speicher</string>
+    <string name="settings_nothing_downloaded">Nichts heruntergeladen</string>
+    <plurals name="settings_storage_value">
+        <item quantity="one">%1$d Download · %2$s</item>
+        <item quantity="other">%1$d Downloads · %2$s</item>
+    </plurals>
+    <string name="settings_remove_all_downloads">Alle Downloads entfernen</string>
+    <string name="settings_remove_all_title">Alle Downloads entfernen?</string>
+    <string name="settings_remove_all_body">Um ohne Verbindung abzuspielen, musst du sie erneut herunterladen.</string>
+    <string name="settings_remove_all">Alle entfernen</string>
+
+    <string name="settings_about">Über die App</string>
+    <string name="settings_app_name">Matinee für Android</string>
+    <string name="settings_version">Version %1$s · Prototyp</string>
+    <string name="settings_licenses">Open-Source-Lizenzen</string>
+
+    <string name="settings_sign_out_title">Von %1$s abmelden?</string>
+    <string name="settings_sign_out_this_title">Von diesem Server abmelden?</string>
+    <string name="settings_sign_out_body_others">Dieses Handy vergisst den Server. Seine Downloads bleiben, bis du sie entfernst.</string>
+    <string name="settings_sign_out_body_last">Dieses Handy vergisst den Server, und du musst dich erneut anmelden, um Matinee zu nutzen.</string>
+    <string name="settings_sign_out">Abmelden</string>
+</resources>

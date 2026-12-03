@@ -4,7 +4,6 @@
   "license": "MIT",
   "type": "module",
   "scripts": {
-    "api:dart": "tsx scripts/dart-api.ts",
     "build": "node build.mjs",
     "dev": "tsx watch --clear-screen=false src/index.ts",
     "start": "NODE_ENV=production node dist/server/index.mjs",

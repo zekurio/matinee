@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="home_search">Search Matinee</string>
+    <string name="home_open_details">Open details</string>
+    <string name="home_continue_watching">Continue watching</string>
+    <string name="home_next_up">Next up</string>
+    <!-- A library's shelf, with the library's own name: "New in Anime". -->
+    <string name="home_new_in">New in %1$s</string>
+    <!-- What tapping a shelf's heading does, read out by TalkBack: it opens all of that library's titles. -->
+    <string name="home_show_library">Show all</string>
+    <!-- The one episode a show just got, under its poster: "S2 E10: Klassenfahrt". -->
+    <string name="home_episode_line" translatable="false">%1$s: %2$s</string>
+    <plurals name="home_new_episodes">
+        <item quantity="one">%1$d new episode</item>
+        <item quantity="other">%1$d new episodes</item>
+    </plurals>
+    <string name="home_unreachable">Couldn\'t reach the server.</string>
+</resources>

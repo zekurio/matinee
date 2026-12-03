@@ -759,7 +759,7 @@ function PlayButton(props: { big: boolean; onToggle: () => void }) {
 
 /**
  * Play, with the skips on either side of it and, for an episode, the
- * previous and next episodes outside those, as the phone app has them.
+ * previous and next episodes outside those.
  * `big` is the row in the middle of a touch screen; without it, the row
  * starts the control bar. While the video loads, the big play button
  * leaves its place to the spinner.
@@ -781,7 +781,7 @@ export function Transport(props: {
     props.big
       ? "size-[72px] [@media(pointer:coarse)]:size-[72px] [&_svg]:size-10"
       : undefined
-  // The Flutter phone's middle row: 96 play, 72 skips, 64 episodes, and
+  // The middle row on a phone: 96 play, 72 skips, 64 episodes, and
   // gaps that narrow from 32 before the buttons shrink together.
   const fit = () => {
     if (!props.big) return 1

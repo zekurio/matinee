@@ -16,9 +16,8 @@ import { Icon } from "@/kit/icon"
 
 /*
  * A titled row of cards that scrolls sideways past the page's gutter to
- * the content's edge, as the Flutter app's rails do. Mice drag it or use
- * the arrows by its heading, touch screens swipe, and keyboard users tab
- * through the cards.
+ * the content's edge. Mice drag it or use the arrows by its heading, touch
+ * screens swipe, and keyboard users tab through the cards.
  */
 
 /**
@@ -29,7 +28,7 @@ import { Icon } from "@/kit/icon"
 const bleed =
   "-mx-4 px-4 scroll-px-4 sm:-mx-6 sm:px-6 sm:scroll-px-6 xl:-mx-8 xl:px-8 xl:scroll-px-8"
 
-/** A section's heading, the Flutter kit's `SectionTitle`. */
+/** A section's heading. */
 export const sectionTitle =
   "min-w-0 truncate text-xl font-semibold tracking-tight"
 
@@ -497,7 +496,7 @@ export function RailItem(
       class={[
         "shrink-0 snap-start not-first:[contain-intrinsic-size:auto_0px] not-first:[content-visibility:auto] not-first:[overflow-clip-margin:8px]",
         (props.artwork ?? "landscape") === "landscape"
-          ? // The Flutter phone's two thirds, and stills no taller than a
+          ? // Two thirds of a phone's width, and stills no taller than a
             // third of the window, so two rails fit under the carousel.
             "w-[min(66%,60.444svh)] sm:w-[300px] lg:w-[clamp(280px,30vh,360px)]"
           : "w-[44%] sm:w-[188px] lg:w-[200px] 2xl:w-[216px]",

@@ -2,7 +2,7 @@
   "extends": "./tsconfig.base.json",
   "include": [
     "tools/**/*.mjs",
-    "apps/flutter/scripts/*.mjs",
+    "apps/android/scripts/*.mjs",
     "apps/server/build.mjs"
   ],
   "compilerOptions": {

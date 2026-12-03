@@ -113,7 +113,7 @@ function returning() {
   return seen || (restored?.scrollY ?? 0) > 0
 }
 
-/** Between Home's sections: the Flutter app's 24 on a phone, 32 beside the rail. */
+/** Between Home's sections: 24 on a phone, 32 beside the rail. */
 const sectionGap = "gap-6 sm:gap-8"
 
 /**
@@ -130,7 +130,7 @@ function HomeSections(props: { eager: boolean; showing: boolean }) {
   const nextUp = useQuery(() => ({ ...homeQueries.nextUp(), enabled }))
   const featured = useQuery(() => ({ ...homeQueries.featured(), enabled }))
   // With no libraries and nothing else to show there's no page to draw, so
-  // it says so once and offers a retry, as the Flutter app does.
+  // it says so once and offers a retry.
   const failed = createMemo(
     () =>
       libraries.isError &&

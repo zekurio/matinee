@@ -45,16 +45,16 @@ import { Picture, tone } from "./picture"
 import { Score } from "./title/score"
 
 /*
- * Home's featured titles from `sm` up, the Flutter tablet's showcase
- * (`home_showcase.dart`): one tall card, inset from the page by the gutter
- * the rows start at, its title's art filling it under a shade. Low on the
- * leading side are the title's logo or its name, its facts, its genres,
- * its overview, how far the person is, and Play and Details. The title
- * changes in place, the art crossing over while Play and Details stay put.
- * It moves on every eight seconds, and not while a pointer is over it,
- * the keyboard's focus is in it, a finger is on it, with reduced motion,
- * or while the page is out of sight. Kept out of the page while another
- * one shows, it goes back to the first title, as a new one would start.
+ * Home's featured titles from `sm` up: one tall card, inset from the page
+ * by the gutter the rows start at, its title's art filling it under a
+ * shade. Low on the leading side are the title's logo or its name, its
+ * facts, its genres, its overview, how far the person is, and Play and
+ * Details. The title changes in place, the art crossing over while Play
+ * and Details stay put. It moves on every eight seconds, and not while a
+ * pointer is over it, the keyboard's focus is in it, a finger is on it,
+ * with reduced motion, or while the page is out of sight. Kept out of the
+ * page while another one shows, it goes back to the first title, as a new
+ * one would start.
  */
 
 /**
@@ -722,14 +722,13 @@ export function HomeShowcaseSkeleton() {
 }
 
 /*
- * A phone's featured titles, the Flutter phone's `FeaturedCarousel`: a row
- * of cards that swipes one at a time, each the title's backdrop under a
- * dark shade with its genres and its name in white. A tap opens the title.
- * Each card runs from margin to margin. It moves on every five seconds,
- * and back to the first after the last; not while a finger is on it, with
- * reduced motion, or while the page is out of sight. Out of the page
- * while another one shows, the row loses its place and starts again at
- * the first.
+ * A phone's featured titles: a row of cards that swipes one at a time,
+ * each the title's backdrop under a dark shade with its genres and its
+ * name in white. A tap opens the title. Each card runs from margin to
+ * margin. It moves on every five seconds, and back to the first after the
+ * last; not while a finger is on it, with reduced motion, or while the
+ * page is out of sight. Out of the page while another one shows, the row
+ * loses its place and starts again at the first.
  */
 
 const CAROUSEL_ADVANCE_MS = 5000

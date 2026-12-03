@@ -14,7 +14,6 @@ export type SubtitleLook = {
   edge: SubtitleEdge
 }
 
-// The phone app's colors, from its player_preferences.dart.
 const COLORS = new Map<SubtitleColor, string>([
   ["white", "#ffffff"],
   ["yellow", "#ffe14d"],

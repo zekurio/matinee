@@ -18,7 +18,7 @@ export type VideoCodecChoice = t.infer<typeof VideoCodecChoice>
 export const AudioCodecChoice = t.enum(["auto", ...TRANSCODE_AUDIO_CODECS])
 export type AudioCodecChoice = t.infer<typeof AudioCodecChoice>
 
-/** How subtitles look, as the phone app's Settings offers. */
+/** How subtitles look, as Settings offers it. */
 export const SUBTITLE_SCALES = [0.75, 1, 1.25, 1.5, 2] as const
 export const SUBTITLE_COLORS = ["white", "yellow", "cyan", "green"] as const
 export const SubtitleColor = t.enum(SUBTITLE_COLORS)

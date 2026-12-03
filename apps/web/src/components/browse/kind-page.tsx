@@ -113,8 +113,8 @@ function KindTitles(
 
   return (
     <TitleGrid
-      // A phone tab is Media, as in the Flutter app; wider screens keep the
-      // rail's own Movies and Shows names.
+      // On a phone the tab is Media; wider screens keep the rail's own
+      // Movies and Shows names.
       name={
         isPhone() ? tr("shell.media") : tr(`shell.${libraryKind[props.kind]}`)
       }

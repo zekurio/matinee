@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Media tab and a collection's page (Media.kt). -->
+<resources>
+    <string name="media_heading">Media</string>
+    <string name="media_type_all">All</string>
+    <string name="media_type_movies">Movies</string>
+    <string name="media_type_shows">Shows</string>
+    <string name="media_type_collections">Collections</string>
+    <string name="media_sort_recent">Recently added</string>
+    <string name="media_sort_name">Name</string>
+    <string name="media_sort_year">Year</string>
+    <string name="media_sort_rating">Rating</string>
+    <string name="media_watched_any">All titles</string>
+    <string name="media_watched_unwatched">Unwatched</string>
+    <string name="media_watched_in_progress">In progress</string>
+    <string name="media_watched_watched">Watched</string>
+    <string name="media_load_failed">Couldn\'t load titles.</string>
+    <string name="media_load_more_failed">Couldn\'t load more titles.</string>
+    <string name="media_collections_failed">Couldn\'t load collections.</string>
+    <string name="media_collection_failed">Couldn\'t load this collection.</string>
+    <string name="media_random">Open a random title</string>
+    <string name="media_search">Search your library</string>
+    <string name="media_no_collections">No collections yet</string>
+    <string name="media_no_titles">No titles here yet</string>
+    <string name="media_collection_empty">Nothing in this collection is in your library yet.</string>
+    <string name="media_filter">Sort and filter</string>
+    <string name="media_filter_changed">Sort and filter, changed</string>
+    <string name="media_sort_by">Sort by</string>
+    <string name="media_show">Show</string>
+    <string name="media_selected">Selected</string>
+    <string name="media_open_collection">Open collection</string>
+    <string name="media_view_details">View details</string>
+    <string name="media_not_in_library">Not in library</string>
+    <string name="media_not_available">Not available</string>
+    <string name="media_watched">Watched</string>
+    <string name="media_in_library">%1$d of %2$d in library</string>
+    <plurals name="media_titles">
+        <item quantity="one">%1$d title</item>
+        <item quantity="other">%1$d titles</item>
+    </plurals>
+</resources>

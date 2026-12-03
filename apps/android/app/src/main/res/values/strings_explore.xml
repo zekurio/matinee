@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="explore_title">Explore</string>
+    <string name="explore_search_pill">Find something to request</string>
+    <string name="explore_your_requests">Your requests</string>
+    <string name="explore_requests_failed">Couldn\'t load your requests.</string>
+    <string name="explore_unreachable">Couldn\'t reach the server.</string>
+    <string name="explore_nothing_to_suggest">Nothing to suggest right now. Search finds the rest.</string>
+    <string name="explore_because_watched_overline">Because you watched</string>
+    <string name="explore_because_watched">Because you watched</string>
+    <string name="explore_because_watched_named">Because you watched %1$s</string>
+    <string name="explore_row_failed">This row didn\'t load.</string>
+    <string name="explore_open_in_library">Open in library</string>
+    <string name="explore_view_details">View details</string>
+    <string name="explore_view_request">View request</string>
+    <string name="explore_quoted_note">“%1$s”</string>
+    <string name="explore_tap_for_details">Tap for details</string>
+    <string name="explore_downloading">Downloading</string>
+    <string name="explore_processing">Processing</string>
+    <string name="explore_processing_percent">Processing %1$d%%</string>
+    <string name="explore_still_looking">Still looking</string>
+    <plurals name="explore_episodes_of">
+        <item quantity="one">%1$d of %2$d episode</item>
+        <item quantity="other">%1$d of %2$d episodes</item>
+    </plurals>
+    <plurals name="explore_episodes">
+        <item quantity="one">%1$d episode</item>
+        <item quantity="other">%1$d episodes</item>
+    </plurals>
+    <string name="explore_upcoming">Upcoming</string>
+    <string name="explore_out_on">Out %1$s</string>
+    <string name="explore_not_out_yet">Not out yet</string>
+    <string name="explore_requested">Requested</string>
+    <string name="explore_request_named">Request %1$s</string>
+    <string name="explore_title_failed">Couldn\'t load this title.</string>
+    <string name="explore_send_failed">Couldn\'t send the request.</string>
+    <string name="explore_cancel_failed">Couldn\'t cancel the request.</string>
+    <string name="explore_sending">Sending…</string>
+    <string name="explore_request">Request</string>
+    <string name="explore_cancelling">Cancelling…</string>
+    <string name="explore_cancel_request">Cancel request</string>
+    <string name="explore_off_title">Explore isn\'t enabled on this server</string>
+    <string name="explore_off_hint">Search still finds everything in your library.</string>
+    <string name="explore_search_library">Search your library</string>
+    <string name="explore_rail_for_you">For you</string>
+    <string name="explore_rail_popular_movies">Popular movies</string>
+    <string name="explore_rail_popular_shows">Popular shows</string>
+    <string name="explore_rail_coming_soon">Coming soon</string>
+    <string name="explore_in_library">In library</string>
+    <string name="explore_soon">Soon</string>
+    <string name="explore_not_available">Not available</string>
+    <string name="explore_line_requested_self">Requested. It\'ll appear in your library once it\'s ready.</string>
+    <string name="explore_line_requested_other">Someone else already requested this.</string>
+    <string name="explore_line_not_found">No copy of this could be found.</string>
+    <string name="explore_line_declined">An admin declined this title.</string>
+    <string name="explore_line_not_available">Not available.</string>
+    <string name="explore_line_in_library">In your library.</string>
+    <string name="explore_why_off">Your account can\'t request titles.</string>
+    <string name="explore_why_no_destination">No library here takes this.</string>
+    <string name="explore_why_no_requests_left">No requests left for now.</string>
+    <plurals name="explore_why_requests_left">
+        <item quantity="one">%1$d request left.</item>
+        <item quantity="other">%1$d requests left.</item>
+    </plurals>
+    <string name="explore_why_declined">An admin declined this title, so it can\'t be requested.</string>
+    <string name="explore_season">Season %1$d</string>
+    <string name="explore_seasons_range">Seasons %1$d–%2$d</string>
+    <string name="explore_no_copy_found">No copy found</string>
+    <string name="explore_declined">Declined</string>
+    <string name="explore_available">Available</string>
+    <string name="explore_pending">Pending</string>
+    <string name="explore_needs_attention">Needs attention</string>
+    <string name="explore_requested_on">Requested %1$s</string>
+    <string name="explore_arrived_on">Added %1$s</string>
+</resources>

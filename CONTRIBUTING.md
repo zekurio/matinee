@@ -7,7 +7,7 @@ What lands easily:
 
 - Bug fixes, with steps to reproduce
 - Translations, see [Translations](apps/web/README.md#translations)
-- Fixes for a specific device, browser, GPU, or Android TV box
+- Fixes for a specific device, browser, or GPU
 - Docs that are wrong or missing a step
 
 Open an issue before you start on a feature, a new metadata provider, a
@@ -51,51 +51,52 @@ Without Nix, install Node 24 and pnpm 11, copy `.env.example` to `.env`,
 and point `DATABASE_URL` at your own Postgres (`.env.example` defaults to
 TCP on `127.0.0.1`).
 
-| Command                          | What it does                                                                |
-| -------------------------------- | --------------------------------------------------------------------------- |
-| `pnpm verify`                    | Format, lint, typecheck, tests, DB drift, and codegen check                 |
-| `pnpm codegen`                   | Regenerates all Flutter generated files (API, themes, icons, logo, strings) |
-| `pnpm db:generate --name <what>` | Writes a migration for a schema change                                      |
-| `pnpm db:check`                  | Verifies Drizzle snapshots and zero unmigrated schema drift                 |
-| `nix build`                      | Builds the server package                                                   |
-| `nix flake check`                | Builds it and runs the NixOS module tests                                   |
-| `nix develop .#flutter`          | Shell with Flutter, Node 24, and the Android SDK                            |
-| `just`                           | Lists the shortcuts                                                         |
+| Command                          | What it does                                                        |
+| -------------------------------- | ------------------------------------------------------------------- |
+| `pnpm verify`                    | Format, lint, typecheck, tests, DB drift, and codegen check         |
+| `pnpm codegen`                   | Regenerates the Android app's server messages from the web catalogs |
+| `pnpm db:generate --name <what>` | Writes a migration for a schema change                              |
+| `pnpm db:check`                  | Verifies Drizzle snapshots and zero unmigrated schema drift         |
+| `nix build`                      | Builds the server package                                           |
+| `nix flake check`                | Builds it and runs the NixOS module tests                           |
+| `nix develop .#android`          | Shell with the JDK and the Android SDK for `apps/android`           |
+| `just`                           | Lists the shortcuts                                                 |
 
 See [`tools/README.md`](tools/README.md) for the full map of scripts,
 generators, and what each one reads and writes. The
-[Flutter app](apps/flutter/README.md#build) builds on its own, as its
+[Android app](apps/android/README.md#building) builds on its own, as its
 README says.
 
 [`AGENTS.md`](AGENTS.md) and the per-app `AGENTS.md` files (`apps/server`,
-`apps/web`, `apps/flutter`) hold the conventions: where code goes, the lint
-rules, how translations, queues, and live updates work, and what the server
-decides instead of the clients. Read them before your first PR.
+`apps/web`) hold the conventions: where code goes, the lint rules, how
+translations, queues, and live updates work, and what the server decides
+instead of the clients. Read them before your first PR.
 
 ## Before you open a PR
 
 Run `pnpm verify`. CI runs the same checks plus `pnpm audit`, `pnpm build`,
 `nix fmt -- --ci`, `shellcheck`, and `nix flake check`.
 
-Pure server logic and repo tooling run under `pnpm test`, and Flutter runs
-under `just flutter check`. The web app and DB-backed routes still need a
-manual pass in the browser. Then, depending on what changed:
+Pure server logic and repo tooling run under `pnpm test`. The web app and
+DB-backed routes still need a manual pass in the browser, and the Android
+app one on a phone or an emulator. Then, depending on what changed:
 
-| You changed                                    | Also do                                                                      |
-| ---------------------------------------------- | ---------------------------------------------------------------------------- |
-| Contracts, theme presets, icons, logo, strings | `pnpm codegen`, and commit the generated Flutter files                       |
-| The Drizzle schema in `packages/db`            | `pnpm db:generate --name <what>` and `pnpm db:check`                         |
-| Text a user reads                              | Add it to `locales/en/`, translate in `locales/de/`, run `pnpm strings:dart` |
-| `pnpm-lock.yaml`                               | Update `pnpmDepsHash` in `nix/package.nix` from `nix build`                  |
-| `nix/`                                         | `nix fmt -- --ci` and `nix flake check`                                      |
-| `apps/flutter`                                 | `just flutter check` and `just flutter build`                                |
+| You changed                                | Also do                                                                                                        |
+| ------------------------------------------ | -------------------------------------------------------------------------------------------------------------- |
+| The contract in `packages/contracts`       | Update the Android app's hand-written models in `Api.kt` and `Playback.kt` if it reads what changed            |
+| The Drizzle schema in `packages/db`        | `pnpm db:generate --name <what>` and `pnpm db:check`                                                           |
+| Text a user reads in the web app or server | Add it to `locales/en/`, translate in `locales/de/`, and run `pnpm codegen` for `server.ts` or `validation.ts` |
+| Text a user reads in the Android app       | Add it to `res/values/`, and translate it in `res/values-de/`                                                  |
+| `pnpm-lock.yaml`                           | Update `pnpmDepsHash` in `nix/package.nix` from `nix build`                                                    |
+| `nix/`                                     | `nix fmt -- --ci` and `nix flake check`                                                                        |
+| `apps/android`                             | `nix develop .#android -c ./gradlew compileDebugKotlin` from `apps/android`                                    |
 
 Don't bump the version. `just tag` does that when a release goes out.
 
 ## Pull requests
 
 **One problem per PR.** Include everything that fix needs across the
-contract, server, web, and the Flutter app. Put cleanup, refactors, and a
+contract, server, web, and the Android app. Put cleanup, refactors, and a
 second fix in their own PRs.
 
 **Use a conventional title.** PRs are squash merged, so the title becomes
@@ -103,11 +104,11 @@ the commit on `main`. Write `type(scope): summary` in plain words, lowercase,
 saying what changes for the user:
 
 - `fix(web): make touch scrubbing on the seek bar precise`
-- `feat(flutter): add picture-in-picture to the player`
+- `feat(android): add picture-in-picture to the player`
 - `perf(server): leave subtitle conversion to the background job`
 
 Types are `feat`, `fix`, `perf`, `refactor`, `docs`, `build`, `ci`, and
-`chore`. Scopes are usually `web`, `server`, `flutter`, or `nix`. Leave the
+`chore`. Scopes are usually `web`, `server`, `android`, or `nix`. Leave the
 scope out when a change spans several.
 
 **Show that it works.** Say how you found the bug, what you checked, and
@@ -122,6 +123,4 @@ gets skimmed, not read.
 
 ## License
 
-Code you contribute is under the license of the part it lands in: MIT for
-most of the repository, and GPL-3.0 for `apps/flutter`. See
-[LICENSE](LICENSE) and [apps/flutter/LICENSE](apps/flutter/LICENSE).
+Code you contribute is under the MIT license. See [LICENSE](LICENSE).

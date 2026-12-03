@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="media_heading">Medien</string>
+    <string name="media_type_all">Alle</string>
+    <string name="media_type_movies">Filme</string>
+    <string name="media_type_shows">Serien</string>
+    <string name="media_type_collections">Sammlungen</string>
+    <string name="media_sort_recent">Zuletzt hinzugefügt</string>
+    <string name="media_sort_name">Name</string>
+    <string name="media_sort_year">Jahr</string>
+    <string name="media_sort_rating">Bewertung</string>
+    <string name="media_watched_any">Alle Titel</string>
+    <string name="media_watched_unwatched">Ungesehen</string>
+    <string name="media_watched_in_progress">Angefangen</string>
+    <string name="media_watched_watched">Gesehen</string>
+    <string name="media_load_failed">Die Titel konnten nicht geladen werden.</string>
+    <string name="media_load_more_failed">Weitere Titel konnten nicht geladen werden.</string>
+    <string name="media_collections_failed">Sammlungen konnten nicht geladen werden.</string>
+    <string name="media_collection_failed">Diese Sammlung konnte nicht geladen werden.</string>
+    <string name="media_random">Zufälligen Titel öffnen</string>
+    <string name="media_search">Deine Mediathek durchsuchen</string>
+    <string name="media_no_collections">Noch keine Sammlungen</string>
+    <string name="media_no_titles">Hier gibt es noch keine Titel</string>
+    <string name="media_collection_empty">Aus dieser Sammlung ist noch nichts in deiner Mediathek.</string>
+    <string name="media_filter">Sortieren und filtern</string>
+    <string name="media_filter_changed">Sortieren und filtern, geändert</string>
+    <string name="media_sort_by">Sortieren nach</string>
+    <string name="media_show">Anzeigen</string>
+    <string name="media_selected">Ausgewählt</string>
+    <string name="media_open_collection">Sammlung öffnen</string>
+    <string name="media_view_details">Details ansehen</string>
+    <string name="media_not_in_library">Nicht in der Mediathek</string>
+    <string name="media_not_available">Nicht verfügbar</string>
+    <string name="media_watched">Gesehen</string>
+    <string name="media_in_library">%1$d von %2$d in Mediathek</string>
+    <plurals name="media_titles">
+        <item quantity="one">%1$d Titel</item>
+        <item quantity="other">%1$d Titel</item>
+    </plurals>
+</resources>

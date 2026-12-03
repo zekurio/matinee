@@ -411,7 +411,7 @@ const percents = perLocale(
 
 /**
  * How subtitles look in this browser's player, with a line drawn in that
- * look: the phone app's size, color, background, and edge.
+ * look: size, color, background, and edge.
  */
 function SubtitleLookSection() {
   const device = usePlayerPreferencesStore((state) => state)

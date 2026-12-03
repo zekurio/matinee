@@ -18,12 +18,12 @@ import { DestinationLink, usePhoneDestinations } from "./destinations"
 import { UserAvatar } from "./user-avatar"
 
 /*
- * Phones get the Flutter phone's frame: the tabs along the bottom on a
- * tab's first page, and a band above it, Home's with the logo or another
- * tab's with its name and actions. A page opened from a tab covers both, as
- * a pushed Flutter page does, with a bar of its own: Back, its name and its
- * actions (`PhoneTopBar`, or `PageHeader`'s), or Back and Home floating over
- * its art (`ItemTopBar`).
+ * Phones get a phone app's frame: the tabs along the bottom on a tab's
+ * first page, and a band above it, Home's with the logo or another tab's
+ * with its name and actions. A page opened from a tab covers both, as a
+ * pushed page does in a phone app, with a bar of its own: Back, its name
+ * and its actions (`PhoneTopBar`, or `PageHeader`'s), or Back and Home
+ * floating over its art (`ItemTopBar`).
  */
 
 /** A tab, named by the page it opens on: the phone's destinations. */
@@ -85,10 +85,9 @@ export const tabBarPadding =
   "max-sm:pb-[calc(env(safe-area-inset-bottom)+6.5rem)]"
 
 /**
- * A phone's tabs, the Flutter tab bar: one row across the bottom, solid
- * over the page, with a hairline on top, its tabs no wider together than
- * 480. Home, Media, and Explore, as the Flutter app has them. The shell
- * mounts it.
+ * A phone's tabs: one row across the bottom, solid over the page, with a
+ * hairline on top, its tabs no wider together than 480. Home, Media, and
+ * Explore. The shell mounts it.
  */
 export function TabBar() {
   const destinations = usePhoneDestinations()
@@ -118,8 +117,7 @@ export function TabBar() {
                   (destination().to === "/media" &&
                     (pathname() === "/movies" || pathname() === "/shows"))
                 }
-                // A tap on the open tab goes back to its top, as the
-                // Flutter tab bar's does.
+                // A tap on the open tab goes back to its top.
                 onClick={(event) => {
                   if (pathname() !== destination().to) return
                   event.preventDefault()
@@ -175,10 +173,9 @@ export function PhoneAvatar() {
 }
 
 /**
- * A tab's band on a phone, as the Flutter app's `TabHeader`: the tab's name,
- * only the actions it has, then search where the tab offers it, and the
- * account's picture. The page renders it where the shell's Home band would
- * otherwise sit.
+ * A tab's band on a phone: the tab's name, only the actions it has, then
+ * search where the tab offers it, and the account's picture. The page
+ * renders it where the shell's Home band would otherwise sit.
  */
 export function TabHeader(props: {
   title: string
