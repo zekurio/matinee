@@ -1027,7 +1027,7 @@ private fun ControlsLayer(
     val item = start.item
     val code = if (item.seasonNumber != null && item.episodeNumber != null) seasonEpisode(item.seasonNumber, item.episodeNumber) else null
     val episode = item.episode?.name?.takeIf { it.isNotBlank() } ?: item.label?.title?.takeIf { it.isNotBlank() }
-    // As the Flutter app has it: an episode leads with its own name, the code and show under it;
+    // An episode leads with its own name, the code and show under it;
     // a movie with its name, the year under it. A download only kept its line ("S1 E1 · name"),
     // so that goes under the show's name.
     val title = if (code != null && episode != null) episode else item.title.name
@@ -1038,7 +1038,7 @@ private fun ControlsLayer(
         else -> item.title.year?.toString()
     }
 
-    // The top bar's buttons, in the Flutter app's order. What doesn't fit goes behind a last "…".
+    // The top bar's buttons. What doesn't fit goes behind a last "…".
     val menus = listOfNotNull(
         MenuAction(Icons.Outlined.PictureInPictureAlt, stringResource(R.string.player_pip), onClick = onPip),
         onCast?.let { MenuAction(Icons.Outlined.Cast, stringResource(R.string.player_cast), onClick = it) },
@@ -1088,7 +1088,7 @@ private fun ControlsLayer(
         }
 
         // The middle: skip back, play or pause, skip ahead, and the next episode outside them,
-        // all bare over the dimmed picture, as in the Flutter app.
+        // all bare over the dimmed picture.
         Row(
             Modifier.align(Alignment.Center).padding(top = TopChromeHeight, bottom = BottomChromeHeight),
             horizontalArrangement = Arrangement.spacedBy(32.dp),
@@ -1264,7 +1264,7 @@ private enum class TouchMode { Pending, Level, Seek, Hold, Ignored }
 /** Where the system takes its own swipes, as px from each side: the back gesture, the shade, home. */
 private data class GestureEdges(val left: Float, val top: Float, val right: Float, val bottom: Float)
 
-/** At least 24 dp at the sides and 48 dp at the top and bottom, or the system's own gesture insets when wider, as the Flutter app has them. */
+/** At least 24 dp at the sides and 48 dp at the top and bottom, or the system's own gesture insets when wider. */
 @Composable
 private fun systemGestureEdges(): GestureEdges {
     val density = LocalDensity.current

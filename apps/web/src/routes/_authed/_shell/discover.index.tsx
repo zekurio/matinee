@@ -12,7 +12,7 @@ import { isPhone } from "@/lib/viewport"
 
 /**
  * Discover on its own page, from the bar on wider screens. On a phone it's
- * the Explore tab, with the Flutter app's title band and search.
+ * the Explore tab, with its own title band and search.
  */
 export const Route = createFileRoute("/_authed/_shell/discover/")({
   shouldReload: reloadOnEnter,

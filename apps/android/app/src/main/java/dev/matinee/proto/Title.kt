@@ -536,7 +536,7 @@ private fun languageName(code: String?): String? {
  * ("HDR10"), or the one format, or none for SDR.
  */
 // TODO(contract): the server should send this list, as it does `dynamicRange`,
-// so the web app and the Flutter app name the fallback too.
+// so the web app names the fallback too.
 internal fun dynamicRanges(video: VideoStream): List<String> {
     val main = video.dynamicRange ?: return emptyList()
     if (video.hdr != "dolby-vision") return listOf(main)

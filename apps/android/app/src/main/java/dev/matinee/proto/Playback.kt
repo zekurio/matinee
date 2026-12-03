@@ -113,7 +113,7 @@ private data class TrickplayStatus(val status: String, val images: TrickplayImag
 /** What the viewer changed in the player, sent with the next start. Null fields leave it to the server. */
 data class TrackChoice(val audio: Int? = null, val subtitleId: String? = null, val subtitlesOff: Boolean = false, val quality: String? = null)
 
-/** What this phone decodes, in the contract's PlaybackDevice shape, after Capabilities.kt in the Flutter app. */
+/** What this phone decodes, in the contract's PlaybackDevice shape. */
 @UnstableApi
 object Device {
     private val decoders by lazy { MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.filter { !it.isEncoder } }

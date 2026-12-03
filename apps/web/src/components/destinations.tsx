@@ -87,10 +87,9 @@ export function useDestinations(): () => Destination[] {
 }
 
 /**
- * The phone's tabs, as the Flutter phone app has them: Home, Media, and
- * Explore. Downloads is native-only, since the web client keeps no files
- * offline; its place stays out rather than leading to a screen that can't
- * work.
+ * The phone's tabs: Home, Media, and Explore. Downloads is native-only,
+ * since the web client keeps no files offline; its place stays out rather
+ * than leading to a screen that can't work.
  */
 export function usePhoneDestinations(): () => Destination[] {
   return () => [
@@ -101,11 +100,11 @@ export function usePhoneDestinations(): () => Destination[] {
 }
 
 /**
- * A destination's look, shared by the rail and the phone's tabs, as the
- * Flutter tab bar draws it: the icon in a 32 tall box with the label under
- * it. On a phone the open one sits over a pill and keeps the foreground
- * color; a pointer over another brightens only its glyph. A press shrinks
- * the icon a little. Keyboard focus rings the pill, not the whole target.
+ * A destination's look, shared by the rail and the phone's tabs: the icon
+ * in a 32 tall box with the label under it. On a phone the open one sits
+ * over a pill and keeps the foreground color; a pointer over another
+ * brightens only its glyph. A press shrinks the icon a little. Keyboard
+ * focus rings the pill, not the whole target.
  *
  * The rail shows the icon alone, on a rounded square where the tabs have
  * the wide pill, which is a shape for an icon with a word under it. It has

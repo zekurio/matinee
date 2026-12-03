@@ -449,8 +449,8 @@ function WatchFailed(props: {
 }
 
 /**
- * Why the account's access refused the file, as the Flutter app words it, or
- * null when the server's own message says it.
+ * Why the account's access refused the file, or null when the server's own
+ * message says it.
  */
 function refusalDetail(cause: unknown): string | null {
   switch (playbackRestriction(cause)) {

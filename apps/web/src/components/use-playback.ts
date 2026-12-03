@@ -105,9 +105,9 @@ const STALL_NOTICE_MS = 10_000
 const STALL_LIMIT_MS = 60_000
 
 /**
- * Watches for a picture that buffers while nothing arrives, as the Flutter
- * app does: after ten seconds the spinner says it waits on the server, and
- * after a minute the player gives up on the source and offers a retry.
+ * Watches for a picture that buffers while nothing arrives: after ten
+ * seconds the spinner says it waits on the server, and after a minute the
+ * player gives up on the source and offers a retry.
  */
 function watchStall(options: PlaybackOptions) {
   const { store } = options

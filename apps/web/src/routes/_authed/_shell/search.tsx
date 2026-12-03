@@ -321,9 +321,9 @@ function FacetText(props: { facet: Facet }) {
 }
 
 /**
- * The search page's top on phones: one pill, the Flutter app's `SearchPill`
- * expanded, with Back in the magnifier's place. What's typed goes in the
- * URL once typing pauses, and the results follow it.
+ * The search page's top on phones: one pill, the search field expanded,
+ * with Back in the magnifier's place. What's typed goes in the URL once
+ * typing pauses, and the results follow it.
  */
 function PhoneSearchBar(props: { query: string | undefined }) {
   const navigate = Route.useNavigate()

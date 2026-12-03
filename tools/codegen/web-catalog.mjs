@@ -1,7 +1,7 @@
 /*
  * Reads the web app's translation catalogs (apps/web/src/i18n/locales) for
- * the generators that copy them into other clients: the Flutter app's
- * strings and the Android prototype's server messages.
+ * the generators that copy them into other clients. Today that's the
+ * Android app's server messages.
  */
 
 import { readFileSync } from "node:fs"

@@ -1,15 +1,15 @@
 # Matinee for Android
 
-A prototype of a native Android app for phones, written in Kotlin with
-Jetpack Compose, Material 3 Expressive, and Media3. It tries out what a
-native app would look and play like next to the Flutter app in
-`apps/flutter`. It doesn't ship, and it has no sign-in yet: a build talks
-to one server with one token, both set when it's built.
+Matinee's native app for Android phones, written in Kotlin with Jetpack
+Compose, Material 3 Expressive, and Media3. It's still a prototype and
+doesn't ship. It signs in to one or more servers: with a username and
+password, through the browser for a passkey or single sign-on, or with a
+code approved on a device that's already signed in.
 
 ## Setting it up
 
-The build reads the server and the token from `local.properties` in this
-folder, which git ignores:
+The build reads a server address, and optionally a token, from
+`local.properties` in this folder, which git ignores:
 
 ```properties
 matinee.url=https://media.example.com
@@ -17,8 +17,8 @@ matinee.token=matinee_...
 ```
 
 `MATINEE_URL` and `MATINEE_TOKEN` in the environment take precedence. The
-build stops without a server address. Without a token, every call
-answers 401.
+build stops without a server address. With a token, a fresh install starts
+signed in to that server; without one, it opens on the sign-in screen.
 
 Make the token in the web app under Settings → API tokens (see API tokens
 in `apps/server/README.md`). Give it what the app's screens use: reading
@@ -36,9 +36,9 @@ nix develop .#android -c ./gradlew assembleDebug    # from apps/android
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
-It installs as `dev.matinee.proto`, "Matinee sketch", next to the Flutter
-app. The version and version code come from the root `package.json`, as
-for every part of Matinee.
+It installs as `dev.matinee.proto`, "Matinee sketch". The version and
+version code come from the root `package.json`, as for every part of
+Matinee.
 
 ## What's here
 
@@ -60,6 +60,9 @@ One file per screen or concern, in `app/src/main/java/dev/matinee/proto`:
 - `Api.kt`: REST calls under `/api/v1`. The models in it and in
   `Playback.kt` are written by hand for now, not generated from the
   contract.
+- `ServerText.kt`: the server's English messages in the app's language,
+  from `res/raw*/server_messages.json`. `pnpm codegen` writes those from
+  the web app's catalogs, through `scripts/server-messages.mjs`.
 
 Subtitles go through Media3's `SubtitleView`. Android's caption
 preferences override the app's style field by field, so turning captions

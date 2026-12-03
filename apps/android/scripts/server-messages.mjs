@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Copy the web app's translations of the server's English messages into
 // res/raw-<lang>/server_messages.json, so ServerText.kt can show them in the
-// app's language the way the web and Flutter apps do. Run
+// app's language the way the web app does. Run
 // `pnpm strings:android` after changing the web catalog's server or
 // validation areas; `pnpm codegen:check` verifies the files.
 

@@ -654,7 +654,7 @@ function Player(props: VideoPlayerProps & { store: PlayerStore }) {
       <FlashNote />
 
       {/* On a touch screen, the menus go up top and play in the middle,
-          flanked by the skips and the episodes, as in the phone app. */}
+          flanked by the skips and the episodes. */}
       <div
         onFocusIn={onFocusIn}
         onFocusOut={onFocusOut}

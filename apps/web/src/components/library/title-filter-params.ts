@@ -253,8 +253,7 @@ export function titleFilterCount(filters: TitleFilters): number {
  * runtime before it while the list is ordered by that, as Discover's
  * cards do, so the order can be read. Undefined leaves the year.
  * `kind` is the one kind the list holds; without it, the list mixes
- * movies and shows, and the card says which one this is, as Flutter's
- * does.
+ * movies and shows, and the card says which one this is.
  */
 export function cardDetail(
   title: {

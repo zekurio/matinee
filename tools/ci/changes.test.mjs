@@ -45,7 +45,10 @@ test("matchChanges applies ordered include/exclude rules and re-inclusions", () 
     !**/*.md
   `)
   assert.equal(matchChanges(["apps/server/src/app.ts"], patterns), true)
-  assert.equal(matchChanges(["apps/android/app/build.gradle.kts"], patterns), false)
+  assert.equal(
+    matchChanges(["apps/android/app/build.gradle.kts"], patterns),
+    false,
+  )
   assert.equal(matchChanges(["apps/server/README.md"], patterns), false)
   assert.equal(
     matchChanges(

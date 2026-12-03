@@ -3,7 +3,7 @@
   The app's words. Words more than one screen uses live here, prefixed
   common_; each screen keeps its own in strings_<area>.xml with its area as
   the prefix (title_, settings_, ...). values-de/ holds the German, which
-  follows the web and Flutter apps' wording.
+  follows the web app's wording.
 -->
 <resources>
     <!-- The language these strings are in, for dates and numbers (AppLocale). -->

@@ -14,8 +14,6 @@ import androidx.media3.extractor.text.DefaultSubtitleParserFactory
 import java.io.File
 import java.io.RandomAccessFile
 
-// Ported from the Flutter app's Android player (apps/flutter/android/.../player/FragmentIndex.kt).
-
 /**
  * Where each fragment of a fragmented MP4 starts, in bytes and in time.
  * A version made for this device is saved as its init segment and its

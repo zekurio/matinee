@@ -120,8 +120,8 @@ export function Thumb(
         sources={props.sources}
         fallback={<Icon icon={Film} class="text-muted-foreground/40 size-5" />}
       />
-      {/* What a pointer over the card washes over its art, as the Flutter
-          cards do. A still that only shows doesn't answer the pointer. */}
+      {/* What a pointer over the card washes over its art. A still that
+          only shows doesn't answer the pointer. */}
       <Show when={hover()}>
         <span
           aria-hidden="true"
@@ -136,9 +136,8 @@ export function Thumb(
         {(progress) => (
           <span
             aria-hidden="true"
-            // Clear of the edges, the accent on a dark track, as the
-            // Flutter app's `WatchProgressBar`. It gives way to a card's
-            // controls while they show.
+            // Clear of the edges, the accent on a dark track. It gives way
+            // to a card's controls while they show.
             class="absolute inset-x-2 bottom-2 h-1 overflow-hidden rounded-full bg-black/45 transition-opacity group-hover/card:opacity-0 group-has-[:focus-visible]/card:opacity-0 group-has-[[aria-expanded=true]]/card:opacity-0 motion-reduce:transition-none"
           >
             <span
@@ -793,10 +792,9 @@ export function UnwatchBadge(props: {
 
 /**
  * An episode in a list: its still, then its name, "Episode 4 · 24m" or the
- * time left, its score, and its overview, with Play at the end of the row,
- * as the Flutter app's season lists have it. The still and the name open
- * the episode's page, and the icons on the still mark it watched or a
- * favorite, with its "⋯" menu.
+ * time left, its score, and its overview, with Play at the end of the row.
+ * The still and the name open the episode's page, and the icons on the
+ * still mark it watched or a favorite, with its "⋯" menu.
  *
  * `featured` is the one episode a show's page puts up next: a larger
  * still with Play on it, "S1, E4", the air date, and the file's streams,

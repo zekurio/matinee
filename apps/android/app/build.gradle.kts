@@ -6,9 +6,10 @@ plugins {
     id("org.jetbrains.kotlin.plugin.serialization")
 }
 
-// The prototype has no sign-in yet: a build talks to one server with one
-// session, both from apps/android/local.properties (gitignored) or the
-// environment. See apps/android/README.md.
+// A build needs a server address, and can take a token for it, from
+// apps/android/local.properties (gitignored) or the environment. With a
+// token, a fresh install starts signed in to that server. See
+// apps/android/README.md.
 val localProperties = Properties().apply {
     val file = rootProject.layout.projectDirectory.file("local.properties")
     providers.fileContents(file).asText.orNull?.let { load(it.reader()) }

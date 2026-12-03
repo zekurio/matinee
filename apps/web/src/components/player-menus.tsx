@@ -39,8 +39,7 @@ const SLEEP_MINUTES = [15, 30, 45, 60] as const
 
 /**
  * The chapters, audio, subtitle, and settings menus in the control bar.
- * `split`, as on a touch screen, gives speed and quality a menu each, as the
- * phone app does.
+ * `split`, as on a touch screen, gives speed and quality a menu each.
  */
 export function PlayerMenus(props: {
   split: boolean
