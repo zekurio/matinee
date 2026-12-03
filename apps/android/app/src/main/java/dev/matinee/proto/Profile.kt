@@ -145,7 +145,7 @@ fun ProfileScreen(onBack: () -> Unit, onOpenSettings: () -> Unit, onOpenTitle: (
             else -> LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(bottom = 40.dp)) {
                 item(key = "head") { ProfileHead(found.user) }
                 stats?.getOrNull()?.let { s ->
-                    item(key = "stats") { StatsCard(s) }
+                    item(key = "stats") { WatchStatsSection(s) }
                 }
                 val recent = found.recent.orEmpty()
                 if (recent.isNotEmpty()) {
@@ -221,48 +221,42 @@ private fun ProfileHead(user: ProfileUser) {
     }
 }
 
-/** The month at a glance: time watched, a bar per day on the server's scale, and the counts. */
+/** The month at a glance, on the page itself: time watched, a bar per day on the server's scale, and the counts. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun StatsCard(stats: WatchStats) {
+private fun WatchStatsSection(stats: WatchStats) {
     val scheme = MaterialTheme.colorScheme
-    Surface(
-        shape = RoundedCornerShape(28.dp),
-        color = scheme.surfaceContainer,
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 16.dp),
-    ) {
-        Column(Modifier.padding(20.dp)) {
-            Text(androidx.compose.ui.res.stringResource(R.string.profile_last_30_days), style = MaterialTheme.typography.labelLarge, color = scheme.onSurfaceVariant)
-            Spacer(Modifier.height(4.dp))
-            Text(hours(stats.totals.watchSeconds), style = MaterialTheme.typography.displaySmall)
-            Spacer(Modifier.height(16.dp))
-            val bars = stats.buckets
-            val primary = scheme.primary
-            val track = scheme.surfaceContainerHighest
-            Canvas(Modifier.fillMaxWidth().height(72.dp)) {
-                if (bars.isEmpty()) return@Canvas
-                val gap = 3.dp.toPx()
-                val w = (size.width - gap * (bars.size - 1)) / bars.size
-                bars.forEachIndexed { i, b ->
-                    val x = i * (w + gap)
-                    val h = (b.watchSeconds / stats.scaleTop).toFloat().coerceIn(0f, 1f) * size.height
-                    val radius = CornerRadius(w / 2, w / 2)
-                    drawRoundRect(track, Offset(x, size.height - 4.dp.toPx()), Size(w, 4.dp.toPx()), radius)
-                    if (h > 0f) drawRoundRect(primary, Offset(x, size.height - h.coerceAtLeast(w)), Size(w, h.coerceAtLeast(w)), radius)
-                }
+    Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 8.dp)) {
+        Text(androidx.compose.ui.res.stringResource(R.string.profile_last_30_days), style = MaterialTheme.typography.labelLarge, color = scheme.onSurfaceVariant)
+        Spacer(Modifier.height(4.dp))
+        Text(hours(stats.totals.watchSeconds), style = MaterialTheme.typography.displaySmall)
+        Spacer(Modifier.height(16.dp))
+        val bars = stats.buckets
+        val primary = scheme.primary
+        val track = scheme.surfaceContainerHighest
+        Canvas(Modifier.fillMaxWidth().height(72.dp)) {
+            if (bars.isEmpty()) return@Canvas
+            val gap = 3.dp.toPx()
+            val w = (size.width - gap * (bars.size - 1)) / bars.size
+            bars.forEachIndexed { i, b ->
+                val x = i * (w + gap)
+                val h = (b.watchSeconds / stats.scaleTop).toFloat().coerceIn(0f, 1f) * size.height
+                val radius = CornerRadius(w / 2, w / 2)
+                drawRoundRect(track, Offset(x, size.height - 4.dp.toPx()), Size(w, 4.dp.toPx()), radius)
+                if (h > 0f) drawRoundRect(primary, Offset(x, size.height - h.coerceAtLeast(w)), Size(w, h.coerceAtLeast(w)), radius)
             }
-            // Which end is today.
-            Row(Modifier.fillMaxWidth().padding(top = 6.dp)) {
-                Text(androidx.compose.ui.res.stringResource(R.string.profile_30_days_ago), style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant, modifier = Modifier.weight(1f))
-                Text(androidx.compose.ui.res.stringResource(R.string.profile_today), style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant)
-            }
-            Spacer(Modifier.height(14.dp))
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                StatChip(androidx.compose.ui.res.pluralStringResource(R.plurals.profile_movies, stats.totals.movies, stats.totals.movies))
-                StatChip(androidx.compose.ui.res.pluralStringResource(R.plurals.profile_episodes, stats.totals.episodes, stats.totals.episodes))
-                if (stats.currentStreak > 1) StatChip(androidx.compose.ui.res.pluralStringResource(R.plurals.profile_streak, stats.currentStreak, stats.currentStreak))
-                stats.genres.take(2).forEach { StatChip(it.name, outlined = true) }
-            }
+        }
+        // Which end is today.
+        Row(Modifier.fillMaxWidth().padding(top = 6.dp)) {
+            Text(androidx.compose.ui.res.stringResource(R.string.profile_30_days_ago), style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+            Text(androidx.compose.ui.res.stringResource(R.string.profile_today), style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant)
+        }
+        Spacer(Modifier.height(14.dp))
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            StatChip(androidx.compose.ui.res.pluralStringResource(R.plurals.profile_movies, stats.totals.movies, stats.totals.movies))
+            StatChip(androidx.compose.ui.res.pluralStringResource(R.plurals.profile_episodes, stats.totals.episodes, stats.totals.episodes))
+            if (stats.currentStreak > 1) StatChip(androidx.compose.ui.res.pluralStringResource(R.plurals.profile_streak, stats.currentStreak, stats.currentStreak))
+            stats.genres.take(2).forEach { StatChip(it.name, outlined = true) }
         }
     }
 }
