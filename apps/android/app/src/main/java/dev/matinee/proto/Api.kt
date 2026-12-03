@@ -444,6 +444,11 @@ object Cache {
     fun drop(prefix: String) {
         entries.keys.removeIf { it.startsWith(prefix) }
     }
+
+    /** Keeps every answer under [prefix] to show, but as too old, so the next look fetches it again. */
+    fun expire(prefix: String) {
+        entries.replaceAll { key, entry -> if (key.startsWith(prefix)) Entry(entry.value, 0) else entry }
+    }
 }
 
 /**

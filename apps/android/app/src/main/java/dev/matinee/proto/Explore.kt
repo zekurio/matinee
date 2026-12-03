@@ -138,7 +138,7 @@ internal data class ExploreRail(
 internal data class ExploreSeed(val ref: ExploreRef, val name: String)
 
 @Serializable
-internal data class ExploreRef(val kind: String, val provider: String, val providerId: String)
+data class ExploreRef(val kind: String, val provider: String, val providerId: String)
 
 @Serializable
 private data class ExploreRow(val items: List<ExploreTitle> = emptyList(), val stale: Boolean = false)
@@ -223,23 +223,29 @@ internal data class ExploreSummary(
 )
 
 /** A catalog title picked from a row, with what the row already knew, so its sheet opens with it. */
-internal data class CatalogPick(val ref: ExploreRef, val name: String, val year: Int?, val poster: Artwork?)
+data class CatalogPick(val ref: ExploreRef, val name: String, val year: Int?, val poster: Artwork?)
 
 @Serializable
 internal data class ExplorePage(val items: List<ExploreSummary> = emptyList(), val nextPage: Int? = null)
 
 @Serializable
-private data class ExploreDetail(
+internal data class ExploreDetail(
     val ref: ExploreRef,
     val name: String,
     val year: Int? = null,
     val poster: Artwork? = null,
+    val backdrop: Artwork? = null,
     val availability: ExploreAvailability = ExploreAvailability(),
+    val overview: String? = null,
+    val runtimeMinutes: Int? = null,
+    val rating: Double? = null,
+    val contentRating: String? = null,
+    val credits: List<Credit> = emptyList(),
     val seasons: List<ExploreDetailSeason> = emptyList(),
 )
 
 @Serializable
-private data class ExploreDetailSeason(
+internal data class ExploreDetailSeason(
     val number: Int,
     val episodeCount: Int? = null,
     val airDate: String? = null,
@@ -265,7 +271,22 @@ private suspend fun exploreRow(rail: ExploreRail): List<ExploreTitle> =
         },
     ).items
 
-private suspend fun exploreDetail(ref: ExploreRef): ExploreDetail =
+internal fun catalogDetailKey(ref: ExploreRef): String = "catalog:${ref.provider}:${ref.providerId}"
+
+/**
+ * After a request changes: every answer that shows where a catalog title
+ * stands is out of date. They're expired rather than dropped, so a screen
+ * keeps showing them until the new ones come.
+ */
+internal fun catalogChanged() {
+    Cache.expire("catalog:")
+    Cache.expire("catalog-search:")
+    Cache.expire("requests:")
+    Cache.expire("discover:row:")
+    Cache.expire("collection:")
+}
+
+internal suspend fun exploreDetail(ref: ExploreRef): ExploreDetail =
     Server.post(
         "/catalog/details",
         buildJsonObject { put("ref", Server.json.encodeToJsonElement(ref)) },
@@ -286,7 +307,7 @@ private suspend fun exploreAsk(ref: ExploreRef, seasons: List<Int>?): String =
         },
     ).id
 
-private suspend fun exploreCancel(requestId: String) {
+internal suspend fun exploreCancel(requestId: String) {
     Server.call("/requests/cancel", buildJsonObject { put("id", requestId) }.toString())
 }
 
@@ -301,7 +322,12 @@ fun catalogEnabled(): Boolean {
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalMaterial3Api::class)
 @Composable
-fun ExploreScreen(contentPadding: PaddingValues, onOpenTitle: (String) -> Unit, onSearch: () -> Unit) {
+fun ExploreScreen(
+    contentPadding: PaddingValues,
+    onOpenTitle: (String) -> Unit,
+    onOpenCatalog: (CatalogPick) -> Unit,
+    onSearch: () -> Unit,
+) {
     var attempt by remember { mutableIntStateOf(0) }
     var refresh by remember { mutableIntStateOf(0) }
     var sheet by remember { mutableStateOf<CatalogPick?>(null) }
@@ -325,7 +351,8 @@ fun ExploreScreen(contentPadding: PaddingValues, onOpenTitle: (String) -> Unit, 
             header = header,
             onRetry = { refresh++ },
             onOpenTitle = onOpenTitle,
-            onOpenCatalog = { sheet = it },
+            onOpenCatalog = onOpenCatalog,
+            onRequest = { sheet = it },
         )
         else -> Column(Modifier.fillMaxSize()) {
             header()
@@ -345,20 +372,15 @@ fun ExploreScreen(contentPadding: PaddingValues, onOpenTitle: (String) -> Unit, 
     }
 
     sheet?.let { pick ->
-        ExploreDetailSheet(
+        RequestSheet(
             pick = pick,
             onDismiss = { sheet = null },
             onOpenTitle = { id ->
                 sheet = null
                 onOpenTitle(id)
             },
-            onChanged = {
-                // A request changes the requests row and the marks on every rail.
-                Cache.drop("requests:")
-                Cache.drop("discover:row:")
-                Cache.drop("catalog-search:")
-                refresh++
-            },
+            // A request changes the requests row and the marks on every rail.
+            onChanged = { refresh++ },
         )
     }
 }
@@ -411,6 +433,7 @@ private fun ExploreFeed(
     onRetry: () -> Unit,
     onOpenTitle: (String) -> Unit,
     onOpenCatalog: (CatalogPick) -> Unit,
+    onRequest: (CatalogPick) -> Unit,
 ) {
     val requestItems = requests?.getOrNull()?.items.orEmpty()
     val list = rememberLazyListState()
@@ -456,6 +479,7 @@ private fun ExploreFeed(
                     refresh = refresh,
                     onOpenTitle = onOpenTitle,
                     onOpenCatalog = onOpenCatalog,
+                    onRequest = onRequest,
                 )
             }
         }
@@ -483,6 +507,7 @@ private fun ExploreRailSection(
     refresh: Int,
     onOpenTitle: (String) -> Unit,
     onOpenCatalog: (CatalogPick) -> Unit,
+    onRequest: (CatalogPick) -> Unit,
 ) {
     var attempt by remember { mutableIntStateOf(0) }
     val row by cached("discover:row:" + exploreRailKey(rail), refresh = refresh to attempt) { exploreRow(rail) }
@@ -509,13 +534,15 @@ private fun ExploreRailSection(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 items(titles, key = { it.ref.provider + ":" + it.ref.providerId }) { title ->
+                    val pick = CatalogPick(title.ref, title.name, title.year, title.poster)
                     ExplorePoster(
                         title = title,
                         comingSoon = rail.id == "comingSoon",
                         onClick = {
                             val library = title.title?.id
-                            if (library != null) onOpenTitle(library) else onOpenCatalog(CatalogPick(title.ref, title.name, title.year, title.poster))
+                            if (library != null) onOpenTitle(library) else onOpenCatalog(pick)
                         },
+                        onRequest = { onRequest(pick) },
                     )
                 }
             }
@@ -526,7 +553,7 @@ private fun ExploreRailSection(
 /** A 2:3 poster, with its state in the corner, or a plus while it can be asked for. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun ExplorePoster(title: ExploreTitle, comingSoon: Boolean, onClick: () -> Unit) {
+private fun ExplorePoster(title: ExploreTitle, comingSoon: Boolean, onClick: () -> Unit, onRequest: () -> Unit) {
     val mark = exploreMark(title, comingSoon)
     Column(Modifier.width(132.dp)) {
         Box(
@@ -542,7 +569,7 @@ private fun ExplorePoster(title: ExploreTitle, comingSoon: Boolean, onClick: () 
                 mark != null -> ExploreBadge(mark, Modifier.align(Alignment.TopEnd).padding(6.dp))
                 title.availability.askable -> CatalogPlus(
                     title.name,
-                    onClick,
+                    onRequest,
                     Modifier.align(Alignment.TopEnd).padding(6.dp),
                 )
             }
@@ -826,13 +853,15 @@ private fun ExploreBadge(mark: ExploreMark, modifier: Modifier = Modifier) {
 
 /**
  * Asking for a catalog title, in a sheet: what it is, which seasons for a
- * show, and the one action the server offers. The person picked it from a
- * poster, so the sheet doesn't describe it again. A request that goes in
- * closes the sheet, with an undo in the snackbar.
+ * show, and the one action the server offers. The title's page or its
+ * poster said what it is, so the sheet doesn't describe it again. A
+ * request that goes in closes the sheet, with an undo in the snackbar.
+ * [onChanged] runs after a request changes, once [catalogChanged] has
+ * expired what it changed.
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-internal fun ExploreDetailSheet(
+internal fun RequestSheet(
     pick: CatalogPick,
     onDismiss: () -> Unit,
     onOpenTitle: (String) -> Unit,
@@ -842,8 +871,7 @@ internal fun ExploreDetailSheet(
     var attempt by remember(ref) { mutableIntStateOf(0) }
     var busy by remember(ref) { mutableStateOf(false) }
     var failure by remember(ref) { mutableStateOf<String?>(null) }
-    val detailKey = "catalog:${ref.provider}:${ref.providerId}"
-    val detail by cached(detailKey, refresh = attempt) { exploreDetail(ref) }
+    val detail by cached(catalogDetailKey(ref), refresh = attempt) { exploreDetail(ref) }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
     val snackbar = LocalAppSnackbar.current
@@ -851,9 +879,8 @@ internal fun ExploreDetailSheet(
     val cancelFailed = stringResource(R.string.explore_cancel_failed)
     val kind = stringResource(if (ref.kind == "show") R.string.common_series else R.string.common_movie)
 
-    // A change to a request changes the requests row and the marks on every rail.
     val changed = {
-        Cache.drop(detailKey)
+        catalogChanged()
         onChanged()
     }
 
@@ -936,6 +963,49 @@ internal fun ExploreDetailSheet(
     }
 }
 
+/**
+ * Where a request stands, when it stands anywhere: asked, on its way with
+ * how far, out later, or not to be had, and the note that came with a
+ * no. Each part ends with its own space under it.
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+internal fun RequestState(availability: ExploreAvailability) {
+    val scheme = MaterialTheme.colorScheme
+    exploreStateLine(availability)?.takeIf { availability.state != "here" || availability.libraryTitleId == null }?.let {
+        Text(
+            it,
+            style = MaterialTheme.typography.bodyMedium,
+            color = if (availability.state == "unavailable") scheme.error else scheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(12.dp))
+    }
+    val progress = availability.progress?.toFloat()
+    if (availability.state == "coming") {
+        if (progress != null) {
+            LinearWavyProgressIndicator(
+                progress = { progress },
+                modifier = Modifier.fillMaxWidth(),
+                color = scheme.tertiary,
+                trackColor = scheme.surfaceContainerHighest,
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                listOfNotNull("${(progress * 100).roundToInt()}%", exploreEta(availability.etaSeconds)).joinToString(" · "),
+                style = MaterialTheme.typography.bodySmall,
+                color = scheme.onSurfaceVariant,
+            )
+        } else {
+            LinearWavyProgressIndicator(Modifier.fillMaxWidth(), color = scheme.tertiary, trackColor = scheme.surfaceContainerHighest)
+        }
+        Spacer(Modifier.height(12.dp))
+    }
+    availability.reason?.note?.takeIf { it.isNotBlank() }?.let {
+        Text(stringResource(R.string.explore_quoted_note, it), style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
+        Spacer(Modifier.height(12.dp))
+    }
+}
+
 /** The title, small: its poster, its name, and its year and kind. */
 @Composable
 private fun RequestSheetHeader(name: String, poster: Artwork?, line: String) {
@@ -978,39 +1048,7 @@ private fun RequestSheetBody(
         mutableStateOf(detail.seasons.filter { it.selected && it.availability.askable }.map { it.number }.toSet())
     }
 
-    // Where it stands, when it stands anywhere: asked, on its way, out later, or not to be had.
-    exploreStateLine(availability)?.takeIf { availability.state != "here" || library == null }?.let {
-        Text(
-            it,
-            style = MaterialTheme.typography.bodyMedium,
-            color = if (availability.state == "unavailable") scheme.error else scheme.onSurfaceVariant,
-        )
-        Spacer(Modifier.height(12.dp))
-    }
-    val progress = availability.progress?.toFloat()
-    if (availability.state == "coming") {
-        if (progress != null) {
-            LinearWavyProgressIndicator(
-                progress = { progress },
-                modifier = Modifier.fillMaxWidth(),
-                color = scheme.tertiary,
-                trackColor = scheme.surfaceContainerHighest,
-            )
-            Spacer(Modifier.height(6.dp))
-            Text(
-                listOfNotNull("${(progress * 100).roundToInt()}%", exploreEta(availability.etaSeconds)).joinToString(" · "),
-                style = MaterialTheme.typography.bodySmall,
-                color = scheme.onSurfaceVariant,
-            )
-        } else {
-            LinearWavyProgressIndicator(Modifier.fillMaxWidth(), color = scheme.tertiary, trackColor = scheme.surfaceContainerHighest)
-        }
-        Spacer(Modifier.height(12.dp))
-    }
-    availability.reason?.note?.takeIf { it.isNotBlank() }?.let {
-        Text(stringResource(R.string.explore_quoted_note, it), style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
-        Spacer(Modifier.height(12.dp))
-    }
+    RequestState(availability)
 
     // A show's seasons, ticked as the server suggests. One already here or asked for says so instead.
     if (show && availability.askable && detail.seasons.isNotEmpty()) {
@@ -1110,11 +1148,11 @@ private fun RequestSheetBody(
     }
 }
 
-private fun seasonLabel(number: Int): String =
+internal fun seasonLabel(number: Int): String =
     if (number == 0) AppText.get(R.string.title_specials) else AppText.get(R.string.explore_season, number)
 
 /** "12 episodes", "Airing · 3 of 12", or when it comes out, as the web's season rows say. */
-private fun seasonDetail(season: ExploreDetailSeason): String {
+internal fun seasonDetail(season: ExploreDetailSeason): String {
     val aired = season.availability.episodesAired
     val count = season.episodeCount ?: 0
     return when {
@@ -1279,10 +1317,7 @@ private fun availabilityMark(availability: ExploreAvailability): ExploreMark? = 
     else -> null
 }
 
-private fun explorePosterLine(title: ExploreTitle): String = listOfNotNull(
-    title.year?.toString(),
-    title.score?.let { oneDecimal(it) },
-).joinToString(" · ")
+private fun explorePosterLine(title: ExploreTitle): String = title.year?.toString().orEmpty()
 
 /** The state's word, or null when it has none of its own. */
 internal fun exploreStateWord(availability: ExploreAvailability): String? = when (availability.state) {
@@ -1295,7 +1330,7 @@ internal fun exploreStateWord(availability: ExploreAvailability): String? = when
     else -> null
 }
 
-/** The sentence under the sheet's button, in place of the state's two words. */
+/** The sentence for where a request stands, in place of the state's two words. */
 private fun exploreStateLine(availability: ExploreAvailability): String? = when (availability.state) {
     "asked" -> if (availability.askedBySelf) {
         AppText.get(R.string.explore_line_requested_self)
@@ -1313,7 +1348,7 @@ private fun exploreStateLine(availability: ExploreAvailability): String? = when 
     else -> null
 }
 
-private fun exploreDisabledWhy(availability: ExploreAvailability): String? = when (availability.disabledReason) {
+internal fun exploreDisabledWhy(availability: ExploreAvailability): String? = when (availability.disabledReason) {
     "off" -> AppText.get(R.string.explore_why_off)
     "noDestination" -> AppText.get(R.string.explore_why_no_destination)
     "limit" -> availability.limit?.left?.let { left ->

@@ -71,6 +71,7 @@ enum class Tab(@androidx.annotation.StringRes val label: Int, val icon: ImageVec
 
 sealed interface Route {
     data class TitlePage(val id: String) : Route
+    data class CatalogTitle(val pick: CatalogPick) : Route
     data class Player(val itemId: String, val local: DownloadEntry? = null) : Route
     data object Profile : Route
     data object Settings : Route
@@ -216,6 +217,7 @@ fun App() {
                             shown,
                             padding,
                             onOpenTitle = { push(Route.TitlePage(it)) },
+                            onOpenCatalog = { push(Route.CatalogTitle(it)) },
                             onPlay = { push(Route.Player(it)) },
                             onPlayLocal = { push(Route.Player(it.itemId, local = it)) },
                             onSearch = { push(Route.Search(it)) },
@@ -228,6 +230,7 @@ fun App() {
                 }
             } }
             is Route.TitlePage -> TitleScreen(id = route.id, onBack = pop, onPlay = { itemId: String -> push(Route.Player(itemId)) })
+            is Route.CatalogTitle -> CatalogTitleScreen(pick = route.pick, onBack = pop, onOpenTitle = { push(Route.TitlePage(it)) })
             is Route.Player -> Landscape {
                 PlayerScreen(itemId = route.itemId, onBack = pop, local = route.local)
             }
@@ -244,12 +247,14 @@ fun App() {
                 initialScope = route.scope,
                 onBack = pop,
                 onOpenTitle = { push(Route.TitlePage(it)) },
+                onOpenCatalog = { push(Route.CatalogTitle(it)) },
             )
             is Route.Collection -> CollectionScreen(
                 id = route.id,
                 name = route.name,
                 onBack = pop,
                 onOpenTitle = { push(Route.TitlePage(it)) },
+                onOpenCatalog = { push(Route.CatalogTitle(it)) },
             )
             is Route.Library -> LibraryScreen(
                 id = route.id,
@@ -282,6 +287,7 @@ private fun TabContent(
     tab: Tab,
     padding: PaddingValues,
     onOpenTitle: (String) -> Unit,
+    onOpenCatalog: (CatalogPick) -> Unit,
     onPlay: (String) -> Unit,
     onPlayLocal: (DownloadEntry) -> Unit,
     onSearch: (SearchScope) -> Unit,
@@ -304,7 +310,12 @@ private fun TabContent(
             onSearch = { onSearch(SearchScope.Library) },
             onOpenCollection = onOpenCollection,
         )
-        Tab.Explore -> ExploreScreen(contentPadding = padding, onOpenTitle = onOpenTitle, onSearch = { onSearch(SearchScope.Catalog) })
+        Tab.Explore -> ExploreScreen(
+            contentPadding = padding,
+            onOpenTitle = onOpenTitle,
+            onOpenCatalog = onOpenCatalog,
+            onSearch = { onSearch(SearchScope.Catalog) },
+        )
         Tab.Downloads -> DownloadsScreen(
             contentPadding = padding,
             onPlayLocal = onPlayLocal,

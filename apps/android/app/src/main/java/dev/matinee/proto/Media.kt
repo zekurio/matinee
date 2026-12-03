@@ -724,7 +724,13 @@ private data class CollectionDetail(
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalMaterial3Api::class)
 @Composable
-fun CollectionScreen(id: String, name: String, onBack: () -> Unit, onOpenTitle: (String) -> Unit) {
+fun CollectionScreen(
+    id: String,
+    name: String,
+    onBack: () -> Unit,
+    onOpenTitle: (String) -> Unit,
+    onOpenCatalog: (CatalogPick) -> Unit,
+) {
     val key = "collection:$id"
     var reload by remember { mutableIntStateOf(0) }
     val detail by cached(key, refresh = reload) { Server.get<CollectionDetail>("/collections/$id") }
@@ -740,11 +746,8 @@ fun CollectionScreen(id: String, name: String, onBack: () -> Unit, onOpenTitle: 
     var sheet by remember { mutableStateOf<CatalogPick?>(null) }
 
     // A request changes this page, the requests row, and the marks on catalog rows.
+    // The sheet has expired what a request changes, this collection with it.
     fun changed() {
-        Cache.drop(key)
-        Cache.drop("requests:")
-        Cache.drop("discover:row:")
-        Cache.drop("catalog-search:")
         reload++
     }
 
@@ -827,7 +830,8 @@ fun CollectionScreen(id: String, name: String, onBack: () -> Unit, onOpenTitle: 
                         ) { entry ->
                             entry.item?.let { TitleCell(it.title, onOpenTitle = { onOpenTitle(it.title.id) }) }
                             entry.missing?.let { part ->
-                                MissingCell(part, onClick = { sheet = CatalogPick(part.ref, part.name, part.year, part.poster) })
+                                val pick = CatalogPick(part.ref, part.name, part.year, part.poster)
+                                MissingCell(part, onClick = { onOpenCatalog(pick) }, onRequest = { sheet = pick })
                             }
                         }
                     }
@@ -837,7 +841,7 @@ fun CollectionScreen(id: String, name: String, onBack: () -> Unit, onOpenTitle: 
     }
 
     sheet?.let { pick ->
-        ExploreDetailSheet(
+        RequestSheet(
             pick = pick,
             onDismiss = { sheet = null },
             onOpenTitle = { titleId ->
@@ -851,7 +855,7 @@ fun CollectionScreen(id: String, name: String, onBack: () -> Unit, onOpenTitle: 
 
 /** A part of the series that isn't in the library: dimmed, with where it stands in the corner. */
 @Composable
-private fun MissingCell(part: ExploreSummary, onClick: () -> Unit) {
+private fun MissingCell(part: ExploreSummary, onClick: () -> Unit, onRequest: () -> Unit) {
     Column {
         Box(
             Modifier.fillMaxWidth()
@@ -860,7 +864,7 @@ private fun MissingCell(part: ExploreSummary, onClick: () -> Unit) {
                 .clickable(onClickLabel = stringResource(R.string.media_view_details), onClick = onClick),
         ) {
             ArtImage(part.poster, Modifier.matchParentSize().graphicsLayer { alpha = .4f })
-            CatalogCorner(part.availability, part.name, onClick, Modifier.align(Alignment.TopEnd).padding(6.dp))
+            CatalogCorner(part.availability, part.name, onRequest, Modifier.align(Alignment.TopEnd).padding(6.dp))
         }
         Spacer(Modifier.height(6.dp))
         val note = when (part.availability.state) {

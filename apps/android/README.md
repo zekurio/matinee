@@ -67,9 +67,11 @@ One file per screen or concern, in `app/src/main/java/dev/matinee/proto`:
 
 - `App.kt`: the tabs (Home, Media, Explore, Downloads) and the routes
   between them.
-- `Home.kt`, `Media.kt`, `Explore.kt`, `Title.kt`: browsing. Media filters
-  by type, sort, and watched state. The title page shows the server's
-  `probe` as badges and track lines.
+- `Home.kt`, `Media.kt`, `Explore.kt`, `Title.kt`, `CatalogTitle.kt`:
+  browsing. Media filters by type, sort, and watched state. The title page
+  shows the server's `probe` as badges and track lines. A catalog title
+  that isn't in a library has a page of its own, and asking for it opens
+  a sheet.
 - `Player.kt`, `Playback.kt`: the player. The server picks direct play,
   remux, or transcode, and the tracks, through `playback.start`. The
   player adds trickplay scrubbing, speed, sheets for audio, subtitles,
