@@ -2,6 +2,7 @@ package dev.matinee.proto
 
 import android.content.Context
 import android.os.StatFs
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -22,9 +23,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
@@ -39,7 +40,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LargeFlexibleTopAppBar
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialShapes
@@ -53,12 +53,12 @@ import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.WavyProgressIndicatorDefaults
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -68,7 +68,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -222,40 +221,37 @@ fun DownloadedShowScreen(
         }
     }
 
-    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    val list = rememberLazyListState()
+    val scrolled by remember { derivedStateOf { list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 0 } }
+    val barColor by animateColorAsState(
+        if (scrolled) MaterialTheme.colorScheme.surfaceContainer else MaterialTheme.colorScheme.surface,
+        label = "bar",
+    )
     Scaffold(
-        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         containerColor = MaterialTheme.colorScheme.surface,
         snackbarHost = { SnackbarHost(undo.host) },
         topBar = {
-            LargeFlexibleTopAppBar(
-                title = { Text(name, maxLines = 2, overflow = TextOverflow.Ellipsis) },
-                subtitle = {
-                    Text(
-                        listOf(
-                            pluralStringResource(R.plurals.downloads_episode_count, done.size, done.size),
-                            bytesText(done.sumOf { it.bytes }),
-                        ).joinToString(" · "),
-                    )
-                },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.common_back))
-                    }
-                },
-                actions = {
-                    RowMenu(
-                        onOpenTitle = { onOpenTitle(titleId) },
-                        onDelete = { undo.remove(mine.map { it.itemId }) },
-                        deleteLabel = stringResource(R.string.downloads_delete_all),
-                    )
-                },
-                scrollBehavior = scrollBehavior,
-            )
+            BackBar(
+                title = name,
+                subtitle = listOf(
+                    pluralStringResource(R.plurals.downloads_episode_count, done.size, done.size),
+                    bytesText(done.sumOf { it.bytes }),
+                ).joinToString(" · "),
+                onBack = onBack,
+                modifier = Modifier.background(barColor),
+                // The name leads to the show's page, so there's no menu just for that.
+                onTitleClick = { onOpenTitle(titleId) },
+                titleClickLabel = stringResource(R.string.downloads_open_title),
+            ) {
+                IconButton(onClick = { undo.remove(mine.map { it.itemId }) }) {
+                    Icon(Icons.Outlined.Delete, contentDescription = stringResource(R.string.downloads_delete_all))
+                }
+            }
         },
     ) { padding ->
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
+            state = list,
             contentPadding = PaddingValues(top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding() + 24.dp),
         ) {
             unfinished(active, failed, undo)
@@ -272,7 +268,15 @@ fun DownloadedShowScreen(
                             onClick = { onPlayLocal(entry) },
                             onClickLabel = stringResource(R.string.downloads_play_offline),
                         ) {
-                            RowMenu(onOpenTitle = null, onDelete = { undo.remove(listOf(entry.itemId)) })
+                            // Only one thing to do here, so it's a button rather than a menu of one.
+                            IconButton(onClick = { undo.remove(listOf(entry.itemId)) }) {
+                                Icon(
+                                    Icons.Outlined.Delete,
+                                    contentDescription = stringResource(R.string.downloads_delete),
+                                    // Quieter than the page's delete-all above it.
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
                         }
                     }
                 }
@@ -593,31 +597,25 @@ private fun ShowRow(title: TitleDownloads, onOpen: () -> Unit) {
     }
 }
 
-/** The ⋮ on a row or a page: to the title's page, and delete. */
+/** A film row's ⋮: to the title's page, and delete. */
 @Composable
-private fun RowMenu(
-    onOpenTitle: (() -> Unit)?,
-    onDelete: () -> Unit,
-    deleteLabel: String = stringResource(R.string.downloads_delete),
-) {
+private fun RowMenu(onOpenTitle: () -> Unit, onDelete: () -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
         IconButton(onClick = { open = true }) {
             Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.common_more))
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            if (onOpenTitle != null) {
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.downloads_open_title)) },
-                    leadingIcon = { Icon(Icons.Outlined.Info, contentDescription = null) },
-                    onClick = {
-                        open = false
-                        onOpenTitle()
-                    },
-                )
-            }
             DropdownMenuItem(
-                text = { Text(deleteLabel) },
+                text = { Text(stringResource(R.string.downloads_open_title)) },
+                leadingIcon = { Icon(Icons.Outlined.Info, contentDescription = null) },
+                onClick = {
+                    open = false
+                    onOpenTitle()
+                },
+            )
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.downloads_delete)) },
                 leadingIcon = { Icon(Icons.Outlined.Delete, contentDescription = null) },
                 onClick = {
                     open = false
