@@ -1,5 +1,9 @@
 package dev.matinee.proto
 
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.layout.heightIn
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonPrimitive
 import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -49,6 +53,7 @@ import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.ExpandedFullScreenSearchBar
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearWavyProgressIndicator
@@ -164,6 +169,8 @@ internal data class ExploreAvailability(
     val limit: ExploreLimit? = null,
     val libraryTitleId: String? = null,
     val disabledReason: String? = null,
+    /** A season's only: how many of its episodes have aired. */
+    val episodesAired: Int = 0,
 ) {
     /** Whether the server lets this viewer ask for it, or add it straight away. */
     val askable: Boolean get() = action == "ask" || action == "add"
@@ -227,18 +234,22 @@ private data class ExploreDetail(
     val name: String,
     val year: Int? = null,
     val poster: Artwork? = null,
-    val backdrop: Artwork? = null,
     val availability: ExploreAvailability = ExploreAvailability(),
-    val overview: String? = null,
-    val tagline: String? = null,
-    val originalName: String? = null,
-    val releaseDate: String? = null,
-    val runtimeMinutes: Int? = null,
-    val genres: List<String> = emptyList(),
-    val rating: Double? = null,
-    val contentRating: String? = null,
-    val stale: Boolean = false,
+    val seasons: List<ExploreDetailSeason> = emptyList(),
 )
+
+@Serializable
+private data class ExploreDetailSeason(
+    val number: Int,
+    val episodeCount: Int? = null,
+    val airDate: String? = null,
+    val availability: ExploreAvailability = ExploreAvailability(),
+    /** The server's pick for a new request. */
+    val selected: Boolean = false,
+)
+
+@Serializable
+private data class ExploreAsked(val id: String)
 
 // ---- Calls. The server's words for errors are for people, so they're shown as they are. ----
 
@@ -263,12 +274,17 @@ private suspend fun exploreDetail(ref: ExploreRef): ExploreDetail =
 internal suspend fun exploreSearch(text: String): List<ExploreSummary> =
     Server.get<ExplorePage>("/catalog/search?query=" + Uri.encode(text)).items
 
-private suspend fun exploreAsk(ref: ExploreRef) {
-    Server.call(
+/** Asks for [ref], and a show's [seasons] of it, into the library the server picks; the new request's id. */
+private suspend fun exploreAsk(ref: ExploreRef, seasons: List<Int>?): String =
+    Server.post<ExploreAsked>(
         "/requests/ask",
-        buildJsonObject { put("ref", Server.json.encodeToJsonElement(ref)) }.toString(),
-    )
-}
+        buildJsonObject {
+            put("ref", Server.json.encodeToJsonElement(ref))
+            seasons?.let { numbers ->
+                put("scope", buildJsonObject { put("seasons", JsonArray(numbers.map { JsonPrimitive(it) })) })
+            }
+        },
+    ).id
 
 private suspend fun exploreCancel(requestId: String) {
     Server.call("/requests/cancel", buildJsonObject { put("id", requestId) }.toString())
@@ -808,7 +824,12 @@ private fun ExploreBadge(mark: ExploreMark, modifier: Modifier = Modifier) {
     }
 }
 
-/** The catalog details in a sheet, with the one action the server offers for them. */
+/**
+ * Asking for a catalog title, in a sheet: what it is, which seasons for a
+ * show, and the one action the server offers. The person picked it from a
+ * poster, so the sheet doesn't describe it again. A request that goes in
+ * closes the sheet, with an undo in the snackbar.
+ */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun ExploreDetailSheet(
@@ -825,259 +846,290 @@ internal fun ExploreDetailSheet(
     val detail by cached(detailKey, refresh = attempt) { exploreDetail(ref) }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
+    val snackbar = LocalAppSnackbar.current
     val sendFailed = stringResource(R.string.explore_send_failed)
     val cancelFailed = stringResource(R.string.explore_cancel_failed)
+    val kind = stringResource(if (ref.kind == "show") R.string.common_series else R.string.common_movie)
+
+    // A change to a request changes the requests row and the marks on every rail.
+    val changed = {
+        Cache.drop(detailKey)
+        onChanged()
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
-        val loaded = detail
-        when {
-            // What the row knew shows at once; the rest fills in under it.
-            loaded == null -> Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 24.dp)) {
-                Row {
-                    ArtImage(pick.poster, Modifier.size(88.dp, 132.dp).clip(RoundedCornerShape(14.dp)), size = "medium")
-                    Spacer(Modifier.width(16.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(pick.name, style = MaterialTheme.typography.headlineSmall.forNames(), maxLines = 3, overflow = TextOverflow.Ellipsis)
-                        Spacer(Modifier.height(8.dp))
-                        Text(
-                            listOfNotNull(pick.year?.toString(), stringResource(if (ref.kind == "show") R.string.common_series else R.string.common_movie)).joinToString(" · "),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-                Box(Modifier.fillMaxWidth().height(160.dp), contentAlignment = Alignment.Center) { LoadingIndicator() }
-            }
-            loaded.isFailure -> ExploreSheetProblem(
-                message = peopleMessage(loaded.exceptionOrNull(), stringResource(R.string.explore_title_failed)),
-                onRetry = { attempt++ },
-            )
-            else -> loaded.getOrNull()?.let { found ->
-                ExploreDetailBody(
-                    detail = found,
-                    busy = busy,
-                    failure = failure,
-                    onAsk = {
-                        busy = true
-                        failure = null
-                        scope.launch {
-                            try {
-                                exploreAsk(found.ref)
-                                Cache.drop(detailKey)
-                                attempt++
-                                onChanged()
-                            } catch (cancelled: CancellationException) {
-                                throw cancelled
-                            } catch (failed: Exception) {
-                                failure = peopleMessage(failed, sendFailed)
-                            } finally {
-                                busy = false
-                            }
-                        }
-                    },
-                    onCancel = {
-                        val id = found.availability.requestId
-                        if (id != null) {
+        Column(
+            Modifier.fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp)
+                .navigationBarsPadding()
+                .padding(bottom = 20.dp),
+        ) {
+            RequestSheetHeader(pick.name, pick.poster, listOfNotNull(pick.year?.toString(), kind).joinToString(" · "))
+            Spacer(Modifier.height(20.dp))
+            val loaded = detail
+            when {
+                // The title shows at once; the action fills in under it.
+                loaded == null -> Box(Modifier.fillMaxWidth().height(56.dp), contentAlignment = Alignment.Center) { LoadingIndicator() }
+                loaded.isFailure -> ExploreSheetProblem(
+                    message = peopleMessage(loaded.exceptionOrNull(), stringResource(R.string.explore_title_failed)),
+                    onRetry = { attempt++ },
+                )
+                else -> loaded.getOrNull()?.let { found ->
+                    RequestSheetBody(
+                        detail = found,
+                        busy = busy,
+                        failure = failure,
+                        onAsk = { seasons ->
                             busy = true
                             failure = null
                             scope.launch {
                                 try {
-                                    exploreCancel(id)
-                                    Cache.drop(detailKey)
-                                    attempt++
-                                    onChanged()
+                                    val id = exploreAsk(found.ref, seasons)
+                                    changed()
+                                    snackbar.show(
+                                        AppText.get(R.string.explore_asked_named, found.name),
+                                        action = AppText.get(R.string.explore_undo),
+                                    ) {
+                                        runCatching { exploreCancel(id) }.onSuccess { changed() }
+                                    }
+                                    sheetState.hide()
+                                    onDismiss()
                                 } catch (cancelled: CancellationException) {
                                     throw cancelled
                                 } catch (failed: Exception) {
-                                    failure = peopleMessage(failed, cancelFailed)
+                                    failure = peopleMessage(failed, sendFailed)
                                 } finally {
                                     busy = false
                                 }
                             }
-                        }
-                    },
-                    onOpenTitle = onOpenTitle,
-                )
+                        },
+                        onCancel = {
+                            val id = found.availability.requestId
+                            if (id != null) {
+                                busy = true
+                                failure = null
+                                scope.launch {
+                                    try {
+                                        exploreCancel(id)
+                                        changed()
+                                        attempt++
+                                    } catch (cancelled: CancellationException) {
+                                        throw cancelled
+                                    } catch (failed: Exception) {
+                                        failure = peopleMessage(failed, cancelFailed)
+                                    } finally {
+                                        busy = false
+                                    }
+                                }
+                            }
+                        },
+                        onOpenTitle = onOpenTitle,
+                    )
+                }
             }
         }
     }
 }
 
+/** The title, small: its poster, its name, and its year and kind. */
 @Composable
-private fun ExploreDetailBody(
+private fun RequestSheetHeader(name: String, poster: Artwork?, line: String) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        ArtImage(poster, Modifier.size(56.dp, 84.dp).clip(RoundedCornerShape(10.dp)))
+        Spacer(Modifier.width(16.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                name,
+                // Whole words: a name broken at a syllable read badly at this size.
+                style = MaterialTheme.typography.titleLarge.copy(
+                    lineBreak = androidx.compose.ui.text.style.LineBreak.Heading,
+                    hyphens = androidx.compose.ui.text.style.Hyphens.None,
+                ),
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(line, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun RequestSheetBody(
     detail: ExploreDetail,
     busy: Boolean,
     failure: String?,
-    onAsk: () -> Unit,
+    onAsk: (seasons: List<Int>?) -> Unit,
     onCancel: () -> Unit,
     onOpenTitle: (String) -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
     val availability = detail.availability
-    val meta = listOfNotNull(
-        detail.year?.toString(),
-        stringResource(if (detail.ref.kind == "show") R.string.common_series else R.string.common_movie),
-        detail.runtimeMinutes?.let(::formatMinutes),
-        detail.genres.takeIf { it.isNotEmpty() }?.joinToString(", "),
-    ).joinToString(" · ")
+    val show = detail.ref.kind == "show"
     val library = availability.libraryTitleId
+    // The server's pick as the sheet opens; a later change to a season's state doesn't undo a tick.
+    var picked by remember(detail.ref) {
+        mutableStateOf(detail.seasons.filter { it.selected && it.availability.askable }.map { it.number }.toSet())
+    }
 
-    Column(
-        Modifier.fillMaxWidth()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp)
-            .navigationBarsPadding()
-            .padding(bottom = 24.dp),
-    ) {
-        Row {
-            ArtImage(
-                detail.poster,
-                Modifier.size(88.dp, 132.dp).clip(RoundedCornerShape(14.dp)),
-                size = "medium",
+    // Where it stands, when it stands anywhere: asked, on its way, out later, or not to be had.
+    exploreStateLine(availability)?.takeIf { availability.state != "here" || library == null }?.let {
+        Text(
+            it,
+            style = MaterialTheme.typography.bodyMedium,
+            color = if (availability.state == "unavailable") scheme.error else scheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(12.dp))
+    }
+    val progress = availability.progress?.toFloat()
+    if (availability.state == "coming") {
+        if (progress != null) {
+            LinearWavyProgressIndicator(
+                progress = { progress },
+                modifier = Modifier.fillMaxWidth(),
+                color = scheme.tertiary,
+                trackColor = scheme.surfaceContainerHighest,
             )
-            Spacer(Modifier.width(16.dp))
-            Column(Modifier.weight(1f)) {
-                Text(
-                    detail.name,
-                    style = MaterialTheme.typography.headlineSmall.forNames(),
-                    maxLines = 3,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                detail.originalName?.takeIf { it != detail.name }?.let {
-                    Text(
-                        it,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = scheme.onSurfaceVariant,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(top = 2.dp),
-                    )
-                }
-                Spacer(Modifier.height(8.dp))
-                Text(meta, style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant)
-                detail.rating?.let { rating ->
-                    Spacer(Modifier.height(6.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            Icons.Filled.Star,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp),
-                            tint = Brand.Sun,
-                        )
-                        Spacer(Modifier.width(4.dp))
-                        Text(
-                            oneDecimal(rating),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = Brand.Sun,
-                        )
-                        detail.contentRating?.let {
-                            Spacer(Modifier.width(10.dp))
-                            Text(
-                                it,
-                                style = MaterialTheme.typography.labelMedium,
-                                color = scheme.onSurfaceVariant,
-                                modifier = Modifier
-                                    .border(1.dp, scheme.outline, RoundedCornerShape(4.dp))
-                                    .padding(horizontal = 5.dp, vertical = 1.dp),
-                            )
-                        }
+            Spacer(Modifier.height(6.dp))
+            Text(
+                listOfNotNull("${(progress * 100).roundToInt()}%", exploreEta(availability.etaSeconds)).joinToString(" · "),
+                style = MaterialTheme.typography.bodySmall,
+                color = scheme.onSurfaceVariant,
+            )
+        } else {
+            LinearWavyProgressIndicator(Modifier.fillMaxWidth(), color = scheme.tertiary, trackColor = scheme.surfaceContainerHighest)
+        }
+        Spacer(Modifier.height(12.dp))
+    }
+    availability.reason?.note?.takeIf { it.isNotBlank() }?.let {
+        Text(stringResource(R.string.explore_quoted_note, it), style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
+        Spacer(Modifier.height(12.dp))
+    }
+
+    // A show's seasons, ticked as the server suggests. One already here or asked for says so instead.
+    if (show && availability.askable && detail.seasons.isNotEmpty()) {
+        Text(stringResource(R.string.explore_seasons_label), style = MaterialTheme.typography.labelLarge, color = scheme.onSurfaceVariant)
+        Spacer(Modifier.height(4.dp))
+        detail.seasons.forEach { season ->
+            val open = season.availability.askable
+            val on = season.number in picked
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .then(
+                        if (open) {
+                            Modifier.toggleable(value = on, role = androidx.compose.ui.semantics.Role.Checkbox) { checked ->
+                                picked = if (checked) picked + season.number else picked - season.number
+                            }
+                        } else {
+                            Modifier
+                        },
+                    ),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (open) {
+                    Checkbox(checked = on, onCheckedChange = null, modifier = Modifier.padding(horizontal = 12.dp))
+                } else {
+                    Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+                        Icon(Icons.Filled.Check, contentDescription = null, tint = scheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
                     }
                 }
-            }
-        }
-
-        detail.tagline?.takeIf { it.isNotBlank() }?.let {
-            Spacer(Modifier.height(14.dp))
-            Text(it, style = MaterialTheme.typography.titleSmall, color = scheme.onSurfaceVariant)
-        }
-
-        Spacer(Modifier.height(20.dp))
-        when (availability.action) {
-            "ask", "add" -> Button(
-                onClick = onAsk,
-                enabled = !busy && availability.disabledReason == null,
-                modifier = Modifier.fillMaxWidth().height(56.dp),
-            ) {
-                Icon(Icons.Filled.Add, contentDescription = null)
-                Spacer(Modifier.width(8.dp))
-                Text(stringResource(if (busy) R.string.explore_sending else R.string.explore_request))
-            }
-            "cancel" -> FilledTonalButton(
-                onClick = onCancel,
-                enabled = !busy && availability.requestId != null,
-                modifier = Modifier.fillMaxWidth().height(56.dp),
-            ) {
-                Icon(Icons.Outlined.Schedule, contentDescription = null)
-                Spacer(Modifier.width(8.dp))
-                Text(stringResource(if (busy) R.string.explore_cancelling else R.string.explore_cancel_request))
-            }
-        }
-
-        exploreStateLine(availability)?.let {
-            Spacer(Modifier.height(10.dp))
-            Text(
-                it,
-                style = MaterialTheme.typography.bodyMedium,
-                color = if (availability.state == "unavailable") scheme.error else scheme.onSurfaceVariant,
-            )
-        }
-        exploreDisabledWhy(availability)?.let {
-            Spacer(Modifier.height(6.dp))
-            Text(it, style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
-        }
-
-        val progress = availability.progress?.toFloat()
-        if (availability.state == "coming" || availability.state == "asked") {
-            Spacer(Modifier.height(12.dp))
-            if (progress != null) {
-                LinearWavyProgressIndicator(
-                    progress = { progress },
-                    modifier = Modifier.fillMaxWidth(),
-                    color = scheme.tertiary,
-                    trackColor = scheme.surfaceContainerHighest,
-                )
-                Spacer(Modifier.height(6.dp))
                 Text(
-                    listOfNotNull(
-                        "${(progress * 100).roundToInt()}%",
-                        exploreEta(availability.etaSeconds),
-                    ).joinToString(" · "),
+                    seasonLabel(season.number),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = if (open) scheme.onSurface else scheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    if (open) seasonDetail(season) else exploreStateWord(season.availability) ?: stringResource(R.string.explore_not_offered),
                     style = MaterialTheme.typography.bodySmall,
                     color = scheme.onSurfaceVariant,
-                )
-            } else if (availability.state == "coming") {
-                LinearWavyProgressIndicator(
-                    modifier = Modifier.fillMaxWidth(),
-                    color = scheme.tertiary,
-                    trackColor = scheme.surfaceContainerHighest,
+                    modifier = Modifier.padding(end = 4.dp),
                 )
             }
         }
+        Spacer(Modifier.height(12.dp))
+    }
 
-        availability.reason?.note?.takeIf { it.isNotBlank() }?.let {
-            Spacer(Modifier.height(6.dp))
-            Text(stringResource(R.string.explore_quoted_note, it), style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
+    exploreDisabledWhy(availability)?.let {
+        Text(it, style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
+        Spacer(Modifier.height(12.dp))
+    }
+
+    when {
+        availability.askable -> Button(
+            onClick = {
+                onAsk(if (show) detail.seasons.map { it.number }.filter { it in picked } else null)
+            },
+            enabled = !busy && availability.disabledReason == null && (!show || picked.isNotEmpty()),
+            modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
+        ) {
+            Text(
+                when {
+                    busy -> stringResource(R.string.explore_sending)
+                    show -> askSeasonsLabel(detail.seasons.map { it.number }.filter { it in picked })
+                    else -> stringResource(R.string.explore_request)
+                },
+                style = MaterialTheme.typography.titleMedium,
+            )
         }
-
-        if (library != null) {
-            Spacer(Modifier.height(8.dp))
-            TextButton(onClick = { onOpenTitle(library) }) { Text(stringResource(R.string.explore_open_in_library)) }
-        }
-
-        failure?.let {
-            Spacer(Modifier.height(10.dp))
-            Text(it, style = MaterialTheme.typography.bodySmall, color = scheme.error)
-        }
-
-        detail.overview?.takeIf { it.isNotBlank() }?.let {
-            Spacer(Modifier.height(18.dp))
-            Text(it, style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant)
+        availability.action == "cancel" -> FilledTonalButton(
+            onClick = onCancel,
+            enabled = !busy && availability.requestId != null,
+            modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
+        ) {
+            Text(
+                stringResource(if (busy) R.string.explore_cancelling else R.string.explore_cancel_request),
+                style = MaterialTheme.typography.titleMedium,
+            )
         }
     }
+
+    // Already in a library, wholly or in part: the way there.
+    if (library != null) {
+        if (availability.askable || availability.action == "cancel") {
+            TextButton(onClick = { onOpenTitle(library) }, modifier = Modifier.fillMaxWidth().padding(top = 4.dp)) {
+                Text(stringResource(R.string.explore_open_in_library))
+            }
+        } else {
+            FilledTonalButton(onClick = { onOpenTitle(library) }, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
+                Text(stringResource(R.string.explore_open_in_library), style = MaterialTheme.typography.titleMedium)
+            }
+        }
+    }
+
+    failure?.let {
+        Spacer(Modifier.height(10.dp))
+        Text(it, style = MaterialTheme.typography.bodySmall, color = scheme.error)
+    }
+}
+
+private fun seasonLabel(number: Int): String =
+    if (number == 0) AppText.get(R.string.title_specials) else AppText.get(R.string.explore_season, number)
+
+/** "12 episodes", "Airing · 3 of 12", or when it comes out, as the web's season rows say. */
+private fun seasonDetail(season: ExploreDetailSeason): String {
+    val aired = season.availability.episodesAired
+    val count = season.episodeCount ?: 0
+    return when {
+        aired == 0 && count > 0 -> exploreReleaseWord(season.airDate)
+        count > aired && aired > 0 -> AppText.get(R.string.explore_season_airing, aired, count)
+        else -> AppText.plural(R.plurals.title_episode_count, count, count)
+    }
+}
+
+/** "Request season 2", "Request 3 seasons", or "Pick a season" while none is ticked. */
+private fun askSeasonsLabel(numbers: List<Int>): String = when {
+    numbers.isEmpty() -> AppText.get(R.string.explore_pick_season)
+    numbers.size == 1 && numbers.first() == 0 -> AppText.get(R.string.explore_ask_specials)
+    numbers.size == 1 -> AppText.get(R.string.explore_ask_season, numbers.first())
+    else -> AppText.plural(R.plurals.explore_ask_seasons, numbers.size, numbers.size)
 }
 
 /** Discover has nothing to offer: say so calmly, and point at search. */

@@ -72,4 +72,17 @@
     <string name="explore_needs_attention">Fehlerhaft</string>
     <string name="explore_requested_on">Angefragt am %1$s</string>
     <string name="explore_arrived_on">Hinzugefügt am %1$s</string>
+    <!-- The request sheet -->
+    <string name="explore_seasons_label">Staffeln</string>
+    <string name="explore_not_offered">Nicht im Angebot</string>
+    <string name="explore_season_airing">Läuft · %1$d von %2$d</string>
+    <string name="explore_pick_season">Wähle eine Staffel</string>
+    <string name="explore_ask_season">Staffel %1$d anfragen</string>
+    <string name="explore_ask_specials">Specials anfragen</string>
+    <plurals name="explore_ask_seasons">
+        <item quantity="one">%1$d Staffel anfragen</item>
+        <item quantity="other">%1$d Staffeln anfragen</item>
+    </plurals>
+    <string name="explore_asked_named">%1$s angefragt</string>
+    <string name="explore_undo">Rückgängig</string>
 </resources>

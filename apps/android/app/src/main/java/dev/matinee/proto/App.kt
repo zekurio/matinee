@@ -16,6 +16,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Explore
@@ -32,7 +33,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.ShortNavigationBar
 import androidx.compose.material3.ShortNavigationBarItem
 import androidx.compose.material3.Text
@@ -48,6 +51,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -74,6 +80,27 @@ sealed interface Route {
     data class DownloadedShow(val titleId: String, val name: String) : Route
     data object AddServer : Route
 }
+
+/**
+ * The app's one snackbar, for a message that should outlive the sheet or
+ * page it came from, like a request's undo. A new message settles the one
+ * showing.
+ */
+class AppSnackbar(val host: SnackbarHostState, private val scope: CoroutineScope) {
+    fun show(message: String, action: String? = null, onAction: suspend () -> Unit = {}) {
+        host.currentSnackbarData?.dismiss()
+        scope.launch {
+            val result = host.showSnackbar(
+                message,
+                actionLabel = action,
+                duration = if (action != null) SnackbarDuration.Long else SnackbarDuration.Short,
+            )
+            if (result == SnackbarResult.ActionPerformed) onAction()
+        }
+    }
+}
+
+val LocalAppSnackbar = staticCompositionLocalOf<AppSnackbar> { error("No AppSnackbar") }
 
 /** A route on the stack, with an id of its own so the same title opened twice keeps two states. */
 private data class Page(val id: Int, val route: Route)
@@ -123,6 +150,7 @@ fun App() {
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val undo = remember(activity) { DownloadUndo(activity.applicationContext, snackbar, scope) }
+    val appSnackbar = remember { AppSnackbar(snackbar, scope) }
     val push: (Route) -> Unit = { stack.add(Page(nextId++, it)) }
     val pop: () -> Unit = {
         // Leaving the player, the phone turns upright before the page under it
@@ -135,7 +163,8 @@ fun App() {
     BackHandler(enabled = stack.isNotEmpty()) { pop() }
     BackHandler(enabled = stack.isEmpty() && tab != Tab.Home) { tab = Tab.Home }
 
-    CompositionLocalProvider(LocalDownloadUndo provides undo) {
+    CompositionLocalProvider(LocalDownloadUndo provides undo, LocalAppSnackbar provides appSnackbar) {
+    Box(Modifier.fillMaxSize()) {
     AnimatedContent(
         targetState = stack.lastOrNull(),
         transitionSpec = {
@@ -237,6 +266,13 @@ fun App() {
             )
         }
         }
+    }
+    // The tabs show the snackbar over their bar; a page that covers them shows it here.
+    // Not over the player, which has the whole screen.
+    val top = stack.lastOrNull()?.route
+    if (top != null && top !is Route.Player) {
+        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding())
+    }
     }
     }
 }

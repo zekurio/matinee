@@ -72,4 +72,18 @@
     <string name="explore_needs_attention">Needs attention</string>
     <string name="explore_requested_on">Requested %1$s</string>
     <string name="explore_arrived_on">Added %1$s</string>
+    <!-- The request sheet -->
+    <string name="explore_seasons_label">Seasons</string>
+    <string name="explore_not_offered">Not available</string>
+    <!-- A season that's airing: "Airing · 3 of 12". -->
+    <string name="explore_season_airing">Airing · %1$d of %2$d</string>
+    <string name="explore_pick_season">Pick a season</string>
+    <string name="explore_ask_season">Request season %1$d</string>
+    <string name="explore_ask_specials">Request specials</string>
+    <plurals name="explore_ask_seasons">
+        <item quantity="one">Request %1$d season</item>
+        <item quantity="other">Request %1$d seasons</item>
+    </plurals>
+    <string name="explore_asked_named">%1$s requested</string>
+    <string name="explore_undo">Undo</string>
 </resources>
