@@ -31,6 +31,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.ShortNavigationBar
 import androidx.compose.material3.ShortNavigationBarItem
 import androidx.compose.material3.Text
@@ -42,6 +44,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
@@ -68,6 +71,7 @@ sealed interface Route {
     data class Search(val scope: SearchScope) : Route
     data class Collection(val id: String, val name: String) : Route
     data class Library(val id: String, val name: String) : Route
+    data class DownloadedShow(val titleId: String, val name: String) : Route
     data object AddServer : Route
 }
 
@@ -115,6 +119,10 @@ fun App() {
     // something else covers it, and gets them back when it shows again.
     val saved = rememberSaveableStateHolder()
     val activity = LocalContext.current as Activity
+    // One snackbar for the app, so a delete's undo still shows after the page it came from closes.
+    val snackbar = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    val undo = remember(activity) { DownloadUndo(activity.applicationContext, snackbar, scope) }
     val push: (Route) -> Unit = { stack.add(Page(nextId++, it)) }
     val pop: () -> Unit = {
         // Leaving the player, the phone turns upright before the page under it
@@ -127,6 +135,7 @@ fun App() {
     BackHandler(enabled = stack.isNotEmpty()) { pop() }
     BackHandler(enabled = stack.isEmpty() && tab != Tab.Home) { tab = Tab.Home }
 
+    CompositionLocalProvider(LocalDownloadUndo provides undo) {
     AnimatedContent(
         targetState = stack.lastOrNull(),
         transitionSpec = {
@@ -149,6 +158,7 @@ fun App() {
         when (route) {
             null -> CompositionLocalProvider(LocalOpenProfile provides { push(Route.Profile) }) { Scaffold(
                 containerColor = MaterialTheme.colorScheme.surface,
+                snackbarHost = { SnackbarHost(snackbar) },
                 bottomBar = {
                     ShortNavigationBar {
                         Tab.entries.forEach { t ->
@@ -182,6 +192,8 @@ fun App() {
                             onSearch = { push(Route.Search(it)) },
                             onOpenCollection = { push(Route.Collection(it.id, it.name)) },
                             onOpenLibrary = { push(Route.Library(it.id, it.name)) },
+                            onOpenDownloadedShow = { id, name -> push(Route.DownloadedShow(id, name)) },
+                            onBrowse = { tab = Tab.Media },
                         )
                     }
                 }
@@ -216,8 +228,16 @@ fun App() {
                 onBack = pop,
                 onOpenTitle = { push(Route.TitlePage(it)) },
             )
+            is Route.DownloadedShow -> DownloadedShowScreen(
+                titleId = route.titleId,
+                name = route.name,
+                onBack = pop,
+                onPlayLocal = { push(Route.Player(it.itemId, local = it)) },
+                onOpenTitle = { push(Route.TitlePage(it)) },
+            )
         }
         }
+    }
     }
 }
 
@@ -231,6 +251,8 @@ private fun TabContent(
     onSearch: (SearchScope) -> Unit,
     onOpenCollection: (CollectionSummary) -> Unit,
     onOpenLibrary: (LibraryInfo) -> Unit,
+    onOpenDownloadedShow: (titleId: String, name: String) -> Unit,
+    onBrowse: () -> Unit,
 ) {
     when (tab) {
         Tab.Home -> HomeScreen(
@@ -247,7 +269,13 @@ private fun TabContent(
             onOpenCollection = onOpenCollection,
         )
         Tab.Explore -> ExploreScreen(contentPadding = padding, onOpenTitle = onOpenTitle, onSearch = { onSearch(SearchScope.Catalog) })
-        Tab.Downloads -> DownloadsScreen(contentPadding = padding, onPlayLocal = { onPlayLocal(it) })
+        Tab.Downloads -> DownloadsScreen(
+            contentPadding = padding,
+            onPlayLocal = onPlayLocal,
+            onOpenTitle = onOpenTitle,
+            onOpenShow = onOpenDownloadedShow,
+            onBrowse = onBrowse,
+        )
     }
 }
 

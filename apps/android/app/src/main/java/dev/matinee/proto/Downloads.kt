@@ -6,10 +6,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -20,109 +20,169 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LargeFlexibleTopAppBar
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.WavyProgressIndicatorDefaults
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.min
 import kotlin.math.roundToInt
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
 
 /*
- * Downloads: the phone's own shelf. A storage bar says how much of the phone
- * Matinee has, what's still arriving sits above what's already here, and the
- * finished ones are grouped by show, so a season reads as a season.
+ * Downloads: the phone's own shelf. What's still arriving or stuck sits at the
+ * top; under it each title has one row. A film plays from its row, and a show
+ * opens a page of its episodes by season.
  */
+
+/**
+ * Deletes downloads with a moment to take it back. They vanish from the lists
+ * at once and are only deleted when the snackbar goes, so the files stay until
+ * then. The app holds one, so the snackbar outlives the page it came from.
+ */
+class DownloadUndo(private val context: Context, val host: SnackbarHostState, private val scope: CoroutineScope) {
+    fun remove(itemIds: List<String>) {
+        if (itemIds.isEmpty()) return
+        DownloadStore.hide(itemIds)
+        // A second delete settles the first at once rather than waiting behind it.
+        host.currentSnackbarData?.dismiss()
+        scope.launch {
+            var undone = false
+            try {
+                undone = host.showSnackbar(
+                    message = AppText.plural(R.plurals.downloads_deleted, itemIds.size, itemIds.size),
+                    actionLabel = AppText.get(R.string.downloads_undo),
+                    duration = SnackbarDuration.Long,
+                ) == SnackbarResult.ActionPerformed
+            } finally {
+                // Also when the app goes away mid-snackbar: what was deleted stays deleted.
+                if (undone) DownloadStore.restore(itemIds) else itemIds.forEach { DownloadStore.remove(context, it) }
+            }
+        }
+    }
+}
+
+val LocalDownloadUndo = staticCompositionLocalOf<DownloadUndo> { error("No DownloadUndo") }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun DownloadsScreen(contentPadding: PaddingValues, onPlayLocal: (DownloadEntry) -> Unit) {
+fun DownloadsScreen(
+    contentPadding: PaddingValues,
+    onPlayLocal: (DownloadEntry) -> Unit,
+    onOpenTitle: (String) -> Unit,
+    onOpenShow: (titleId: String, name: String) -> Unit,
+    onBrowse: () -> Unit,
+) {
     val context = LocalContext.current
     // The index is a few kilobytes, so it is read before the first frame: no spinner, no flash.
     remember(context) { DownloadStore.init(context) }
+    val undo = LocalDownloadUndo.current
 
-    val all = DownloadStore.entries
-    val active = all.filter { it.state == "downloading" || it.state == "queued" }
-    val failed = all.filter { it.state == "failed" }
-    val done = all.filter { it.state == "done" }
+    val all = DownloadStore.entries.filter { it.itemId !in DownloadStore.leaving }
+    val active = all.filter { it.isArriving }
+    val failed = all.filter { it.state == DownloadStore.FAILED }
+    val titles = byTitle(all.filter { it.state == DownloadStore.DONE })
     // Bytes on disk, including what a running transfer has already written.
     val stored = all.sumOf { it.bytes }
     val storage = remember(stored) { storageSummary(context, stored) }
-    val remove: (String) -> Unit = { DownloadStore.remove(context, it) }
 
     if (all.isEmpty()) {
-        DownloadsEmpty()
+        DownloadsEmpty(onBrowse)
         return
     }
 
-    val groups = groupByShow(done)
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding() + 24.dp),
     ) {
-        item(key = "header") { DownloadsHeader(active, done) }
-        item(key = "storage") { StorageCard(storage, Modifier.padding(top = 12.dp)) }
-
-        if (active.isNotEmpty()) {
-            item(key = "active-header") {
-                Spacer(Modifier.height(8.dp))
-                SectionHeader(androidx.compose.ui.res.stringResource(R.string.downloads_section_downloading), onMore = null)
-            }
-            items(active, key = { "active-${it.itemId}" }) { entry ->
-                ActiveRow(entry, onRemove = { remove(entry.itemId) })
-            }
+        item(key = "header") {
+            Column(Modifier.fillMaxWidth().statusBarsPadding()) { DownloadsTitle() }
         }
+        item(key = "storage") { StorageLine(storage, Modifier.padding(top = 4.dp, bottom = 8.dp)) }
 
-        if (failed.isNotEmpty()) {
-            item(key = "failed-header") {
-                Spacer(Modifier.height(8.dp))
-                SectionHeader(androidx.compose.ui.res.stringResource(R.string.downloads_section_failed), onMore = null)
-            }
-            items(failed, key = { "failed-${it.itemId}" }) { entry ->
-                FailedRow(
-                    entry = entry,
-                    onRetry = { DownloadStore.retry(context, entry.itemId) },
-                    onRemove = { remove(entry.itemId) },
-                )
-            }
-        }
+        unfinished(active, failed, undo)
 
-        if (groups.isNotEmpty()) {
-            item(key = "done-header") {
-                Spacer(Modifier.height(8.dp))
-                SectionHeader(androidx.compose.ui.res.stringResource(R.string.downloads_section_done))
+        if (titles.isNotEmpty()) {
+            // A heading only when there's something else to tell it from.
+            if (active.isNotEmpty() || failed.isNotEmpty()) {
+                item(key = "done-header") {
+                    Spacer(Modifier.height(8.dp))
+                    SectionHeader(stringResource(R.string.downloads_section_done))
+                }
             }
-            groups.forEach { group ->
-                item(key = "group-${group.titleId}") { GroupHeader(group) }
-                items(group.entries, key = { "done-${it.itemId}" }) { entry ->
-                    SwipeToRemove(onRemove = { remove(entry.itemId) }) {
-                        DoneRow(entry, showName = group.isShow, onPlay = { onPlayLocal(entry) })
+            titles.forEach { title ->
+                if (title.isShow) {
+                    item(key = "show-${title.titleId}") {
+                        SwipeToRemove(onRemove = { undo.remove(title.entries.map { it.itemId }) }, Modifier.animateItem()) {
+                            ShowRow(title, onOpen = { onOpenShow(title.titleId, title.name) })
+                        }
+                    }
+                } else {
+                    // A film downloaded in two versions keeps both rows, each saying which it is.
+                    val versions = title.entries.size > 1
+                    items(title.entries, key = { "film-${it.itemId}" }) { entry ->
+                        SwipeToRemove(onRemove = { undo.remove(listOf(entry.itemId)) }, Modifier.animateItem()) {
+                            DownloadRow(
+                                art = entry.art,
+                                title = entry.name,
+                                line = detailLine(entry, withVersion = versions),
+                                onClick = { onPlayLocal(entry) },
+                                onClickLabel = stringResource(R.string.downloads_play_offline),
+                            ) {
+                                RowMenu(onOpenTitle = { onOpenTitle(entry.titleId) }, onDelete = { undo.remove(listOf(entry.itemId)) })
+                            }
+                        }
                     }
                 }
             }
@@ -130,28 +190,125 @@ fun DownloadsScreen(contentPadding: PaddingValues, onPlayLocal: (DownloadEntry) 
     }
 }
 
-// ---- The top ----
-
+/**
+ * One show's downloaded episodes, by season, with any still on their way at
+ * the top. Deleting the last one goes back to the list, where the undo still is.
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalMaterial3Api::class)
 @Composable
-private fun DownloadsHeader(active: List<DownloadEntry>, done: List<DownloadEntry>) {
-    val scheme = MaterialTheme.colorScheme
-    Column(Modifier.fillMaxWidth().statusBarsPadding()) {
-        DownloadsTitle()
-        val downloading = androidx.compose.ui.res.pluralStringResource(R.plurals.downloads_downloading_count, active.size, active.size)
-        val downloaded = androidx.compose.ui.res.pluralStringResource(R.plurals.downloads_count, done.size, done.size)
-        val line = listOfNotNull(
-            downloading.takeIf { active.isNotEmpty() },
-            downloaded.takeIf { done.isNotEmpty() },
-            done.sumOf { it.bytes }.takeIf { it > 0 }?.let(::bytesText),
-        ).joinToString(" · ")
-        Text(
-            line.ifEmpty { androidx.compose.ui.res.stringResource(R.string.downloads_ready_offline) },
-            style = MaterialTheme.typography.bodyMedium,
-            color = scheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 16.dp),
-        )
+fun DownloadedShowScreen(
+    titleId: String,
+    name: String,
+    onBack: () -> Unit,
+    onPlayLocal: (DownloadEntry) -> Unit,
+    onOpenTitle: (String) -> Unit,
+) {
+    val context = LocalContext.current
+    remember(context) { DownloadStore.init(context) }
+    val undo = LocalDownloadUndo.current
+
+    val mine = DownloadStore.entries.filter { it.titleId == titleId && it.itemId !in DownloadStore.leaving }
+    val active = mine.filter { it.isArriving }
+    val failed = mine.filter { it.state == DownloadStore.FAILED }
+    val done = mine.filter { it.state == DownloadStore.DONE }.sortedWith(EpisodeOrder)
+    val seasons = done.groupBy { it.season }
+
+    // Once only: the page may still be on screen for its exit while the list shows under it.
+    var left by remember { mutableStateOf(false) }
+    LaunchedEffect(mine.isEmpty()) {
+        if (mine.isEmpty() && !left) {
+            left = true
+            onBack()
+        }
+    }
+
+    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    Scaffold(
+        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
+        containerColor = MaterialTheme.colorScheme.surface,
+        snackbarHost = { SnackbarHost(undo.host) },
+        topBar = {
+            LargeFlexibleTopAppBar(
+                title = { Text(name, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+                subtitle = {
+                    Text(
+                        listOf(
+                            pluralStringResource(R.plurals.downloads_episode_count, done.size, done.size),
+                            bytesText(done.sumOf { it.bytes }),
+                        ).joinToString(" · "),
+                    )
+                },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.common_back))
+                    }
+                },
+                actions = {
+                    RowMenu(
+                        onOpenTitle = { onOpenTitle(titleId) },
+                        onDelete = { undo.remove(mine.map { it.itemId }) },
+                        deleteLabel = stringResource(R.string.downloads_delete_all),
+                    )
+                },
+                scrollBehavior = scrollBehavior,
+            )
+        },
+    ) { padding ->
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding() + 24.dp),
+        ) {
+            unfinished(active, failed, undo)
+            seasons.forEach { (season, episodes) ->
+                if (season != null) {
+                    item(key = "season-$season") { SectionHeader(seasonName(null, season), Modifier.animateItem()) }
+                }
+                items(episodes, key = { "episode-${it.itemId}" }) { entry ->
+                    SwipeToRemove(onRemove = { undo.remove(listOf(entry.itemId)) }, Modifier.animateItem()) {
+                        DownloadRow(
+                            art = entry.art,
+                            title = entry.episodeTitle,
+                            line = detailLine(entry, withVersion = false),
+                            onClick = { onPlayLocal(entry) },
+                            onClickLabel = stringResource(R.string.downloads_play_offline),
+                        ) {
+                            RowMenu(onOpenTitle = null, onDelete = { undo.remove(listOf(entry.itemId)) })
+                        }
+                    }
+                }
+            }
+        }
     }
 }
+
+/** What's still arriving and what didn't finish, each under its own heading. */
+private fun LazyListScope.unfinished(active: List<DownloadEntry>, failed: List<DownloadEntry>, undo: DownloadUndo) {
+    if (active.isNotEmpty()) {
+        item(key = "active-header") {
+            SectionHeader(stringResource(R.string.downloads_section_downloading), Modifier.animateItem())
+        }
+        items(active, key = { "active-${it.itemId}" }) { entry ->
+            ActiveRow(entry, onRemove = { undo.remove(listOf(entry.itemId)) }, Modifier.animateItem())
+        }
+    }
+    if (failed.isNotEmpty()) {
+        item(key = "failed-header") {
+            Spacer(Modifier.height(8.dp))
+            SectionHeader(stringResource(R.string.downloads_section_failed), Modifier.animateItem())
+        }
+        items(failed, key = { "failed-${it.itemId}" }) { entry ->
+            val context = LocalContext.current
+            FailedRow(
+                entry = entry,
+                onRetry = { DownloadStore.retry(context, entry.itemId) },
+                onRemove = { undo.remove(listOf(entry.itemId)) },
+                modifier = Modifier.animateItem(),
+            )
+        }
+    }
+}
+
+// ---- The top ----
 
 /** The tab's title row, the same as every other tab's: name on the left, your avatar on the right. */
 @Composable
@@ -160,7 +317,7 @@ private fun DownloadsTitle() {
         Modifier.fillMaxWidth().height(64.dp).padding(start = 16.dp, end = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(androidx.compose.ui.res.stringResource(R.string.downloads_title), style = MaterialTheme.typography.headlineLarge, modifier = Modifier.weight(1f))
+        Text(stringResource(R.string.downloads_title), style = MaterialTheme.typography.headlineLarge, modifier = Modifier.weight(1f))
         AccountAvatar()
     }
 }
@@ -168,7 +325,6 @@ private fun DownloadsTitle() {
 /** How the phone's space is spent: Matinee's downloads, other apps, and what's free. */
 private data class StorageSummary(val total: Long, val free: Long, val matinee: Long) {
     val other: Long get() = (total - free - matinee).coerceAtLeast(0)
-    val used: Long get() = total - free
 }
 
 private fun storageSummary(context: Context, matinee: Long): StorageSummary {
@@ -178,71 +334,35 @@ private fun storageSummary(context: Context, matinee: Long): StorageSummary {
     return StorageSummary(total, free, matinee.coerceIn(0, (total - free).coerceAtLeast(0)))
 }
 
+/** One line and a thin bar: Matinee's share, everything else, and what's free. */
 @Composable
-private fun StorageCard(storage: StorageSummary, modifier: Modifier = Modifier) {
+private fun StorageLine(storage: StorageSummary, modifier: Modifier = Modifier) {
     val scheme = MaterialTheme.colorScheme
-    Column(
-        modifier.fillMaxWidth().padding(horizontal = 16.dp)
-            .clip(RoundedCornerShape(20.dp))
-            .background(scheme.surfaceContainerLow)
-            .padding(16.dp),
-    ) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
-            Text(
-                androidx.compose.ui.res.stringResource(R.string.downloads_storage_used, bytesText(storage.used)),
-                style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.weight(1f),
-            )
-            Text(
-                androidx.compose.ui.res.stringResource(R.string.downloads_storage_free, bytesText(storage.free)),
-                style = MaterialTheme.typography.bodySmall,
-                color = scheme.onSurfaceVariant,
-            )
-        }
-        Spacer(Modifier.height(10.dp))
-        Row(
-            Modifier.fillMaxWidth().height(12.dp),
-            horizontalArrangement = Arrangement.spacedBy(3.dp),
-        ) {
-            Segment(storage.matinee.toFloat(), scheme.primary)
-            Segment(storage.other.toFloat(), scheme.secondaryContainer)
-            Segment(storage.free.toFloat(), scheme.surfaceContainerHighest)
-        }
-        Spacer(Modifier.height(10.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Legend("Matinee", bytesText(storage.matinee), scheme.primary, Modifier.weight(1f))
-            Legend(androidx.compose.ui.res.stringResource(R.string.downloads_storage_other_apps), bytesText(storage.other), scheme.secondaryContainer, Modifier.weight(1f))
-            Legend(androidx.compose.ui.res.stringResource(R.string.downloads_storage_free_legend), bytesText(storage.free), scheme.surfaceContainerHighest, Modifier.weight(1f))
+    Column(modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+        Text(
+            stringResource(R.string.downloads_storage_line, bytesText(storage.matinee), bytesText(storage.free)),
+            style = MaterialTheme.typography.bodyMedium,
+            color = scheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(8.dp))
+        BoxWithConstraints(Modifier.fillMaxWidth().height(6.dp)) {
+            val total = storage.total.coerceAtLeast(1).toFloat()
+            val gap = 2.dp
+            // Never thinner than a dot, so a few hundred megabytes on a big phone still shows.
+            val matinee = if (storage.matinee > 0) maxOf(maxWidth * (storage.matinee / total), 6.dp) else 0.dp
+            val other = min(maxWidth * (storage.other / total), maxWidth - matinee - gap * 3)
+            Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(gap)) {
+                if (storage.matinee > 0) Bar(Modifier.width(matinee), scheme.primary)
+                Bar(Modifier.width(other.coerceAtLeast(0.dp)), scheme.onSurfaceVariant.copy(alpha = .45f))
+                Bar(Modifier.weight(1f), scheme.surfaceContainerHighest)
+            }
         }
     }
 }
 
 @Composable
-private fun RowScope.Segment(weight: Float, color: Color) {
-    Box(
-        Modifier.weight(weight.coerceAtLeast(0.001f))
-            .fillMaxHeight()
-            .clip(RoundedCornerShape(999.dp))
-            .background(color),
-    )
-}
-
-@Composable
-private fun Legend(label: String, value: String, dot: Color, modifier: Modifier = Modifier) {
-    val scheme = MaterialTheme.colorScheme
-    Column(modifier) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(8.dp).clip(CircleShape).background(dot))
-            Spacer(Modifier.width(6.dp))
-            // A third of the card is narrow for "Andere Apps" in a large font, so it wraps.
-            Text(
-                label,
-                style = MaterialTheme.typography.labelMedium,
-                color = scheme.onSurfaceVariant,
-            )
-        }
-        Text(value, style = MaterialTheme.typography.bodyMedium)
-    }
+private fun Bar(modifier: Modifier, color: androidx.compose.ui.graphics.Color) {
+    Box(modifier.fillMaxHeight().clip(RoundedCornerShape(999.dp)).background(color))
 }
 
 // ---- Arriving ----
@@ -250,7 +370,7 @@ private fun Legend(label: String, value: String, dot: Color, modifier: Modifier 
 /** A transfer, or one waiting for its turn: wavy while bytes move, flat while nothing does. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun ActiveRow(entry: DownloadEntry, onRemove: () -> Unit) {
+private fun ActiveRow(entry: DownloadEntry, onRemove: () -> Unit, modifier: Modifier = Modifier) {
     val scheme = MaterialTheme.colorScheme
     val fraction = if (entry.estimatedBytes > 0) {
         (entry.bytes.toFloat() / entry.estimatedBytes).coerceIn(0f, 1f)
@@ -258,7 +378,7 @@ private fun ActiveRow(entry: DownloadEntry, onRemove: () -> Unit) {
         0f
     }
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+        modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.size(96.dp, 54.dp).clip(RoundedCornerShape(12.dp))) {
@@ -303,7 +423,7 @@ private fun ActiveRow(entry: DownloadEntry, onRemove: () -> Unit) {
                 color = scheme.onSurfaceVariant,
             )
         }
-        IconButton(onClick = onRemove) { Icon(Icons.Filled.Close, contentDescription = androidx.compose.ui.res.stringResource(R.string.downloads_stop)) }
+        IconButton(onClick = onRemove) { Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.downloads_stop)) }
     }
 }
 
@@ -322,10 +442,10 @@ private fun progressLine(entry: DownloadEntry): String = when {
 }
 
 @Composable
-private fun FailedRow(entry: DownloadEntry, onRetry: () -> Unit, onRemove: () -> Unit) {
+private fun FailedRow(entry: DownloadEntry, onRetry: () -> Unit, onRemove: () -> Unit, modifier: Modifier = Modifier) {
     val scheme = MaterialTheme.colorScheme
     Column(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
+        modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
             .clip(RoundedCornerShape(16.dp))
             .background(scheme.surfaceContainerLow)
             .padding(start = 12.dp, top = 12.dp, end = 8.dp, bottom = 4.dp),
@@ -348,7 +468,7 @@ private fun FailedRow(entry: DownloadEntry, onRetry: () -> Unit, onRemove: () ->
                 }
                 // The whole reason, since it says what to do next.
                 Text(
-                    entry.error ?: androidx.compose.ui.res.stringResource(R.string.downloads_failed),
+                    entry.error ?: stringResource(R.string.downloads_failed),
                     style = MaterialTheme.typography.bodySmall,
                     color = scheme.error,
                     modifier = Modifier.padding(top = 2.dp),
@@ -356,135 +476,170 @@ private fun FailedRow(entry: DownloadEntry, onRetry: () -> Unit, onRemove: () ->
             }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-            TextButton(onClick = onRemove) { Text(androidx.compose.ui.res.stringResource(R.string.downloads_remove)) }
-            TextButton(onClick = onRetry) { Text(androidx.compose.ui.res.stringResource(R.string.common_try_again)) }
+            TextButton(onClick = onRemove) { Text(stringResource(R.string.downloads_remove)) }
+            TextButton(onClick = onRetry) { Text(stringResource(R.string.common_try_again)) }
         }
     }
 }
 
 // ---- Here ----
 
-private data class DownloadGroup(
-    val titleId: String,
-    val name: String,
-    val entries: List<DownloadEntry>,
-) {
-    /** Episodes carry a subtitle; a film doesn't, and its name says what it is. */
-    val isShow: Boolean get() = entries.any { it.subtitle != null }
+private val DownloadEntry.isArriving: Boolean
+    get() = state == DownloadStore.DOWNLOADING || state == DownloadStore.QUEUED
+
+/** A title's finished downloads: one film (or its versions), or a show's episodes. */
+private data class TitleDownloads(val titleId: String, val name: String, val entries: List<DownloadEntry>) {
+    val isShow: Boolean get() = entries.any { it.season != null || it.episode != null || it.subtitle != null }
     val bytes: Long get() = entries.sumOf { it.bytes }
+
+    /** The show's own picture; an entry from before the app kept one has its episode's still. */
+    val art: Artwork? get() = entries.firstNotNullOfOrNull { it.titleArt } ?: entries.first().art
 }
 
-private fun groupByShow(done: List<DownloadEntry>): List<DownloadGroup> {
+/** Newest title first, as the downloads came in; a show's episodes in their order. */
+private fun byTitle(done: List<DownloadEntry>): List<TitleDownloads> {
     val order = LinkedHashMap<String, MutableList<DownloadEntry>>()
     done.forEach { entry -> order.getOrPut(entry.titleId) { mutableListOf() }.add(entry) }
-    return order.map { (titleId, entries) ->
-        DownloadGroup(titleId, entries.first().name, entries.sortedBy { episodeKey(it.subtitle) })
+    return order.map { (titleId, entries) -> TitleDownloads(titleId, entries.first().name, entries.sortedWith(EpisodeOrder)) }
+}
+
+/**
+ * The code in a subtitle from before the entry kept its numbers: "S3 E10", or
+ * "S3 F10" in German, with the no-break space the app puts between the halves.
+ */
+private val CODE = Regex("S(\\d+)[\\s\u00A0]+[EF](\\d+)")
+
+private val DownloadEntry.season: Int?
+    get() = seasonNumber ?: subtitle?.let { CODE.find(it) }?.groupValues?.get(1)?.toIntOrNull()
+
+private val DownloadEntry.episode: Int?
+    get() = episodeNumber ?: subtitle?.let { CODE.find(it) }?.groupValues?.get(2)?.toIntOrNull()
+
+/** S3 E10 after S3 E9, which a compare of the text gets wrong; specials (season 0) first. */
+private val EpisodeOrder = compareBy<DownloadEntry>({ it.season ?: Int.MAX_VALUE }, { it.episode ?: Int.MAX_VALUE })
+
+/** "4. Low Tide" under its season's heading; the code when there's no name. */
+private val DownloadEntry.episodeTitle: String
+    get() {
+        val name = episodeName ?: subtitle?.substringAfter(" · ", "")?.takeIf { it.isNotBlank() }
+        val number = episode
+        return when {
+            name != null && number != null -> AppText.get(R.string.title_episode_numbered, number, name)
+            name != null -> name
+            else -> subtitle ?: this.name
+        }
     }
+
+/** "23 min · 153 MB · 360p": the same order for a film and an episode. */
+private fun detailLine(entry: DownloadEntry, withVersion: Boolean): String {
+    val length = entry.durationSeconds?.takeIf { it > 0 }?.let(::minutesText)
+    // The bitrate in "360p · 800 kbps" says nothing more once it's on the phone.
+    val quality = entry.quality?.substringBefore(" · ")
+    return listOfNotNull(entry.version.takeIf { withVersion }, length, bytesText(entry.bytes), quality).joinToString(" · ")
 }
 
-/** "S3 E10" sorts after "S3 E9", which a plain compare gets wrong. German codes read "S3 F10". */
-private fun episodeKey(subtitle: String?): Int {
-    val code = subtitle?.let { CODE.find(it) } ?: return 0
-    val season = code.groupValues[1].toIntOrNull() ?: 0
-    val episode = code.groupValues[2].toIntOrNull() ?: 0
-    return season * 1000 + episode
-}
-
-private val CODE = Regex("S(\\d+) [EF](\\d+)")
-
+/** A row that plays or opens on tap, with its menu or a chevron at the end. */
 @Composable
-private fun GroupHeader(group: DownloadGroup) {
-    val scheme = MaterialTheme.colorScheme
-    Row(
-        Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 2.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            group.name,
-            style = MaterialTheme.typography.titleMedium,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
-        Spacer(Modifier.width(8.dp))
-        Text(
-            listOfNotNull(
-                androidx.compose.ui.res.pluralStringResource(R.plurals.downloads_episode_count, group.entries.size, group.entries.size).takeIf { group.isShow },
-                bytesText(group.bytes),
-            ).joinToString(" · "),
-            style = MaterialTheme.typography.bodySmall,
-            color = scheme.onSurfaceVariant,
-            maxLines = 1,
-        )
-    }
-}
-
-/** One episode, or one film, already here. Tapping it plays from this phone. */
-@Composable
-private fun DoneRow(entry: DownloadEntry, showName: Boolean, onPlay: () -> Unit) {
+private fun DownloadRow(
+    art: Artwork?,
+    title: String,
+    line: String,
+    onClick: () -> Unit,
+    onClickLabel: String,
+    trailing: @Composable () -> Unit,
+) {
     val scheme = MaterialTheme.colorScheme
     Row(
         Modifier.fillMaxWidth()
             // Opaque, so the delete layer under it only shows while it's swiped.
             .background(scheme.surface)
-            .clip(RoundedCornerShape(12.dp))
-            .clickable(onClickLabel = androidx.compose.ui.res.stringResource(R.string.downloads_play_offline), onClick = onPlay)
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+            .clickable(onClickLabel = onClickLabel, onClick = onClick)
+            .padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.size(96.dp, 54.dp).clip(RoundedCornerShape(12.dp))) {
-            ArtImage(entry.art, Modifier.matchParentSize(), size = "thumb")
+            ArtImage(art, Modifier.matchParentSize(), size = "thumb")
         }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(
-                if (showName) entry.subtitle ?: entry.name else entry.name,
-                style = MaterialTheme.typography.titleSmall,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            // Size, length and quality are the app's words, so they wrap rather than cut.
-            Text(
-                doneLine(entry, showName),
-                style = MaterialTheme.typography.bodySmall,
-                color = scheme.onSurfaceVariant,
-            )
+            Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            // Length, size and quality are the app's words, so they wrap rather than cut.
+            Text(line, style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
         }
-        Spacer(Modifier.width(8.dp))
-        Box(
-            Modifier.size(36.dp).clip(CircleShape).background(scheme.secondaryContainer),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                Icons.Filled.PlayArrow,
-                contentDescription = null,
-                tint = scheme.onSecondaryContainer,
-                modifier = Modifier.size(20.dp),
-            )
-        }
+        trailing()
     }
 }
 
-private fun doneLine(entry: DownloadEntry, showName: Boolean): String {
-    val length = entry.durationSeconds?.takeIf { it > 0 }?.let(::minutesText)
-    return if (showName) {
-        listOfNotNull(bytesText(entry.bytes), length, entry.quality).joinToString(" · ")
-    } else {
-        listOfNotNull(AppText.get(R.string.common_movie), length, bytesText(entry.bytes), entry.quality).joinToString(" · ")
-    }
-}
-
-/** Swiping a finished download away deletes it from the phone and from the server. */
+/** A show's row: how many episodes and how much they take, and a way into them. */
 @Composable
-private fun SwipeToRemove(onRemove: () -> Unit, content: @Composable () -> Unit) {
+private fun ShowRow(title: TitleDownloads, onOpen: () -> Unit) {
+    DownloadRow(
+        art = title.art,
+        title = title.name,
+        line = listOf(
+            pluralStringResource(R.plurals.downloads_episode_count, title.entries.size, title.entries.size),
+            bytesText(title.bytes),
+        ).joinToString(" · "),
+        onClick = onOpen,
+        onClickLabel = stringResource(R.string.downloads_open_show),
+    ) {
+        Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+            Icon(
+                Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+/** The ⋮ on a row or a page: to the title's page, and delete. */
+@Composable
+private fun RowMenu(
+    onOpenTitle: (() -> Unit)?,
+    onDelete: () -> Unit,
+    deleteLabel: String = stringResource(R.string.downloads_delete),
+) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { open = true }) {
+            Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.common_more))
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            if (onOpenTitle != null) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.downloads_open_title)) },
+                    leadingIcon = { Icon(Icons.Outlined.Info, contentDescription = null) },
+                    onClick = {
+                        open = false
+                        onOpenTitle()
+                    },
+                )
+            }
+            DropdownMenuItem(
+                text = { Text(deleteLabel) },
+                leadingIcon = { Icon(Icons.Outlined.Delete, contentDescription = null) },
+                onClick = {
+                    open = false
+                    onDelete()
+                },
+            )
+        }
+    }
+}
+
+/** Swiping a finished download away deletes it, with the snackbar's undo. */
+@Composable
+private fun SwipeToRemove(onRemove: () -> Unit, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     val scheme = MaterialTheme.colorScheme
     val state = rememberSwipeToDismissBoxState()
     SwipeToDismissBox(
         state = state,
+        modifier = modifier,
         enableDismissFromStartToEnd = false,
         onDismiss = { onRemove() },
         backgroundContent = {
-            if (state.dismissDirection != androidx.compose.material3.SwipeToDismissBoxValue.EndToStart) return@SwipeToDismissBox
+            if (state.dismissDirection != SwipeToDismissBoxValue.EndToStart) return@SwipeToDismissBox
             Box(
                 Modifier.fillMaxWidth().fillMaxHeight()
                     .padding(horizontal = 16.dp)
@@ -505,7 +660,7 @@ private fun SwipeToRemove(onRemove: () -> Unit, content: @Composable () -> Unit)
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun DownloadsEmpty() {
+private fun DownloadsEmpty(onBrowse: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         DownloadsTitle()
@@ -527,17 +682,19 @@ private fun DownloadsEmpty() {
             }
             Spacer(Modifier.height(24.dp))
             Text(
-                androidx.compose.ui.res.stringResource(R.string.downloads_empty_title),
+                stringResource(R.string.downloads_empty_title),
                 style = MaterialTheme.typography.headlineSmall,
                 textAlign = TextAlign.Center,
             )
             Spacer(Modifier.height(8.dp))
             Text(
-                androidx.compose.ui.res.stringResource(R.string.downloads_empty_body),
+                stringResource(R.string.downloads_empty_body),
                 style = MaterialTheme.typography.bodyMedium,
                 color = scheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
             )
+            Spacer(Modifier.height(24.dp))
+            Button(onClick = onBrowse) { Text(stringResource(R.string.downloads_browse)) }
         }
     }
 }

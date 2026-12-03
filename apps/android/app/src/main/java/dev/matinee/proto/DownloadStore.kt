@@ -78,6 +78,12 @@ data class DownloadEntry(
     val version: String? = null,
     val segment: Int = -1,
     val wifiOnly: Boolean = false,
+    /** Where an episode sits in its show, so the list can sort and group it. Older entries lack them. */
+    val seasonNumber: Int? = null,
+    val episodeNumber: Int? = null,
+    val episodeName: String? = null,
+    /** The title's own picture, for the row that stands for the whole show. */
+    val titleArt: Artwork? = null,
 )
 
 /** What the download sheet hands over: which file, and what to make of it. */
@@ -164,6 +170,10 @@ object DownloadStore {
             quality = request.quality,
             version = request.version,
             wifiOnly = DevicePrefs.downloadWifiOnly,
+            seasonNumber = item.seasonNumber,
+            episodeNumber = item.episodeNumber,
+            episodeName = item.episode?.name ?: item.label?.title,
+            titleArt = item.title.images.backdrop ?: item.title.images.poster,
         )
         entries.removeAll { it.itemId == item.id }
         entries.add(0, entry)
@@ -181,8 +191,24 @@ object DownloadStore {
         enqueue(context, entry, ExistingWorkPolicy.REPLACE)
     }
 
+    /**
+     * Downloads on their way out: the list hides them while the undo snackbar shows, and they are
+     * only deleted once it goes. In memory only, so a restart in between keeps them.
+     */
+    val leaving: SnapshotStateList<String> = mutableStateListOf()
+
+    /** Hides [itemIds] until [restore] brings them back or [remove] deletes them. */
+    fun hide(itemIds: Collection<String>) {
+        leaving.addAll(itemIds.filterNot { it in leaving })
+    }
+
+    fun restore(itemIds: Collection<String>) {
+        leaving.removeAll(itemIds.toSet())
+    }
+
     /** Stops the transfer, deletes the file, tells the server to forget its copy, and drops the entry. */
     fun remove(context: Context, itemId: String) {
+        leaving.remove(itemId)
         init(context)
         val entry = entries.firstOrNull { it.itemId == itemId } ?: return
         entries.removeAll { it.itemId == itemId }

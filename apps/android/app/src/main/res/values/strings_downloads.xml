@@ -6,23 +6,22 @@
     <string name="downloads_section_downloading">Downloading</string>
     <string name="downloads_section_failed">Didn\'t finish</string>
     <string name="downloads_section_done">Downloaded</string>
-    <plurals name="downloads_downloading_count">
-        <item quantity="one">%1$d downloading</item>
-        <item quantity="other">%1$d downloading</item>
-    </plurals>
-    <plurals name="downloads_count">
-        <item quantity="one">%1$d download</item>
-        <item quantity="other">%1$d downloads</item>
-    </plurals>
     <plurals name="downloads_episode_count">
         <item quantity="one">%1$d episode</item>
         <item quantity="other">%1$d episodes</item>
     </plurals>
-    <string name="downloads_ready_offline">Ready offline</string>
-    <string name="downloads_storage_used">%1$s used</string>
-    <string name="downloads_storage_free">%1$s free</string>
-    <string name="downloads_storage_other_apps">Other apps</string>
-    <string name="downloads_storage_free_legend">Free</string>
+    <!-- What Matinee takes and what's left: "450 MB used by Matinee · 42 GB free". -->
+    <string name="downloads_storage_line">%1$s used by Matinee · %2$s free</string>
+    <string name="downloads_open_show">Show episodes</string>
+    <string name="downloads_open_title">Go to title</string>
+    <string name="downloads_delete">Delete download</string>
+    <string name="downloads_delete_all">Delete all</string>
+    <plurals name="downloads_deleted">
+        <item quantity="one">Download deleted</item>
+        <item quantity="other">%1$d downloads deleted</item>
+    </plurals>
+    <string name="downloads_undo">Undo</string>
+    <string name="downloads_browse">Browse media</string>
     <string name="downloads_stop">Stop downloading</string>
     <string name="downloads_waiting_to_resume">Waiting to carry on · %1$d%%</string>
     <string name="downloads_waiting_for_wifi">Waiting for Wi-Fi</string>

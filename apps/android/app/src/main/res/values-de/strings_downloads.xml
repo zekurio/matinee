@@ -4,23 +4,21 @@
     <string name="downloads_section_downloading">Wird heruntergeladen</string>
     <string name="downloads_section_failed">Nicht fertig geworden</string>
     <string name="downloads_section_done">Heruntergeladen</string>
-    <plurals name="downloads_downloading_count">
-        <item quantity="one">%1$d wird geladen</item>
-        <item quantity="other">%1$d werden geladen</item>
-    </plurals>
-    <plurals name="downloads_count">
-        <item quantity="one">%1$d Download</item>
-        <item quantity="other">%1$d Downloads</item>
-    </plurals>
     <plurals name="downloads_episode_count">
         <item quantity="one">%1$d Folge</item>
         <item quantity="other">%1$d Folgen</item>
     </plurals>
-    <string name="downloads_ready_offline">Offline bereit</string>
-    <string name="downloads_storage_used">%1$s belegt</string>
-    <string name="downloads_storage_free">%1$s frei</string>
-    <string name="downloads_storage_other_apps">Andere Apps</string>
-    <string name="downloads_storage_free_legend">Frei</string>
+    <string name="downloads_storage_line">%1$s von Matinee · %2$s frei</string>
+    <string name="downloads_open_show">Folgen anzeigen</string>
+    <string name="downloads_open_title">Zur Titelseite</string>
+    <string name="downloads_delete">Download löschen</string>
+    <string name="downloads_delete_all">Alle löschen</string>
+    <plurals name="downloads_deleted">
+        <item quantity="one">Download gelöscht</item>
+        <item quantity="other">%1$d Downloads gelöscht</item>
+    </plurals>
+    <string name="downloads_undo">Rückgängig</string>
+    <string name="downloads_browse">Zu den Medien</string>
     <string name="downloads_stop">Download abbrechen</string>
     <string name="downloads_waiting_to_resume">Wartet auf Fortsetzung · %1$d %%</string>
     <string name="downloads_waiting_for_wifi">Wartet auf WLAN</string>

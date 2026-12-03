@@ -66,6 +66,24 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.material.icons.filled.MoreHoriz
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.foundation.layout.systemGestures
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.material.icons.automirrored.filled.VolumeOff
+import androidx.compose.material.icons.outlined.FitScreen
+import androidx.compose.material.icons.outlined.Fullscreen
+import androidx.compose.material.icons.outlined.LightMode
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.BrightnessMedium
 import androidx.compose.material.icons.filled.Check
@@ -190,6 +208,42 @@ private fun speedLabel(speed: Float): String {
     return "$whole$decimal×"
 }
 
+/** The part of the video's height a swipe crosses to go from nothing to full. */
+private const val SwipeFullRange = .66f
+
+/** Seconds a sideways swipe moves the video for each dp the finger travels. */
+private const val SwipeSecondsPerDp = .25
+
+/** A brightness or volume level that started at [start] after the finger moved [dy] px down a [height] px video. Up raises it. */
+private fun swipeLevel(start: Float, dy: Float, height: Float): Float =
+    if (height <= 0f) start else (start - dy / (height * SwipeFullRange)).coerceIn(0f, 1f)
+
+/** Some screens turn their backlight off at 0, so the lowest brightness stays just above. */
+private const val MinBrightness = .01f
+
+// A window's brightness is the backlight's power, and the eye goes by ratios, so equal
+// steps of it look huge near the bottom and like nothing near the top. A swipe's level
+// goes through the curve the system's own slider uses, the hybrid log-gamma one in
+// Android's BrightnessUtils, so each bit of the swipe looks like the same step.
+private const val HlgR = .5f
+private const val HlgA = .17883277f
+private const val HlgB = .28466892f
+private const val HlgC = .55991073f
+
+/** The window brightness, from [MinBrightness] to 1, for a swipe level from 0 to 1. */
+private fun brightnessOfLevel(level: Float): Float {
+    val at = level.coerceIn(0f, 1f)
+    val power = if (at <= HlgR) (at / HlgR).let { it * it } else kotlin.math.exp((at - HlgC) / HlgA) + HlgB
+    return (MinBrightness + (1 - MinBrightness) * power / 12f).coerceIn(MinBrightness, 1f)
+}
+
+/** The swipe level, from 0 to 1, that gives a window brightness. */
+private fun levelOfBrightness(brightness: Float): Float {
+    val power = (brightness.coerceIn(MinBrightness, 1f) - MinBrightness) / (1 - MinBrightness) * 12f
+    val level = if (power <= 1f) kotlin.math.sqrt(power) * HlgR else HlgA * kotlin.math.ln(power - HlgB) + HlgC
+    return level.coerceIn(0f, 1f)
+}
+
 private fun formatTime(totalSeconds: Int): String {
     val safe = totalSeconds.coerceAtLeast(0)
     val h = safe / 3600
@@ -299,7 +353,7 @@ fun PlayerScreen(itemId: String, onBack: () -> Unit, local: DownloadEntry? = nul
             start != null -> PlayerChrome(
                 controller = controller,
                 start = start,
-                offline = local != null,
+                download = local,
                 inPip = inPip,
                 fill = fill,
                 onFill = { fill = it },
@@ -368,11 +422,19 @@ private fun Subtitles(player: Player, lifted: Boolean) {
     }
 }
 
-/** Where the times row over the seek bar starts, from the bottom: 92 dp of padding and a 20 dp line. */
-private val BottomChromeHeight = 112.dp
+/** The seek bar, the full width at the bottom with nothing under it. */
+private val SeekBarHeight = 40.dp
+private val SeekBarBottom = 8.dp
+private val SeekBarSide = 20.dp
+
+/** The times row sits on the seek bar. */
+private val TimesRowBottom = SeekBarBottom + SeekBarHeight - 6.dp
+
+/** Where the times row over the seek bar ends, from the bottom: its padding and a 20 dp line. */
+private val BottomChromeHeight = TimesRowBottom + 20.dp
 
 /** The top bar's height: 12 dp of padding, the title and the line under it. */
-private val TopChromeHeight = 60.dp
+private val TopChromeHeight = 72.dp
 
 /** While the controls show, a cue's last line sits just over the times row. */
 private val SubtitleLiftedInset = BottomChromeHeight + 8.dp
@@ -409,14 +471,14 @@ private fun subtitleStyle(captioning: CaptioningManager?): CaptionStyleCompat {
 /** So the copy and the icons read on a bright scene: a quiet veil, and scrims at both ends. */
 @Composable
 private fun ChromeScrims() {
-    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .2f))) {
+    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .35f))) {
         Box(
-            Modifier.align(Alignment.TopCenter).fillMaxWidth().height(120.dp)
-                .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = .65f), Color.Transparent))),
+            Modifier.align(Alignment.TopCenter).fillMaxWidth().height(160.dp)
+                .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = .75f), Color.Transparent))),
         )
         Box(
-            Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(200.dp)
-                .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = .75f)))),
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(160.dp)
+                .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = .85f)))),
         )
     }
 }
@@ -433,7 +495,7 @@ private data class LevelFeedback(val left: Boolean, val value: Float)
 private fun PlayerChrome(
     controller: PlaybackController,
     start: PlaybackStart,
-    offline: Boolean,
+    download: DownloadEntry?,
     inPip: Boolean,
     fill: Boolean,
     onFill: (Boolean) -> Unit,
@@ -441,6 +503,7 @@ private fun PlayerChrome(
     onChrome: (Boolean) -> Unit,
 ) {
     val context = LocalContext.current
+    val offline = download != null
     val activity = remember(context) { context.activityOrNull() }
     val audio = remember(context) { context.getSystemService(AudioManager::class.java) }
     val duration = controller.duration.toFloat().coerceAtLeast(1f)
@@ -467,6 +530,9 @@ private fun PlayerChrome(
     var levelLeft by remember { mutableStateOf(true) }
     var levelBase by remember { mutableFloatStateOf(.5f) }
     var levelTick by remember { mutableIntStateOf(0) }
+    var swipeSeek by remember { mutableStateOf<SwipeSeek?>(null) }
+    var fillNoteShown by remember { mutableStateOf(false) }
+    var fillNoteTick by remember { mutableIntStateOf(0) }
     // A new episode is a new scale: the bar is rebuilt for the item that's playing.
     val sliderState = remember(start.item.id) {
         SliderState(controller.filePosition.toFloat().coerceIn(0f, duration), 0, 0f..duration)
@@ -505,8 +571,14 @@ private fun PlayerChrome(
     }
     LaunchedEffect(levelTick, levelDragging) {
         if (levelShown && !levelDragging) {
-            delay(600)
+            delay(800)
             levelShown = false
+        }
+    }
+    LaunchedEffect(fillNoteTick) {
+        if (fillNoteShown) {
+            delay(900)
+            fillNoteShown = false
         }
     }
     // The unlock button goes away on its own after a few seconds.
@@ -549,11 +621,6 @@ private fun PlayerChrome(
         }
     }
 
-    fun toggleFill() {
-        onFill(!fill)
-        touched++
-    }
-
     fun skipSide(left: Boolean) {
         val now = System.currentTimeMillis()
         val step = skipSeconds(back = left)
@@ -569,38 +636,42 @@ private fun PlayerChrome(
         touched++
     }
 
+    /** The brightness as a swipe level, or the volume, from 0 to 1. */
     fun readLevel(left: Boolean): Float {
         if (left) {
             val window = activity?.window ?: return .5f
             val set = window.attributes.screenBrightness
-            val level = if (set >= 0f) {
+            val brightness = if (set >= 0f) {
                 set
             } else {
                 runCatching {
                     AndroidSettings.System.getInt(context.contentResolver, AndroidSettings.System.SCREEN_BRIGHTNESS, 128)
                 }.getOrDefault(128) / 255f
             }
-            return level.coerceIn(.01f, 1f)
+            return levelOfBrightness(brightness)
         }
         val manager = audio ?: return .5f
         val max = manager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
         return manager.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat() / max
     }
 
-    fun writeLevel(left: Boolean, level: Float) {
+    /** Sets the brightness to a swipe level, or the volume to the step nearest it, and says where it is now. */
+    fun writeLevel(left: Boolean, level: Float): Float {
         if (left) {
-            val window = activity?.window ?: return
+            val window = activity?.window ?: return level
             val params = window.attributes
-            params.screenBrightness = level.coerceIn(.01f, 1f)
+            params.screenBrightness = brightnessOfLevel(level)
             window.attributes = params
-        } else {
-            val manager = audio ?: return
-            val max = manager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
-            runCatching {
-                // The 0 flag keeps Android's own volume panel off the picture.
-                manager.setStreamVolume(AudioManager.STREAM_MUSIC, (level * max).roundToInt().coerceIn(0, max), 0)
-            }
+            return level
         }
+        val manager = audio ?: return level
+        val max = manager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+        val step = (level * max).roundToInt().coerceIn(0, max)
+        runCatching {
+            // The 0 flag keeps Android's own volume panel off the picture.
+            manager.setStreamVolume(AudioManager.STREAM_MUSIC, step, 0)
+        }
+        return step.toFloat() / max
     }
 
     fun startHold() {
@@ -625,8 +696,9 @@ private fun PlayerChrome(
         // Gestures over the picture: a tap for the chrome, a double tap to skip, a hold for 2x,
         // a drag on either half for brightness or volume, and a pinch for fill. While locked only
         // the tap is left, and it wakes the unlock button. In PiP the touches belong to the system.
+        val gestureEdges = systemGestureEdges()
         Box(
-            Modifier.fillMaxSize().pointerInput(sheetOpen, locked, inPip, fill) {
+            Modifier.fillMaxSize().pointerInput(sheetOpen, locked, inPip, fill, gestureEdges) {
                 if (sheetOpen || inPip) return@pointerInput
                 if (locked) {
                     lockedGestures(onTap = {
@@ -652,20 +724,40 @@ private fun PlayerChrome(
                         levelShown = true
                         levelTick++
                     },
-                    onLevelDrag = { fraction ->
-                        val level = (levelBase + fraction).coerceIn(if (levelLeft) .01f else 0f, 1f)
-                        writeLevel(levelLeft, level)
-                        levelFeedback = LevelFeedback(levelLeft, level)
+                    onLevelDrag = { dy, height ->
+                        val reached = writeLevel(levelLeft, swipeLevel(levelBase, dy, height))
+                        levelFeedback = LevelFeedback(levelLeft, reached)
                         levelTick++
                     },
                     onLevelEnd = {
                         levelDragging = false
                         levelTick++
                     },
-                    onPinch = { out ->
-                        if (fill != out) onFill(out)
+                    onSeekStart = {
+                        val from = controller.filePosition
+                        swipeSeek = SwipeSeek(from, from)
+                    },
+                    onSeekDrag = { dx ->
+                        swipeSeek = swipeSeek?.let { it.copy(to = (it.from + dx * SwipeSecondsPerDp).coerceIn(0.0, duration.toDouble())) }
+                    },
+                    onSeekEnd = { lifted ->
+                        val landed = swipeSeek
+                        swipeSeek = null
+                        if (lifted && landed != null) {
+                            controller.seekTo(landed.to)
+                            sliderState.value = landed.to.toFloat().coerceIn(0f, duration)
+                        }
                         touched++
                     },
+                    onPinch = { out ->
+                        if (fill != out) {
+                            onFill(out)
+                            fillNoteShown = true
+                            fillNoteTick++
+                        }
+                        touched++
+                    },
+                    edges = gestureEdges,
                 )
             },
         )
@@ -676,7 +768,7 @@ private fun PlayerChrome(
 
         // A side sheet takes the screen's attention, so the controls step back under it.
         AnimatedVisibility(
-            visible = controlsVisible && !scrubbing && !locked && !inPip && !sheetOpen,
+            visible = controlsVisible && !scrubbing && swipeSeek == null && !locked && !inPip && !sheetOpen,
             enter = fadeIn(motion.fastEffectsSpec()),
             exit = fadeOut(motion.fastEffectsSpec()),
         ) {
@@ -687,12 +779,12 @@ private fun PlayerChrome(
                 position = position,
                 duration = duration.toDouble(),
                 speed = speed,
-                fill = fill,
-                offline = offline,
                 onBack = onBack,
-                onCast = {
-                    openCast(context)
-                    touched++
+                onCast = if (offline) null else {
+                    {
+                        openCast(context)
+                        touched++
+                    }
                 },
                 onPip = { enterPip() },
                 // A download plays the file it saved; there's nothing else to ask the server for.
@@ -714,7 +806,6 @@ private fun PlayerChrome(
                     unlockShown = false
                     touched++
                 },
-                onFill = { toggleFill() },
                 onEpisodes = if (showEpisodes) {
                     { openSheet(Sheet.Episodes) }
                 } else {
@@ -755,6 +846,23 @@ private fun PlayerChrome(
             exit = fadeOut(motion.fastEffectsSpec()),
         ) {
             HoldPill()
+        }
+
+        AnimatedVisibility(
+            visible = fillNoteShown && !inPip,
+            modifier = Modifier.align(Alignment.TopCenter).padding(top = 84.dp),
+            enter = fadeIn(motion.fastEffectsSpec()),
+            exit = fadeOut(motion.fastEffectsSpec()),
+        ) {
+            NotePill(
+                if (fill) Icons.Outlined.Fullscreen else Icons.Outlined.FitScreen,
+                stringResource(if (fill) R.string.player_fill else R.string.player_fit),
+            )
+        }
+
+        // Where a sideways swipe lands, with its frame, while the finger is down.
+        swipeSeek?.let { seek ->
+            if (!inPip) SeekNote(start.item.id, controller.trickplay, seek, duration.toDouble(), Modifier.align(Alignment.Center))
         }
 
         // Skip buttons stay up even while the chrome is hidden, as the server's segments say.
@@ -836,7 +944,9 @@ private fun PlayerChrome(
                     controller.seekTo(sliderState.value.toDouble())
                     touched++
                 },
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 52.dp).height(40.dp),
+                modifier = Modifier.fillMaxWidth()
+                    .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
+                    .padding(horizontal = SeekBarSide - 4.dp).padding(bottom = SeekBarBottom).height(SeekBarHeight),
             )
         }
 
@@ -902,205 +1012,195 @@ private fun ControlsLayer(
     position: Double,
     duration: Double,
     speed: Float,
-    fill: Boolean,
-    offline: Boolean,
     onBack: () -> Unit,
-    onCast: () -> Unit,
+    onCast: (() -> Unit)?,
     onPip: () -> Unit,
     onQuality: (() -> Unit)?,
     onTogglePlay: () -> Unit,
     onSkip: (Double) -> Unit,
     onSpeed: () -> Unit,
     onLock: () -> Unit,
-    onFill: () -> Unit,
     onEpisodes: (() -> Unit)?,
     onAudioSubtitles: () -> Unit,
     onNext: (() -> Unit)?,
 ) {
     val item = start.item
     val code = if (item.seasonNumber != null && item.episodeNumber != null) seasonEpisode(item.seasonNumber, item.episodeNumber) else null
-    val episode = item.episode?.name?.takeIf { it.isNotBlank() }
-    // One line under the title: which episode, or the year, then how the server sends it.
-    val which = listOfNotNull(code, episode).joinToString(" · ").ifEmpty { item.title.year?.toString() }
-    val method = methodLabel(start)
+    val episode = item.episode?.name?.takeIf { it.isNotBlank() } ?: item.label?.title?.takeIf { it.isNotBlank() }
+    // As the Flutter app has it: an episode leads with its own name, the code and show under it;
+    // a movie with its name, the year under it. A download only kept its line ("S1 E1 · name"),
+    // so that goes under the show's name.
+    val title = if (code != null && episode != null) episode else item.title.name
+    val subtitle = when {
+        code != null && episode != null -> "$code · ${item.title.name}"
+        code != null -> code
+        episode != null -> episode
+        else -> item.title.year?.toString()
+    }
+
+    // The top bar's buttons, in the Flutter app's order. What doesn't fit goes behind a last "…".
+    val menus = listOfNotNull(
+        MenuAction(Icons.Outlined.PictureInPictureAlt, stringResource(R.string.player_pip), onClick = onPip),
+        onCast?.let { MenuAction(Icons.Outlined.Cast, stringResource(R.string.player_cast), onClick = it) },
+        onEpisodes?.let { MenuAction(Icons.Outlined.VideoLibrary, stringResource(R.string.player_episodes), onClick = it) },
+        MenuAction(Icons.Outlined.ClosedCaption, stringResource(R.string.player_audio_subtitles), onClick = onAudioSubtitles),
+        MenuAction(Icons.Outlined.Speed, stringResource(R.string.player_speed_button, speedLabel(speed)), active = abs(speed - 1f) > .001f, onClick = onSpeed),
+        onQuality?.let { MenuAction(Icons.Outlined.Settings, stringResource(R.string.player_change_quality), onClick = it) },
+        MenuAction(Icons.Outlined.Lock, stringResource(R.string.player_lock), onClick = onLock),
+    )
 
     Box(Modifier.fillMaxSize()) {
-        Row(
-            Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(start = 16.dp, end = 20.dp, top = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
+        BoxWithConstraints(
+            Modifier.align(Alignment.TopCenter).fillMaxWidth()
+                .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
+                .padding(horizontal = 12.dp, vertical = 8.dp),
         ) {
-            IconButton(onClick = onBack) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.common_back), tint = Color.White)
-            }
-            Column(Modifier.weight(1f).padding(start = 4.dp)) {
-                Text(
-                    item.title.name,
-                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
-                    color = Color.White,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                // A long episode name gives way, as names do everywhere; how the server
-                // sends it is the app's own word and always shows whole.
-                Row {
-                    val subStyle = MaterialTheme.typography.bodyMedium
-                    val subColor = Color.White.copy(alpha = .8f)
-                    if (which != null) {
+            // As many buttons as leave the title some room; the rest behind "…".
+            val room = maxWidth - MenuButtonSize - 16.dp - TitleRoom
+            val fits = (room / MenuButtonSize).toInt().coerceAtLeast(1)
+            val shown = if (menus.size <= fits) menus else menus.take(fits - 1)
+            val rest = if (menus.size <= fits) emptyList() else menus.drop(fits - 1)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                MenuButton(MenuAction(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.common_back), onClick = onBack))
+                Spacer(Modifier.width(8.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        title,
+                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold, letterSpacing = (-.5).sp),
+                        color = Color.White,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (subtitle != null) {
                         Text(
-                            which,
-                            style = subStyle,
-                            color = subColor,
+                            subtitle,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = Color.White.copy(alpha = .75f),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false),
                         )
                     }
-                    Text(
-                        if (which != null) "  ·  $method" else method,
-                        style = subStyle,
-                        color = subColor,
-                        maxLines = 1,
-                        softWrap = false,
-                    )
                 }
-            }
-            // Every extra action in one pill, so the corners don't fill up with loose icons.
-            Row(
-                Modifier.clip(CircleShape).background(Color.Black.copy(alpha = .4f)).padding(horizontal = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                if (!offline) {
-                    IconButton(onClick = onCast) {
-                        Icon(Icons.Outlined.Cast, contentDescription = stringResource(R.string.player_cast), tint = Color.White)
-                    }
-                }
-                IconButton(onClick = onPip) {
-                    Icon(Icons.Outlined.PictureInPictureAlt, contentDescription = stringResource(R.string.player_pip), tint = Color.White)
-                }
-                // Named like Speed (1×) in the bottom row: what it's set to, which is also how to change it.
-                if (onQuality != null) {
-                    Row(
-                        Modifier.height(48.dp).clip(CircleShape).clickable(onClickLabel = stringResource(R.string.player_change_quality), role = Role.Button, onClick = onQuality)
-                            .padding(start = 10.dp, end = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        Icon(Icons.Outlined.HighQuality, contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp))
-                        Text(qualityLabel(start), style = MaterialTheme.typography.labelLarge, color = Color.White, maxLines = 1)
-                    }
-                }
+                Spacer(Modifier.width(8.dp))
+                shown.forEach { MenuButton(it) }
+                if (rest.isNotEmpty()) MoreMenu(rest)
             }
         }
 
-        // Centred between the top bar and the times row rather than on the screen, which leaves room
-        // under the play button for two lifted lines of dialogue.
+        // The middle: skip back, play or pause, skip ahead, and the next episode outside them,
+        // all bare over the dimmed picture, as in the Flutter app.
         Row(
             Modifier.align(Alignment.Center).padding(top = TopChromeHeight, bottom = BottomChromeHeight),
             horizontalArrangement = Arrangement.spacedBy(32.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            // The next episode's place mirrored on the left, so play stays in the middle.
+            if (onNext != null) Spacer(Modifier.size(64.dp))
             val back = skipSeconds(back = true)
-            SkipWell(back = true, seconds = back, description = stringResource(R.string.player_skip_back, back)) { onSkip(-back.toDouble()) }
+            SkipButton(back = true, seconds = back, description = stringResource(R.string.player_skip_back, back)) { onSkip(-back.toDouble()) }
             PlayPauseButton(playing = playing, buffering = buffering, onToggle = onTogglePlay)
             val ahead = skipSeconds(back = false)
-            SkipWell(back = false, seconds = ahead, description = stringResource(R.string.player_skip_forward, ahead)) { onSkip(ahead.toDouble()) }
+            SkipButton(back = false, seconds = ahead, description = stringResource(R.string.player_skip_forward, ahead)) { onSkip(ahead.toDouble()) }
+            if (onNext != null) {
+                BareButton(stringResource(R.string.player_next_episode), size = 64.dp, onClick = onNext) {
+                    ShadowedIcon(Icons.Filled.SkipNext, 30.dp)
+                }
+            }
         }
 
-        // Above the seek bar: where you are and the chapter on the left, what's left on the right.
+        // Over the seek bar: the time played, when it ends, and the full length.
         Row(
-            Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(start = 28.dp, end = 28.dp, bottom = BottomChromeHeight - 20.dp),
-            verticalAlignment = Alignment.Bottom,
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
+                .padding(start = SeekBarSide, end = SeekBarSide, bottom = TimesRowBottom),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            val numbers = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold, fontFeatureSettings = "tnum")
+            val numbers = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum")
             Text(formatTime(position.roundToInt()), style = numbers, color = Color.White, maxLines = 1)
             val chapter = chapterAt(start, position)
             Text(
-                chapter?.let { "  ·  $it" }.orEmpty(),
+                chapter ?: endsAt(duration - position, speed),
                 style = MaterialTheme.typography.bodyMedium,
                 color = Color.White.copy(alpha = .75f),
+                textAlign = TextAlign.Center,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
             )
-            Text(
-                "−" + formatTime((duration - position).roundToInt()),
-                style = numbers,
-                color = Color.White.copy(alpha = .75f),
-                maxLines = 1,
+            Text(formatTime(duration.roundToInt()), style = numbers, color = Color.White, maxLines = 1)
+        }
+    }
+}
+
+/** "Ends at 23:14" in the phone's own clock, for what's left at the speed it plays. */
+@Composable
+private fun endsAt(remainingSeconds: Double, speed: Float): String {
+    val context = LocalContext.current
+    val left = (remainingSeconds / speed.coerceAtLeast(.1f)).coerceAtLeast(0.0)
+    val at = java.util.Date(System.currentTimeMillis() + (left * 1000).toLong())
+    return stringResource(R.string.player_ends_at, android.text.format.DateFormat.getTimeFormat(context).format(at))
+}
+
+/** One of the top bar's buttons. [active] draws the accent line under it, as speed does when it isn't 1×. */
+private class MenuAction(val icon: ImageVector, val label: String, val active: Boolean = false, val onClick: () -> Unit)
+
+private val MenuButtonSize = 52.dp
+
+/** The least of the title that stays beside the top bar's buttons. */
+private val TitleRoom = 64.dp
+
+@Composable
+private fun MenuButton(action: MenuAction) {
+    BareButton(action.label, size = MenuButtonSize, onClick = action.onClick) {
+        Icon(action.icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(26.dp))
+        if (action.active) {
+            Box(
+                Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp).size(20.dp, 2.dp)
+                    .background(MaterialTheme.colorScheme.primary, CircleShape),
             )
         }
+    }
+}
 
-        // Under the seek bar: what this player can do, in the shape phones' players use.
-        // When the labels don't all fit across the screen (German, or a large font), the
-        // actions whose icons say enough by themselves drop their words first, so no
-        // label runs off the edge.
-        val actions = listOfNotNull(
-            PlayerAction(Icons.Outlined.Speed, stringResource(R.string.player_speed_button, speedLabel(speed)), abs(speed - 1f) > .001f, dropRank = 5, onSpeed),
-            PlayerAction(Icons.Outlined.Lock, stringResource(R.string.player_lock), on = false, dropRank = 0, onLock),
-            PlayerAction(Icons.Outlined.AspectRatio, stringResource(R.string.player_fill), on = fill, dropRank = 4, onFill),
-            onEpisodes?.let { PlayerAction(Icons.Outlined.VideoLibrary, stringResource(R.string.player_episodes), on = false, dropRank = 3, it) },
-            PlayerAction(Icons.Outlined.ClosedCaption, stringResource(R.string.player_audio_subtitles), on = false, dropRank = 2, onAudioSubtitles),
-            onNext?.let { PlayerAction(Icons.Filled.SkipNext, stringResource(R.string.player_next_episode), on = false, dropRank = 1, it) },
-        )
-        BoxWithConstraints(
-            Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(bottom = 8.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            val measurer = androidx.compose.ui.text.rememberTextMeasurer()
-            val labelStyle = MaterialTheme.typography.labelLarge
-            val density = LocalDensity.current
-            val labels = actions.map { it.label }
-            val ranks = actions.map { it.dropRank }
-            val worded = remember(labels, ranks, labelStyle, density, maxWidth) {
-                val words = labels.map { with(density) { measurer.measure(it, labelStyle, softWrap = false).size.width.toDp() } }
-                val room = maxWidth - ActionRowPadding * 2 - ActionGap * (labels.size - 1)
-                val shown = BooleanArray(labels.size) { true }
-                var total = words.fold(0.dp) { sum, word -> sum + ActionIconOnly + ActionLabelGap + word }
-                for (index in labels.indices.sortedBy { ranks[it] }) {
-                    if (total <= room) break
-                    shown[index] = false
-                    total -= ActionLabelGap + words[index]
-                }
-                shown.toList()
-            }
-            Row(
-                Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = ActionRowPadding),
-                horizontalArrangement = Arrangement.spacedBy(ActionGap),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                actions.forEachIndexed { index, action ->
-                    ActionButton(action.icon, action.label, on = action.on, showLabel = worded.getOrElse(index) { true }, onClick = action.onClick)
-                }
+/** The top bar's last place when the buttons don't all fit: "…", which opens the rest as a menu. */
+@Composable
+private fun MoreMenu(actions: List<MenuAction>) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        MenuButton(MenuAction(Icons.Filled.MoreHoriz, stringResource(R.string.common_more), onClick = { open = true }))
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            actions.forEach { action ->
+                DropdownMenuItem(
+                    text = { Text(action.label) },
+                    leadingIcon = { Icon(action.icon, contentDescription = null) },
+                    onClick = {
+                        open = false
+                        action.onClick()
+                    },
+                )
             }
         }
     }
 }
 
-/** One action in the bottom row. [dropRank] orders which lose their words first when space runs out. */
-private class PlayerAction(val icon: ImageVector, val label: String, val on: Boolean, val dropRank: Int, val onClick: () -> Unit)
-
-private val ActionRowPadding = 8.dp
-private val ActionGap = 8.dp
-/** An action button with its icon only: 14 dp either side of a 20 dp icon. */
-private val ActionIconOnly = 48.dp
-/** What a label adds besides its own width: the gap after the icon. */
-private val ActionLabelGap = 8.dp
-
-/** A labelled action in the bottom row: an icon and a word in a pill that lights while it's on. */
+/** A round button with nothing behind it but a ripple, named by [label] for TalkBack. */
 @Composable
-private fun ActionButton(icon: ImageVector, label: String, on: Boolean = false, showLabel: Boolean = true, onClick: () -> Unit) {
-    Row(
-        Modifier.height(40.dp)
-            .clip(RoundedCornerShape(50))
-            .background(if (on) Color.White.copy(alpha = .16f) else Color.Transparent)
-            .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(ActionLabelGap),
-    ) {
-        // Without its words, the icon carries the name for TalkBack.
-        Icon(icon, contentDescription = if (showLabel) null else label, tint = Color.White, modifier = Modifier.size(20.dp))
-        if (showLabel) Text(label, style = MaterialTheme.typography.labelLarge, color = Color.White, maxLines = 1, softWrap = false)
+private fun BareButton(label: String, size: Dp, onClick: () -> Unit, content: @Composable BoxScope.() -> Unit) {
+    Box(
+        Modifier.size(size).clip(CircleShape)
+            .clickable(onClickLabel = null, role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
+        content = content,
+    )
+}
+
+/** An icon with a soft shadow under it, so it reads over a bright frame without a circle behind it. */
+@Composable
+private fun ShadowedIcon(icon: ImageVector, size: Dp, modifier: Modifier = Modifier) {
+    Box(modifier, contentAlignment = Alignment.Center) {
+        Icon(icon, contentDescription = null, tint = Color.Black.copy(alpha = .6f), modifier = Modifier.size(size).offset(y = 2.dp).blur(10.dp))
+        Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(size))
     }
 }
 
@@ -1108,18 +1208,11 @@ private fun ActionButton(icon: ImageVector, label: String, on: Boolean = false, 
 private fun skipSeconds(back: Boolean): Int =
     Account.me?.playback?.let { if (back) it.skipBackSeconds else it.skipForwardSeconds } ?: 10
 
-/** The skip icon with the number on it when Material has one, else the plain arrow. */
-/** A round, see-through well for a skip, so the icon reads on a bright frame too. */
+/** Skips back or forward, bare, with how far in the middle of its arrow. */
 @Composable
-private fun SkipWell(back: Boolean, seconds: Int, description: String, onClick: () -> Unit) {
-    Surface(
-        onClick = onClick,
-        modifier = Modifier.size(64.dp).semantics { contentDescription = description },
-        shape = CircleShape,
-        color = Color.Black.copy(alpha = .4f),
-        contentColor = Color.White,
-    ) {
-        SkipGlyph(back, seconds, Modifier.size(36.dp))
+private fun SkipButton(back: Boolean, seconds: Int, description: String, onClick: () -> Unit) {
+    BareButton(description, size = 72.dp, onClick = onClick) {
+        SkipGlyph(back, seconds, Modifier.size(40.dp))
     }
 }
 
@@ -1130,19 +1223,16 @@ private fun SkipWell(back: Boolean, seconds: Int, description: String, onClick: 
 @Composable
 private fun SkipGlyph(back: Boolean, seconds: Int, modifier: Modifier = Modifier) {
     Box(contentAlignment = Alignment.Center) {
-        Icon(
-            Icons.Filled.Replay,
-            contentDescription = null,
-            modifier = modifier.graphicsLayer { scaleX = if (back) 1f else -1f },
-        )
+        ShadowedIcon(Icons.Filled.Replay, 40.dp, modifier.graphicsLayer { scaleX = if (back) 1f else -1f })
         Text(
             seconds.toString(),
-            fontSize = 9.sp,
-            lineHeight = 9.sp,
+            color = Color.White,
+            fontSize = 11.sp,
+            lineHeight = 11.sp,
             fontWeight = FontWeight.Bold,
             // The ring's centre is below the icon's, and the arrowhead reaches into
             // it from above, so the number sits low, as in Material's replay_10.
-            modifier = Modifier.padding(top = 6.dp),
+            modifier = Modifier.padding(top = 7.dp),
         )
     }
 }
@@ -1151,45 +1241,16 @@ private fun SkipGlyph(back: Boolean, seconds: Int, modifier: Modifier = Modifier
 private fun qualityLabel(start: PlaybackStart): String =
     start.qualities.firstOrNull { it.id == start.quality }?.let { "${it.height}p" } ?: AppText.get(R.string.player_original)
 
-/** How the server sends it: the file as it is, the file repackaged, or an encode. */
-private fun methodLabel(start: PlaybackStart): String = when (start.method) {
-    "direct" -> AppText.get(R.string.player_direct_play)
-    "remux" -> AppText.get(R.string.player_remux)
-    else -> start.qualities.firstOrNull { it.id == start.quality }
-        ?.let { AppText.get(R.string.player_transcode_height, it.height) }
-        ?: AppText.get(R.string.player_transcode)
-}
 
-/**
- * The one loud thing on screen: the same pink as the title page's Resume button. A rounded square
- * while playing, a circle when paused, and the loading shape inside it while the player buffers.
- */
+/** Play or pause, bare like the skips beside it and bigger to lead without a circle; the loading shape while it buffers. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun PlayPauseButton(playing: Boolean, buffering: Boolean, onToggle: () -> Unit) {
-    val scheme = MaterialTheme.colorScheme
-    val radius by animateDpAsState(
-        targetValue = if (playing) 30.dp else 48.dp,
-        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
-        label = "playShape",
-    )
-    Surface(
-        onClick = onToggle,
-        modifier = Modifier.size(96.dp),
-        shape = RoundedCornerShape(radius),
-        color = scheme.primary,
-        contentColor = scheme.onPrimary,
-    ) {
-        Box(contentAlignment = Alignment.Center) {
-            if (buffering) {
-                LoadingIndicator(color = scheme.onPrimary, modifier = Modifier.size(56.dp))
-            } else {
-                Icon(
-                    if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                    contentDescription = stringResource(if (playing) R.string.player_pause else R.string.player_play),
-                    modifier = Modifier.size(44.dp),
-                )
-            }
+    BareButton(stringResource(if (playing) R.string.player_pause else R.string.player_play), size = 96.dp, onClick = onToggle) {
+        if (buffering) {
+            LoadingIndicator(color = Color.White, modifier = Modifier.size(48.dp))
+        } else {
+            ShadowedIcon(if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow, 48.dp)
         }
     }
 }
@@ -1198,7 +1259,29 @@ private fun PlayPauseButton(playing: Boolean, buffering: Boolean, onToggle: () -
  * A tap toggles the chrome, a double tap skips, a hold plays at 2x, a drag sets the level, and a
  * pinch fills the screen. A pinch never counts as any of the others.
  */
-private enum class TouchMode { Pending, Level, Hold, Ignored }
+private enum class TouchMode { Pending, Level, Seek, Hold, Ignored }
+
+/** Where the system takes its own swipes, as px from each side: the back gesture, the shade, home. */
+private data class GestureEdges(val left: Float, val top: Float, val right: Float, val bottom: Float)
+
+/** At least 24 dp at the sides and 48 dp at the top and bottom, or the system's own gesture insets when wider, as the Flutter app has them. */
+@Composable
+private fun systemGestureEdges(): GestureEdges {
+    val density = LocalDensity.current
+    val insets = WindowInsets.systemGestures
+    val direction = androidx.compose.ui.platform.LocalLayoutDirection.current
+    return with(density) {
+        GestureEdges(
+            left = maxOf(insets.getLeft(this, direction).toFloat(), 24.dp.toPx()),
+            top = maxOf(insets.getTop(this).toFloat(), 48.dp.toPx()),
+            right = maxOf(insets.getRight(this, direction).toFloat(), 24.dp.toPx()),
+            bottom = maxOf(insets.getBottom(this).toFloat(), 48.dp.toPx()),
+        )
+    }
+}
+
+/** A sideways swipe's seek: where it started and where it lands if the finger lifts now, in seconds. */
+private data class SwipeSeek(val from: Double, val to: Double)
 
 private suspend fun PointerInputScope.playerGestures(
     onTap: () -> Unit,
@@ -1206,21 +1289,26 @@ private suspend fun PointerInputScope.playerGestures(
     onHoldStart: () -> Unit,
     onHoldEnd: () -> Unit,
     onLevelStart: (left: Boolean) -> Unit,
-    onLevelDrag: (fraction: Float) -> Unit,
+    onLevelDrag: (dy: Float, height: Float) -> Unit,
     onLevelEnd: () -> Unit,
+    onSeekStart: () -> Unit,
+    onSeekDrag: (dxDp: Float) -> Unit,
+    onSeekEnd: (lifted: Boolean) -> Unit,
     onPinch: (out: Boolean) -> Unit,
+    edges: GestureEdges,
 ) {
     val slop = viewConfiguration.touchSlop
     val holdMillis = viewConfiguration.longPressTimeoutMillis
     val doubleTapMillis = viewConfiguration.doubleTapTimeoutMillis
-    val edge = 32.dp.toPx()
     var lastSkipAt = 0L
 
     awaitEachGesture {
         val down = awaitFirstDown()
         val origin = down.position
         val left = origin.x < size.width / 2f
-        val inEdge = origin.y < edge || origin.y > size.height - edge
+        // A touch where the system takes its own swipes only taps.
+        val inEdge = origin.x < edges.left || origin.x > size.width - edges.right ||
+            origin.y < edges.top || origin.y > size.height - edges.bottom
         var mode = TouchMode.Pending
         var cancelled = false
         var released = false
@@ -1257,6 +1345,8 @@ private suspend fun PointerInputScope.playerGestures(
                     when (mode) {
                         TouchMode.Hold -> onHoldEnd()
                         TouchMode.Level -> onLevelEnd()
+                        // The pinch takes over; the seek stops where it was, without landing.
+                        TouchMode.Seek -> onSeekEnd(false)
                         else -> Unit
                     }
                     mode = TouchMode.Ignored
@@ -1292,23 +1382,30 @@ private suspend fun PointerInputScope.playerGestures(
             val dx = change.position.x - origin.x
             val dy = change.position.y - origin.y
             when (mode) {
+                // Which swipe it is goes by the way the finger first moves: up or down sets the
+                // brightness on the left half and the volume on the right, sideways seeks.
                 TouchMode.Pending -> when {
+                    inEdge && (abs(dy) > slop || abs(dx) > slop) -> mode = TouchMode.Ignored
                     abs(dy) > slop && abs(dy) >= abs(dx) -> {
-                        // The top and bottom strips belong to the system's own gestures.
-                        if (inEdge) {
-                            mode = TouchMode.Ignored
-                        } else {
-                            mode = TouchMode.Level
-                            change.consume()
-                            onLevelStart(left)
-                            onLevelDrag(dy / size.height)
-                        }
+                        mode = TouchMode.Level
+                        change.consume()
+                        onLevelStart(left)
+                        onLevelDrag(dy, size.height.toFloat())
                     }
-                    abs(dx) > slop -> mode = TouchMode.Ignored
+                    abs(dx) > slop -> {
+                        mode = TouchMode.Seek
+                        change.consume()
+                        onSeekStart()
+                        onSeekDrag(dx.toDp().value)
+                    }
                 }
                 TouchMode.Level -> {
                     change.consume()
-                    onLevelDrag(dy / size.height)
+                    onLevelDrag(dy, size.height.toFloat())
+                }
+                TouchMode.Seek -> {
+                    change.consume()
+                    onSeekDrag(dx.toDp().value)
                 }
                 else -> Unit
             }
@@ -1317,6 +1414,8 @@ private suspend fun PointerInputScope.playerGestures(
         when (mode) {
             TouchMode.Hold -> onHoldEnd()
             TouchMode.Level -> onLevelEnd()
+            // A seek lands only where a finger lifted.
+            TouchMode.Seek -> onSeekEnd(released)
             else -> Unit
         }
         if (cancelled || mode != TouchMode.Pending || !released) return@awaitEachGesture
@@ -1398,36 +1497,89 @@ private fun SkipSideFeedback(feedback: SkipFeedback) {
     }
 }
 
-/** A pill track on the side the drag started, filled to the brightness or volume it set. */
+/**
+ * A brightness or volume, on the side the swipe started: how much as a
+ * number, as a thin bar filling up in the accent, and which one.
+ */
 @Composable
 private fun LevelGauge(level: LevelFeedback) {
     val left = level.left
     val value = level.value.coerceIn(0f, 1f)
+    val percent = remember(AppLocale) { java.text.NumberFormat.getPercentInstance(AppLocale) }
+    val style = MaterialTheme.typography.labelLarge
     Box(Modifier.fillMaxSize()) {
         Column(
             Modifier.align(if (left) Alignment.CenterStart else Alignment.CenterEnd)
-                .padding(horizontal = 48.dp)
-                .width(64.dp)
-                .height(232.dp)
-                .background(Color.Black.copy(alpha = .55f), RoundedCornerShape(32.dp))
-                .padding(horizontal = 12.dp, vertical = 16.dp),
+                .padding(horizontal = 32.dp)
+                .background(Color.Black.copy(alpha = .6f), RoundedCornerShape(16.dp))
+                .padding(horizontal = 12.dp, vertical = 14.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Icon(
-                if (left) Icons.Filled.BrightnessMedium else Icons.AutoMirrored.Filled.VolumeUp,
-                contentDescription = stringResource(if (left) R.string.player_brightness else R.string.player_volume),
-                modifier = Modifier.size(24.dp),
-                tint = Color.White,
-            )
+            // As wide as the fullest level, so the box and its bar hold still.
+            Box(contentAlignment = Alignment.Center) {
+                Text(percent.format(1), style = style, color = Color.Transparent)
+                Text(percent.format(value), style = style, color = Color.White)
+            }
+            Spacer(Modifier.height(10.dp))
             Box(
-                Modifier.weight(1f).width(10.dp).clip(RoundedCornerShape(5.dp)).background(Color.White.copy(alpha = .25f)),
+                Modifier.width(6.dp).height(120.dp).clip(CircleShape).background(Color.White.copy(alpha = .25f)),
                 contentAlignment = Alignment.BottomCenter,
             ) {
-                Box(Modifier.fillMaxWidth().fillMaxHeight(value).background(Color.White, RoundedCornerShape(5.dp)))
+                Box(Modifier.fillMaxWidth().fillMaxHeight(value).background(MaterialTheme.colorScheme.primary))
             }
-            Text("${(value * 100).roundToInt()}%", style = MaterialTheme.typography.labelMedium, color = Color.White)
+            Spacer(Modifier.height(10.dp))
+            Icon(
+                when {
+                    left -> Icons.Outlined.LightMode
+                    value <= 0f -> Icons.AutoMirrored.Filled.VolumeOff
+                    else -> Icons.AutoMirrored.Filled.VolumeUp
+                },
+                contentDescription = stringResource(if (left) R.string.player_brightness else R.string.player_volume),
+                modifier = Modifier.size(20.dp),
+                tint = Color.White,
+            )
         }
+    }
+}
+
+/** Where a sideways swipe lands: its trickplay frame, how far it moves, and the time it lands at. */
+@Composable
+private fun SeekNote(itemId: String, trickplay: TrickplayImages?, seek: SwipeSeek, duration: Double, modifier: Modifier = Modifier) {
+    val delta = (seek.to - seek.from).roundToInt()
+    val numbers = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.SemiBold, fontFeatureSettings = "tnum")
+    val small = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum")
+    Column(
+        modifier.background(Color.Black.copy(alpha = .6f), RoundedCornerShape(12.dp)).padding(12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        if (trickplay != null) {
+            TrickplayFrame(
+                itemId,
+                trickplay,
+                seek.to,
+                Modifier.width(200.dp).aspectRatio(trickplay.width.toFloat() / trickplay.height).clip(RoundedCornerShape(6.dp)),
+            )
+            Spacer(Modifier.height(8.dp))
+        }
+        Text(deltaText(delta), style = numbers, color = Color.White)
+        Text(
+            formatTime(seek.to.roundToInt()) + " / " + formatTime(duration.roundToInt()),
+            style = small,
+            color = Color.White.copy(alpha = .75f),
+        )
+    }
+}
+
+/** A short note at the top while something changes by gesture, like the picture filling the screen. */
+@Composable
+private fun NotePill(icon: ImageVector, label: String) {
+    Row(
+        Modifier.height(36.dp).background(Color.Black.copy(alpha = .6f), RoundedCornerShape(50)).padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp), tint = Color.White)
+        Text(label, style = MaterialTheme.typography.titleSmall, color = Color.White)
     }
 }
 
