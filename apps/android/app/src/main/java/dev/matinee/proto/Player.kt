@@ -68,12 +68,11 @@ import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.BrightnessMedium
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material.icons.filled.FastForward
-import androidx.compose.material.icons.filled.Forward10
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Replay10
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.outlined.AspectRatio
 import androidx.compose.material.icons.outlined.Cast
@@ -90,6 +89,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.ToggleButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LoadingIndicator
@@ -134,6 +134,9 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
@@ -550,15 +553,16 @@ private fun PlayerChrome(
 
     fun skipSide(left: Boolean) {
         val now = System.currentTimeMillis()
+        val step = skipSeconds(back = left)
         skipFeedback = if (skipFeedback.left == left && skipShown && now - lastSkipAt <= 700) {
-            skipFeedback.copy(seconds = skipFeedback.seconds + 10)
+            skipFeedback.copy(seconds = skipFeedback.seconds + step)
         } else {
-            SkipFeedback(left, 10)
+            SkipFeedback(left, step)
         }
         lastSkipAt = now
         skipShown = true
         skipTick++
-        controller.skip(if (left) -10.0 else 10.0)
+        controller.skip(if (left) -step.toDouble() else step.toDouble())
         touched++
     }
 
@@ -667,8 +671,9 @@ private fun PlayerChrome(
             LoadingIndicator(Modifier.align(Alignment.Center))
         }
 
+        // A side sheet takes the screen's attention, so the controls step back under it.
         AnimatedVisibility(
-            visible = controlsVisible && !scrubbing && !locked && !inPip,
+            visible = controlsVisible && !scrubbing && !locked && !inPip && !sheetOpen,
             enter = fadeIn(motion.fastEffectsSpec()),
             exit = fadeOut(motion.fastEffectsSpec()),
         ) {
@@ -813,7 +818,7 @@ private fun PlayerChrome(
         }
 
         AnimatedVisibility(
-            visible = (controlsVisible || scrubbing) && !locked && !inPip,
+            visible = (controlsVisible || scrubbing) && !locked && !inPip && !sheetOpen,
             modifier = Modifier.align(Alignment.BottomCenter),
             enter = fadeIn(motion.fastEffectsSpec()),
             exit = fadeOut(motion.fastEffectsSpec()),
@@ -977,9 +982,11 @@ private fun ControlsLayer(
             horizontalArrangement = Arrangement.spacedBy(32.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            SkipWell(Icons.Filled.Replay10, "Back 10 seconds") { onSkip(-10.0) }
+            val back = skipSeconds(back = true)
+            SkipWell(back = true, seconds = back, description = "Back $back seconds") { onSkip(-back.toDouble()) }
             PlayPauseButton(playing = playing, buffering = buffering, onToggle = onTogglePlay)
-            SkipWell(Icons.Filled.Forward10, "Forward 10 seconds") { onSkip(10.0) }
+            val ahead = skipSeconds(back = false)
+            SkipWell(back = false, seconds = ahead, description = "Forward $ahead seconds") { onSkip(ahead.toDouble()) }
         }
 
         // Above the seek bar: where you are and the chapter on the left, what's left on the right.
@@ -1049,19 +1056,46 @@ private fun ActionButton(icon: ImageVector, label: String, on: Boolean = false, 
     }
 }
 
+/** How far a skip moves, as the account set it in Settings. */
+private fun skipSeconds(back: Boolean): Int =
+    Account.me?.playback?.let { if (back) it.skipBackSeconds else it.skipForwardSeconds } ?: 10
+
+/** The skip icon with the number on it when Material has one, else the plain arrow. */
 /** A round, see-through well for a skip, so the icon reads on a bright frame too. */
 @Composable
-private fun SkipWell(icon: ImageVector, description: String, onClick: () -> Unit) {
+private fun SkipWell(back: Boolean, seconds: Int, description: String, onClick: () -> Unit) {
     Surface(
         onClick = onClick,
-        modifier = Modifier.size(64.dp),
+        modifier = Modifier.size(64.dp).semantics { contentDescription = description },
         shape = CircleShape,
         color = Color.Black.copy(alpha = .4f),
         contentColor = Color.White,
     ) {
-        Box(contentAlignment = Alignment.Center) {
-            Icon(icon, contentDescription = description, modifier = Modifier.size(32.dp))
-        }
+        SkipGlyph(back, seconds, Modifier.size(36.dp))
+    }
+}
+
+/**
+ * The round arrow with the step's seconds inside, drawn for any step, so the
+ * two skips always match (Material's icons only come in 5, 10, and 30).
+ */
+@Composable
+private fun SkipGlyph(back: Boolean, seconds: Int, modifier: Modifier = Modifier) {
+    Box(contentAlignment = Alignment.Center) {
+        Icon(
+            Icons.Filled.Replay,
+            contentDescription = null,
+            modifier = modifier.graphicsLayer { scaleX = if (back) 1f else -1f },
+        )
+        Text(
+            seconds.toString(),
+            fontSize = 9.sp,
+            lineHeight = 9.sp,
+            fontWeight = FontWeight.Bold,
+            // The ring's centre is below the icon's, and the arrowhead reaches into
+            // it from above, so the number sits low, as in Material's replay_10.
+            modifier = Modifier.padding(top = 6.dp),
+        )
     }
 }
 
@@ -1303,9 +1337,9 @@ private fun SkipSideFeedback(feedback: SkipFeedback) {
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Icon(
-                if (left) Icons.Filled.Replay10 else Icons.Filled.Forward10,
+                Icons.Filled.Replay,
                 contentDescription = null,
-                modifier = Modifier.size(56.dp),
+                modifier = Modifier.size(56.dp).graphicsLayer { scaleX = if (left) 1f else -1f },
                 tint = Color.White,
             )
             Spacer(Modifier.height(4.dp))
@@ -1614,7 +1648,7 @@ private fun TrackSheet(
         }
     }
 
-    SideSheet("Subtitles and audio", onClose) {
+    SideSheet("Audio & subtitles", onClose) {
         Spacer(Modifier.height(6.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)) {
             tabs.forEachIndexed { index, label ->
@@ -1683,7 +1717,7 @@ private fun ColumnScope.ChoiceRows(rows: List<SheetRow>, onChoose: (TrackChoice)
                 }
                 if (row.serverPick) {
                     Box(Modifier.background(scheme.secondaryContainer, RoundedCornerShape(6.dp)).padding(horizontal = 8.dp, vertical = 2.dp)) {
-                        Text("Server pick", style = MaterialTheme.typography.labelSmall, color = scheme.onSecondaryContainer)
+                        Text("Default", style = MaterialTheme.typography.labelSmall, color = scheme.onSecondaryContainer)
                     }
                 }
             }
@@ -1735,6 +1769,10 @@ private fun SpeedSheet(speed: Float, onSpeed: (Float) -> Unit, onClose: () -> Un
                         else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
                     },
                     contentPadding = PaddingValues(horizontal = 4.dp),
+                    colors = ToggleButtonDefaults.colors(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                    ),
                     modifier = Modifier.weight(1f),
                 ) { Text(speedLabel(preset), maxLines = 1, softWrap = false) }
             }
@@ -1764,12 +1802,12 @@ private fun EpisodesSheet(start: PlaybackStart, onPlay: (String) -> Unit, onClos
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Text(
-                    result.exceptionOrNull()?.message ?: "Could not load the episodes",
+                    peopleMessage(result.exceptionOrNull(), "Couldn't load the episodes."),
                     style = MaterialTheme.typography.bodyMedium,
                     color = scheme.onSurfaceVariant,
                 )
                 Spacer(Modifier.height(12.dp))
-                Button(onClick = { attempt++ }) { Text("Retry") }
+                Button(onClick = { attempt++ }) { Text("Try again") }
             }
             else -> {
                 val detail = result.getOrNull()
@@ -1805,13 +1843,18 @@ private fun ColumnScope.EpisodesBody(
     var episodeAttempt by remember { mutableIntStateOf(0) }
     val episodes by load(detail.id to season.number to episodeAttempt) { Api.items(detail.id, season.number) }
 
-    LazyRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        items(seasons, key = { it.number }) { choice ->
-            FilterChip(
-                selected = choice.number == season.number,
-                onClick = { picked = choice.number },
-                label = { Text(choice.label) },
-            )
+    // One season has nothing to pick, so it's named instead of offered as a chip.
+    if (seasons.size == 1) {
+        Text(season.label, style = MaterialTheme.typography.labelLarge, color = scheme.onSurfaceVariant)
+    } else {
+        LazyRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(seasons, key = { it.number }) { choice ->
+                FilterChip(
+                    selected = choice.number == season.number,
+                    onClick = { picked = choice.number },
+                    label = { Text(choice.label) },
+                )
+            }
         }
     }
     Spacer(Modifier.height(8.dp))
@@ -1825,12 +1868,12 @@ private fun ColumnScope.EpisodesBody(
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Text(
-                state.exceptionOrNull()?.message ?: "Could not load the episodes",
+                peopleMessage(state.exceptionOrNull(), "Couldn't load the episodes."),
                 style = MaterialTheme.typography.bodyMedium,
                 color = scheme.onSurfaceVariant,
             )
             Spacer(Modifier.height(12.dp))
-            Button(onClick = { episodeAttempt++ }) { Text("Retry") }
+            Button(onClick = { episodeAttempt++ }) { Text("Try again") }
         }
         else -> {
             val list = state.getOrNull().orEmpty()
@@ -1871,9 +1914,7 @@ private fun EpisodeSheetRow(episode: MediaItem, playing: Boolean, onPlay: () -> 
     val code = episode.episodeNumber?.let { "E$it" }
     val detail = when {
         episode.watched -> "Watched"
-        progress != null && episode.minutesLeft != null -> "${episode.minutesLeft} min left"
-        minutes != null -> "$minutes min"
-        else -> ""
+        else -> progress?.let { episode.minutesLeft }?.let(::timeLeft) ?: minutes?.let(::formatMinutes).orEmpty()
     }
 
     Row(

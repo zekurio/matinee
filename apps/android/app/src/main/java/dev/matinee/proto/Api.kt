@@ -38,6 +38,7 @@ class MatineeApp : Application(), SingletonImageLoader.Factory {
     override fun onCreate() {
         super.onCreate()
         DownloadStore.init(this)
+        DevicePrefs.init(this)
     }
 
     override fun newImageLoader(context: PlatformContext): ImageLoader =
@@ -85,14 +86,14 @@ object Server {
         json.decodeFromString(call(path, body.toString()))
 
     /** A REST call under /api/v1. Errors carry the server's message, which is written for people. */
-    suspend fun call(path: String, body: String?): String = withContext(Dispatchers.IO) {
+    suspend fun call(path: String, body: String?, method: String = "POST"): String = withContext(Dispatchers.IO) {
         val builder = Request.Builder().url("$baseUrl/api/v1$path")
-        if (body != null) builder.post(body.toRequestBody("application/json".toMediaType()))
+        if (body != null) builder.method(method, body.toRequestBody("application/json".toMediaType()))
         http.newCall(builder.build()).execute().use { response ->
             val text = response.body.string()
             if (!response.isSuccessful) {
                 val message = runCatching { json.decodeFromString<ApiError>(text).text }.getOrNull()
-                throw IOException(message ?: "HTTP ${response.code}")
+                throw ServerError(message ?: "HTTP ${response.code}", readable = message != null)
             }
             text
         }
@@ -169,7 +170,18 @@ data class ItemLabel(
 )
 
 @Serializable
-data class VideoStream(val resolution: String? = null, val dynamicRange: String? = null, val format: String? = null)
+data class VideoStream(
+    val resolution: String? = null,
+    val dynamicRange: String? = null,
+    val format: String? = null,
+    val hdr: String? = null,
+    val hdr10Plus: Boolean = false,
+    val dolbyVision: DolbyVision? = null,
+)
+
+/** What a Dolby Vision file's base layer is without it: 1 or 6 HDR10, 4 HLG, 2 SDR, 0 none. */
+@Serializable
+data class DolbyVision(val profile: Int? = null, val blCompatibilityId: Int? = null)
 
 @Serializable
 data class AudioStream(val language: String? = null, val layout: String? = null, val format: String? = null, val default: Boolean = false)
@@ -225,6 +237,22 @@ data class NextUpEntry(val item: MediaItem)
 
 @Serializable
 data class FeaturedTitle(val title: TitleSummary, val item: MediaItem? = null)
+
+/** The server said no. [readable] when its message was written for people. */
+class ServerError(message: String, val readable: Boolean) : IOException(message)
+
+/** The server's own words when it sent some, else [fallback]; a socket's error is never shown. */
+fun peopleMessage(cause: Throwable?, fallback: String): String =
+    (cause as? ServerError)?.takeIf { it.readable }?.message ?: fallback
+
+/** Like runCatching, but a cancelled coroutine stays cancelled instead of reading as a failure. */
+suspend fun <T> attempt(block: suspend () -> T): Result<T> = try {
+    Result.success(block())
+} catch (cancelled: kotlinx.coroutines.CancellationException) {
+    throw cancelled
+} catch (failed: Exception) {
+    Result.failure(failed)
+}
 
 @Serializable
 data class BrowsedTitles(val items: List<TitleSummary> = emptyList(), val total: Int = 0)
@@ -308,12 +336,39 @@ object Api {
     suspend fun collections(): List<CollectionSummary> = Server.get("/collections")
 
     suspend fun me(): Me? = Server.get<SessionInfo>("/auth/session").user
+
+    suspend fun setPlaybackPrefs(prefs: PlaybackPrefs): Me =
+        Server.json.decodeFromString(Server.call("/account/playback", prefs.toJson().toString(), method = "PUT"))
+
+    suspend fun setShowSpecials(on: Boolean): Me =
+        Server.json.decodeFromString(
+            Server.call("/account/library", buildJsonObject { put("showSpecials", on) }.toString(), method = "PATCH"),
+        )
+
+    suspend fun setWatched(titleId: String, watched: Boolean) {
+        Server.call("/titles/$titleId/watched", buildJsonObject { put("watched", watched) }.toString(), method = "PUT")
+    }
+
+    suspend fun setFavorite(titleId: String, favorite: Boolean) {
+        Server.call("/titles/$titleId/favorite", buildJsonObject { put("favorite", favorite) }.toString(), method = "PUT")
+    }
 }
 
 @Serializable
-data class Me(val username: String, val displayName: String? = null, val avatarUrl: String? = null) {
+data class Me(
+    val username: String,
+    val displayName: String? = null,
+    val avatarUrl: String? = null,
+    val role: String? = null,
+    val playback: PlaybackPrefs = PlaybackPrefs(),
+    val library: LibraryPrefs = LibraryPrefs(),
+) {
     val initial: String get() = (displayName ?: username).take(1).uppercase()
 }
+
+/** How shows list for the account, on every device; the server applies it. */
+@Serializable
+data class LibraryPrefs(val showSpecials: Boolean = false)
 
 @Serializable
 data class SessionInfo(val user: Me? = null)
@@ -334,6 +389,58 @@ object Account {
 @Composable
 fun <T> load(key: Any?, block: suspend () -> T): State<Result<T>?> =
     produceState<Result<T>?>(initialValue = null, key) { value = runCatching { block() } }
+
+/**
+ * Answers kept for as long as the app runs, so coming back to a tab or a page
+ * shows what it showed at once instead of a spinner. Keys are the request's own
+ * words ("home", "title:<id>"), and [drop] forgets every key under a prefix
+ * after a change makes them wrong.
+ */
+object Cache {
+    private class Entry(val value: Any?, val at: Long)
+
+    private val entries = java.util.concurrent.ConcurrentHashMap<String, Entry>()
+
+    fun has(key: String): Boolean = entries.containsKey(key)
+
+    @Suppress("UNCHECKED_CAST")
+    fun <T> peek(key: String): T = entries.getValue(key).value as T
+
+    fun fresh(key: String, maxAgeMs: Long): Boolean =
+        entries[key]?.let { System.currentTimeMillis() - it.at < maxAgeMs } == true
+
+    fun put(key: String, value: Any?) {
+        entries[key] = Entry(value, System.currentTimeMillis())
+    }
+
+    fun drop(prefix: String) {
+        entries.keys.removeIf { it.startsWith(prefix) }
+    }
+}
+
+/**
+ * Like [load], but through [Cache]: a kept answer shows straight away, and one
+ * older than [maxAgeMs] is fetched again behind it. A failed refresh keeps the
+ * kept answer on screen; only a first load shows the failure. A new [refresh]
+ * asks again; drop the key from [Cache] first to skip the kept answer.
+ */
+@Composable
+fun <T> cached(
+    key: String,
+    refresh: Any? = null,
+    maxAgeMs: Long = 5 * 60_000L,
+    block: suspend () -> T,
+): State<Result<T>?> {
+    val initial: Result<T>? = if (Cache.has(key)) Result.success(Cache.peek(key)) else null
+    return produceState(initialValue = initial, key, refresh) {
+        val kept = Cache.has(key)
+        value = if (kept) Result.success(Cache.peek(key)) else null
+        if (kept && Cache.fresh(key, maxAgeMs)) return@produceState
+        val fetched = runCatching { block() }
+        fetched.onSuccess { Cache.put(key, it) }
+        if (fetched.isSuccess || !kept) value = fetched
+    }
+}
 
 /** An artwork image over its average colour, so the space is never blank while it loads. */
 @Composable

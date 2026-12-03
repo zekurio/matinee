@@ -23,7 +23,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.windowInsetsTopHeight
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -59,7 +61,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -92,46 +93,24 @@ private suspend fun loadHome(): HomeData = coroutineScope {
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalMaterial3Api::class)
 @Composable
-fun HomeScreen(contentPadding: PaddingValues, onOpenTitle: (String) -> Unit, onPlay: (itemId: String) -> Unit) {
+fun HomeScreen(contentPadding: PaddingValues, onOpenTitle: (String) -> Unit, onPlay: (itemId: String) -> Unit, onSearch: () -> Unit) {
     var attempt by remember { mutableIntStateOf(0) }
-    val result by load(attempt) { loadHome() }
+    val result by cached("home", refresh = attempt) { loadHome() }
     val data = result?.getOrNull()
-
-    val searchState = rememberSearchBarState()
-    val query = rememberTextFieldState()
-    val scope = rememberCoroutineScope()
-    val inputField =
-        @Composable {
-            SearchBarDefaults.InputField(
-                textFieldState = query,
-                searchBarState = searchState,
-                onSearch = {},
-                placeholder = { Text("Search Matinee") },
-            )
-        }
 
     Box(Modifier.fillMaxSize()) {
         when {
             result == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { LoadingIndicator() }
-            data == null -> HomeProblem(result?.exceptionOrNull()?.message, onRetry = { attempt++ })
+            data == null -> HomeProblem(peopleMessage(result?.exceptionOrNull(), "Couldn't reach the server."), onRetry = { attempt++ })
             else -> HomeContent(
                 data,
                 contentPadding,
-                onSearch = { scope.launch { searchState.animateToExpanded() } },
+                onSearch = onSearch,
                 onOpenTitle = onOpenTitle,
                 onPlay = onPlay,
             )
         }
 
-        ExpandedFullScreenSearchBar(state = searchState, inputField = inputField) {
-            SearchResults(
-                query = { query.text.toString() },
-                onOpenTitle = { id ->
-                    scope.launch { searchState.animateToCollapsed() }
-                    onOpenTitle(id)
-                },
-            )
-        }
     }
 }
 
@@ -144,7 +123,10 @@ private fun HomeContent(
     onPlay: (String) -> Unit,
 ) {
     val carousel = rememberCarouselState { data.featured.size }
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    Box(Modifier.fillMaxSize()) {
     LazyColumn(
+        state = listState,
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding() + 24.dp),
     ) {
@@ -181,6 +163,9 @@ private fun HomeContent(
         posterRow("movies", "Recently added movies", data.movies, onOpenTitle)
         posterRow("shows", "Recently added shows", data.shows, onOpenTitle)
     }
+    // Once the wash has scrolled away, the clock gets a surface behind it.
+    StatusBarScrim(listState, threshold = 200)
+    }
 }
 
 private fun androidx.compose.foundation.lazy.LazyListScope.posterRow(
@@ -212,20 +197,18 @@ private fun episodeCode(item: MediaItem): String? {
 }
 
 private fun continueLine(item: MediaItem): String =
-    listOfNotNull(episodeCode(item), item.minutesLeft?.let { "$it min left" }).joinToString(" ")
+    listOfNotNull(episodeCode(item), item.minutesLeft?.let(::timeLeft)).joinToString(" · ")
 
 private fun nextLine(item: MediaItem): String {
     val minutes = item.episode?.runtimeMinutes ?: item.durationSeconds?.let { (it / 60).toInt() }
-    return listOfNotNull(episodeCode(item), minutes?.let { "$it min" }).joinToString(" ")
+    return listOfNotNull(episodeCode(item), minutes?.let(::formatMinutes)).joinToString(" · ")
 }
-
-private fun runtime(minutes: Int): String = if (minutes >= 60) "${minutes / 60}h ${minutes % 60}m" else "${minutes}m"
 
 private fun heroMeta(title: TitleSummary): String = listOfNotNull(
     if (title.isShow) "Series" else "Movie",
     title.year?.toString(),
-    if (title.isShow) title.genres.firstOrNull() else title.runtimeMinutes?.let(::runtime),
-).joinToString(" ")
+    if (title.isShow) title.genres.firstOrNull() else title.runtimeMinutes?.let(::formatMinutes),
+).joinToString(" · ")
 
 /** The search pill and the hero carousel, over the wash that takes the hero's colour. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -290,8 +273,8 @@ private fun SearchPill(onClick: () -> Unit) {
 }
 
 /**
- * One hero: backdrop, a bottom scrim, and the title's logo (or its name) only while it is the
- * large centred item. Tapping it opens the title.
+ * One hero: backdrop, a bottom scrim, and the title's name, written out in the app's own type
+ * rather than its logo, only while it is the large centred item. Tapping it opens the title.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -318,29 +301,18 @@ private fun CarouselItemScope.HeroItem(title: TitleSummary, onOpenTitle: () -> U
             exit = fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()),
         ) {
             Column(Modifier.fillMaxWidth().padding(16.dp)) {
-                val logo = title.images.logo
-                if (logo != null) {
-                    coil3.compose.AsyncImage(
-                        model = Server.artwork(logo.id, "small"),
-                        contentDescription = title.name,
-                        contentScale = ContentScale.Fit,
-                        alignment = Alignment.BottomStart,
-                        modifier = Modifier.height(56.dp).widthIn(max = 220.dp),
-                    )
-                } else {
-                    Text(
-                        title.name,
-                        style = MaterialTheme.typography.headlineLarge.copy(
-                            fontFamily = Display,
-                            fontWeight = FontWeight.Black,
-                            fontSize = 28.sp,
-                            lineHeight = 32.sp,
-                        ),
-                        color = Color.White,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
+                Text(
+                    title.name,
+                    style = MaterialTheme.typography.headlineLarge.forNames().copy(
+                        fontFamily = Display,
+                        fontWeight = FontWeight.Black,
+                        fontSize = 28.sp,
+                        lineHeight = 32.sp,
+                    ),
+                    color = Color.White,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
                 Text(
                     heroMeta(title),
                     style = MaterialTheme.typography.bodySmall,
@@ -359,7 +331,14 @@ private fun WideCard(item: MediaItem, line: String, onClick: () -> Unit) {
     Column(Modifier.width(264.dp).clickable(interactionSource = press, indication = null, onClick = onClick)) {
         Box(Modifier.size(264.dp, 148.dp).clip(RoundedCornerShape(16.dp)).indication(press, ripple())) {
             ArtImage(item.episode?.still ?: item.title.images.backdrop, Modifier.fillMaxSize())
-            item.fraction?.let { WatchProgress(it, Modifier.align(Alignment.BottomCenter).padding(10.dp)) }
+            item.fraction?.let {
+                // A dark tail under the bar, so it reads on a bright still.
+                Box(
+                    Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(56.dp)
+                        .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = .55f)))),
+                )
+                WatchProgress(it, Modifier.align(Alignment.BottomCenter).padding(10.dp))
+            }
         }
         Spacer(Modifier.height(8.dp))
         Text(
@@ -386,49 +365,7 @@ private fun SmallPoster(title: TitleSummary, onClick: () -> Unit) {
             ArtImage(title.images.poster, Modifier.fillMaxSize())
         }
         Spacer(Modifier.height(6.dp))
-        Text(
-            title.name,
-            style = MaterialTheme.typography.titleSmall,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
-}
-
-/** Titles matching the search field, asked for 300 ms after typing stops. */
-@Composable
-private fun SearchResults(query: () -> String, onOpenTitle: (String) -> Unit) {
-    var results by remember { mutableStateOf<List<TitleSummary>>(emptyList()) }
-    LaunchedEffect(Unit) {
-        snapshotFlow(query).collectLatest { text ->
-            if (text.isBlank()) {
-                results = emptyList()
-                return@collectLatest
-            }
-            delay(300)
-            results = runCatching {
-                Server.post<BrowsedTitles>(
-                    "/titles/browse",
-                    buildJsonObject {
-                        put("query", text.trim())
-                        put("limit", 30)
-                    },
-                ).items
-            }.getOrDefault(emptyList())
-        }
-    }
-    LazyColumn {
-        items(results, key = { it.id }) { title ->
-            ListItem(
-                leadingContent = {
-                    ArtImage(title.images.poster, Modifier.size(40.dp, 60.dp).clip(RoundedCornerShape(8.dp)), size = "thumb")
-                },
-                supportingContent = { Text(heroMeta(title)) },
-                modifier = Modifier.clickable { onOpenTitle(title.id) },
-            ) {
-                Text(title.name)
-            }
-        }
+        PosterCaption(title.name)
     }
 }
 

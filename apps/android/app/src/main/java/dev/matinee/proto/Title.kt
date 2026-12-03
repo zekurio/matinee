@@ -39,6 +39,7 @@ import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.DownloadDone
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.Hd
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
@@ -59,6 +60,10 @@ import androidx.compose.material3.FloatingToolbarDefaults
 import androidx.compose.material3.HorizontalFloatingToolbar
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconToggleButton
+import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialShapes
@@ -79,6 +84,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.clickable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -98,8 +105,6 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.foundation.text.TextAutoSize
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 
 private val Glass = Color(0x8C121318)
 
@@ -107,7 +112,7 @@ private val Glass = Color(0x8C121318)
 @Composable
 fun TitleScreen(id: String, onBack: () -> Unit, onPlay: (itemId: String) -> Unit) {
     var attempt by remember(id) { mutableIntStateOf(0) }
-    val loaded by load(id to attempt) { Api.title(id) }
+    val loaded by cached("title:$id", refresh = attempt) { Api.title(id) }
     val scheme = MaterialTheme.colorScheme
 
     Box(Modifier.fillMaxSize().background(scheme.surface)) {
@@ -130,7 +135,9 @@ private fun BoxScope.TitleContent(detail: TitleDetail, onBack: () -> Unit, onPla
     val listState = rememberLazyListState()
     val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val density = LocalDensity.current
-    val scrolledThreshold = remember(density) { with(density) { 360.dp.roundToPx() } }
+    // About where the big title meets the status bar, so the small bar takes
+    // over as the big one leaves, even on a short page that can't scroll far.
+    val scrolledThreshold = remember(density) { with(density) { 200.dp.roundToPx() } }
     val scrolled by remember(listState, scrolledThreshold) {
         derivedStateOf {
             listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > scrolledThreshold
@@ -151,21 +158,21 @@ private fun BoxScope.TitleContent(detail: TitleDetail, onBack: () -> Unit, onPla
     val season = seasons.getOrNull(selectedSeason) ?: seasons.firstOrNull()
 
     var episodesAttempt by remember { mutableIntStateOf(0) }
-    val episodes by produceState<Result<List<MediaItem>>?>(null, detail.id, season?.season?.number, episodesAttempt) {
-        value = null
-        val number = season?.season?.number
-        if (detail.isShow && number != null) value = runCatching { Api.items(detail.id, number) }
+    val seasonNumber = season?.season?.number
+    val episodes by cached("items:${detail.id}:$seasonNumber", refresh = episodesAttempt) {
+        if (detail.isShow && seasonNumber != null) Api.items(detail.id, seasonNumber) else emptyList()
     }
 
     val cast = remember(detail) { detail.credits.filter { it.kind == "actor" }.take(15) }
     val playNext: () -> Unit = { detail.next?.let { onPlay(it.id) } }
+    val marks = rememberTitleMarks(detail)
 
     LazyColumn(
         state = listState,
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(bottom = navBottom + 112.dp),
+        contentPadding = PaddingValues(bottom = navBottom + 128.dp),
     ) {
-        item(key = "header") { TitleHeader(detail, onBack = onBack, onPlay = onPlay) }
+        item(key = "header") { TitleHeader(detail, marks, onBack = onBack, onPlay = onPlay) }
 
         if (detail.isShow && seasons.isNotEmpty()) {
             item(key = "episodes-header") {
@@ -182,7 +189,7 @@ private fun BoxScope.TitleContent(detail: TitleDetail, onBack: () -> Unit, onPla
                 state == null -> item(key = "episodes-loading") { EpisodeLoading() }
                 state.isFailure -> item(key = "episodes-error") {
                     EpisodeError(
-                        message = state.exceptionOrNull()?.message ?: "Could not load the episodes",
+                        message = peopleMessage(state.exceptionOrNull(), "Couldn't load the episodes."),
                         onRetry = { episodesAttempt++ },
                     )
                 }
@@ -232,7 +239,7 @@ private fun BoxScope.TitleContent(detail: TitleDetail, onBack: () -> Unit, onPla
         enter = fadeIn(MaterialTheme.motionScheme.fastEffectsSpec()) + slideInVertically(MaterialTheme.motionScheme.defaultSpatialSpec()) { it },
         exit = fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()) + slideOutVertically(MaterialTheme.motionScheme.defaultSpatialSpec()) { it },
     ) {
-        FloatingActions(onPlay = playNext)
+        FloatingActions(marks, onPlay = playNext)
     }
 }
 
@@ -240,10 +247,8 @@ private data class SeasonChoice(val season: Season, val label: String)
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun TitleHeader(detail: TitleDetail, onBack: () -> Unit, onPlay: (String) -> Unit) {
+private fun TitleHeader(detail: TitleDetail, marks: TitleMarks, onBack: () -> Unit, onPlay: (String) -> Unit) {
     val scheme = MaterialTheme.colorScheme
-    var watched by rememberSaveable(detail.id) { mutableStateOf(detail.watched) }
-    var favorite by rememberSaveable(detail.id) { mutableStateOf(detail.favorite) }
     val context = androidx.compose.ui.platform.LocalContext.current
     val leading = ButtonGroupDefaults.connectedLeadingButtonShapes()
     val middle = ButtonGroupDefaults.connectedMiddleButtonShapes()
@@ -255,12 +260,14 @@ private fun TitleHeader(detail: TitleDetail, onBack: () -> Unit, onPlay: (String
     Box(Modifier.fillMaxWidth()) {
         // The backdrop and its fade into the surface.
         Box(Modifier.fillMaxWidth().height(330.dp)) {
-            ArtImage(detail.images.backdrop ?: detail.images.poster, Modifier.matchParentSize(), size = "large")
+            ArtImage(detail.images.backdrop ?: detail.images.poster, Modifier.matchParentSize(), size = "medium")
             Box(
                 Modifier.matchParentSize().background(
                     Brush.verticalGradient(
-                        0f to Color.Black.copy(alpha = .15f),
-                        .3f to Color.Transparent,
+                        // Dark enough under the status bar that the clock reads on a white backdrop.
+                        0f to Color.Black.copy(alpha = .58f),
+                        .22f to Color.Black.copy(alpha = .2f),
+                        .38f to Color.Transparent,
                         .72f to scheme.surface.copy(alpha = .75f),
                         1f to scheme.surface,
                     ),
@@ -275,9 +282,6 @@ private fun TitleHeader(detail: TitleDetail, onBack: () -> Unit, onPlay: (String
             ) {
                 GlassButton(onClick = onBack, icon = Icons.AutoMirrored.Filled.ArrowBack, description = "Back")
                 Spacer(Modifier.weight(1f))
-                GlassButton(onClick = {}, icon = Icons.Outlined.Cast, description = "Cast")
-                Spacer(Modifier.width(8.dp))
-                GlassButton(onClick = {}, icon = Icons.Filled.MoreVert, description = "More")
             }
 
             Spacer(Modifier.height(110.dp))
@@ -285,7 +289,7 @@ private fun TitleHeader(detail: TitleDetail, onBack: () -> Unit, onPlay: (String
             Column(Modifier.padding(horizontal = 16.dp)) {
                 Text(
                     text = detail.name,
-                    style = MaterialTheme.typography.displaySmall.copy(
+                    style = MaterialTheme.typography.displaySmall.forNames().copy(
                         fontFamily = Display,
                         fontWeight = FontWeight.Black,
                         fontSize = 38.sp,
@@ -328,8 +332,8 @@ private fun TitleHeader(detail: TitleDetail, onBack: () -> Unit, onPlay: (String
                         )
                     }
                     ToggleButton(
-                        checked = watched,
-                        onCheckedChange = { watched = it },
+                        checked = marks.watched,
+                        onCheckedChange = marks::markWatched,
                         buttonSize = ToggleButtonSize.Medium,
                         shapes = middle,
                         contentPadding = PaddingValues(0.dp),
@@ -338,8 +342,8 @@ private fun TitleHeader(detail: TitleDetail, onBack: () -> Unit, onPlay: (String
                         Icon(Icons.Filled.Check, contentDescription = "Watched", modifier = Modifier.size(24.dp))
                     }
                     ToggleButton(
-                        checked = favorite,
-                        onCheckedChange = { favorite = it },
+                        checked = marks.favorite,
+                        onCheckedChange = marks::markFavorite,
                         buttonSize = ToggleButtonSize.Medium,
                         shapes = middle,
                         contentPadding = PaddingValues(0.dp),
@@ -369,19 +373,13 @@ private fun TitleHeader(detail: TitleDetail, onBack: () -> Unit, onPlay: (String
                 }
 
                 if (next?.probe != null) {
-                    Spacer(Modifier.height(12.dp))
+                    Spacer(Modifier.height(16.dp))
                     TrackSummary(next.probe)
                 }
 
                 detail.overview?.let {
                     Spacer(Modifier.height(12.dp))
-                    Text(
-                        it,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = scheme.onSurfaceVariant,
-                        maxLines = 3,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    Overview(it, key = detail.id)
                 }
                 Spacer(Modifier.height(16.dp))
             }
@@ -389,11 +387,10 @@ private fun TitleHeader(detail: TitleDetail, onBack: () -> Unit, onPlay: (String
     }
 }
 
-/** The button's second line: time left when part way in, else the episode's name. */
+/** The button's second part: time left when part way in, else nothing; the episode list names the episode. */
 private fun playDetail(detail: TitleDetail): String? {
     val next = detail.next ?: return null
-    if (next.fraction != null) return next.minutesLeft?.let { "$it min left" }
-    return if (detail.isShow) next.episode?.name else null
+    return if (next.fraction != null) next.minutesLeft?.let(::timeLeft) else null
 }
 
 /** "Resume S3 E3" for a show that's part way in, "Play S3 E3" for one that isn't, or just Resume / Play. */
@@ -426,16 +423,17 @@ private fun GlassButton(onClick: () -> Unit, icon: ImageVector, description: Str
 private fun MetaRow(detail: TitleDetail) {
     val scheme = MaterialTheme.colorScheme
     val length = if (detail.isShow) {
-        detail.extent?.let { "${it.count} ${it.unit}" } ?: detail.runtimeMinutes?.let(::durationText)
+        detail.extent?.let { "${it.count} ${it.unit}" } ?: detail.runtimeMinutes?.let(::formatMinutes)
     } else {
-        detail.runtimeMinutes?.let(::durationText)
+        detail.runtimeMinutes?.let(::formatMinutes)
     }
     Row(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        detail.year?.let { Text(it.toString(), style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant) }
-        length?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant) }
+        listOfNotNull(detail.year?.toString(), length).takeIf { it.isNotEmpty() }?.let {
+            Text(it.joinToString(" · "), style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant)
+        }
         detail.contentRating?.let { rating ->
             Box(
                 Modifier.border(1.dp, scheme.outline, RoundedCornerShape(4.dp)).padding(horizontal = 4.dp),
@@ -461,16 +459,6 @@ private fun MetaRow(detail: TitleDetail) {
     }
 }
 
-/** 141 becomes "2 h 21 min", 41 becomes "41 min". */
-private fun durationText(minutes: Int): String {
-    val hours = minutes / 60
-    val rest = minutes % 60
-    return when {
-        hours == 0 -> "$rest min"
-        rest == 0 -> "$hours h"
-        else -> "$hours h $rest min"
-    }
-}
 
 /** ISO 639-2/T codes ("deu") to the two-letter ones Locale names, built once. */
 private val iso3Languages: Map<String, String> by lazy {
@@ -494,44 +482,49 @@ private fun languageName(code: String?): String? {
 }
 
 /**
- * What the file plays as. Spec badges for the picture and sound, then the languages in words:
- * the default audio with its layout and format, the other audio languages, and every subtitle.
+ * The picture's HDR formats, best first: Dolby Vision and what plays without it
+ * ("HDR10"), or the one format, or none for SDR.
  */
-@OptIn(ExperimentalLayoutApi::class)
+// TODO(contract): the server should send this list, as it does `dynamicRange`,
+// so the web app and the Flutter app name the fallback too.
+private fun dynamicRanges(video: VideoStream): List<String> {
+    val main = video.dynamicRange ?: return emptyList()
+    if (video.hdr != "dolby-vision") return listOf(main)
+    val base = when (video.dolbyVision?.blCompatibilityId) {
+        1, 6 -> if (video.hdr10Plus) "HDR10+" else "HDR10"
+        4 -> "HLG"
+        else -> null
+    }
+    return listOfNotNull(main, base)
+}
+
+/**
+ * What the file plays as, as one table. Video: the frame size and every HDR
+ * format. Audio: the languages, the default first, then how the default
+ * sounds ("5.1 Atmos"). Subtitles: the languages, without the forced ones,
+ * which turn on by themselves.
+ */
 @Composable
 private fun TrackSummary(probe: Probe) {
     val scheme = MaterialTheme.colorScheme
     val video = probe.video
     val audio = probe.audio.firstOrNull { it.default } ?: probe.audio.firstOrNull()
-    val badges = listOfNotNull(
-        video?.resolution?.let { if (it == "2160p") "4K" else it },
-        video?.dynamicRange?.takeIf { !it.equals("SDR", ignoreCase = true) },
-        audio?.layout,
-        "SDH".takeIf { probe.subtitles.any { it.hearingImpaired } },
-    )
-    if (badges.isNotEmpty()) {
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            badges.forEach { SpecBadge(it) }
-        }
-    }
 
-    val otherAudio = probe.audio.filter { it !== audio }.mapNotNull { languageName(it.language) }.distinct()
-        .filter { it != languageName(audio?.language) }
-    val audioLine = buildAnnotatedString {
-        val name = languageName(audio?.language)
-        if (audio == null) {
-            append("None")
-            return@buildAnnotatedString
-        }
-        withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { append(name ?: "Unknown") }
-        listOfNotNull(audio.layout, audio.format).forEach { append("  ·  $it") }
-        if (otherAudio.isNotEmpty()) {
-            withStyle(SpanStyle(color = scheme.onSurfaceVariant)) { append("  ·  also ${otherAudio.joinToString(", ")}") }
+    val picture = video?.let { listOfNotNull(it.resolution?.let { r -> if (r == "2160p") "4K" else r }) + dynamicRanges(it) }
+        .orEmpty()
+    val objectAudio = audio?.format?.let { format ->
+        when {
+            format.contains("Atmos", ignoreCase = true) -> "Atmos"
+            format.contains("DTS:X", ignoreCase = true) -> "DTS:X"
+            else -> null
         }
     }
-    // Defaults first, then forced, then the rest; SDH and forced said in words.
-    val subtitles = probe.subtitles
-        .sortedWith(compareByDescending<SubtitleStream> { it.default }.thenByDescending { it.forced })
+    val sound = listOfNotNull(audio?.layout, objectAudio).joinToString(" ").ifEmpty { null }
+    val audioNames = (listOfNotNull(audio) + probe.audio.filter { it !== audio })
+        .map { languageName(it.language) ?: "Unknown" }
+        .distinct()
+    val subtitleNames = probe.subtitles.filter { !it.forced }.ifEmpty { probe.subtitles }
+        .sortedByDescending { it.default }
         .map { track ->
             listOfNotNull(
                 languageName(track.language) ?: "Unknown",
@@ -540,35 +533,31 @@ private fun TrackSummary(probe: Probe) {
             ).joinToString(" ")
         }
         .distinct()
-    val subtitleLine = buildAnnotatedString {
-        if (subtitles.isEmpty()) {
-            withStyle(SpanStyle(color = scheme.onSurfaceVariant)) { append("None") }
-        } else {
-            withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { append(subtitles.first()) }
-            if (subtitles.size > 1) append(", " + subtitles.drop(1).joinToString(", "))
-        }
-    }
 
-    Spacer(Modifier.height(if (badges.isNotEmpty()) 12.dp else 0.dp))
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        TrackLine(Icons.Filled.GraphicEq, "Audio", audioLine)
-        TrackLine(Icons.Filled.Subtitles, "Subtitles", subtitleLine)
+        if (picture.isNotEmpty()) {
+            TrackLine(Icons.Filled.Movie, "Video", AnnotatedString(picture.joinToString(" · ")))
+        }
+        TrackLine(
+            Icons.Filled.GraphicEq,
+            "Audio",
+            buildAnnotatedString {
+                append(languageList(audioNames, scheme.onSurfaceVariant))
+                sound?.let { append(" · $it") }
+            },
+        )
+        TrackLine(Icons.Filled.Subtitles, "Subtitles", languageList(subtitleNames, scheme.onSurfaceVariant))
     }
 }
 
-/** A small outlined spec mark, like the ones on a disc case: 1080p, HDR10, 5.1. */
-@Composable
-private fun SpecBadge(text: String) {
-    val scheme = MaterialTheme.colorScheme
-    Text(
-        text,
-        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold, letterSpacing = .4.sp),
-        color = scheme.onSurface,
-        maxLines = 1,
-        modifier = Modifier
-            .border(1.dp, scheme.outline, RoundedCornerShape(6.dp))
-            .padding(horizontal = 8.dp, vertical = 3.dp),
-    )
+/** "German, Japanese", the first in bold since it's what plays; "None" when empty. */
+private fun languageList(names: List<String>, quiet: Color): AnnotatedString = buildAnnotatedString {
+    if (names.isEmpty()) {
+        withStyle(SpanStyle(color = quiet)) { append("None") }
+        return@buildAnnotatedString
+    }
+    withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { append(names.first()) }
+    if (names.size > 1) append(", " + names.drop(1).joinToString(", "))
 }
 
 @Composable
@@ -604,12 +593,13 @@ private fun EpisodesHeader(
         ) {
             Text("Episodes", style = MaterialTheme.typography.titleLarge)
             Text(
-                "$watched of $total watched",
+                // One season needs no picker; its name goes in this line instead.
+                if (seasons.size == 1) "${seasons.first().label} · $watched of $total watched" else "$watched of $total watched",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        LazyRow(
+        if (seasons.size > 1) LazyRow(
             contentPadding = PaddingValues(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
         ) {
@@ -692,11 +682,8 @@ private fun EpisodeRow(
                 style = MaterialTheme.typography.titleSmall,
             )
             Text(
-                text = if (progress != null && episode.minutesLeft != null) {
-                    "${episode.minutesLeft} min left"
-                } else {
-                    minutes?.let { "$it min" }.orEmpty()
-                },
+                text = progress?.let { episode.minutesLeft }?.let(::timeLeft)
+                    ?: minutes?.let(::formatMinutes).orEmpty(),
                 style = MaterialTheme.typography.bodySmall.copy(fontWeight = if (progress != null) FontWeight.SemiBold else FontWeight.Normal),
                 color = if (progress != null) scheme.primary else scheme.onSurfaceVariant,
             )
@@ -732,7 +719,7 @@ private fun EpisodeError(message: String, onRetry: () -> Unit) {
             color = MaterialTheme.colorScheme.error,
             modifier = Modifier.weight(1f),
         )
-        TextButton(onClick = onRetry) { Text("Retry") }
+        TextButton(onClick = onRetry) { Text("Try again") }
     }
 }
 
@@ -745,8 +732,21 @@ private fun CastRow(cast: List<Credit>) {
     ) {
         items(cast) { person ->
             Column(Modifier.width(108.dp)) {
-                Box(Modifier.size(108.dp).clip(MaterialShapes.Cookie9Sided.toShape())) {
-                    ArtImage(person.photo, Modifier.matchParentSize())
+                Box(
+                    Modifier.size(108.dp).clip(MaterialShapes.Cookie9Sided.toShape())
+                        .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (person.photo != null) {
+                        ArtImage(person.photo, Modifier.matchParentSize())
+                    } else {
+                        // No photo: their initials, so the shape doesn't read as a broken image.
+                        Text(
+                            person.name.split(' ').filter { it.isNotBlank() }.take(2).joinToString("") { it.take(1).uppercase() },
+                            style = MaterialTheme.typography.headlineSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
                 Text(
                     person.name,
@@ -766,6 +766,55 @@ private fun CastRow(cast: List<Credit>) {
                 }
             }
         }
+    }
+}
+
+/**
+ * Watched and favorite for a title page: the header and the floating toolbar
+ * share them. A tap shows at once and goes to the server; if the server says
+ * no, the mark goes back.
+ */
+private class TitleMarks(
+    private val titleId: String,
+    private val scope: kotlinx.coroutines.CoroutineScope,
+    watched: Boolean,
+    favorite: Boolean,
+) {
+    var watched by mutableStateOf(watched)
+        private set
+    var favorite by mutableStateOf(favorite)
+        private set
+
+    fun markWatched(on: Boolean) {
+        watched = on
+        scope.launch {
+            runCatching { Api.setWatched(titleId, on) }
+                .onSuccess { forgetAnswers() }
+                .onFailure { watched = !on }
+        }
+    }
+
+    fun markFavorite(on: Boolean) {
+        favorite = on
+        scope.launch {
+            runCatching { Api.setFavorite(titleId, on) }
+                .onSuccess { forgetAnswers() }
+                .onFailure { favorite = !on }
+        }
+    }
+
+    private fun forgetAnswers() {
+        Cache.drop("title:$titleId")
+        Cache.drop("items:$titleId")
+        Cache.drop("home")
+    }
+}
+
+@Composable
+private fun rememberTitleMarks(detail: TitleDetail): TitleMarks {
+    val scope = rememberCoroutineScope()
+    return remember(detail.id, detail.watched, detail.favorite) {
+        TitleMarks(detail.id, scope, detail.watched, detail.favorite)
     }
 }
 
@@ -794,14 +843,12 @@ private fun ScrolledBar(name: String, subtitle: String?, onBack: () -> Unit) {
                 )
             }
         }
-        IconButton(onClick = {}) { Icon(Icons.Outlined.Cast, contentDescription = "Cast") }
-        IconButton(onClick = {}) { Icon(Icons.Filled.MoreVert, contentDescription = "More") }
     }
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun FloatingActions(onPlay: () -> Unit) {
+private fun FloatingActions(marks: TitleMarks, onPlay: () -> Unit) {
     Box(
         Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 16.dp),
         contentAlignment = Alignment.Center,
@@ -809,16 +856,22 @@ private fun FloatingActions(onPlay: () -> Unit) {
         HorizontalFloatingToolbar(
             expanded = true,
             floatingActionButton = {
-                FloatingToolbarDefaults.VibrantFloatingActionButton(onClick = onPlay) {
+                FloatingToolbarDefaults.VibrantFloatingActionButton(
+                    onClick = onPlay,
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                ) {
                     Icon(Icons.Filled.PlayArrow, contentDescription = "Play")
                 }
             },
             colors = FloatingToolbarDefaults.vibrantFloatingToolbarColors(),
         ) {
-            IconButton(onClick = {}) { Icon(Icons.Filled.Check, contentDescription = "Watched") }
-            IconButton(onClick = {}) { Icon(Icons.Filled.Favorite, contentDescription = "Favorite") }
-            IconButton(onClick = {}) { Icon(Icons.Filled.Download, contentDescription = "Download") }
-            IconButton(onClick = {}) { Icon(Icons.Filled.Share, contentDescription = "Share") }
+            IconToggleButton(checked = marks.watched, onCheckedChange = marks::markWatched) {
+                Icon(Icons.Filled.Check, contentDescription = "Watched")
+            }
+            IconToggleButton(checked = marks.favorite, onCheckedChange = marks::markFavorite) {
+                Icon(if (marks.favorite) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder, contentDescription = "Favorite")
+            }
         }
     }
 }
@@ -846,7 +899,7 @@ private fun TitleError(message: String, onBack: () -> Unit, onRetry: () -> Unit)
                 textAlign = TextAlign.Center,
             )
             Spacer(Modifier.height(12.dp))
-            Button(onClick = onRetry) { Text("Retry") }
+            Button(onClick = onRetry) { Text("Try again") }
         }
     }
 }

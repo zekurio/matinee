@@ -2,9 +2,12 @@ package dev.matinee.proto
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -25,6 +28,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.animation.animateContentSize
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.runtime.getValue
+import androidx.compose.foundation.layout.windowInsetsTopHeight
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.PathParser
@@ -69,12 +82,22 @@ fun Avatar(initial: String = "A", size: Dp = 36.dp, imageUrl: String? = null) {
     }
 }
 
-/** Your avatar from the server: your picture when there is one, else your initial. */
+/** What tapping your avatar does: the shell opens your profile. */
+val LocalOpenProfile = androidx.compose.runtime.staticCompositionLocalOf<(() -> Unit)?> { null }
+
+/** Your avatar from the server: your picture when there is one, else your initial. Tapping it opens your profile. */
 @Composable
 fun AccountAvatar(size: Dp = 40.dp) {
     androidx.compose.runtime.LaunchedEffect(Unit) { Account.ensure() }
     val me = Account.me
-    Avatar(initial = me?.initial ?: "", size = size, imageUrl = me?.avatarUrl)
+    val open = LocalOpenProfile.current
+    Box(
+        Modifier.size(48.dp).clip(androidx.compose.foundation.shape.CircleShape)
+            .then(if (open != null) Modifier.clickable(onClickLabel = "Open your profile", onClick = open) else Modifier),
+        contentAlignment = Alignment.Center,
+    ) {
+        Avatar(initial = me?.initial ?: "", size = size, imageUrl = me?.avatarUrl)
+    }
 }
 
 /** People (cast, party guests) are always in the 9-sided cookie shape. */
@@ -84,18 +107,96 @@ fun PersonFace(art: ArtKind, size: Dp) {
     Box(Modifier.size(size).clip(MaterialShapes.Cookie9Sided.toShape())) { Art(art) }
 }
 
-/** A row heading with a trailing arrow. */
+/**
+ * A row heading, with a trailing arrow only when there's somewhere for it to go.
+ * [overline] puts a small line above, so a long name like "Because you watched
+ * …" keeps the name itself whole.
+ */
 @Composable
-fun SectionHeader(title: String, modifier: Modifier = Modifier, onMore: (() -> Unit)? = {}) {
+fun SectionHeader(title: String, modifier: Modifier = Modifier, overline: String? = null, onMore: (() -> Unit)? = null) {
     Row(
-        modifier.fillMaxWidth().height(48.dp).padding(start = 16.dp, end = 4.dp),
+        modifier.fillMaxWidth().heightIn(min = 48.dp)
+            .padding(start = 16.dp, end = 4.dp, top = if (overline != null) 8.dp else 0.dp, bottom = if (overline != null) 10.dp else 0.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        Text(title, style = MaterialTheme.typography.titleLarge)
+        Column(Modifier.weight(1f, fill = false)) {
+            if (overline != null) {
+                Text(
+                    overline,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                )
+            }
+            Text(
+                title,
+                style = MaterialTheme.typography.titleLarge,
+                maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+            )
+        }
         if (onMore != null) IconButton(onClick = onMore) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = "More") }
     }
 }
+
+/**
+ * For a title's name: break it like a heading, and hyphenate a long compound
+ * ("1-Million-Dollar-Pentagramm") at a syllable instead of cutting it anywhere.
+ */
+fun androidx.compose.ui.text.TextStyle.forNames(): androidx.compose.ui.text.TextStyle = copy(
+    lineBreak = androidx.compose.ui.text.style.LineBreak.Heading,
+    hyphens = androidx.compose.ui.text.style.Hyphens.Auto,
+)
+
+/**
+ * A poster's caption: its whole name, then its meta line right under it.
+ * Room for two lines of name is always kept, so a row of posters stays one
+ * height while it scrolls. A grid, whose rows can each be their own height,
+ * passes [nameLines] 3 so long names fit in its narrower cells.
+ */
+@Composable
+fun PosterCaption(
+    name: String,
+    meta: String? = null,
+    hasMeta: Boolean = meta != null,
+    nameColor: Color = MaterialTheme.colorScheme.onSurface,
+    nameLines: Int = 2,
+) {
+    val nameStyle = MaterialTheme.typography.titleSmall
+    val metaStyle = MaterialTheme.typography.bodySmall
+    val room = with(androidx.compose.ui.platform.LocalDensity.current) {
+        nameStyle.lineHeight.toDp() * 2 + if (hasMeta) metaStyle.lineHeight.toDp() else 0.dp
+    }
+    Column(Modifier.fillMaxWidth().heightIn(min = room)) {
+        Text(name, style = nameStyle.forNames(), color = nameColor, maxLines = nameLines, overflow = TextOverflow.Ellipsis)
+        if (!meta.isNullOrEmpty()) {
+            Text(
+                meta,
+                style = metaStyle,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+/** The app's words are English for now, so dates are too, whatever the phone's language. */
+val AppLocale: java.util.Locale = java.util.Locale.ENGLISH
+
+/** One way to write a length everywhere: "45m", "2h", "2h 35m". */
+fun formatMinutes(minutes: Int): String {
+    val hours = minutes / 60
+    val rest = minutes % 60
+    return when {
+        hours == 0 -> "${rest}m"
+        rest == 0 -> "${hours}h"
+        else -> "${hours}h ${rest}m"
+    }
+}
+
+fun timeLeft(minutes: Int): String = formatMinutes(minutes) + " left"
 
 /** Watch progress: flat, with the expressive gap and stop dot. Wavy is only for things in motion. */
 @Composable
@@ -108,4 +209,66 @@ fun WatchProgress(progress: Float, modifier: Modifier = Modifier, onArt: Boolean
         strokeCap = StrokeCap.Round,
         gapSize = 3.dp,
     )
+}
+
+/**
+ * Once a list has scrolled under the status bar, the bar gets the page's
+ * surface behind it, fading out over a short tail, so the clock never sits on
+ * a poster. [threshold] is how far the first item scrolls before it shows.
+ */
+@Composable
+fun StatusBarScrim(list: androidx.compose.foundation.lazy.LazyListState, threshold: Int = 24) {
+    val under by androidx.compose.runtime.remember(list) {
+        androidx.compose.runtime.derivedStateOf { list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > threshold }
+    }
+    val alpha by androidx.compose.animation.core.animateFloatAsState(
+        if (under) 1f else 0f,
+        MaterialTheme.motionScheme.defaultEffectsSpec(),
+        label = "status scrim",
+    )
+    val color = MaterialTheme.colorScheme.surface
+    Column(Modifier.fillMaxWidth().graphicsLayer { this.alpha = alpha }) {
+        Box(
+            Modifier.fillMaxWidth()
+                .windowInsetsTopHeight(androidx.compose.foundation.layout.WindowInsets.statusBars)
+                .background(color),
+        )
+        Box(
+            Modifier.fillMaxWidth().height(20.dp)
+                .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(color, Color.Transparent))),
+        )
+    }
+}
+
+/** Three lines of the overview, and a "More" that opens the rest in place. */
+@Composable
+fun Overview(text: String, key: String, lines: Int = 3) {
+    val scheme = MaterialTheme.colorScheme
+    var expanded by rememberSaveable(key) { mutableStateOf(false) }
+    var overflows by remember(key) { mutableStateOf(false) }
+    Column(
+        Modifier.fillMaxWidth()
+            .animateContentSize(MaterialTheme.motionScheme.defaultSpatialSpec())
+            .clickable(
+                enabled = overflows || expanded,
+                onClickLabel = if (expanded) "Show less" else "Show the whole overview",
+            ) { expanded = !expanded },
+    ) {
+        Text(
+            text,
+            style = MaterialTheme.typography.bodyMedium,
+            color = scheme.onSurfaceVariant,
+            maxLines = if (expanded) Int.MAX_VALUE else lines,
+            overflow = TextOverflow.Ellipsis,
+            onTextLayout = { if (!expanded) overflows = it.hasVisualOverflow },
+        )
+        if (overflows || expanded) {
+            Text(
+                if (expanded) "Less" else "More",
+                style = MaterialTheme.typography.labelLarge,
+                color = scheme.primary,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+        }
+    }
 }

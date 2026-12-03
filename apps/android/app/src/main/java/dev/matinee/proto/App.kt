@@ -6,6 +6,11 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -23,6 +28,8 @@ import androidx.compose.material.icons.outlined.VideoLibrary
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.ShortNavigationBar
 import androidx.compose.material3.ShortNavigationBarItem
@@ -34,6 +41,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -53,27 +61,59 @@ enum class Tab(val label: String, val icon: ImageVector, val selectedIcon: Image
 sealed interface Route {
     data class TitlePage(val id: String) : Route
     data class Player(val itemId: String, val local: DownloadEntry? = null) : Route
+    data object Profile : Route
+    data object Settings : Route
+    data class Search(val scope: SearchScope) : Route
+    data class Collection(val id: String, val name: String) : Route
 }
+
+/** A route on the stack, with an id of its own so the same title opened twice keeps two states. */
+private data class Page(val id: Int, val route: Route)
 
 /** The shell: four tabs in a ShortNavigationBar; pages opened from a tab cover the bar. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun App() {
     var tab by rememberSaveable { mutableStateOf(Tab.Home) }
-    val stack = remember { mutableStateListOf<Route>() }
-    val push: (Route) -> Unit = { stack.add(it) }
-    val pop: () -> Unit = { stack.removeAt(stack.lastIndex) }
+    val stack = remember { mutableStateListOf<Page>() }
+    var nextId by remember { mutableStateOf(0) }
+    // Each tab and each page keeps its scroll, search text, and picks while
+    // something else covers it, and gets them back when it shows again.
+    val saved = rememberSaveableStateHolder()
+    val activity = LocalContext.current as Activity
+    val push: (Route) -> Unit = { stack.add(Page(nextId++, it)) }
+    val pop: () -> Unit = {
+        // Leaving the player, the phone turns upright before the page under it
+        // fades in, so that page never shows sideways for a moment.
+        if (stack.last().route is Route.Player) uprightAgain(activity)
+        saved.removeState("page:${stack.last().id}")
+        stack.removeAt(stack.lastIndex)
+    }
 
     BackHandler(enabled = stack.isNotEmpty()) { pop() }
     BackHandler(enabled = stack.isEmpty() && tab != Tab.Home) { tab = Tab.Home }
 
     AnimatedContent(
         targetState = stack.lastOrNull(),
-        transitionSpec = { fadeIn() togetherWith fadeOut() },
+        transitionSpec = {
+            val forward = (targetState?.id ?: -1) > (initialState?.id ?: -1)
+            val player = targetState?.route is Route.Player || initialState?.route is Route.Player
+            when {
+                // The player turns the phone, so it only fades.
+                player -> fadeIn(tween(220)) togetherWith fadeOut(tween(120))
+                // Material's shared axis: a page opens from the right and goes back to it.
+                forward -> (slideInHorizontally(tween(350, easing = EmphasizedDecelerate)) { it / 6 } + fadeIn(tween(200, delayMillis = 60))) togetherWith
+                    (slideOutHorizontally(tween(350, easing = EmphasizedAccelerate)) { -it / 10 } + fadeOut(tween(120)))
+                else -> (slideInHorizontally(tween(350, easing = EmphasizedDecelerate)) { -it / 10 } + fadeIn(tween(200, delayMillis = 60))) togetherWith
+                    (slideOutHorizontally(tween(300, easing = EmphasizedAccelerate)) { it / 6 } + fadeOut(tween(120)))
+            }
+        },
         label = "route",
-    ) { route ->
+    ) { page ->
+        val route = page?.route
+        saved.SaveableStateProvider(if (page == null) "tabs" else "page:${page.id}") {
         when (route) {
-            null -> Scaffold(
+            null -> CompositionLocalProvider(LocalOpenProfile provides { push(Route.Profile) }) { Scaffold(
                 containerColor = MaterialTheme.colorScheme.surface,
                 bottomBar = {
                     ShortNavigationBar {
@@ -88,20 +128,55 @@ fun App() {
                     }
                 },
             ) { padding ->
-                TabContent(
-                    tab,
-                    padding,
-                    onOpenTitle = { push(Route.TitlePage(it)) },
-                    onPlay = { push(Route.Player(it)) },
-                    onPlayLocal = { push(Route.Player(it.itemId, local = it)) },
-                )
-            }
+                // Material's fade through: the old tab fades out fast, the new one
+                // fades in and settles from slightly smaller.
+                AnimatedContent(
+                    targetState = tab,
+                    transitionSpec = {
+                        (fadeIn(tween(210, delayMillis = 90)) + scaleIn(tween(210, delayMillis = 90), initialScale = .96f)) togetherWith
+                            fadeOut(tween(90))
+                    },
+                    label = "tab",
+                ) { shown ->
+                    saved.SaveableStateProvider("tab:$shown") {
+                        TabContent(
+                            shown,
+                            padding,
+                            onOpenTitle = { push(Route.TitlePage(it)) },
+                            onPlay = { push(Route.Player(it)) },
+                            onPlayLocal = { push(Route.Player(it.itemId, local = it)) },
+                            onSearch = { push(Route.Search(it)) },
+                            onOpenCollection = { push(Route.Collection(it.id, it.name)) },
+                        )
+                    }
+                }
+            } }
             is Route.TitlePage -> MatineeTheme(colorScheme = SaltAndStaticScheme) {
                 TitleScreen(id = route.id, onBack = pop, onPlay = { itemId: String -> push(Route.Player(itemId)) })
             }
             is Route.Player -> Landscape {
                 MatineeTheme(colorScheme = SaltAndStaticScheme) { PlayerScreen(itemId = route.itemId, onBack = pop, local = route.local) }
             }
+            Route.Profile -> Surface(color = MaterialTheme.colorScheme.surface) {
+                ProfileScreen(
+                    onBack = pop,
+                    onOpenSettings = { push(Route.Settings) },
+                    onOpenTitle = { push(Route.TitlePage(it)) },
+                )
+            }
+            Route.Settings -> SettingsScreen(onBack = pop)
+            is Route.Search -> SearchScreen(
+                initialScope = route.scope,
+                onBack = pop,
+                onOpenTitle = { push(Route.TitlePage(it)) },
+            )
+            is Route.Collection -> CollectionScreen(
+                id = route.id,
+                name = route.name,
+                onBack = pop,
+                onOpenTitle = { push(Route.TitlePage(it)) },
+            )
+        }
         }
     }
 }
@@ -113,20 +188,29 @@ private fun TabContent(
     onOpenTitle: (String) -> Unit,
     onPlay: (String) -> Unit,
     onPlayLocal: (DownloadEntry) -> Unit,
+    onSearch: (SearchScope) -> Unit,
+    onOpenCollection: (CollectionSummary) -> Unit,
 ) {
     when (tab) {
-        Tab.Home -> HomeScreen(contentPadding = padding, onOpenTitle = onOpenTitle, onPlay = onPlay)
-        Tab.Media -> MediaScreen(contentPadding = padding, onOpenTitle = onOpenTitle)
-        Tab.Explore -> ExploreScreen(contentPadding = padding, onOpenTitle = onOpenTitle)
+        Tab.Home -> HomeScreen(contentPadding = padding, onOpenTitle = onOpenTitle, onPlay = onPlay, onSearch = { onSearch(SearchScope.All) })
+        Tab.Media -> MediaScreen(
+            contentPadding = padding,
+            onOpenTitle = onOpenTitle,
+            onSearch = { onSearch(SearchScope.Library) },
+            onOpenCollection = onOpenCollection,
+        )
+        Tab.Explore -> ExploreScreen(contentPadding = padding, onOpenTitle = onOpenTitle, onSearch = { onSearch(SearchScope.Catalog) })
         Tab.Downloads -> DownloadsScreen(contentPadding = padding, onPlayLocal = { onPlayLocal(it) })
     }
 }
 
-@Composable
-private fun NotSketched(name: String, padding: PaddingValues) {
-    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface), contentAlignment = Alignment.Center) {
-        Text("$name isn't in this prototype yet", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
+private val EmphasizedDecelerate = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)
+private val EmphasizedAccelerate = CubicBezierEasing(0.3f, 0f, 0.8f, 0.15f)
+
+/** Gives the phone back its own orientation and system bars. */
+private fun uprightAgain(activity: Activity) {
+    WindowCompat.getInsetsController(activity.window, activity.window.decorView).show(WindowInsetsCompat.Type.systemBars())
+    activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
 }
 
 /** Holds the phone sideways with the system bars hidden while [content] shows. */
@@ -138,10 +222,7 @@ private fun Landscape(content: @Composable () -> Unit) {
         activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         controller.hide(WindowInsetsCompat.Type.systemBars())
-        onDispose {
-            controller.show(WindowInsetsCompat.Type.systemBars())
-            activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-        }
+        onDispose { uprightAgain(activity) }
     }
     content()
 }

@@ -316,7 +316,8 @@ class PlaybackController(context: Context, firstItemId: String, private val loca
                     put("subtitlesOn", true)
                     putJsonObject("subtitle") { put("trackId", id) }
                 }
-                choice.quality?.let { put("quality", it) }
+                // A pick in the player wins; else the quality Settings has for this network.
+                (choice.quality ?: DevicePrefs.streamingQuality())?.let { put("quality", it) }
                 position?.let { put("position", it) }
                 put("failed", buildJsonArray { failed.forEach { add(it) } })
             }

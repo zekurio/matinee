@@ -117,7 +117,7 @@ fun DownloadsScreen(contentPadding: PaddingValues, onPlayLocal: (DownloadEntry) 
         if (groups.isNotEmpty()) {
             item(key = "done-header") {
                 Spacer(Modifier.height(8.dp))
-                SectionHeader("On this phone", onMore = null)
+                SectionHeader("Downloaded")
             }
             groups.forEach { group ->
                 item(key = "group-${group.titleId}") { GroupHeader(group) }
@@ -136,18 +136,31 @@ fun DownloadsScreen(contentPadding: PaddingValues, onPlayLocal: (DownloadEntry) 
 @Composable
 private fun DownloadsHeader(active: List<DownloadEntry>, done: List<DownloadEntry>) {
     val scheme = MaterialTheme.colorScheme
-    Column(Modifier.fillMaxWidth().statusBarsPadding().padding(start = 16.dp, end = 16.dp, top = 8.dp)) {
-        Text("Downloads", style = MaterialTheme.typography.headlineLarge)
+    Column(Modifier.fillMaxWidth().statusBarsPadding()) {
+        DownloadsTitle()
         val line = listOfNotNull(
             active.size.takeIf { it > 0 }?.let { "$it downloading" },
-            done.size.takeIf { it > 0 }?.let { "${count(it, "download")} on this phone" },
+            done.size.takeIf { it > 0 }?.let { "${count(it, "download")}" },
             done.sumOf { it.bytes }.takeIf { it > 0 }?.let(::bytesText),
         ).joinToString(" · ")
         Text(
-            line.ifEmpty { "Kept on this phone" },
+            line.ifEmpty { "Ready offline" },
             style = MaterialTheme.typography.bodyMedium,
             color = scheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 16.dp),
         )
+    }
+}
+
+/** The tab's title row, the same as every other tab's: name on the left, your avatar on the right. */
+@Composable
+private fun DownloadsTitle() {
+    Row(
+        Modifier.fillMaxWidth().height(64.dp).padding(start = 16.dp, end = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text("Downloads", style = MaterialTheme.typography.headlineLarge, modifier = Modifier.weight(1f))
+        AccountAvatar()
     }
 }
 
@@ -296,7 +309,7 @@ private fun ActiveRow(entry: DownloadEntry, onRemove: () -> Unit) {
 }
 
 private fun progressLine(entry: DownloadEntry): String = when {
-    entry.state == "queued" && entry.serverId == null -> "Waiting its turn"
+    entry.state == "queued" && entry.serverId == null -> "Queued"
     entry.state == "queued" -> "Waiting for the server"
     entry.estimatedBytes <= 0 -> bytesText(entry.bytes)
     else -> "${percent(entry.bytes, entry.estimatedBytes)}% · " +
@@ -409,7 +422,7 @@ private fun DoneRow(entry: DownloadEntry, showName: Boolean, onPlay: () -> Unit)
     Row(
         Modifier.fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
-            .clickable(onClickLabel = "Play from this phone", onClick = onPlay)
+            .clickable(onClickLabel = "Play offline", onClick = onPlay)
             .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -489,11 +502,7 @@ private fun SwipeToRemove(onRemove: () -> Unit, content: @Composable () -> Unit)
 private fun DownloadsEmpty() {
     val scheme = MaterialTheme.colorScheme
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
-        Text(
-            "Downloads",
-            style = MaterialTheme.typography.headlineLarge,
-            modifier = Modifier.padding(start = 16.dp, top = 8.dp),
-        )
+        DownloadsTitle()
         Column(
             Modifier.fillMaxWidth().weight(1f).padding(horizontal = 32.dp),
             verticalArrangement = Arrangement.Center,
@@ -512,14 +521,13 @@ private fun DownloadsEmpty() {
             }
             Spacer(Modifier.height(24.dp))
             Text(
-                "Nothing on this phone yet",
+                "No downloads yet",
                 style = MaterialTheme.typography.headlineSmall,
                 textAlign = TextAlign.Center,
             )
             Spacer(Modifier.height(8.dp))
             Text(
-                "Open a title and tap the download button to keep it here. Matinee works out what " +
-                    "this phone can play, and the file stays on it for the trip with no connection.",
+                "Tap the download button on any movie or episode to watch it offline.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = scheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,

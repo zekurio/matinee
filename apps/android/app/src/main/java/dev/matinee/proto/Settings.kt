@@ -1,0 +1,689 @@
+package dev.matinee.proto
+
+import android.content.Context
+import android.content.Intent
+import android.net.ConnectivityManager
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.ClosedCaption
+import androidx.compose.material.icons.outlined.DeleteSweep
+import androidx.compose.material.icons.outlined.Dns
+import androidx.compose.material.icons.outlined.FastForward
+import androidx.compose.material.icons.outlined.FastRewind
+import androidx.compose.material.icons.outlined.FormatSize
+import androidx.compose.material.icons.outlined.GraphicEq
+import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.UnfoldMore
+import androidx.compose.material.icons.outlined.AccountCircle
+import androidx.compose.material.icons.outlined.AutoAwesomeMotion
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Language
+import androidx.compose.material.icons.outlined.Gavel
+import androidx.compose.material.icons.outlined.SdStorage
+import androidx.compose.material.icons.outlined.SignalCellularAlt
+import androidx.compose.material.icons.outlined.Subtitles
+import androidx.compose.material.icons.outlined.Wifi
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LargeFlexibleTopAppBar
+import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import java.util.Locale
+
+/*
+ * Settings: what follows the account to every device (languages, subtitles,
+ * skips) is saved on the server; what depends on this phone (streaming
+ * quality, caption style, downloads) stays here. The choices come from the
+ * server's playback options, never a list of the app's own.
+ */
+
+/** The audio, subtitle, and skip choices the account syncs, as `/account/playback` takes them. */
+@Serializable
+data class PlaybackPrefs(
+    val audioLanguage: String? = null,
+    val subtitleMode: String = "default",
+    val subtitleLanguage: String? = null,
+    val rememberSubtitles: Boolean = true,
+    val rememberAudio: Boolean = true,
+    val skipBackSeconds: Int = 10,
+    val skipForwardSeconds: Int = 10,
+) {
+    /** Every field, nulls included, since the server wants them all. */
+    fun toJson(): JsonObject = buildJsonObject {
+        if (audioLanguage == null) put("audioLanguage", JsonNull) else put("audioLanguage", audioLanguage)
+        put("subtitleMode", subtitleMode)
+        if (subtitleLanguage == null) put("subtitleLanguage", JsonNull) else put("subtitleLanguage", subtitleLanguage)
+        put("rememberSubtitles", rememberSubtitles)
+        put("rememberAudio", rememberAudio)
+        put("skipBackSeconds", skipBackSeconds)
+        put("skipForwardSeconds", skipForwardSeconds)
+    }
+}
+
+/** What the server lets this account pick from. */
+@Serializable
+data class PlaybackOptions(
+    val qualities: List<QualityPreset> = emptyList(),
+    val downloads: Boolean = false,
+    val skipSteps: List<Int> = listOf(5, 10, 15, 20, 30, 45, 60),
+    val audioLanguages: List<String> = emptyList(),
+    val subtitleLanguages: List<String> = emptyList(),
+)
+
+/** This phone's own choices, kept in its preferences file. */
+object DevicePrefs {
+    private const val ORIGINAL = "original"
+    private lateinit var context: Context
+    private val prefs by lazy { context.getSharedPreferences("matinee", Context.MODE_PRIVATE) }
+
+    var wifiQuality by mutableStateOf(ORIGINAL)
+        private set
+    var cellularQuality by mutableStateOf(ORIGINAL)
+        private set
+
+    fun init(app: Context) {
+        context = app.applicationContext
+        wifiQuality = prefs.getString("quality.wifi", ORIGINAL) ?: ORIGINAL
+        cellularQuality = prefs.getString("quality.cellular", ORIGINAL) ?: ORIGINAL
+        recentSearches = prefs.getString("search.recent", null)?.split('\n')?.filter { it.isNotBlank() }.orEmpty()
+    }
+
+    /** What you searched for last, newest first, kept on this phone only. */
+    var recentSearches by mutableStateOf<List<String>>(emptyList())
+        private set
+
+    fun rememberSearch(query: String) {
+        val text = query.trim()
+        if (text.isEmpty()) return
+        storeSearches(listOf(text) + recentSearches.filterNot { it.equals(text, ignoreCase = true) })
+    }
+
+    fun forgetSearch(query: String) = storeSearches(recentSearches - query)
+
+    fun clearSearches() = storeSearches(emptyList())
+
+    private fun storeSearches(list: List<String>) {
+        recentSearches = list.take(8)
+        prefs.edit().putString("search.recent", recentSearches.joinToString("\n")).apply()
+    }
+
+    fun pickWifiQuality(id: String) {
+        wifiQuality = id
+        prefs.edit().putString("quality.wifi", id).apply()
+    }
+
+    fun pickCellularQuality(id: String) {
+        cellularQuality = id
+        prefs.edit().putString("quality.cellular", id).apply()
+    }
+
+    /** The quality to ask the server for on the network the phone is on now; null plays the original. */
+    fun streamingQuality(): String? {
+        val metered = (context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager).isActiveNetworkMetered
+        return (if (metered) cellularQuality else wifiQuality).takeIf { it != ORIGINAL }
+    }
+}
+
+/** A language tag in the phone's language: "ja" reads "Japanese". */
+fun languageName(tag: String): String =
+    Locale.forLanguageTag(tag).getDisplayName(AppLocale).replaceFirstChar { it.titlecase(AppLocale) }
+
+private fun qualityName(id: String, qualities: List<QualityPreset>): String {
+    if (id == "original") return "Original"
+    val preset = qualities.firstOrNull { it.id == id } ?: return id
+    return "${preset.height}p · ${preset.bitrate / 1_000_000} Mbps"
+}
+
+private val subtitleModes = listOf(
+    Triple("default", "File default", "The track the file marks default, or a forced one"),
+    Triple("always", "Always", "A full track in your subtitle language"),
+    Triple("foreign", "For other languages", "Full subtitles when the audio isn't in your language"),
+    Triple("forced", "Only forced", "Just signs and foreign dialogue"),
+    Triple("off", "Off", "No subtitles unless you turn them on"),
+)
+
+private fun seconds(n: Int) = if (n == 1) "1 second" else "$n seconds"
+
+/** One open picker: its title, its options as (value, label, description), and what a pick does. */
+private data class Picker(
+    val title: String,
+    val options: List<Triple<String?, String, String?>>,
+    val selected: String?,
+    val onPick: (String?) -> Unit,
+)
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun SettingsScreen(onBack: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(Unit) { Account.ensure() }
+    val me = Account.me
+    val options = cached("playback:options") { Server.get<PlaybackOptions>("/playback/options") }.value?.getOrNull()
+    var picker by remember { mutableStateOf<Picker?>(null) }
+    var failure by remember { mutableStateOf<String?>(null) }
+    var confirmClear by remember { mutableStateOf(false) }
+    var showLicenses by remember { mutableStateOf(false) }
+
+    val prefs = me?.playback ?: PlaybackPrefs()
+    fun save(next: PlaybackPrefs) {
+        val before = Account.me
+        Account.me = before?.copy(playback = next)
+        failure = null
+        scope.launch {
+            runCatching { Api.setPlaybackPrefs(next) }
+                .onSuccess { Account.me = it }
+                .onFailure {
+                    Account.me = before
+                    failure = peopleMessage(it, "Couldn't save that. Try again.")
+                }
+        }
+    }
+
+    fun saveSpecials(on: Boolean) {
+        val before = Account.me
+        Account.me = before?.copy(library = LibraryPrefs(showSpecials = on))
+        failure = null
+        scope.launch {
+            attempt { Api.setShowSpecials(on) }
+                .onSuccess {
+                    Account.me = it
+                    // Next up, continue watching, and every season list change with it.
+                    Cache.drop("home")
+                    Cache.drop("title:")
+                    Cache.drop("items:")
+                }
+                .onFailure {
+                    Account.me = before
+                    failure = peopleMessage(it, "Couldn't save that. Try again.")
+                }
+        }
+    }
+
+    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    Scaffold(
+        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
+        containerColor = MaterialTheme.colorScheme.surface,
+        topBar = {
+            LargeFlexibleTopAppBar(
+                title = { Text("Settings") },
+                navigationIcon = {
+                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
+                },
+                scrollBehavior = scrollBehavior,
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+                ),
+            )
+        },
+    ) { padding ->
+        LazyColumn(
+            Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(
+                start = 16.dp,
+                end = 16.dp,
+                top = padding.calculateTopPadding() + 8.dp,
+                bottom = padding.calculateBottomPadding() + 32.dp,
+            ),
+        ) {
+            failure?.let { message ->
+                item(key = "failure") {
+                    Text(
+                        message,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 12.dp),
+                    )
+                }
+            }
+
+            group("Languages", "Saved to your account, so every device plays the same") {
+                listOf(
+                    {
+                        val audioOptions = listOf<Triple<String?, String, String?>>(
+                            Triple(null, "File default", "The track the file marks default"),
+                            Triple("original", "Original language", "The language the title was made in"),
+                        ) + options?.audioLanguages.orEmpty().map { Triple(it, languageName(it), null) }
+                        SettingRow(
+                            icon = Icons.Outlined.GraphicEq,
+                            title = "Audio",
+                            value = when (val l = prefs.audioLanguage) {
+                                null -> "File default"
+                                "original" -> "Original language"
+                                else -> languageName(l)
+                            },
+                            onClick = {
+                                picker = Picker("Audio language", audioOptions, prefs.audioLanguage) { save(prefs.copy(audioLanguage = it)) }
+                            },
+                        )
+                    },
+                    {
+                        SettingRow(
+                            icon = Icons.Outlined.Subtitles,
+                            title = "Subtitles",
+                            value = subtitleModes.firstOrNull { it.first == prefs.subtitleMode }?.second ?: prefs.subtitleMode,
+                            onClick = {
+                                picker = Picker("Subtitles", subtitleModes.map { Triple(it.first, it.second, it.third) }, prefs.subtitleMode) {
+                                    save(prefs.copy(subtitleMode = it ?: "default"))
+                                }
+                            },
+                        )
+                    },
+                    {
+                        val subtitleOptions = listOf<Triple<String?, String, String?>>(
+                            Triple(null, "Device language", languageName(Locale.getDefault().language)),
+                        ) + options?.subtitleLanguages.orEmpty().map { Triple(it, languageName(it), null) }
+                        SettingRow(
+                            icon = Icons.Outlined.Language,
+                            title = "Subtitle language",
+                            value = prefs.subtitleLanguage?.let(::languageName) ?: "Device language",
+                            enabled = prefs.subtitleMode != "off",
+                            onClick = {
+                                picker = Picker("Subtitle language", subtitleOptions, prefs.subtitleLanguage) { save(prefs.copy(subtitleLanguage = it)) }
+                            },
+                        )
+                    },
+                    {
+                        SwitchRow(
+                            icon = Icons.Outlined.History,
+                            title = "Remember track choices",
+                            supporting = "Keep the audio and subtitles you pick across episodes",
+                            checked = prefs.rememberAudio && prefs.rememberSubtitles,
+                            onChange = { save(prefs.copy(rememberAudio = it, rememberSubtitles = it)) },
+                        )
+                    },
+                )
+            }
+
+            group("Player") {
+                val steps = options?.skipSteps ?: listOf(5, 10, 15, 20, 30, 45, 60)
+                val stepOptions = steps.map { Triple<String?, String, String?>(it.toString(), seconds(it), null) }
+                listOf(
+                    {
+                        SettingRow(
+                            icon = Icons.Outlined.FastRewind,
+                            title = "Skip back",
+                            value = seconds(prefs.skipBackSeconds),
+                            onClick = {
+                                picker = Picker("Skip back", stepOptions, prefs.skipBackSeconds.toString()) {
+                                    save(prefs.copy(skipBackSeconds = it?.toInt() ?: 10))
+                                }
+                            },
+                        )
+                    },
+                    {
+                        SettingRow(
+                            icon = Icons.Outlined.FastForward,
+                            title = "Skip forward",
+                            value = seconds(prefs.skipForwardSeconds),
+                            onClick = {
+                                picker = Picker("Skip forward", stepOptions, prefs.skipForwardSeconds.toString()) {
+                                    save(prefs.copy(skipForwardSeconds = it?.toInt() ?: 10))
+                                }
+                            },
+                        )
+                    },
+                    {
+                        SettingRow(
+                            icon = Icons.Outlined.ClosedCaption,
+                            title = "Caption style",
+                            value = "Size, color, and background in Android settings",
+                            trailingArrow = true,
+                            onClick = { context.startActivity(Intent(android.provider.Settings.ACTION_CAPTIONING_SETTINGS)) },
+                        )
+                    },
+                )
+            }
+
+            group("Library", "Saved to your account") {
+                listOf(
+                    {
+                        SwitchRow(
+                            icon = Icons.Outlined.AutoAwesomeMotion,
+                            title = "Show specials",
+                            supporting = "Season 0 shows up in seasons, Next up, and requests",
+                            checked = me?.library?.showSpecials == true,
+                            onChange = ::saveSpecials,
+                        )
+                    },
+                )
+            }
+
+            group("Streaming quality", "On this device only") {
+                val qualities = options?.qualities.orEmpty()
+                val qualityOptions = listOf<Triple<String?, String, String?>>(Triple("original", "Original", "The file as it is, when this device can play it")) +
+                    qualities.map { Triple(it.id, qualityName(it.id, qualities), null) }
+                listOf(
+                    {
+                        SettingRow(
+                            icon = Icons.Outlined.Wifi,
+                            title = "On Wi-Fi",
+                            value = qualityName(DevicePrefs.wifiQuality, qualities),
+                            onClick = { picker = Picker("Quality on Wi-Fi", qualityOptions, DevicePrefs.wifiQuality) { DevicePrefs.pickWifiQuality(it ?: "original") } },
+                        )
+                    },
+                    {
+                        SettingRow(
+                            icon = Icons.Outlined.SignalCellularAlt,
+                            title = "On mobile data",
+                            value = qualityName(DevicePrefs.cellularQuality, qualities),
+                            onClick = { picker = Picker("Quality on mobile data", qualityOptions, DevicePrefs.cellularQuality) { DevicePrefs.pickCellularQuality(it ?: "original") } },
+                        )
+                    },
+                )
+            }
+
+            group("Downloads") {
+                val done = DownloadStore.entries.filter { it.state == "done" }
+                val bytes = DownloadStore.entries.sumOf { it.bytes }
+                listOf(
+                    {
+                        SettingRow(
+                            icon = Icons.Outlined.SdStorage,
+                            title = "Storage",
+                            value = if (done.isEmpty()) "Nothing downloaded" else "${if (done.size == 1) "1 download" else "${done.size} downloads"} · ${formatBytes(bytes)}",
+                            onClick = null,
+                        )
+                    },
+                    {
+                        SettingRow(
+                            icon = Icons.Outlined.DeleteSweep,
+                            title = "Remove all downloads",
+                            value = null,
+                            enabled = DownloadStore.entries.isNotEmpty(),
+                            destructive = true,
+                            onClick = { confirmClear = true },
+                        )
+                    },
+                )
+            }
+
+            group("About") {
+                listOf(
+                    {
+                        // Who's signed in. Profile is where this page was opened from, so it isn't a link back.
+                        SettingRow(
+                            icon = Icons.Outlined.AccountCircle,
+                            title = "Signed in as ${me?.displayName ?: me?.username ?: "…"}",
+                            value = listOfNotNull(me?.username?.let { "@$it" }, me?.role?.replaceFirstChar { it.titlecase(AppLocale) }).joinToString(" · "),
+                            onClick = null,
+                        )
+                    },
+                    {
+                        SettingRow(
+                            icon = Icons.Outlined.Dns,
+                            title = "Server",
+                            value = Server.baseUrl.removePrefix("https://").removePrefix("http://"),
+                            onClick = null,
+                        )
+                    },
+                    {
+                        SettingRow(
+                            icon = Icons.Outlined.Info,
+                            title = "Matinee for Android",
+                            value = "Version ${BuildConfig.VERSION_NAME} · prototype",
+                            onClick = null,
+                        )
+                    },
+                    {
+                        SettingRow(
+                            icon = Icons.Outlined.Gavel,
+                            title = "Open-source licenses",
+                            value = null,
+                            trailingArrow = true,
+                            onClick = { showLicenses = true },
+                        )
+                    },
+                )
+            }
+        }
+    }
+
+    picker?.let { open ->
+        PickerSheet(open, onDismiss = { picker = null })
+    }
+
+    if (confirmClear) {
+        AlertDialog(
+            onDismissRequest = { confirmClear = false },
+            title = { Text("Remove all downloads?") },
+            text = { Text("They'll need to download again to play without a connection.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    DownloadStore.entries.map { it.itemId }.forEach { DownloadStore.remove(context, it) }
+                    confirmClear = false
+                }) { Text("Remove all") }
+            },
+            dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("Cancel") } },
+        )
+    }
+
+    if (showLicenses) {
+        AlertDialog(
+            onDismissRequest = { showLicenses = false },
+            title = { Text("Open-source licenses") },
+            text = {
+                Text(
+                    "Red Hat Display and Red Hat Text: SIL Open Font License 1.1\n" +
+                        "Jetpack Compose, Material 3, Media3: Apache License 2.0\n" +
+                        "OkHttp, Coil, kotlinx.serialization: Apache License 2.0\n" +
+                        "Jellyfin's FFmpeg decoder for Media3: FFmpeg's license (LGPL or GPL)",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            },
+            confirmButton = { TextButton(onClick = { showLicenses = false }) { Text("Done") } },
+        )
+    }
+}
+
+fun formatBytes(bytes: Long): String = when {
+    bytes >= 1L shl 30 -> String.format(Locale.getDefault(), "%.1f GB", bytes / (1L shl 30).toDouble())
+    bytes >= 1L shl 20 -> String.format(Locale.getDefault(), "%.0f MB", bytes / (1L shl 20).toDouble())
+    else -> String.format(Locale.getDefault(), "%.0f KB", bytes / 1024.0)
+}
+
+/**
+ * A heading and its rows in one rounded group, the rows 2 dp apart with the
+ * group's outer corners large and the inner ones small, as Android's own
+ * settings draw them.
+ */
+private fun LazyListScope.group(title: String, supporting: String? = null, rows: () -> List<@Composable () -> Unit>) {
+    item(key = "group:$title") {
+        Column(Modifier.padding(top = 28.dp)) {
+            Text(
+                title,
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(start = 16.dp, bottom = if (supporting == null) 8.dp else 2.dp),
+            )
+            if (supporting != null) {
+                Text(
+                    supporting,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 16.dp, bottom = 8.dp),
+                )
+            }
+            val list = rows()
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                list.forEachIndexed { index, row ->
+                    val top = if (index == 0) 24.dp else 4.dp
+                    val bottom = if (index == list.lastIndex) 24.dp else 4.dp
+                    Surface(
+                        shape = RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom),
+                        color = MaterialTheme.colorScheme.surfaceContainer,
+                    ) { row() }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingRow(
+    icon: ImageVector,
+    title: String,
+    value: String?,
+    onClick: (() -> Unit)?,
+    enabled: Boolean = true,
+    trailingArrow: Boolean = false,
+    destructive: Boolean = false,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val alpha = if (enabled) 1f else .38f
+    val titleColor = (if (destructive) scheme.error else scheme.onSurface).copy(alpha = alpha)
+    Row(
+        Modifier.fillMaxWidth()
+            .heightIn(min = 64.dp)
+            .then(if (onClick != null && enabled) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, contentDescription = null, tint = (if (destructive) scheme.error else scheme.onSurfaceVariant).copy(alpha = alpha))
+        Spacer(Modifier.width(16.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge, color = titleColor)
+            if (value != null) {
+                Text(
+                    value,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = scheme.onSurfaceVariant.copy(alpha = alpha),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        // A row that goes somewhere gets an arrow; one that opens a list of choices
+        // gets the up-and-down mark, so neither passes for a line of information.
+        when {
+            trailingArrow -> Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = scheme.onSurfaceVariant)
+            onClick != null && !destructive -> Icon(
+                Icons.Outlined.UnfoldMore,
+                contentDescription = null,
+                tint = scheme.onSurfaceVariant.copy(alpha = alpha),
+                modifier = Modifier.size(20.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun SwitchRow(icon: ImageVector, title: String, supporting: String?, checked: Boolean, onChange: (Boolean) -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    Row(
+        Modifier.fillMaxWidth()
+            .heightIn(min = 64.dp)
+            .clickable(role = Role.Switch) { onChange(!checked) }
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, contentDescription = null, tint = scheme.onSurfaceVariant)
+        Spacer(Modifier.width(16.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge)
+            if (supporting != null) {
+                Text(supporting, style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant)
+            }
+        }
+        Spacer(Modifier.width(12.dp))
+        Switch(checked = checked, onCheckedChange = null)
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun PickerSheet(picker: Picker, onDismiss: () -> Unit) {
+    val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val scope = rememberCoroutineScope()
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = state, containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
+        Text(
+            picker.title,
+            style = MaterialTheme.typography.titleLarge,
+            modifier = Modifier.padding(start = 24.dp, end = 24.dp, bottom = 8.dp),
+        )
+        LazyColumn(Modifier.fillMaxWidth().navigationBarsPadding(), contentPadding = PaddingValues(bottom = 16.dp)) {
+            items(picker.options, key = { it.first ?: "\u0000" }) { (value, label, description) ->
+                val chosen = value == picker.selected
+                Row(
+                    Modifier.fillMaxWidth()
+                        .heightIn(min = 56.dp)
+                        .selectable(selected = chosen, role = Role.RadioButton) {
+                            picker.onPick(value)
+                            scope.launch { state.hide() }.invokeOnCompletion { onDismiss() }
+                        }
+                        .padding(horizontal = 24.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    RadioButton(selected = chosen, onClick = null)
+                    Spacer(Modifier.width(16.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(label, style = MaterialTheme.typography.bodyLarge)
+                        if (description != null) {
+                            Text(description, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun CenteredLoading() {
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { LoadingIndicator() }
+}

@@ -2,6 +2,7 @@ package dev.matinee.proto
 
 import android.net.Uri
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -28,9 +29,20 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.Downloading
+import androidx.compose.material.icons.outlined.Block
+import androidx.compose.material.icons.outlined.Event
 import androidx.compose.material.icons.outlined.Explore
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material3.Button
@@ -67,6 +79,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
@@ -96,23 +111,23 @@ import kotlin.math.roundToInt
 // ---- What /discover, /requests and /catalog answer. Only what this screen uses. ----
 
 @Serializable
-private data class ExploreRails(
+internal data class ExploreRails(
     val enabled: Boolean = false,
     val requests: String? = null,
     val rails: List<ExploreRail> = emptyList(),
 )
 
 @Serializable
-private data class ExploreRail(
+internal data class ExploreRail(
     val id: String,
     val seed: ExploreSeed? = null,
 )
 
 @Serializable
-private data class ExploreSeed(val ref: ExploreRef, val name: String)
+internal data class ExploreSeed(val ref: ExploreRef, val name: String)
 
 @Serializable
-private data class ExploreRef(val kind: String, val provider: String, val providerId: String)
+internal data class ExploreRef(val kind: String, val provider: String, val providerId: String)
 
 @Serializable
 private data class ExploreRow(val items: List<ExploreTitle> = emptyList(), val stale: Boolean = false)
@@ -130,7 +145,7 @@ private data class ExploreTitle(
 )
 
 @Serializable
-private data class ExploreAvailability(
+internal data class ExploreAvailability(
     val state: String = "none",
     val action: String? = null,
     val progress: Double? = null,
@@ -143,13 +158,16 @@ private data class ExploreAvailability(
     val limit: ExploreLimit? = null,
     val libraryTitleId: String? = null,
     val disabledReason: String? = null,
-)
+) {
+    /** Whether the server lets this viewer ask for it, or add it straight away. */
+    val askable: Boolean get() = action == "ask" || action == "add"
+}
 
 @Serializable
-private data class ExploreReason(val kind: String = "declined", val note: String? = null)
+internal data class ExploreReason(val kind: String = "declined", val note: String? = null)
 
 @Serializable
-private data class ExploreLimit(val left: Int = 0, val resetsAt: String? = null)
+internal data class ExploreLimit(val left: Int = 0, val resetsAt: String? = null)
 
 @Serializable
 private data class ExploreRequestPage(val items: List<ExploreRequest> = emptyList())
@@ -176,7 +194,7 @@ private data class ExploreSeason(
 )
 
 @Serializable
-private data class ExploreSummary(
+internal data class ExploreSummary(
     val ref: ExploreRef,
     val name: String,
     val year: Int? = null,
@@ -184,8 +202,11 @@ private data class ExploreSummary(
     val availability: ExploreAvailability = ExploreAvailability(),
 )
 
+/** A catalog title picked from a row, with what the row already knew, so its sheet opens with it. */
+internal data class CatalogPick(val ref: ExploreRef, val name: String, val year: Int?, val poster: Artwork?)
+
 @Serializable
-private data class ExplorePage(val items: List<ExploreSummary> = emptyList(), val nextPage: Int? = null)
+internal data class ExplorePage(val items: List<ExploreSummary> = emptyList(), val nextPage: Int? = null)
 
 @Serializable
 private data class ExploreDetail(
@@ -226,8 +247,8 @@ private suspend fun exploreDetail(ref: ExploreRef): ExploreDetail =
         buildJsonObject { put("ref", Server.json.encodeToJsonElement(ref)) },
     )
 
-private suspend fun exploreSearch(text: String): List<ExploreSummary> =
-    Server.get("/catalog/search?query=" + Uri.encode(text))
+internal suspend fun exploreSearch(text: String): List<ExploreSummary> =
+    Server.get<ExplorePage>("/catalog/search?query=" + Uri.encode(text)).items
 
 private suspend fun exploreAsk(ref: ExploreRef) {
     Server.call(
@@ -242,96 +263,83 @@ private suspend fun exploreCancel(requestId: String) {
 
 // ---- The screen ----
 
+/** Whether the server has Discover on for you, from the same answer the Explore tab uses. */
+@Composable
+fun catalogEnabled(): Boolean {
+    val rails by cached("discover:rails") { Server.get<ExploreRails>("/discover/rails") }
+    return rails?.getOrNull()?.enabled == true
+}
+
 @OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalMaterial3Api::class)
 @Composable
-fun ExploreScreen(contentPadding: PaddingValues, onOpenTitle: (String) -> Unit) {
+fun ExploreScreen(contentPadding: PaddingValues, onOpenTitle: (String) -> Unit, onSearch: () -> Unit) {
     var attempt by remember { mutableIntStateOf(0) }
     var refresh by remember { mutableIntStateOf(0) }
-    var sheet by remember { mutableStateOf<ExploreRef?>(null) }
+    var sheet by remember { mutableStateOf<CatalogPick?>(null) }
 
-    val rails by load(attempt) { Server.get<ExploreRails>("/discover/rails") }
+    val rails by cached("discover:rails", refresh = attempt) { Server.get<ExploreRails>("/discover/rails") }
     val catalogue = rails?.getOrNull()
 
     // The requests have their own fetch, so they still show when a row is slow.
-    val requests by produceState<Result<ExploreRequestPage>?>(null, catalogue?.requests, attempt, refresh) {
-        value = if (catalogue?.requests == null) {
-            Result.success(ExploreRequestPage())
-        } else {
-            runCatching { exploreRequests() }
-        }
+    val asks = catalogue?.requests != null
+    val requests by cached(if (asks) "requests:mine" else "requests:off", refresh = attempt to refresh) {
+        if (asks) exploreRequests() else ExploreRequestPage()
     }
 
-    val searchState = rememberSearchBarState()
-    val query = rememberTextFieldState()
-    val scope = rememberCoroutineScope()
-    val inputField =
-        @Composable {
-            SearchBarDefaults.InputField(
-                textFieldState = query,
-                searchBarState = searchState,
-                onSearch = {},
-                placeholder = { Text("Search the whole catalog") },
-            )
-        }
-    val openSearch: () -> Unit = { scope.launch { searchState.animateToExpanded() } }
-
-    Box(Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize()) {
-            ExploreHeader(onSearch = openSearch)
+    val header = @Composable { ExploreHeader(onSearch = onSearch) }
+    when {
+        catalogue != null && catalogue.enabled -> ExploreFeed(
+            catalogue = catalogue,
+            requests = requests,
+            contentPadding = contentPadding,
+            refresh = refresh,
+            header = header,
+            onRetry = { refresh++ },
+            onOpenTitle = onOpenTitle,
+            onOpenCatalog = { sheet = it },
+        )
+        else -> Column(Modifier.fillMaxSize()) {
+            header()
             Box(Modifier.fillMaxWidth().weight(1f)) {
                 when {
                     rails == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         LoadingIndicator()
                     }
                     catalogue == null -> ExploreProblem(
-                        message = rails?.exceptionOrNull()?.message,
+                        message = peopleMessage(rails?.exceptionOrNull(), "Couldn't reach the server."),
                         onRetry = { attempt++ },
                     )
-                    !catalogue.enabled -> ExploreOff(onSearch = openSearch)
-                    else -> ExploreFeed(
-                        catalogue = catalogue,
-                        requests = requests,
-                        contentPadding = contentPadding,
-                        refresh = refresh,
-                        onRetry = { refresh++ },
-                        onOpenTitle = onOpenTitle,
-                        onOpenCatalog = { sheet = it },
-                    )
+                    else -> ExploreOff(onSearch = onSearch)
                 }
             }
         }
-
-        ExpandedFullScreenSearchBar(state = searchState, inputField = inputField) {
-            ExploreSearchResults(
-                query = { query.text.toString() },
-                onPick = { found ->
-                    scope.launch { searchState.animateToCollapsed() }
-                    val library = found.availability.libraryTitleId
-                    if (library != null) onOpenTitle(library) else sheet = found.ref
-                },
-            )
-        }
     }
 
-    sheet?.let { ref ->
+    sheet?.let { pick ->
         ExploreDetailSheet(
-            ref = ref,
+            pick = pick,
             onDismiss = { sheet = null },
             onOpenTitle = { id ->
                 sheet = null
                 onOpenTitle(id)
             },
-            onChanged = { refresh++ },
+            onChanged = {
+                // A request changes the requests row and the marks on every rail.
+                Cache.drop("requests:")
+                Cache.drop("discover:row:")
+                Cache.drop("catalog-search:")
+                refresh++
+            },
         )
     }
 }
 
-/** "Explore", the catalog search pill, and a line saying what this tab is for. */
+/** "Explore" and the search pill. It scrolls away with the feed. */
 @Composable
 private fun ExploreHeader(onSearch: () -> Unit) {
-    Column(Modifier.fillMaxWidth().statusBarsPadding()) {
+    Column(Modifier.fillMaxWidth().statusBarsPadding().padding(bottom = 8.dp)) {
         Row(
-            Modifier.fillMaxWidth().height(56.dp).padding(start = 16.dp, end = 12.dp),
+            Modifier.fillMaxWidth().height(64.dp).padding(start = 16.dp, end = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text("Explore", style = MaterialTheme.typography.headlineLarge, modifier = Modifier.weight(1f))
@@ -360,12 +368,6 @@ private fun ExploreHeader(onSearch: () -> Unit) {
                 )
             }
         }
-        Text(
-            "Films and shows beyond your library.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(start = 20.dp, top = 10.dp, bottom = 4.dp),
-        )
     }
 }
 
@@ -376,22 +378,27 @@ private fun ExploreFeed(
     requests: Result<ExploreRequestPage>?,
     contentPadding: PaddingValues,
     refresh: Int,
+    header: @Composable () -> Unit,
     onRetry: () -> Unit,
     onOpenTitle: (String) -> Unit,
-    onOpenCatalog: (ExploreRef) -> Unit,
+    onOpenCatalog: (CatalogPick) -> Unit,
 ) {
     val requestItems = requests?.getOrNull()?.items.orEmpty()
+    val list = rememberLazyListState()
+    Box(Modifier.fillMaxSize()) {
     LazyColumn(
+        state = list,
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(top = 4.dp, bottom = contentPadding.calculateBottomPadding() + 24.dp),
+        contentPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding() + 24.dp),
     ) {
+        item(key = "header") { header() }
         if (requests?.isFailure == true || requestItems.isNotEmpty()) {
             item(key = "requests-header") { SectionHeader("Your requests", onMore = null) }
             item(key = "requests-row") {
                 when {
                     requests == null -> ExploreRailLoading()
                     requests.isFailure -> ExploreInlineError(
-                        message = requests.exceptionOrNull()?.message ?: "Couldn't load your requests.",
+                        message = peopleMessage(requests.exceptionOrNull(), "Couldn't load your requests."),
                         onRetry = onRetry,
                     )
                     else -> LazyRow(
@@ -404,7 +411,7 @@ private fun ExploreFeed(
                                 onClick = {
                                     val library = request.availability.libraryTitleId
                                         ?: request.title.availability.libraryTitleId
-                                    if (library != null) onOpenTitle(library) else onOpenCatalog(request.title.ref)
+                                    if (library != null) onOpenTitle(library) else onOpenCatalog(CatalogPick(request.title.ref, request.title.name, request.title.year, request.title.poster))
                                 },
                             )
                         }
@@ -436,6 +443,8 @@ private fun ExploreFeed(
             }
         }
     }
+    StatusBarScrim(list)
+    }
 }
 
 /** One rail: its heading, then its posters, a fresh fetch, or its own error. */
@@ -444,21 +453,26 @@ private fun ExploreRailSection(
     rail: ExploreRail,
     refresh: Int,
     onOpenTitle: (String) -> Unit,
-    onOpenCatalog: (ExploreRef) -> Unit,
+    onOpenCatalog: (CatalogPick) -> Unit,
 ) {
     var attempt by remember { mutableIntStateOf(0) }
-    val row by load(exploreRailKey(rail) to (refresh to attempt)) { exploreRow(rail) }
+    val row by cached("discover:row:" + exploreRailKey(rail), refresh = refresh to attempt) { exploreRow(rail) }
     val titles = row?.getOrNull()
     // A row whose titles are all in the library has nothing left to show.
     if (row != null && titles.isNullOrEmpty()) return
 
     Column(Modifier.fillMaxWidth()) {
         Spacer(Modifier.height(8.dp))
-        SectionHeader(exploreRailHeading(rail), onMore = null)
+        val seed = rail.seed
+        if (rail.id == "becauseWatched" && seed != null) {
+            SectionHeader(seed.name, overline = "Because you watched")
+        } else {
+            SectionHeader(exploreRailHeading(rail))
+        }
         when {
             row == null -> ExploreRailLoading()
             titles == null -> ExploreInlineError(
-                message = row?.exceptionOrNull()?.message ?: "This row didn't load.",
+                message = peopleMessage(row?.exceptionOrNull(), "This row didn't load."),
                 onRetry = { attempt++ },
             )
             else -> LazyRow(
@@ -471,7 +485,7 @@ private fun ExploreRailSection(
                         comingSoon = rail.id == "comingSoon",
                         onClick = {
                             val library = title.title?.id
-                            if (library != null) onOpenTitle(library) else onOpenCatalog(title.ref)
+                            if (library != null) onOpenTitle(library) else onOpenCatalog(CatalogPick(title.ref, title.name, title.year, title.poster))
                         },
                     )
                 }
@@ -497,72 +511,107 @@ private fun ExplorePoster(title: ExploreTitle, comingSoon: Boolean, onClick: () 
             ArtImage(title.poster, Modifier.matchParentSize())
             when {
                 mark != null -> ExploreBadge(mark, Modifier.align(Alignment.TopEnd).padding(6.dp))
-                title.availability.action == "ask" || title.availability.action == "add" -> Surface(
-                    onClick = onClick,
-                    modifier = Modifier.align(Alignment.TopEnd).padding(6.dp).size(30.dp),
-                    shape = CircleShape,
-                    color = Color(0xCC121318),
-                    contentColor = Color.White,
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            Icons.Filled.Add,
-                            contentDescription = "Request ${title.name}",
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
-                }
+                title.availability.askable -> CatalogPlus(
+                    title.name,
+                    onClick,
+                    Modifier.align(Alignment.TopEnd).padding(6.dp),
+                )
             }
         }
         Spacer(Modifier.height(6.dp))
-        Text(
-            title.name,
-            style = MaterialTheme.typography.titleSmall,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        val line = explorePosterLine(title)
-        if (line.isNotEmpty()) {
-            Text(
-                line,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
+        PosterCaption(title.name, explorePosterLine(title), hasMeta = true)
     }
 }
 
-/** A request: its poster, what it is, where it is, and its wavy progress while it's moving. */
+/**
+ * Where a request is on its way: asked, being fetched, here. The card's
+ * bottom slot always shows one of these, so no state leaves it empty.
+ */
+private sealed interface RequestSlot {
+    /** A stage bar: [done] of three steps finished, and whether the next one is under way. */
+    data class Stage(val label: String, val detail: String?, val done: Int, val moving: Boolean, val quiet: Boolean = false) : RequestSlot
+
+    /** A real number: a download's percent, or a season's episodes so far. */
+    data class Progress(val label: String, val detail: String?, val fraction: Float) : RequestSlot
+
+    data object Ready : RequestSlot
+
+    data class Problem(val label: String, val note: String) : RequestSlot
+}
+
+private fun exploreRequestSlot(request: ExploreRequest): RequestSlot {
+    val availability = request.availability
+    val (label, problem) = exploreRequestLine(request)
+    val season = request.season
+    val progress = availability.progress
+    // The requested season's own state comes first: a show can be in the
+    // library while the season asked for is still on its way.
+    val state = availability.state.takeIf { it != "none" } ?: when (request.state) {
+        "here" -> "here"
+        "onTheWay" -> "coming"
+        "upcoming" -> "release"
+        else -> "asked"
+    }
+    return when {
+        problem -> RequestSlot.Problem(
+            label,
+            availability.reason?.note?.takeIf { it.isNotBlank() }?.let { "“$it”" } ?: "Tap for details",
+        )
+        state == "here" -> RequestSlot.Ready
+        state == "coming" && progress != null -> RequestSlot.Progress(
+            "Downloading",
+            listOfNotNull("${(progress * 100).roundToInt()}%", exploreEta(availability.etaSeconds)).joinToString(" · "),
+            progress.toFloat(),
+        )
+        state == "coming" && season != null && season.episodesHere > 0 && season.episodesAired > 0 -> RequestSlot.Progress(
+            "Processing",
+            "${season.episodesHere} of ${season.episodesAired} episodes",
+            season.episodesHere.toFloat() / season.episodesAired,
+        )
+        state == "coming" -> RequestSlot.Stage(
+            "Processing",
+            when {
+                availability.stillLooking -> "Still looking"
+                season != null && season.episodesAired > 0 -> "${season.episodesAired} episodes"
+                else -> null
+            },
+            done = 1,
+            moving = true,
+        )
+        state == "release" ->
+            RequestSlot.Stage("Upcoming", exploreShortDay(availability.releaseDate)?.let { "Out $it" }, done = 1, moving = false, quiet = true)
+        else -> RequestSlot.Stage("Requested", null, done = 1, moving = false)
+    }
+}
+
+/**
+ * A request, always the same size: poster, name, what was asked for, and a
+ * bottom slot that shows where it is. Every card in the row lines up at the
+ * same top and bottom.
+ */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun ExploreRequestCard(request: ExploreRequest, onClick: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
-    val progress = request.availability.progress?.toFloat()
-    val moving = request.availability.state == "coming"
-    val line = exploreRequestLine(request)
-    val lineColor = when {
-        line.second -> scheme.error
-        moving -> scheme.tertiary
-        else -> scheme.onSurfaceVariant
-    }
+    val slot = exploreRequestSlot(request)
 
-    Column(
-        Modifier.width(272.dp)
+    Row(
+        Modifier.width(288.dp)
+            .height(116.dp)
             .clip(RoundedCornerShape(20.dp))
             .background(scheme.surfaceContainerHigh)
-            .clickable(onClickLabel = "View request", onClick = onClick)
+            .clickable(onClickLabel = if (slot == RequestSlot.Ready) "Open in library" else "View request", onClick = onClick)
             .padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row {
-            ArtImage(
-                request.title.poster ?: request.backdrop,
-                Modifier.size(56.dp, 84.dp).clip(RoundedCornerShape(10.dp)),
-                size = "thumb",
-            )
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
+        ArtImage(
+            request.title.poster ?: request.backdrop,
+            Modifier.size(60.dp, 92.dp).clip(RoundedCornerShape(10.dp)),
+            size = "thumb",
+        )
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f).height(92.dp), verticalArrangement = Arrangement.SpaceBetween) {
+            Column {
                 Text(
                     request.title.name,
                     style = MaterialTheme.typography.titleSmall,
@@ -576,36 +625,134 @@ private fun ExploreRequestCard(request: ExploreRequest, onClick: () -> Unit) {
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    line.first,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = lineColor,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+            }
+            when (slot) {
+                RequestSlot.Ready -> Row(
+                    Modifier.height(32.dp).clip(CircleShape).background(scheme.primaryContainer).padding(start = 10.dp, end = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(Icons.Filled.PlayArrow, contentDescription = null, tint = scheme.onPrimaryContainer, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Watch now", style = MaterialTheme.typography.labelLarge, color = scheme.onPrimaryContainer)
+                }
+                is RequestSlot.Problem -> Column {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(8.dp).clip(CircleShape).background(scheme.error))
+                        Spacer(Modifier.width(6.dp))
+                        Text(slot.label, style = MaterialTheme.typography.labelLarge, color = scheme.error, maxLines = 1)
+                    }
+                    Text(
+                        slot.note,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = scheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                is RequestSlot.Progress -> Column {
+                    SlotLine(slot.label, slot.detail, scheme.tertiary)
+                    Spacer(Modifier.height(6.dp))
+                    LinearWavyProgressIndicator(
+                        progress = { slot.fraction.coerceIn(0f, 1f) },
+                        modifier = Modifier.fillMaxWidth(),
+                        color = scheme.tertiary,
+                        trackColor = scheme.surfaceContainerHighest,
+                    )
+                }
+                is RequestSlot.Stage -> Column {
+                    val tone = when {
+                        slot.quiet -> scheme.onSurfaceVariant
+                        slot.moving -> scheme.tertiary
+                        else -> scheme.secondary
+                    }
+                    SlotLine(slot.label, slot.detail, tone)
+                    Spacer(Modifier.height(8.dp))
+                    StageBar(done = slot.done, moving = slot.moving, color = tone)
+                }
             }
         }
-        if (moving) {
-            Spacer(Modifier.height(10.dp))
-            if (progress != null) {
-                LinearWavyProgressIndicator(
-                    progress = { progress },
-                    modifier = Modifier.fillMaxWidth(),
-                    color = scheme.tertiary,
-                    trackColor = scheme.surfaceContainerHighest,
+    }
+}
+
+@Composable
+private fun SlotLine(label: String, detail: String?, tone: Color) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(label, style = MaterialTheme.typography.labelLarge, color = tone, maxLines = 1, modifier = Modifier.weight(1f))
+        if (detail != null) {
+            Text(
+                detail,
+                style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+/** Three steps, requested, processing, here: finished ones filled, the one under way sweeping. */
+@Composable
+private fun StageBar(done: Int, moving: Boolean, color: Color) {
+    val track = MaterialTheme.colorScheme.surfaceContainerHighest
+    // A band of light moving back and forth inside the step, over a tint that
+    // stays, so the step under way never looks empty on any frame.
+    val sweep by rememberInfiniteTransition(label = "stage").animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(1100), androidx.compose.animation.core.RepeatMode.Reverse),
+        label = "sweep",
+    )
+    Row(Modifier.fillMaxWidth().height(6.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        repeat(3) { index ->
+            val step = Modifier.weight(1f).fillMaxHeight().clip(CircleShape)
+            when {
+                index < done -> Box(step.background(color))
+                index == done && moving -> Box(
+                    step.drawBehind {
+                        drawRect(track)
+                        drawRect(color.copy(alpha = .28f))
+                        val band = size.width * .7f
+                        val start = (size.width - band) * sweep
+                        drawRect(
+                            Brush.horizontalGradient(
+                                listOf(Color.Transparent, color.copy(alpha = .9f), Color.Transparent),
+                                startX = start,
+                                endX = start + band,
+                            ),
+                        )
+                    },
                 )
-            } else {
-                LinearWavyProgressIndicator(
-                    modifier = Modifier.fillMaxWidth(),
-                    color = scheme.tertiary,
-                    trackColor = scheme.surfaceContainerHighest,
-                )
+                else -> Box(step.background(track))
             }
-            exploreEta(request.availability.etaSeconds)?.let {
-                Spacer(Modifier.height(4.dp))
-                Text(it, style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
-            }
+        }
+    }
+}
+
+/** A catalog poster's corner: its state, or a plus while it can be asked for. */
+@Composable
+internal fun CatalogCorner(
+    availability: ExploreAvailability,
+    name: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val mark = availabilityMark(availability)
+    when {
+        mark != null -> ExploreBadge(mark, modifier)
+        availability.askable -> CatalogPlus(name, onClick, modifier)
+    }
+}
+
+@Composable
+private fun CatalogPlus(name: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Surface(
+        onClick = onClick,
+        modifier = modifier.size(30.dp),
+        shape = CircleShape,
+        color = Color(0xCC121318),
+        contentColor = Color.White,
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(Icons.Filled.Add, contentDescription = "Request $name", modifier = Modifier.size(18.dp))
         }
     }
 }
@@ -632,158 +779,21 @@ private fun ExploreBadge(mark: ExploreMark, modifier: Modifier = Modifier) {
     }
 }
 
-/** The search drawer: the catalog's own results, filtered by kind as they arrive. */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun ExploreSearchResults(query: () -> String, onPick: (ExploreSummary) -> Unit) {
-    var results by remember { mutableStateOf<List<ExploreSummary>>(emptyList()) }
-    var loading by remember { mutableStateOf(false) }
-    var failure by remember { mutableStateOf<String?>(null) }
-    var retry by remember { mutableIntStateOf(0) }
-    var kind by rememberSaveable { mutableStateOf(ExploreKind.All) }
-
-    LaunchedEffect(retry) {
-        snapshotFlow { query() }.collectLatest { raw ->
-            val text = raw.trim()
-            failure = null
-            if (text.isEmpty()) {
-                results = emptyList()
-                loading = false
-                return@collectLatest
-            }
-            // Typing shouldn't search every keystroke.
-            delay(300)
-            loading = true
-            try {
-                results = exploreSearch(text)
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (failed: Exception) {
-                failure = failed.message ?: "Couldn't search the catalog."
-            } finally {
-                loading = false
-            }
-        }
-    }
-
-    Column(Modifier.fillMaxSize()) {
-        ExploreKindGroup(kind, onSelect = { kind = it })
-        val shown = results.filter { kind.covers(it.ref.kind) }
-        when {
-            failure != null -> ExploreInlineError(failure!!, onRetry = { retry++ })
-            loading -> Box(Modifier.fillMaxWidth().height(160.dp), contentAlignment = Alignment.Center) { LoadingIndicator() }
-            query().isBlank() -> ExploreSearchHint(
-                title = "Search the whole catalog",
-                body = "Everything you can ask for, whether or not it's in a library here.",
-            )
-            shown.isEmpty() -> ExploreSearchHint(
-                title = "Nothing found",
-                body = "Try another name, or a year.",
-            )
-            else -> LazyColumn(Modifier.fillMaxSize()) {
-                items(shown, key = { it.ref.provider + ":" + it.ref.providerId }) { found ->
-                    ExploreSearchRow(found, onPick = onPick)
-                }
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun ExploreKindGroup(kind: ExploreKind, onSelect: (ExploreKind) -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
-    ) {
-        ExploreKind.entries.forEachIndexed { index, entry ->
-            ToggleButton(
-                checked = kind == entry,
-                onCheckedChange = { if (it) onSelect(entry) },
-                shapes = when (index) {
-                    0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
-                    ExploreKind.entries.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
-                    else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
-                },
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                modifier = Modifier.weight(1f).semantics { role = Role.RadioButton },
-            ) {
-                Text(entry.label, maxLines = 1, softWrap = false)
-            }
-        }
-    }
-}
-
-@Composable
-private fun ExploreSearchRow(found: ExploreSummary, onPick: (ExploreSummary) -> Unit) {
-    val library = found.availability.libraryTitleId
-    Row(
-        Modifier.fillMaxWidth().clickable { onPick(found) }.padding(horizontal = 16.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        ArtImage(
-            found.poster,
-            Modifier.size(44.dp, 66.dp).clip(RoundedCornerShape(8.dp)),
-            size = "thumb",
-        )
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            Text(
-                found.name,
-                style = MaterialTheme.typography.titleSmall,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                listOfNotNull(
-                    found.year?.toString(),
-                    if (found.ref.kind == "show") "Series" else "Movie",
-                    exploreStateWord(found.availability),
-                ).joinToString(" · "),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        if (library != null) {
-            Spacer(Modifier.width(8.dp))
-            Text(
-                "Here",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.primary,
-            )
-        } else if (found.availability.action == "ask" || found.availability.action == "add") {
-            Spacer(Modifier.width(8.dp))
-            Icon(
-                Icons.Filled.Add,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        } else if (found.availability.action == "cancel") {
-            Spacer(Modifier.width(8.dp))
-            Icon(
-                Icons.Outlined.Schedule,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.tertiary,
-            )
-        }
-    }
-}
-
 /** The catalog details in a sheet, with the one action the server offers for them. */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun ExploreDetailSheet(
-    ref: ExploreRef,
+internal fun ExploreDetailSheet(
+    pick: CatalogPick,
     onDismiss: () -> Unit,
     onOpenTitle: (String) -> Unit,
     onChanged: () -> Unit,
 ) {
+    val ref = pick.ref
     var attempt by remember(ref) { mutableIntStateOf(0) }
     var busy by remember(ref) { mutableStateOf(false) }
     var failure by remember(ref) { mutableStateOf<String?>(null) }
-    val detail by load(ref to attempt) { exploreDetail(ref) }
+    val detailKey = "catalog:${ref.provider}:${ref.providerId}"
+    val detail by cached(detailKey, refresh = attempt) { exploreDetail(ref) }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
 
@@ -794,11 +804,25 @@ private fun ExploreDetailSheet(
     ) {
         val loaded = detail
         when {
-            loaded == null -> Box(Modifier.fillMaxWidth().height(360.dp), contentAlignment = Alignment.Center) {
-                LoadingIndicator()
+            // What the row knew shows at once; the rest fills in under it.
+            loaded == null -> Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 24.dp)) {
+                Row {
+                    ArtImage(pick.poster, Modifier.size(88.dp, 132.dp).clip(RoundedCornerShape(14.dp)), size = "medium")
+                    Spacer(Modifier.width(16.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(pick.name, style = MaterialTheme.typography.headlineSmall.forNames(), maxLines = 3, overflow = TextOverflow.Ellipsis)
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            listOfNotNull(pick.year?.toString(), if (ref.kind == "show") "Series" else "Movie").joinToString(" · "),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                Box(Modifier.fillMaxWidth().height(160.dp), contentAlignment = Alignment.Center) { LoadingIndicator() }
             }
             loaded.isFailure -> ExploreSheetProblem(
-                message = loaded.exceptionOrNull()?.message ?: "Couldn't load this title.",
+                message = peopleMessage(loaded.exceptionOrNull(), "Couldn't load this title."),
                 onRetry = { attempt++ },
             )
             else -> loaded.getOrNull()?.let { found ->
@@ -812,12 +836,13 @@ private fun ExploreDetailSheet(
                         scope.launch {
                             try {
                                 exploreAsk(found.ref)
+                                Cache.drop(detailKey)
                                 attempt++
                                 onChanged()
                             } catch (cancelled: CancellationException) {
                                 throw cancelled
                             } catch (failed: Exception) {
-                                failure = failed.message ?: "Couldn't send the request."
+                                failure = peopleMessage(failed, "Couldn't send the request.")
                             } finally {
                                 busy = false
                             }
@@ -831,12 +856,13 @@ private fun ExploreDetailSheet(
                             scope.launch {
                                 try {
                                     exploreCancel(id)
+                                    Cache.drop(detailKey)
                                     attempt++
                                     onChanged()
                                 } catch (cancelled: CancellationException) {
                                     throw cancelled
                                 } catch (failed: Exception) {
-                                    failure = failed.message ?: "Couldn't cancel the request."
+                                    failure = peopleMessage(failed, "Couldn't cancel the request.")
                                 } finally {
                                     busy = false
                                 }
@@ -864,7 +890,7 @@ private fun ExploreDetailBody(
     val meta = listOfNotNull(
         detail.year?.toString(),
         if (detail.ref.kind == "show") "Series" else "Movie",
-        detail.runtimeMinutes?.let(::exploreRuntime),
+        detail.runtimeMinutes?.let(::formatMinutes),
         detail.genres.takeIf { it.isNotEmpty() }?.joinToString(", "),
     ).joinToString(" · ")
     val library = availability.libraryTitleId
@@ -886,7 +912,7 @@ private fun ExploreDetailBody(
             Column(Modifier.weight(1f)) {
                 Text(
                     detail.name,
-                    style = MaterialTheme.typography.headlineSmall,
+                    style = MaterialTheme.typography.headlineSmall.forNames(),
                     maxLines = 3,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -919,7 +945,14 @@ private fun ExploreDetailBody(
                         )
                         detail.contentRating?.let {
                             Spacer(Modifier.width(10.dp))
-                            Text(it, style = MaterialTheme.typography.labelMedium, color = scheme.onSurfaceVariant)
+                            Text(
+                                it,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = scheme.onSurfaceVariant,
+                                modifier = Modifier
+                                    .border(1.dp, scheme.outline, RoundedCornerShape(4.dp))
+                                    .padding(horizontal = 5.dp, vertical = 1.dp),
+                            )
                         }
                     }
                 }
@@ -1032,13 +1065,13 @@ private fun ExploreOff(onSearch: () -> Unit) {
         )
         Spacer(Modifier.height(16.dp))
         Text(
-            "Discover isn't set up here",
+            "Explore isn't enabled on this server",
             style = MaterialTheme.typography.titleLarge,
             textAlign = TextAlign.Center,
         )
         Spacer(Modifier.height(8.dp))
         Text(
-            "Search still finds every title in the libraries you can open.",
+            "Search still finds everything in your library.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
@@ -1047,33 +1080,34 @@ private fun ExploreOff(onSearch: () -> Unit) {
         Button(onClick = onSearch) {
             Icon(Icons.Filled.Search, contentDescription = null)
             Spacer(Modifier.width(8.dp))
-            Text("Search the catalog")
+            Text("Search your library")
         }
     }
 }
 
-@Composable
-private fun ExploreSearchHint(title: String, body: String) {
-    Column(
-        Modifier.fillMaxSize().padding(horizontal = 32.dp, vertical = 48.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Text(title, style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
-        Spacer(Modifier.height(8.dp))
-        Text(
-            body,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
-        )
-    }
-}
-
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+/** A row's shape in grey, breathing, while its posters are on their way. */
 @Composable
 private fun ExploreRailLoading() {
-    Box(Modifier.fillMaxWidth().height(198.dp), contentAlignment = Alignment.Center) {
-        LoadingIndicator()
+    val alpha by rememberInfiniteTransition(label = "rail").animateFloat(
+        initialValue = .45f,
+        targetValue = .9f,
+        animationSpec = infiniteRepeatable(tween(700), androidx.compose.animation.core.RepeatMode.Reverse),
+        label = "alpha",
+    )
+    val tone = MaterialTheme.colorScheme.surfaceContainerHigh
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp).graphicsLayer { this.alpha = alpha },
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        repeat(3) {
+            Column(Modifier.width(132.dp)) {
+                Box(Modifier.size(132.dp, 198.dp).clip(RoundedCornerShape(12.dp)).background(tone))
+                Spacer(Modifier.height(8.dp))
+                Box(Modifier.width(96.dp).height(12.dp).clip(CircleShape).background(tone))
+                Spacer(Modifier.height(6.dp))
+                Box(Modifier.width(56.dp).height(10.dp).clip(CircleShape).background(tone))
+            }
+        }
     }
 }
 
@@ -1130,19 +1164,6 @@ private fun ExploreSheetProblem(message: String, onRetry: () -> Unit) {
 
 // ---- Words and small pieces of arithmetic. The server's state is the truth; these only name it. ----
 
-private enum class ExploreKind(val label: String) {
-    All("All"),
-    Movies("Movies"),
-    Shows("Shows"),
-    ;
-
-    fun covers(kind: String): Boolean = when (this) {
-        All -> true
-        Movies -> kind == "movie"
-        Shows -> kind == "show"
-    }
-}
-
 private data class ExploreMark(val text: String, val icon: ImageVector?, val strong: Boolean = false)
 
 private fun exploreRailKey(rail: ExploreRail): String =
@@ -1151,29 +1172,28 @@ private fun exploreRailKey(rail: ExploreRail): String =
 private fun exploreRailHeading(rail: ExploreRail): String = when (rail.id) {
     "forYou" -> "For you"
     "becauseWatched" -> rail.seed?.let { "Because you watched ${it.name}" } ?: "Because you watched"
-    "popularFilms" -> "Popular films"
+    "popularFilms" -> "Popular movies"
     "popularShows" -> "Popular shows"
     "comingSoon" -> "Coming soon"
     else -> rail.id
 }
 
 private fun exploreMark(title: ExploreTitle, comingSoon: Boolean): ExploreMark? {
-    if (title.title != null) return ExploreMark("Here", Icons.Filled.Check, strong = true)
-    val availability = title.availability
-    return when (availability.state) {
-        "asked" -> ExploreMark("Requested", Icons.Outlined.Schedule)
-        "coming" -> ExploreMark(
-            availability.progress?.let { "${(it * 100).roundToInt()}%" } ?: "Processing",
-            Icons.Outlined.Downloading,
-        )
-        "release" -> ExploreMark(exploreShortDay(availability.releaseDate) ?: "Soon", null)
-        "unavailable", "here" -> null
-        else -> if (comingSoon) {
-            title.releaseDate?.let { ExploreMark(exploreShortDay(it) ?: "Soon", null) }
-        } else {
-            null
-        }
-    }
+    if (title.title != null) return ExploreMark("In library", Icons.Filled.Check, strong = true)
+    availabilityMark(title.availability)?.let { return it }
+    val waiting = title.availability.state != "unavailable" && title.availability.state != "here"
+    return if (comingSoon && waiting) title.releaseDate?.let { ExploreMark(exploreShortDay(it) ?: "Soon", null) } else null
+}
+
+/** The mark for where a catalog title stands, when it stands anywhere yet. */
+private fun availabilityMark(availability: ExploreAvailability): ExploreMark? = when (availability.state) {
+    "asked" -> ExploreMark("Requested", Icons.Outlined.Schedule)
+    "coming" -> ExploreMark(
+        availability.progress?.let { "${(it * 100).roundToInt()}%" } ?: "Processing",
+        Icons.Outlined.Downloading,
+    )
+    "release" -> ExploreMark(exploreShortDay(availability.releaseDate) ?: "Soon", null)
+    else -> null
 }
 
 private fun explorePosterLine(title: ExploreTitle): String = listOfNotNull(
@@ -1182,21 +1202,21 @@ private fun explorePosterLine(title: ExploreTitle): String = listOfNotNull(
 ).joinToString(" · ")
 
 /** The state's word, or null when it has none of its own. */
-private fun exploreStateWord(availability: ExploreAvailability): String? = when (availability.state) {
+internal fun exploreStateWord(availability: ExploreAvailability): String? = when (availability.state) {
     "asked" -> "Requested"
     "coming" -> availability.progress?.let { "Processing ${(it * 100).roundToInt()}%" } ?: "Processing"
     "release" -> exploreReleaseWord(availability.releaseDate)
     "unavailable" -> "Not available"
-    "here" -> "Here now"
+    "here" -> "In library"
     else -> null
 }
 
 /** The sentence under the sheet's button, in place of the state's two words. */
 private fun exploreStateLine(availability: ExploreAvailability): String? = when (availability.state) {
     "asked" -> if (availability.askedBySelf) {
-        "You asked for this. You'll see it here when it arrives."
+        "Requested. It'll appear in your library once it's ready."
     } else {
-        "Someone here asked for this."
+        "Someone else already requested this."
     }
     "coming" -> if (availability.progress != null) null else "Processing"
     "release" -> exploreReleaseWord(availability.releaseDate)
@@ -1205,7 +1225,7 @@ private fun exploreStateLine(availability: ExploreAvailability): String? = when 
         "declined" -> "An admin declined this title."
         else -> "Not available."
     }
-    "here" -> "In a library here now."
+    "here" -> "In your library."
     else -> null
 }
 
@@ -1256,23 +1276,13 @@ private fun exploreRequestLine(request: ExploreRequest): Pair<String, Boolean> {
     }
 }
 
-private fun exploreRuntime(minutes: Int): String {
-    val hours = minutes / 60
-    val rest = minutes % 60
-    return when {
-        hours == 0 -> "$rest min"
-        rest == 0 -> "$hours h"
-        else -> "$hours h $rest min"
-    }
-}
-
-private fun exploreDayFormatter(): DateTimeFormatter = DateTimeFormatter.ofPattern("d MMM", Locale.getDefault())
+internal fun exploreDayFormatter(): DateTimeFormatter = DateTimeFormatter.ofPattern("MMM d", AppLocale)
 
 private fun exploreShortDay(day: String?): String? =
     day?.let { runCatching { LocalDate.parse(it).format(exploreDayFormatter()) }.getOrNull() }
 
-/** "Out 12 Mar" while the day is ahead, else "Not out yet". */
-private fun exploreReleaseWord(day: String?): String {
+/** "Out Mar 12" while the day is ahead, else "Not out yet". */
+internal fun exploreReleaseWord(day: String?): String {
     val date = day?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: return "Not out yet"
     return if (date.isAfter(LocalDate.now())) {
         "Out " + date.format(exploreDayFormatter())
@@ -1286,8 +1296,7 @@ private fun exploreEta(seconds: Long?): String? {
     if (secs <= 0) return null
     val minutes = ((secs + 59) / 60).toInt()
     return when {
-        minutes <= 1 -> "About a minute left"
-        minutes < 60 -> "About $minutes min left"
-        else -> "About ${minutes / 60} h left"
+        minutes <= 1 -> "1m left"
+        else -> timeLeft(minutes)
     }
 }

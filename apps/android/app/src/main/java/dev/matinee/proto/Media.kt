@@ -27,6 +27,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.indication
+import androidx.compose.material3.ripple
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
@@ -45,7 +50,10 @@ import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.SortByAlpha
@@ -57,7 +65,8 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LoadingIndicator
@@ -115,6 +124,12 @@ private enum class MediaWatched(val label: String, val value: String?, val icon:
 
 private const val PAGE = 60
 
+/** Every list the grid has shown, so a filter you come back to keeps its pages and its place. */
+private val pagers = mutableMapOf<Triple<String?, String, String?>, TitlePager>()
+
+private fun pagerFor(kind: String?, sort: String, watched: String?): TitlePager =
+    pagers.getOrPut(Triple(kind, sort, watched)) { TitlePager(kind, sort, watched) }
+
 /**
  * Pages of titles from the server, kept while the grid scrolls: 60 at a time,
  * until [total] is reached.
@@ -146,7 +161,7 @@ private class TitlePager(val kind: String?, val sort: String, val watched: Strin
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (failure: Exception) {
-            error = failure.message ?: "Could not load titles"
+            error = peopleMessage(failure, "Couldn't load titles.")
         } finally {
             loading = false
             loadedOnce = true
@@ -156,12 +171,11 @@ private class TitlePager(val kind: String?, val sort: String, val watched: Strin
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalMaterial3Api::class)
 @Composable
-fun MediaScreen(contentPadding: PaddingValues, onOpenTitle: (String) -> Unit) {
+fun MediaScreen(contentPadding: PaddingValues, onOpenTitle: (String) -> Unit, onSearch: () -> Unit, onOpenCollection: (CollectionSummary) -> Unit) {
     var type by rememberSaveable { mutableStateOf(MediaType.All) }
     var watched by rememberSaveable { mutableStateOf(MediaWatched.Any) }
     var sort by rememberSaveable { mutableStateOf(MediaSort.Recent) }
     var collectionsAttempt by remember { mutableIntStateOf(0) }
-    var collectionsState by remember { mutableStateOf<Result<List<CollectionSummary>>?>(null) }
 
     val collections = type == MediaType.Collections
     val kind = when (type) {
@@ -169,12 +183,18 @@ fun MediaScreen(contentPadding: PaddingValues, onOpenTitle: (String) -> Unit) {
         MediaType.Shows -> "show"
         else -> null
     }
-    val pager = remember(kind, sort, watched) { TitlePager(kind, sort.value, watched.value) }
+    val pager = remember(kind, sort, watched) { pagerFor(kind, sort.value, watched.value) }
+    // The grid on screen. A new filter's first page loads under the old grid,
+    // dimmed, so the screen never blanks to a spinner between two lists.
+    var settled by remember { mutableStateOf(pager) }
+    LaunchedEffect(pager) {
+        if (pager.titles.isEmpty()) pager.loadMore()
+        settled = pager
+    }
+    val switching = settled !== pager
 
-    LaunchedEffect(collections, collectionsAttempt) {
-        if (!collections) return@LaunchedEffect
-        collectionsState = null
-        collectionsState = runCatching { Api.collections() }
+    val collectionsState by cached(if (collections) "collections" else "collections:idle", refresh = collectionsAttempt) {
+        if (collections) Api.collections() else emptyList()
     }
 
     val motion = MaterialTheme.motionScheme
@@ -186,7 +206,7 @@ fun MediaScreen(contentPadding: PaddingValues, onOpenTitle: (String) -> Unit) {
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
             Row(
-                Modifier.fillMaxWidth().statusBarsPadding().height(56.dp).padding(start = 16.dp, end = 8.dp),
+                Modifier.fillMaxWidth().statusBarsPadding().height(64.dp).padding(start = 16.dp, end = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
@@ -194,7 +214,16 @@ fun MediaScreen(contentPadding: PaddingValues, onOpenTitle: (String) -> Unit) {
                     style = MaterialTheme.typography.headlineLarge,
                     modifier = Modifier.weight(1f),
                 )
-                IconButton(onClick = {}) { Icon(Icons.Filled.Search, contentDescription = "Search Media") }
+                AnimatedVisibility(
+                    visible = !collections && settled.titles.isNotEmpty(),
+                    enter = fadeIn(effects),
+                    exit = fadeOut(fastEffects),
+                ) {
+                    IconButton(onClick = { settled.titles.randomOrNull()?.let { onOpenTitle(it.id) } }) {
+                        Icon(Icons.Filled.Shuffle, contentDescription = "Open a random title")
+                    }
+                }
+                IconButton(onClick = onSearch) { Icon(Icons.Filled.Search, contentDescription = "Search your library") }
                 AccountAvatar()
             }
 
@@ -212,7 +241,7 @@ fun MediaScreen(contentPadding: PaddingValues, onOpenTitle: (String) -> Unit) {
                     FilterMenu(
                         sort = sort,
                         watched = watched,
-                        total = pager.total,
+                        total = settled.total,
                         onSort = { sort = it },
                         onWatched = { watched = it },
                     )
@@ -230,41 +259,31 @@ fun MediaScreen(contentPadding: PaddingValues, onOpenTitle: (String) -> Unit) {
                     when {
                         state == null -> LoadingBox()
                         state.isFailure -> ErrorBox(
-                            message = state.exceptionOrNull()?.message ?: "Could not load collections",
+                            message = peopleMessage(state.exceptionOrNull(), "Couldn't load collections."),
                             onRetry = { collectionsAttempt++ },
                         )
                         state.getOrNull().isNullOrEmpty() -> MessageBox("No collections yet")
-                        else -> CollectionGrid(state.getOrNull().orEmpty(), contentPadding)
+                        else -> CollectionGrid(state.getOrNull().orEmpty(), contentPadding, onOpenCollection)
                     }
                 } else {
-                    // A different filter or sort is a different list, so it starts at the top.
-                    key(pager) {
-                        TitleBrowser(
-                            pager = pager,
-                            contentPadding = contentPadding,
-                            onOpenTitle = onOpenTitle,
-                        )
+                    Box(Modifier.fillMaxSize()) {
+                        // A different filter or sort is a different list, so it starts at the top.
+                        key(settled) {
+                            TitleBrowser(
+                                pager = settled,
+                                contentPadding = contentPadding,
+                                onOpenTitle = onOpenTitle,
+                                modifier = Modifier.graphicsLayer { alpha = if (switching) .5f else 1f },
+                            )
+                        }
+                        if (switching) {
+                            LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 16.dp))
+                        }
                     }
                 }
             }
         }
 
-        AnimatedVisibility(
-            visible = !collections,
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(end = 16.dp, bottom = contentPadding.calculateBottomPadding() + 16.dp),
-            enter = fadeIn(effects) + scaleIn(spatial, initialScale = .6f),
-            exit = fadeOut(fastEffects) + scaleOut(fastSpatial, targetScale = .6f),
-        ) {
-            FloatingActionButton(
-                onClick = { pager.titles.randomOrNull()?.let { onOpenTitle(it.id) } },
-                containerColor = MaterialTheme.colorScheme.primaryContainer,
-                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-            ) {
-                Icon(Icons.Filled.Shuffle, contentDescription = "Shuffle")
-            }
-        }
     }
 }
 
@@ -373,6 +392,7 @@ private fun TitleBrowser(
     pager: TitlePager,
     contentPadding: PaddingValues,
     onOpenTitle: (String) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val gridState = rememberLazyGridState()
     val scope = rememberCoroutineScope()
@@ -383,27 +403,28 @@ private fun TitleBrowser(
         }
     }
 
-    LaunchedEffect(pager) { pager.loadMore() }
+    // A pager kept from before already has its pages; only a new one starts loading.
+    LaunchedEffect(pager) { if (pager.titles.isEmpty()) pager.loadMore() }
     LaunchedEffect(nearEnd, pager.titles.size) { if (nearEnd) pager.loadMore() }
 
     val retry: () -> Unit = { scope.launch { pager.loadMore() } }
 
     when {
         pager.titles.isEmpty() && pager.error != null ->
-            ErrorBox(message = pager.error ?: "Could not load titles", onRetry = retry)
+            ErrorBox(message = pager.error ?: "Couldn't load titles.", onRetry = retry)
         pager.titles.isEmpty() && (!pager.loadedOnce || pager.loading) -> LoadingBox()
         pager.titles.isEmpty() -> MessageBox("No titles here yet")
         else -> LazyVerticalGrid(
-            columns = GridCells.Fixed(2),
+            columns = GridCells.Adaptive(108.dp),
             state = gridState,
-            modifier = Modifier.fillMaxSize(),
+            modifier = modifier.fillMaxSize(),
             contentPadding = PaddingValues(
                 start = 16.dp,
                 end = 16.dp,
                 top = 4.dp,
-                bottom = contentPadding.calculateBottomPadding() + 88.dp,
+                bottom = contentPadding.calculateBottomPadding() + 24.dp,
             ),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             items(pager.titles, key = { it.id }) { title ->
@@ -412,7 +433,7 @@ private fun TitleBrowser(
             when {
                 pager.loading -> item(span = { GridItemSpan(maxLineSpan) }) { FooterLoading() }
                 pager.error != null -> item(span = { GridItemSpan(maxLineSpan) }) {
-                    FooterError(message = pager.error ?: "Could not load more titles", onRetry = retry)
+                    FooterError(message = pager.error ?: "Couldn't load more titles.", onRetry = retry)
                 }
             }
         }
@@ -446,19 +467,7 @@ private fun TitleCell(title: TitleSummary, onOpenTitle: () -> Unit) {
             }
         }
         Spacer(Modifier.height(6.dp))
-        Text(
-            title.name,
-            style = MaterialTheme.typography.labelLarge,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        title.year?.let {
-            Text(
-                it.toString(),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
+        PosterCaption(title.name, title.year?.toString(), hasMeta = true, nameLines = 3)
     }
 }
 
@@ -466,9 +475,10 @@ private fun TitleCell(title: TitleSummary, onOpenTitle: () -> Unit) {
 private fun CollectionGrid(
     collections: List<CollectionSummary>,
     contentPadding: PaddingValues,
+    onOpen: (CollectionSummary) -> Unit,
 ) {
     LazyVerticalGrid(
-        columns = GridCells.Fixed(2),
+        columns = GridCells.Adaptive(160.dp),
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(
             start = 16.dp,
@@ -480,22 +490,19 @@ private fun CollectionGrid(
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         items(collections, key = { it.id }) { collection ->
-            Column {
+            // The ripple stays on the art; the text under it isn't clipped by the card's corners.
+            val press = remember { MutableInteractionSource() }
+            Column(
+                Modifier.clickable(interactionSource = press, indication = null, onClickLabel = "Open collection") { onOpen(collection) },
+            ) {
                 CollectionArt(
                     collection,
-                    Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(RoundedCornerShape(16.dp)),
+                    Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(RoundedCornerShape(16.dp)).indication(press, ripple()),
                 )
                 Spacer(Modifier.height(6.dp))
-                Text(
+                PosterCaption(
                     collection.name,
-                    style = MaterialTheme.typography.titleSmall,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    "${collection.itemCount} titles",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    if (collection.itemCount == 1) "1 title" else "${collection.itemCount} titles",
                 )
             }
         }
@@ -558,7 +565,7 @@ private fun ErrorBox(message: String, onRetry: () -> Unit) {
             textAlign = TextAlign.Center,
         )
         Spacer(Modifier.height(12.dp))
-        Button(onClick = onRetry) { Text("Retry") }
+        Button(onClick = onRetry) { Text("Try again") }
     }
 }
 
@@ -580,6 +587,220 @@ private fun FooterError(message: String, onRetry: () -> Unit) {
             color = MaterialTheme.colorScheme.error,
             modifier = Modifier.weight(1f),
         )
-        TextButton(onClick = onRetry) { Text("Retry") }
+        TextButton(onClick = onRetry) { Text("Try again") }
+    }
+}
+
+@kotlinx.serialization.Serializable
+private data class CollectionItem(val title: TitleSummary)
+
+/** One place in the series: a title in the library, or a part TMDB knows that isn't here. */
+@kotlinx.serialization.Serializable
+private data class CollectionEntry(val item: CollectionItem? = null, val missing: ExploreSummary? = null)
+
+@kotlinx.serialization.Serializable
+private data class CollectionDetail(
+    val id: String,
+    val name: String,
+    val overview: String? = null,
+    val itemCount: Int = 0,
+    val poster: Artwork? = null,
+    val backdrop: Artwork? = null,
+    val previewPosters: List<Artwork> = emptyList(),
+    val items: List<CollectionItem> = emptyList(),
+    val entries: List<CollectionEntry> = emptyList(),
+) {
+    /** The series in order, missing parts included; just the titles here when there's no series. */
+    val shown: List<CollectionEntry> get() = entries.ifEmpty { items.map { CollectionEntry(item = it) } }
+
+    val missing: List<ExploreSummary> get() = entries.mapNotNull { it.missing }
+
+    /** The art behind the header: the collection's backdrop, or its first title's. */
+    val hero: Artwork? get() = backdrop ?: items.firstNotNullOfOrNull { it.title.images.backdrop }
+
+    /** The colour behind the header when there's no backdrop at all. */
+    val tint: androidx.compose.ui.graphics.Color?
+        get() = poster?.average
+            ?: previewPosters.firstNotNullOfOrNull { it.average }
+            ?: items.firstNotNullOfOrNull { it.title.images.poster?.average }
+
+    /**
+     * "2009–2031 · 1 of 5 in library", or "2001–2003 · 3 titles · 9h 18m" once
+     * it's all here: a length is only the series' length when nothing's missing.
+     * Watched shows on the posters, so it isn't repeated here.
+     */
+    val facts: String
+        get() {
+            val years = items.mapNotNull { it.title.year } + missing.mapNotNull { it.year }
+            val span = years.takeIf { it.isNotEmpty() }?.let { if (it.min() == it.max()) "${it.min()}" else "${it.min()}–${it.max()}" }
+            val count = when {
+                missing.isNotEmpty() -> "${items.size} of ${items.size + missing.size} in library"
+                items.size == 1 -> "1 title"
+                else -> "${items.size} titles"
+            }
+            val runtimes = items.mapNotNull { entry -> entry.title.runtimeMinutes?.takeIf { entry.title.kind == "movie" && it > 0 } }
+            val runtime = if (missing.isEmpty() && items.isNotEmpty() && runtimes.size == items.size) formatMinutes(runtimes.sum()) else null
+            return listOfNotNull(span, count, runtime).joinToString(" · ")
+        }
+}
+
+/**
+ * One collection: its backdrop and what the series is, then every part in
+ * order, two to a row like the collections they're picked from. Parts that
+ * aren't in the library are dimmed, and open their catalog sheet to request.
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalMaterial3Api::class)
+@Composable
+fun CollectionScreen(id: String, name: String, onBack: () -> Unit, onOpenTitle: (String) -> Unit) {
+    val key = "collection:$id"
+    var reload by remember { mutableIntStateOf(0) }
+    val detail by cached(key, refresh = reload) { Server.get<CollectionDetail>("/collections/$id") }
+    val loaded = detail?.getOrNull()
+    val scrollBehavior = androidx.compose.material3.TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    val hero = loaded?.hero
+    val tint = loaded?.tint
+    val shade by androidx.compose.animation.core.animateFloatAsState(if (loaded != null) 1f else 0f, label = "hero")
+    val statusTop = androidx.compose.foundation.layout.WindowInsets.statusBars
+        .asPaddingValues().calculateTopPadding()
+    val expanded = if (hero != null) 252.dp else androidx.compose.material3.TopAppBarDefaults.LargeFlexibleAppBarWithSubtitleExpandedHeight
+    val surface = MaterialTheme.colorScheme.surface
+    var sheet by remember { mutableStateOf<CatalogPick?>(null) }
+
+    // A request changes this page, the requests row, and the marks on catalog rows.
+    fun changed() {
+        Cache.drop(key)
+        Cache.drop("requests:")
+        Cache.drop("discover:row:")
+        Cache.drop("catalog-search:")
+        reload++
+    }
+
+    Box(Modifier.fillMaxSize().background(surface)) {
+        // The header's art scrolls up at half speed and fades as the bar collapses.
+        val headerLayer = Modifier.graphicsLayer {
+            alpha = shade * (1f - scrollBehavior.state.collapsedFraction)
+            translationY = scrollBehavior.state.heightOffset / 2f
+        }
+        if (hero != null) {
+            Box(headerLayer.fillMaxWidth().height(statusTop + expanded + 24.dp)) {
+                ArtImage(hero, Modifier.matchParentSize(), size = "medium")
+                Box(
+                    Modifier.matchParentSize().background(
+                        androidx.compose.ui.graphics.Brush.verticalGradient(
+                            0f to androidx.compose.ui.graphics.Color.Black.copy(alpha = .5f),
+                            .28f to androidx.compose.ui.graphics.Color.Transparent,
+                            .5f to surface.copy(alpha = .45f),
+                            .8f to surface.copy(alpha = .92f),
+                            1f to surface,
+                        ),
+                    ),
+                )
+            }
+        } else if (tint != null) {
+            Box(
+                headerLayer.fillMaxWidth().height(260.dp).background(
+                    androidx.compose.ui.graphics.Brush.verticalGradient(
+                        listOf(tint.copy(alpha = .24f), androidx.compose.ui.graphics.Color.Transparent),
+                    ),
+                ),
+            )
+        }
+        androidx.compose.material3.Scaffold(
+            modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
+            containerColor = androidx.compose.ui.graphics.Color.Transparent,
+            topBar = {
+                androidx.compose.material3.LargeFlexibleTopAppBar(
+                    title = { Text(loaded?.name ?: name, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+                    subtitle = loaded?.let { { Text(it.facts, maxLines = 2, overflow = TextOverflow.Ellipsis) } },
+                    navigationIcon = {
+                        IconButton(onClick = onBack) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                        }
+                    },
+                    expandedHeight = expanded,
+                    scrollBehavior = scrollBehavior,
+                    colors = androidx.compose.material3.TopAppBarDefaults.topAppBarColors(
+                        containerColor = androidx.compose.ui.graphics.Color.Transparent,
+                        scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+                    ),
+                )
+            },
+        ) { padding ->
+            Box(Modifier.fillMaxSize().padding(top = padding.calculateTopPadding())) {
+                when {
+                    detail == null -> LoadingBox()
+                    loaded == null -> ErrorBox(
+                        message = peopleMessage(detail?.exceptionOrNull(), "Couldn't load this collection."),
+                        onRetry = { reload++ },
+                    )
+                    loaded.shown.isEmpty() -> MessageBox("Nothing in this collection is in your library yet.")
+                    else -> LazyVerticalGrid(
+                        columns = GridCells.Adaptive(160.dp),
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 32.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(16.dp),
+                    ) {
+                        loaded.overview?.takeIf { it.isNotBlank() }?.let { overview ->
+                            item(span = { GridItemSpan(maxLineSpan) }, key = "overview") {
+                                Overview(overview, key = loaded.id, lines = 2)
+                            }
+                        }
+                        items(
+                            loaded.shown,
+                            key = { entry ->
+                                entry.item?.title?.id ?: entry.missing?.ref?.let { "missing:${it.provider}:${it.providerId}" } ?: ""
+                            },
+                        ) { entry ->
+                            entry.item?.let { TitleCell(it.title, onOpenTitle = { onOpenTitle(it.title.id) }) }
+                            entry.missing?.let { part ->
+                                MissingCell(part, onClick = { sheet = CatalogPick(part.ref, part.name, part.year, part.poster) })
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    sheet?.let { pick ->
+        ExploreDetailSheet(
+            pick = pick,
+            onDismiss = { sheet = null },
+            onOpenTitle = { titleId ->
+                sheet = null
+                onOpenTitle(titleId)
+            },
+            onChanged = ::changed,
+        )
+    }
+}
+
+/** A part of the series that isn't in the library: dimmed, with where it stands in the corner. */
+@Composable
+private fun MissingCell(part: ExploreSummary, onClick: () -> Unit) {
+    Column {
+        Box(
+            Modifier.fillMaxWidth()
+                .aspectRatio(2f / 3f)
+                .clip(RoundedCornerShape(12.dp))
+                .clickable(onClickLabel = "View details", onClick = onClick),
+        ) {
+            ArtImage(part.poster, Modifier.matchParentSize().graphicsLayer { alpha = .4f })
+            CatalogCorner(part.availability, part.name, onClick, Modifier.align(Alignment.TopEnd).padding(6.dp))
+        }
+        Spacer(Modifier.height(6.dp))
+        val note = when (part.availability.state) {
+            "none" -> "Not in library"
+            "unavailable" -> "Not available"
+            else -> null
+        }
+        PosterCaption(
+            part.name,
+            listOfNotNull(part.year?.toString(), note).joinToString(" · "),
+            hasMeta = true,
+            nameColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            nameLines = 3,
+        )
     }
 }
