@@ -21,11 +21,11 @@ import {
   ShieldAlert,
   ShieldCheck,
 } from "lucide"
-import { Show } from "solid-js"
+import { For, Show } from "solid-js"
 
 import { formatBitrate } from "@/components/player-format"
 import { perLocale, tr } from "@/i18n"
-import { Icon } from "@/kit/icon"
+import { Icon, type IconNode } from "@/kit/icon"
 
 /*
  * What an access policy allows, in the words the access panel, the group
@@ -149,6 +149,8 @@ type LibrariesFact = {
   label: string
   /** The picked libraries' names, for a tooltip. */
   names: string | undefined
+  /** True when the policy opens no library at all. */
+  empty: boolean
 }
 
 /** "All libraries", "No libraries", or how many, with their names. */
@@ -156,20 +158,23 @@ function librariesFact(
   access: AccessPolicy["libraries"],
   libraries: readonly Library[] | undefined,
 ): LibrariesFact {
-  if (access.all) return { label: tr("access.libraries.all"), names: undefined }
+  if (access.all) {
+    return { label: tr("access.libraries.all"), names: undefined, empty: false }
+  }
   // Ids of libraries that were removed since mean nothing any more.
   const picked = libraries
     ? libraries.filter((library) => access.ids.includes(library.id))
     : null
   const count = picked ? picked.length : access.ids.length
   if (count === 0) {
-    return { label: tr("access.libraries.none"), names: undefined }
+    return { label: tr("access.libraries.none"), names: undefined, empty: true }
   }
   return {
     label: tr("access.libraries.count", { count }),
     names: picked
       ? formatList(picked.map((library) => library.name))
       : undefined,
+    empty: false,
   }
 }
 
@@ -190,7 +195,7 @@ export function Fact(props: {
 }) {
   return (
     <span
-      class="inline-flex min-w-0 items-center gap-1.5 [&_svg]:size-3.5 [&_svg]:shrink-0 [&_svg]:opacity-80"
+      class="inline-flex max-w-full min-w-0 items-center gap-1.5 [&_svg]:size-3.5 [&_svg]:shrink-0 [&_svg]:opacity-80"
       title={props.title}
     >
       {props.icon}
@@ -228,10 +233,23 @@ function managesFact(
   }
 }
 
+type PolicyFactEntry = {
+  id: string
+  icon: IconNode
+  label: string
+  title?: string
+  muted?: boolean
+  tone?: "warning" | "accent"
+}
+
 /**
- * A line of what a policy allows: its libraries, its bit rate limit, the
- * encoding and download switches, its stream limit, its requests, API
- * tokens, and the parts of running the server it hands on.
+ * What a policy allows: its libraries, parental rules, bit rate limit,
+ * encoding and download switches, stream limit, requests, API tokens, and
+ * the parts of running the server it hands on.
+ *
+ * - `inline`: compact wrapping line for list rows.
+ * - `pills`: discrete badges for summary cards, where long facts stay
+ *   untruncated and disabled capabilities sit quieter than enabled ones.
  */
 export function PolicyFacts(props: {
   policy: AccessPolicy
@@ -239,56 +257,128 @@ export function PolicyFacts(props: {
   admin?: boolean
   /** Every library, for the names of those a list picks. */
   libraries: readonly Library[] | undefined
+  variant?: "inline" | "pills"
   class?: string
 }) {
-  const library = () => librariesFact(props.policy.libraries, props.libraries)
-  const parental = () =>
-    props.admin ? null : parentalFactLabel(props.policy.parental)
-  const more = () => managesFact(props.policy, props.admin ?? false)
-  return (
-    <p
-      class={cn(
-        "text-muted-foreground text-13px flex flex-wrap items-center gap-x-3.5 gap-y-0.5 leading-5",
-        props.class,
-      )}
-    >
-      <Fact icon={<Icon icon={LibraryBig} />} title={library().names}>
-        {library().label}
-      </Fact>
-      <Show when={parental()}>
-        {(label) => <Fact icon={<Icon icon={ShieldAlert} />}>{label()}</Fact>}
-      </Show>
-      <Fact icon={<Icon icon={Gauge} />}>
-        {bitrateLimitLabel(props.policy.maxBitrate)}
-      </Fact>
-      <Fact icon={<Icon icon={Film} />}>
-        {props.policy.transcode
+  const items = (): PolicyFactEntry[] => {
+    const library = librariesFact(props.policy.libraries, props.libraries)
+    const parental = props.admin
+      ? null
+      : parentalFactLabel(props.policy.parental)
+    const more = managesFact(props.policy, props.admin ?? false)
+    const list: PolicyFactEntry[] = [
+      {
+        id: "libraries",
+        icon: LibraryBig,
+        label: library.label,
+        title: library.names,
+        muted: library.empty,
+      },
+    ]
+    if (parental) {
+      list.push({
+        id: "parental",
+        icon: ShieldAlert,
+        label: parental,
+        tone: "warning",
+      })
+    }
+    list.push(
+      {
+        id: "bitrate",
+        icon: Gauge,
+        label: bitrateLimitLabel(props.policy.maxBitrate),
+      },
+      {
+        id: "transcode",
+        icon: Film,
+        label: props.policy.transcode
           ? tr("access.transcode.on")
-          : tr("access.transcode.off")}
-      </Fact>
-      <Fact icon={<Icon icon={Download} />}>
-        {props.policy.downloads
+          : tr("access.transcode.off"),
+        muted: !props.policy.transcode,
+      },
+      {
+        id: "downloads",
+        icon: Download,
+        label: props.policy.downloads
           ? tr("access.downloads.on")
-          : tr("access.downloads.off")}
-      </Fact>
-      <Fact icon={<Icon icon={MonitorPlay} />}>
-        {streamLimitLabel(props.policy.maxStreams)}
-      </Fact>
-      <Fact icon={<Icon icon={Inbox} />}>
-        {requestsFactLabel(props.policy)}
-      </Fact>
-      <Show when={props.policy.apiTokens}>
-        <Fact icon={<Icon icon={KeySquare} />}>
-          {tr("access.apiTokens.on")}
-        </Fact>
-      </Show>
-      <Show when={more()}>
-        {(fact) => (
-          <Fact icon={<Icon icon={ShieldCheck} />} title={fact().names}>
-            {fact().label}
-          </Fact>
-        )}
-      </Show>
-    </p>
+          : tr("access.downloads.off"),
+        muted: !props.policy.downloads,
+      },
+      {
+        id: "streams",
+        icon: MonitorPlay,
+        label: streamLimitLabel(props.policy.maxStreams),
+      },
+      {
+        id: "requests",
+        icon: Inbox,
+        label: requestsFactLabel(props.policy),
+        muted: props.policy.requests === "off",
+      },
+    )
+    if (props.policy.apiTokens) {
+      list.push({
+        id: "apiTokens",
+        icon: KeySquare,
+        label: tr("access.apiTokens.on"),
+      })
+    }
+    if (more) {
+      list.push({
+        id: "manages",
+        icon: ShieldCheck,
+        label: more.label,
+        title: more.names,
+        tone: "accent",
+      })
+    }
+    return list
+  }
+
+  return (
+    <Show
+      when={props.variant === "pills"}
+      fallback={
+        <p
+          class={cn(
+            "text-muted-foreground text-13px flex flex-wrap items-center gap-x-3.5 gap-y-0.5 leading-5",
+            props.class,
+          )}
+        >
+          <For each={items()} keyed={(item) => item.id}>
+            {(item) => (
+              <Fact icon={<Icon icon={item().icon} />} title={item().title}>
+                {item().label}
+              </Fact>
+            )}
+          </For>
+        </p>
+      }
+    >
+      <ul class={cn("flex flex-wrap gap-2", props.class)}>
+        <For each={items()} keyed={(item) => item.id}>
+          {(item) => (
+            <li
+              title={item().title}
+              class={cn(
+                "text-13px inline-flex max-w-full items-center gap-1.5 rounded-lg border px-2.5 py-1 leading-5 [&_svg]:size-3.5 [&_svg]:shrink-0",
+                item().muted
+                  ? "border-border/50 text-muted-foreground bg-transparent [&_svg]:opacity-70"
+                  : "border-border/80 bg-foreground/[0.03] text-foreground",
+                item().tone === "warning" && "[&_svg]:text-warning",
+                item().tone === "accent" && "[&_svg]:text-primary",
+                !item().tone &&
+                  !item().muted &&
+                  "[&_svg]:text-muted-foreground",
+              )}
+            >
+              <Icon icon={item().icon} />
+              <span class="min-w-0 break-words">{item().label}</span>
+            </li>
+          )}
+        </For>
+      </ul>
+    </Show>
   )
 }

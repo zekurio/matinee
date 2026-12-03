@@ -1,3 +1,4 @@
+import { cn } from "@matinee/ui/lib/utils"
 import type { JSX } from "@solidjs/web"
 import { TriangleAlert } from "lucide"
 import { type ComponentProps, For, omit } from "solid-js"
@@ -90,6 +91,7 @@ type SelectRowProps<T extends string> = {
   /** Under the name, beside the select. */
   hint?: JSX.Element
   footer?: JSX.Element
+  triggerClass?: string
   value: T
   options: readonly T[]
   labelOf: (value: T) => string
@@ -122,7 +124,7 @@ export function SelectRow<T extends string>(props: SelectRowProps<T>) {
           <SelectTrigger
             id={ids.controlId}
             aria-describedby={ids.hintId}
-            class="w-full"
+            class={cn("w-full", props.triggerClass)}
           >
             <SelectValue />
           </SelectTrigger>
@@ -150,6 +152,7 @@ export function SelectField<Values extends object, T extends string>(
       layout={props.layout}
       hint={props.hint}
       footer={props.footer}
+      triggerClass={props.triggerClass}
       options={props.options}
       labelOf={props.labelOf}
       disabled={props.disabled}
