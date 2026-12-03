@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -65,6 +66,22 @@ import androidx.compose.material3.IconToggleButton
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
+import androidx.compose.animation.core.Animatable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.util.lerp
+import kotlinx.coroutines.delay
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialShapes
@@ -145,6 +162,12 @@ private fun BoxScope.TitleContent(detail: TitleDetail, onBack: () -> Unit, onPla
             listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > scrolledThreshold
         }
     }
+    // The floating toolbar takes over once the header's own buttons have gone under the small bar.
+    val barBottom = WindowInsets.statusBars.getTop(density) + with(density) { 64.dp.toPx() }
+    var actionsBottom by remember { mutableFloatStateOf(Float.POSITIVE_INFINITY) }
+    val actionsGone by remember(listState, barBottom) {
+        derivedStateOf { listState.firstVisibleItemIndex > 0 || actionsBottom < barBottom }
+    }
 
     val seasons = remember(detail) {
         buildList {
@@ -186,7 +209,15 @@ private fun BoxScope.TitleContent(detail: TitleDetail, onBack: () -> Unit, onPla
         contentPadding = PaddingValues(bottom = navBottom + 128.dp),
     ) {
         item(key = "header") {
-            TitleHeader(detail, marks, download = download, onDownload = onDownload, onBack = onBack, onPlay = onPlay)
+            TitleHeader(
+                detail,
+                marks,
+                download = download,
+                onDownload = onDownload,
+                onActionsMoved = { actionsBottom = it },
+                onBack = onBack,
+                onPlay = onPlay,
+            )
         }
 
         if (detail.isShow && seasons.isNotEmpty()) {
@@ -248,14 +279,14 @@ private fun BoxScope.TitleContent(detail: TitleDetail, onBack: () -> Unit, onPla
     }
 
     // The same actions, back as a floating toolbar under the thumb.
-    AnimatedVisibility(
-        visible = scrolled,
+    FloatingActions(
+        shown = actionsGone,
+        marks = marks,
+        download = download,
+        onDownload = onDownload,
+        onPlay = playNext,
         modifier = Modifier.align(Alignment.BottomCenter),
-        enter = fadeIn(MaterialTheme.motionScheme.fastEffectsSpec()) + slideInVertically(MaterialTheme.motionScheme.defaultSpatialSpec()) { it },
-        exit = fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()) + slideOutVertically(MaterialTheme.motionScheme.defaultSpatialSpec()) { it },
-    ) {
-        FloatingActions(marks, download = download, onDownload = onDownload, onPlay = playNext)
-    }
+    )
 }
 
 private data class SeasonChoice(val season: Season, val label: String)
@@ -267,6 +298,7 @@ private fun TitleHeader(
     marks: TitleMarks,
     download: DownloadEntry?,
     onDownload: ((Boolean) -> Unit)?,
+    onActionsMoved: (bottom: Float) -> Unit,
     onBack: () -> Unit,
     onPlay: (String) -> Unit,
 ) {
@@ -321,7 +353,7 @@ private fun TitleHeader(
                 Spacer(Modifier.height(16.dp))
 
                 Row(
-                    Modifier.fillMaxWidth(),
+                    Modifier.fillMaxWidth().onGloballyPositioned { onActionsMoved(it.positionInWindow().y + it.size.height) },
                     horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -857,43 +889,129 @@ private fun ScrolledBar(name: String, subtitle: String?, onBack: () -> Unit) {
     }
 }
 
+/**
+ * The header's actions again, under the thumb. Play pops up first and the
+ * toolbar unfolds out from under it; on the way back the toolbar folds into
+ * Play before Play drops away. Only drawing moves, never the layout, so
+ * nothing slides sideways while it happens.
+ */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun FloatingActions(
+    shown: Boolean,
     marks: TitleMarks,
     download: DownloadEntry?,
     onDownload: ((Boolean) -> Unit)?,
     onPlay: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
+    val motion = MaterialTheme.motionScheme
+    val pop = remember { Animatable(0f) }
+    val unfold = remember { Animatable(0f) }
+    val popSpec = motion.fastSpatialSpec<Float>()
+    val unfoldSpec = motion.defaultSpatialSpec<Float>()
+    LaunchedEffect(shown) {
+        if (shown) {
+            launch { pop.animateTo(1f, popSpec) }
+            delay(UNFOLD_AFTER_MS)
+            unfold.animateTo(1f, unfoldSpec)
+        } else {
+            launch { unfold.animateTo(0f, unfoldSpec) }
+            delay(DROP_AFTER_MS)
+            pop.animateTo(0f, popSpec)
+        }
+    }
+    val present by remember { derivedStateOf { pop.value > .01f || unfold.value > .01f } }
+    if (!present) return
+
+    val density = LocalDensity.current
+    val toEnd = if (LocalLayoutDirection.current == LayoutDirection.Ltr) 1f else -1f
+    val gap = 8.dp
+    val fabSize = 56.dp
+    // Where the toolbar starts: tucked under the middle of Play.
+    val tucked = with(density) { (gap + fabSize / 2).toPx() } * toEnd
+    val lift = with(density) { 32.dp.toPx() }
+    val shadow = with(density) { FloatingToolbarDefaults.ContainerExpandedElevationWithFab.toPx() }
+    val buttons = if (onDownload != null) 3 else 2
+
     Box(
-        Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 16.dp),
+        modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 16.dp),
         contentAlignment = Alignment.Center,
     ) {
-        HorizontalFloatingToolbar(
-            expanded = true,
-            floatingActionButton = {
-                FloatingToolbarDefaults.VibrantFloatingActionButton(
-                    onClick = onPlay,
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary,
+        Row(horizontalArrangement = Arrangement.spacedBy(gap), verticalAlignment = Alignment.CenterVertically) {
+            HorizontalFloatingToolbar(
+                expanded = true,
+                colors = FloatingToolbarDefaults.vibrantFloatingToolbarColors(),
+                expandedShadowElevation = 0.dp,
+                collapsedShadowElevation = 0.dp,
+                modifier = Modifier.graphicsLayer {
+                    val p = unfold.value.coerceIn(0f, 1f)
+                    shape = RevealShape(p, toEnd > 0)
+                    clip = true
+                    shadowElevation = shadow * p
+                    translationX = (1f - unfold.value) * tucked
+                },
+            ) {
+                IconToggleButton(
+                    checked = marks.watched,
+                    onCheckedChange = marks::markWatched,
+                    modifier = Modifier.unfolding({ unfold.value }, fromEnd = buttons - 1),
                 ) {
-                    Icon(Icons.Filled.PlayArrow, contentDescription = "Play")
+                    Icon(Icons.Filled.Check, contentDescription = "Watched")
                 }
-            },
-            colors = FloatingToolbarDefaults.vibrantFloatingToolbarColors(),
-        ) {
-            IconToggleButton(checked = marks.watched, onCheckedChange = marks::markWatched) {
-                Icon(Icons.Filled.Check, contentDescription = "Watched")
-            }
-            IconToggleButton(checked = marks.favorite, onCheckedChange = marks::markFavorite) {
-                Icon(if (marks.favorite) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder, contentDescription = "Favorite")
-            }
-            if (onDownload != null) {
-                IconToggleButton(checked = download != null, onCheckedChange = onDownload) {
-                    DownloadMark(download)
+                IconToggleButton(
+                    checked = marks.favorite,
+                    onCheckedChange = marks::markFavorite,
+                    modifier = Modifier.unfolding({ unfold.value }, fromEnd = buttons - 2),
+                ) {
+                    Icon(if (marks.favorite) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder, contentDescription = "Favorite")
                 }
+                if (onDownload != null) {
+                    IconToggleButton(
+                        checked = download != null,
+                        onCheckedChange = onDownload,
+                        modifier = Modifier.unfolding({ unfold.value }, fromEnd = 0),
+                    ) {
+                        DownloadMark(download)
+                    }
+                }
+            }
+            FloatingToolbarDefaults.VibrantFloatingActionButton(
+                onClick = onPlay,
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary,
+                // Outside the toolbar's own layout nothing sizes it, and it would fill the screen.
+                modifier = Modifier.size(fabSize).graphicsLayer {
+                    val v = pop.value
+                    scaleX = lerp(.5f, 1f, v)
+                    scaleY = scaleX
+                    alpha = v.coerceIn(0f, 1f)
+                    translationY = (1f - v) * lift
+                },
+            ) {
+                Icon(Icons.Filled.PlayArrow, contentDescription = "Play")
             }
         }
+    }
+}
+
+private const val UNFOLD_AFTER_MS = 70L
+private const val DROP_AFTER_MS = 180L
+
+/** One toolbar button growing in as the toolbar opens, the one nearest Play first. */
+private fun Modifier.unfolding(progress: () -> Float, fromEnd: Int): Modifier = graphicsLayer {
+    val local = ((progress() - fromEnd * .14f) / .58f).coerceIn(0f, 1f)
+    scaleX = lerp(.6f, 1f, local)
+    scaleY = scaleX
+    alpha = local
+}
+
+/** The toolbar's pill, cut down to [fraction] of its width from the end nearest Play. */
+private class RevealShape(private val fraction: Float, private val fromRight: Boolean) : Shape {
+    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
+        val width = size.width * fraction
+        val left = if (fromRight) size.width - width else 0f
+        return Outline.Rounded(RoundRect(left, 0f, left + width, size.height, CornerRadius(minOf(width, size.height) / 2f)))
     }
 }
 
