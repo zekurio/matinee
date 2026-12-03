@@ -64,6 +64,7 @@ import androidx.compose.material3.ToggleButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.rememberSearchBarState
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.res.stringResource
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -98,7 +99,6 @@ import kotlinx.serialization.json.encodeToJsonElement
 import kotlinx.serialization.json.put
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
-import java.util.Locale
 import kotlin.math.roundToInt
 
 /*
@@ -306,7 +306,7 @@ fun ExploreScreen(contentPadding: PaddingValues, onOpenTitle: (String) -> Unit, 
                         LoadingIndicator()
                     }
                     catalogue == null -> ExploreProblem(
-                        message = peopleMessage(rails?.exceptionOrNull(), "Couldn't reach the server."),
+                        message = peopleMessage(rails?.exceptionOrNull(), stringResource(R.string.explore_unreachable)),
                         onRetry = { attempt++ },
                     )
                     else -> ExploreOff(onSearch = onSearch)
@@ -342,7 +342,7 @@ private fun ExploreHeader(onSearch: () -> Unit) {
             Modifier.fillMaxWidth().height(64.dp).padding(start = 16.dp, end = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text("Explore", style = MaterialTheme.typography.headlineLarge, modifier = Modifier.weight(1f))
+            Text(stringResource(R.string.explore_title), style = MaterialTheme.typography.headlineLarge, modifier = Modifier.weight(1f))
             AccountAvatar()
         }
         Surface(
@@ -362,7 +362,7 @@ private fun ExploreHeader(onSearch: () -> Unit) {
                 )
                 Spacer(Modifier.width(12.dp))
                 Text(
-                    "Find something to request",
+                    stringResource(R.string.explore_search_pill),
                     style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -393,12 +393,12 @@ private fun ExploreFeed(
     ) {
         item(key = "header") { header() }
         if (requests?.isFailure == true || requestItems.isNotEmpty()) {
-            item(key = "requests-header") { SectionHeader("Your requests", onMore = null) }
+            item(key = "requests-header") { SectionHeader(stringResource(R.string.explore_your_requests), onMore = null) }
             item(key = "requests-row") {
                 when {
                     requests == null -> ExploreRailLoading()
                     requests.isFailure -> ExploreInlineError(
-                        message = peopleMessage(requests.exceptionOrNull(), "Couldn't load your requests."),
+                        message = peopleMessage(requests.exceptionOrNull(), stringResource(R.string.explore_requests_failed)),
                         onRetry = onRetry,
                     )
                     else -> LazyRow(
@@ -434,7 +434,7 @@ private fun ExploreFeed(
         if (catalogue.rails.isEmpty()) {
             item(key = "empty") {
                 Text(
-                    "Nothing to suggest right now. Search finds the rest.",
+                    stringResource(R.string.explore_nothing_to_suggest),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
@@ -465,14 +465,14 @@ private fun ExploreRailSection(
         Spacer(Modifier.height(8.dp))
         val seed = rail.seed
         if (rail.id == "becauseWatched" && seed != null) {
-            SectionHeader(seed.name, overline = "Because you watched")
+            SectionHeader(seed.name, overline = stringResource(R.string.explore_because_watched_overline))
         } else {
             SectionHeader(exploreRailHeading(rail))
         }
         when {
             row == null -> ExploreRailLoading()
             titles == null -> ExploreInlineError(
-                message = peopleMessage(row?.exceptionOrNull(), "This row didn't load."),
+                message = peopleMessage(row?.exceptionOrNull(), stringResource(R.string.explore_row_failed)),
                 onRetry = { attempt++ },
             )
             else -> LazyRow(
@@ -504,7 +504,7 @@ private fun ExplorePoster(title: ExploreTitle, comingSoon: Boolean, onClick: () 
             Modifier.size(132.dp, 198.dp)
                 .clip(RoundedCornerShape(12.dp))
                 .clickable(
-                    onClickLabel = if (title.title != null) "Open in library" else "View details",
+                    onClickLabel = stringResource(if (title.title != null) R.string.explore_open_in_library else R.string.explore_view_details),
                     onClick = onClick,
                 ),
         ) {
@@ -555,32 +555,32 @@ private fun exploreRequestSlot(request: ExploreRequest): RequestSlot {
     return when {
         problem -> RequestSlot.Problem(
             label,
-            availability.reason?.note?.takeIf { it.isNotBlank() }?.let { "“$it”" } ?: "Tap for details",
+            availability.reason?.note?.takeIf { it.isNotBlank() }?.let { AppText.get(R.string.explore_quoted_note, it) } ?: AppText.get(R.string.explore_tap_for_details),
         )
         state == "here" -> RequestSlot.Ready
         state == "coming" && progress != null -> RequestSlot.Progress(
-            "Downloading",
+            AppText.get(R.string.explore_downloading),
             listOfNotNull("${(progress * 100).roundToInt()}%", exploreEta(availability.etaSeconds)).joinToString(" · "),
             progress.toFloat(),
         )
         state == "coming" && season != null && season.episodesHere > 0 && season.episodesAired > 0 -> RequestSlot.Progress(
-            "Processing",
-            "${season.episodesHere} of ${season.episodesAired} episodes",
+            AppText.get(R.string.explore_processing),
+            AppText.plural(R.plurals.explore_episodes_of, season.episodesAired, season.episodesHere, season.episodesAired),
             season.episodesHere.toFloat() / season.episodesAired,
         )
         state == "coming" -> RequestSlot.Stage(
-            "Processing",
+            AppText.get(R.string.explore_processing),
             when {
-                availability.stillLooking -> "Still looking"
-                season != null && season.episodesAired > 0 -> "${season.episodesAired} episodes"
+                availability.stillLooking -> AppText.get(R.string.explore_still_looking)
+                season != null && season.episodesAired > 0 -> AppText.plural(R.plurals.explore_episodes, season.episodesAired, season.episodesAired)
                 else -> null
             },
             done = 1,
             moving = true,
         )
         state == "release" ->
-            RequestSlot.Stage("Upcoming", exploreShortDay(availability.releaseDate)?.let { "Out $it" }, done = 1, moving = false, quiet = true)
-        else -> RequestSlot.Stage("Requested", null, done = 1, moving = false)
+            RequestSlot.Stage(AppText.get(R.string.explore_upcoming), exploreShortDay(availability.releaseDate)?.let { AppText.get(R.string.explore_out_on, it) }, done = 1, moving = false, quiet = true)
+        else -> RequestSlot.Stage(AppText.get(R.string.explore_requested), null, done = 1, moving = false)
     }
 }
 
@@ -600,7 +600,7 @@ private fun ExploreRequestCard(request: ExploreRequest, onClick: () -> Unit) {
             .height(116.dp)
             .clip(RoundedCornerShape(20.dp))
             .background(scheme.surfaceContainerHigh)
-            .clickable(onClickLabel = if (slot == RequestSlot.Ready) "Open in library" else "View request", onClick = onClick)
+            .clickable(onClickLabel = stringResource(if (slot == RequestSlot.Ready) R.string.explore_open_in_library else R.string.explore_view_request), onClick = onClick)
             .padding(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -633,7 +633,7 @@ private fun ExploreRequestCard(request: ExploreRequest, onClick: () -> Unit) {
                 ) {
                     Icon(Icons.Filled.PlayArrow, contentDescription = null, tint = scheme.onPrimaryContainer, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("Watch now", style = MaterialTheme.typography.labelLarge, color = scheme.onPrimaryContainer)
+                    Text(stringResource(R.string.explore_watch_now), style = MaterialTheme.typography.labelLarge, color = scheme.onPrimaryContainer)
                 }
                 is RequestSlot.Problem -> Column {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -748,11 +748,11 @@ private fun CatalogPlus(name: String, onClick: () -> Unit, modifier: Modifier = 
         onClick = onClick,
         modifier = modifier.size(30.dp),
         shape = CircleShape,
-        color = Color(0xCC121318),
+        color = Color(0xCC0E0E10),
         contentColor = Color.White,
     ) {
         Box(contentAlignment = Alignment.Center) {
-            Icon(Icons.Filled.Add, contentDescription = "Request $name", modifier = Modifier.size(18.dp))
+            Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.explore_request_named, name), modifier = Modifier.size(18.dp))
         }
     }
 }
@@ -760,7 +760,7 @@ private fun CatalogPlus(name: String, onClick: () -> Unit, modifier: Modifier = 
 /** The state bit on a poster, or, while the coming-soon rail has no state yet, its day. */
 @Composable
 private fun ExploreBadge(mark: ExploreMark, modifier: Modifier = Modifier) {
-    val container = if (mark.strong) MaterialTheme.colorScheme.primary else Color(0xCC121318)
+    val container = if (mark.strong) MaterialTheme.colorScheme.primary else Color(0xCC0E0E10)
     val content = if (mark.strong) MaterialTheme.colorScheme.onPrimary else Color.White
     Row(
         modifier.height(24.dp).clip(CircleShape).background(container).padding(horizontal = 8.dp),
@@ -796,6 +796,8 @@ internal fun ExploreDetailSheet(
     val detail by cached(detailKey, refresh = attempt) { exploreDetail(ref) }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
+    val sendFailed = stringResource(R.string.explore_send_failed)
+    val cancelFailed = stringResource(R.string.explore_cancel_failed)
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -813,7 +815,7 @@ internal fun ExploreDetailSheet(
                         Text(pick.name, style = MaterialTheme.typography.headlineSmall.forNames(), maxLines = 3, overflow = TextOverflow.Ellipsis)
                         Spacer(Modifier.height(8.dp))
                         Text(
-                            listOfNotNull(pick.year?.toString(), if (ref.kind == "show") "Series" else "Movie").joinToString(" · "),
+                            listOfNotNull(pick.year?.toString(), stringResource(if (ref.kind == "show") R.string.common_series else R.string.common_movie)).joinToString(" · "),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -822,7 +824,7 @@ internal fun ExploreDetailSheet(
                 Box(Modifier.fillMaxWidth().height(160.dp), contentAlignment = Alignment.Center) { LoadingIndicator() }
             }
             loaded.isFailure -> ExploreSheetProblem(
-                message = peopleMessage(loaded.exceptionOrNull(), "Couldn't load this title."),
+                message = peopleMessage(loaded.exceptionOrNull(), stringResource(R.string.explore_title_failed)),
                 onRetry = { attempt++ },
             )
             else -> loaded.getOrNull()?.let { found ->
@@ -842,7 +844,7 @@ internal fun ExploreDetailSheet(
                             } catch (cancelled: CancellationException) {
                                 throw cancelled
                             } catch (failed: Exception) {
-                                failure = peopleMessage(failed, "Couldn't send the request.")
+                                failure = peopleMessage(failed, sendFailed)
                             } finally {
                                 busy = false
                             }
@@ -862,7 +864,7 @@ internal fun ExploreDetailSheet(
                                 } catch (cancelled: CancellationException) {
                                     throw cancelled
                                 } catch (failed: Exception) {
-                                    failure = peopleMessage(failed, "Couldn't cancel the request.")
+                                    failure = peopleMessage(failed, cancelFailed)
                                 } finally {
                                     busy = false
                                 }
@@ -889,7 +891,7 @@ private fun ExploreDetailBody(
     val availability = detail.availability
     val meta = listOfNotNull(
         detail.year?.toString(),
-        if (detail.ref.kind == "show") "Series" else "Movie",
+        stringResource(if (detail.ref.kind == "show") R.string.common_series else R.string.common_movie),
         detail.runtimeMinutes?.let(::formatMinutes),
         detail.genres.takeIf { it.isNotEmpty() }?.joinToString(", "),
     ).joinToString(" · ")
@@ -939,7 +941,7 @@ private fun ExploreDetailBody(
                         )
                         Spacer(Modifier.width(4.dp))
                         Text(
-                            String.format(Locale.US, "%.1f", rating),
+                            oneDecimal(rating),
                             style = MaterialTheme.typography.labelLarge,
                             color = Brand.Sun,
                         )
@@ -973,7 +975,7 @@ private fun ExploreDetailBody(
             ) {
                 Icon(Icons.Filled.Add, contentDescription = null)
                 Spacer(Modifier.width(8.dp))
-                Text(if (busy) "Sending…" else "Request")
+                Text(stringResource(if (busy) R.string.explore_sending else R.string.explore_request))
             }
             "cancel" -> FilledTonalButton(
                 onClick = onCancel,
@@ -982,7 +984,7 @@ private fun ExploreDetailBody(
             ) {
                 Icon(Icons.Outlined.Schedule, contentDescription = null)
                 Spacer(Modifier.width(8.dp))
-                Text(if (busy) "Cancelling…" else "Cancel request")
+                Text(stringResource(if (busy) R.string.explore_cancelling else R.string.explore_cancel_request))
             }
         }
 
@@ -1029,12 +1031,12 @@ private fun ExploreDetailBody(
 
         availability.reason?.note?.takeIf { it.isNotBlank() }?.let {
             Spacer(Modifier.height(6.dp))
-            Text("“$it”", style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
+            Text(stringResource(R.string.explore_quoted_note, it), style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
         }
 
         if (library != null) {
             Spacer(Modifier.height(8.dp))
-            TextButton(onClick = { onOpenTitle(library) }) { Text("Open in library") }
+            TextButton(onClick = { onOpenTitle(library) }) { Text(stringResource(R.string.explore_open_in_library)) }
         }
 
         failure?.let {
@@ -1065,13 +1067,13 @@ private fun ExploreOff(onSearch: () -> Unit) {
         )
         Spacer(Modifier.height(16.dp))
         Text(
-            "Explore isn't enabled on this server",
+            stringResource(R.string.explore_off_title),
             style = MaterialTheme.typography.titleLarge,
             textAlign = TextAlign.Center,
         )
         Spacer(Modifier.height(8.dp))
         Text(
-            "Search still finds everything in your library.",
+            stringResource(R.string.explore_off_hint),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
@@ -1080,7 +1082,7 @@ private fun ExploreOff(onSearch: () -> Unit) {
         Button(onClick = onSearch) {
             Icon(Icons.Filled.Search, contentDescription = null)
             Spacer(Modifier.width(8.dp))
-            Text("Search your library")
+            Text(stringResource(R.string.explore_search_library))
         }
     }
 }
@@ -1123,7 +1125,7 @@ private fun ExploreInlineError(message: String, onRetry: () -> Unit) {
             color = MaterialTheme.colorScheme.error,
             modifier = Modifier.weight(1f),
         )
-        TextButton(onClick = onRetry) { Text("Try again") }
+        TextButton(onClick = onRetry) { Text(stringResource(R.string.common_try_again)) }
     }
 }
 
@@ -1135,13 +1137,13 @@ private fun ExploreProblem(message: String?, onRetry: () -> Unit) {
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(
-            message ?: "Couldn't reach the server.",
+            message ?: stringResource(R.string.explore_unreachable),
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
         )
         Spacer(Modifier.height(16.dp))
-        Button(onClick = onRetry) { Text("Try again") }
+        Button(onClick = onRetry) { Text(stringResource(R.string.common_try_again)) }
     }
 }
 
@@ -1158,7 +1160,7 @@ private fun ExploreSheetProblem(message: String, onRetry: () -> Unit) {
             textAlign = TextAlign.Center,
         )
         Spacer(Modifier.height(12.dp))
-        Button(onClick = onRetry) { Text("Try again") }
+        Button(onClick = onRetry) { Text(stringResource(R.string.common_try_again)) }
     }
 }
 
@@ -1170,72 +1172,73 @@ private fun exploreRailKey(rail: ExploreRail): String =
     rail.id + ":" + rail.seed?.ref?.providerId.orEmpty()
 
 private fun exploreRailHeading(rail: ExploreRail): String = when (rail.id) {
-    "forYou" -> "For you"
-    "becauseWatched" -> rail.seed?.let { "Because you watched ${it.name}" } ?: "Because you watched"
-    "popularFilms" -> "Popular movies"
-    "popularShows" -> "Popular shows"
-    "comingSoon" -> "Coming soon"
+    "forYou" -> AppText.get(R.string.explore_rail_for_you)
+    "becauseWatched" -> rail.seed?.let { AppText.get(R.string.explore_because_watched_named, it.name) } ?: AppText.get(R.string.explore_because_watched)
+    "popularFilms" -> AppText.get(R.string.explore_rail_popular_movies)
+    "popularShows" -> AppText.get(R.string.explore_rail_popular_shows)
+    "comingSoon" -> AppText.get(R.string.explore_rail_coming_soon)
     else -> rail.id
 }
 
 private fun exploreMark(title: ExploreTitle, comingSoon: Boolean): ExploreMark? {
-    if (title.title != null) return ExploreMark("In library", Icons.Filled.Check, strong = true)
+    if (title.title != null) return ExploreMark(AppText.get(R.string.explore_in_library), Icons.Filled.Check, strong = true)
     availabilityMark(title.availability)?.let { return it }
     val waiting = title.availability.state != "unavailable" && title.availability.state != "here"
-    return if (comingSoon && waiting) title.releaseDate?.let { ExploreMark(exploreShortDay(it) ?: "Soon", null) } else null
+    return if (comingSoon && waiting) title.releaseDate?.let { ExploreMark(exploreShortDay(it) ?: AppText.get(R.string.explore_soon), null) } else null
 }
 
 /** The mark for where a catalog title stands, when it stands anywhere yet. */
 private fun availabilityMark(availability: ExploreAvailability): ExploreMark? = when (availability.state) {
-    "asked" -> ExploreMark("Requested", Icons.Outlined.Schedule)
+    "asked" -> ExploreMark(AppText.get(R.string.explore_requested), Icons.Outlined.Schedule)
     "coming" -> ExploreMark(
-        availability.progress?.let { "${(it * 100).roundToInt()}%" } ?: "Processing",
+        availability.progress?.let { "${(it * 100).roundToInt()}%" } ?: AppText.get(R.string.explore_processing),
         Icons.Outlined.Downloading,
     )
-    "release" -> ExploreMark(exploreShortDay(availability.releaseDate) ?: "Soon", null)
+    "release" -> ExploreMark(exploreShortDay(availability.releaseDate) ?: AppText.get(R.string.explore_soon), null)
     else -> null
 }
 
 private fun explorePosterLine(title: ExploreTitle): String = listOfNotNull(
     title.year?.toString(),
-    title.score?.let { String.format(Locale.US, "%.1f", it) },
+    title.score?.let { oneDecimal(it) },
 ).joinToString(" · ")
 
 /** The state's word, or null when it has none of its own. */
 internal fun exploreStateWord(availability: ExploreAvailability): String? = when (availability.state) {
-    "asked" -> "Requested"
-    "coming" -> availability.progress?.let { "Processing ${(it * 100).roundToInt()}%" } ?: "Processing"
+    "asked" -> AppText.get(R.string.explore_requested)
+    "coming" -> availability.progress?.let { AppText.get(R.string.explore_processing_percent, (it * 100).roundToInt()) }
+        ?: AppText.get(R.string.explore_processing)
     "release" -> exploreReleaseWord(availability.releaseDate)
-    "unavailable" -> "Not available"
-    "here" -> "In library"
+    "unavailable" -> AppText.get(R.string.explore_not_available)
+    "here" -> AppText.get(R.string.explore_in_library)
     else -> null
 }
 
 /** The sentence under the sheet's button, in place of the state's two words. */
 private fun exploreStateLine(availability: ExploreAvailability): String? = when (availability.state) {
     "asked" -> if (availability.askedBySelf) {
-        "Requested. It'll appear in your library once it's ready."
+        AppText.get(R.string.explore_line_requested_self)
     } else {
-        "Someone else already requested this."
+        AppText.get(R.string.explore_line_requested_other)
     }
-    "coming" -> if (availability.progress != null) null else "Processing"
+    "coming" -> if (availability.progress != null) null else AppText.get(R.string.explore_processing)
     "release" -> exploreReleaseWord(availability.releaseDate)
     "unavailable" -> when (availability.reason?.kind) {
-        "notFound" -> "No copy of this could be found."
-        "declined" -> "An admin declined this title."
-        else -> "Not available."
+        "notFound" -> AppText.get(R.string.explore_line_not_found)
+        "declined" -> AppText.get(R.string.explore_line_declined)
+        else -> AppText.get(R.string.explore_line_not_available)
     }
-    "here" -> "In your library."
+    "here" -> AppText.get(R.string.explore_line_in_library)
     else -> null
 }
 
 private fun exploreDisabledWhy(availability: ExploreAvailability): String? = when (availability.disabledReason) {
-    "off" -> "Your account can't request titles."
-    "noDestination" -> "No library here takes this."
+    "off" -> AppText.get(R.string.explore_why_off)
+    "noDestination" -> AppText.get(R.string.explore_why_no_destination)
     "limit" -> availability.limit?.left?.let { left ->
-        if (left == 0) "No requests left for now." else "$left request${if (left == 1) "" else "s"} left."
-    } ?: "No requests left for now."
-    "declined" -> "An admin declined this title, so it can't be requested."
+        if (left == 0) AppText.get(R.string.explore_why_no_requests_left) else AppText.plural(R.plurals.explore_why_requests_left, left, left)
+    } ?: AppText.get(R.string.explore_why_no_requests_left)
+    "declined" -> AppText.get(R.string.explore_why_declined)
     else -> null
 }
 
@@ -1243,11 +1246,11 @@ private fun exploreRequestSubtitle(request: ExploreRequest): String {
     val seasons = request.scope?.seasons.orEmpty()
     val number = request.season?.number
     return when {
-        request.title.ref.kind != "show" -> "Movie"
-        number != null -> "Season $number"
-        seasons.size == 1 -> "Season ${seasons.first()}"
-        seasons.size > 1 -> "Seasons ${seasons.min()}–${seasons.max()}"
-        else -> "Series"
+        request.title.ref.kind != "show" -> AppText.get(R.string.common_movie)
+        number != null -> AppText.get(R.string.explore_season, number)
+        seasons.size == 1 -> AppText.get(R.string.explore_season, seasons.first())
+        seasons.size > 1 -> AppText.get(R.string.explore_seasons_range, seasons.min(), seasons.max())
+        else -> AppText.get(R.string.common_series)
     }
 }
 
@@ -1255,39 +1258,41 @@ private fun exploreRequestSubtitle(request: ExploreRequest): String {
 private fun exploreRequestLine(request: ExploreRequest): Pair<String, Boolean> {
     val availability = request.availability
     return when (availability.state) {
-        "coming" -> "Processing" to false
-        "asked" -> "Requested" to false
+        "coming" -> AppText.get(R.string.explore_processing) to false
+        "asked" -> AppText.get(R.string.explore_requested) to false
         "release" -> exploreReleaseWord(availability.releaseDate) to false
         "unavailable" -> when (availability.reason?.kind) {
-            "notFound" -> "No copy found" to true
-            "declined" -> "Declined" to true
-            else -> "Not available" to true
+            "notFound" -> AppText.get(R.string.explore_no_copy_found) to true
+            "declined" -> AppText.get(R.string.explore_declined) to true
+            else -> AppText.get(R.string.explore_not_available) to true
         }
-        "here" -> "Available" to false
+        "here" -> AppText.get(R.string.explore_available) to false
         else -> when (request.state) {
-            "waiting" -> "Pending" to false
-            "needsAttention" -> "Needs attention" to true
-            "onTheWay" -> "Processing" to false
-            "upcoming" -> "Upcoming" to false
-            "here" -> "Available" to false
-            "declined" -> "Declined" to true
+            "waiting" -> AppText.get(R.string.explore_pending) to false
+            "needsAttention" -> AppText.get(R.string.explore_needs_attention) to true
+            "onTheWay" -> AppText.get(R.string.explore_processing) to false
+            "upcoming" -> AppText.get(R.string.explore_upcoming) to false
+            "here" -> AppText.get(R.string.explore_available) to false
+            "declined" -> AppText.get(R.string.explore_declined) to true
             else -> request.state to false
         }
     }
 }
 
-internal fun exploreDayFormatter(): DateTimeFormatter = DateTimeFormatter.ofPattern("MMM d", AppLocale)
+/** A short day in the app's language: "Mar 12", "12. März". */
+internal fun exploreDayFormatter(): DateTimeFormatter =
+    DateTimeFormatter.ofPattern(android.text.format.DateFormat.getBestDateTimePattern(AppLocale, "MMMd"), AppLocale)
 
 private fun exploreShortDay(day: String?): String? =
     day?.let { runCatching { LocalDate.parse(it).format(exploreDayFormatter()) }.getOrNull() }
 
 /** "Out Mar 12" while the day is ahead, else "Not out yet". */
 internal fun exploreReleaseWord(day: String?): String {
-    val date = day?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: return "Not out yet"
+    val date = day?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: return AppText.get(R.string.explore_not_out_yet)
     return if (date.isAfter(LocalDate.now())) {
-        "Out " + date.format(exploreDayFormatter())
+        AppText.get(R.string.explore_out_on, date.format(exploreDayFormatter()))
     } else {
-        "Not out yet"
+        AppText.get(R.string.explore_not_out_yet)
     }
 }
 
@@ -1296,7 +1301,7 @@ private fun exploreEta(seconds: Long?): String? {
     if (secs <= 0) return null
     val minutes = ((secs + 59) / 60).toInt()
     return when {
-        minutes <= 1 -> "1m left"
+        minutes <= 1 -> timeLeft(1)
         else -> timeLeft(minutes)
     }
 }

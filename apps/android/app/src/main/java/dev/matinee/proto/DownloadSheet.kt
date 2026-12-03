@@ -104,7 +104,7 @@ private suspend fun resolve(itemId: String, preset: VideoPreset?): Resolution =
                 put("subtitles", "used")
             }
         },
-    ).firstOrNull() ?: throw IOException("The server had nothing to download.")
+    ).firstOrNull() ?: throw IOException(AppText.get(R.string.downloads_nothing_to_download))
 
 /** The other files of the same film or episode, the item's own first: its versions. */
 private suspend fun versionsOf(item: MediaItem): List<MediaItem> {
@@ -122,7 +122,7 @@ private suspend fun versionsOf(item: MediaItem): List<MediaItem> {
 internal fun versionName(item: MediaItem): String {
     val video = item.probe?.video
     val parts = listOfNotNull(video?.resolution) + (video?.let(::dynamicRanges) ?: emptyList()) + listOfNotNull(item.edition)
-    return parts.joinToString(" · ").ifEmpty { item.label?.title ?: "Version" }
+    return parts.joinToString(" · ").ifEmpty { item.label?.title ?: AppText.get(R.string.downloads_version) }
 }
 
 /** One way to download the chosen file: what to call it, what it comes to, and what to start. */
@@ -158,23 +158,23 @@ fun DownloadSheet(item: MediaItem, onDismiss: () -> Unit) {
         val first = attempt { resolve(chosen.id, null) }
         val base = first.getOrNull()
         if (base == null) {
-            problem = peopleMessage(first.exceptionOrNull(), "Couldn't ask the server about this download. Try again.")
+            problem = peopleMessage(first.exceptionOrNull(), AppText.get(R.string.downloads_resolve_failed))
             options = emptyList()
             return@LaunchedEffect
         }
         val original = QualityOption(
             key = "original",
-            title = "Original",
+            title = AppText.get(R.string.downloads_original),
             detail = listOfNotNull(
                 chosen.container?.uppercase(),
-                "May not play on this phone".takeIf { !base.originalPlays },
+                AppText.get(R.string.downloads_may_not_play).takeIf { !base.originalPlays },
             ).joinToString(" · ").ifEmpty { null },
             bytes = chosen.sizeBytes,
             kind = "original",
             spec = null,
         )
         if (base.status != "ready" || base.spec == null) {
-            problem = base.message ?: "The server can't make a version of this file."
+            problem = base.message?.let(ServerText::translate) ?: AppText.get(R.string.downloads_cant_make_version)
             options = listOf(original)
             picked = "original"
             return@LaunchedEffect
@@ -185,11 +185,11 @@ fun DownloadSheet(item: MediaItem, onDismiss: () -> Unit) {
         val pickVideo = base.plan?.video
         val pickPreset = presets.firstOrNull { it.height == pickVideo?.height && it.bitrate == pickVideo.bitrate }
             ?.takeIf { pickVideo?.mode == "encode" }
-        val best = "Best for this phone"
+        val best = AppText.get(R.string.downloads_best_for_phone)
         val device = QualityOption(
             key = "device",
-            title = "For this phone",
-            detail = if (pickVideo?.mode == "copy") "The picture as it is" else pickVideo?.height?.let { h -> VideoPreset(h, pickVideo.bitrate ?: 0).label },
+            title = AppText.get(R.string.downloads_for_this_phone),
+            detail = if (pickVideo?.mode == "copy") AppText.get(R.string.downloads_picture_as_is) else pickVideo?.height?.let { h -> VideoPreset(h, pickVideo.bitrate ?: 0).label },
             bytes = base.plan?.estimatedBytes,
             kind = "device",
             spec = base.spec,
@@ -245,11 +245,11 @@ fun DownloadSheet(item: MediaItem, onDismiss: () -> Unit) {
         // The choices scroll; the button stays under them, however many there are.
         Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 24.dp)) {
             Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
-                Text("Download", style = MaterialTheme.typography.headlineSmall)
+                Text(androidx.compose.ui.res.stringResource(R.string.downloads_sheet_title), style = MaterialTheme.typography.headlineSmall)
                 Text(
                     listOfNotNull(
                         item.title.name,
-                        item.seasonNumber?.let { s -> item.episodeNumber?.let { e -> "S$s E$e" } },
+                        item.seasonNumber?.let { s -> item.episodeNumber?.let { e -> seasonEpisode(s, e) } },
                         item.episode?.name,
                     ).joinToString(" · "),
                     style = MaterialTheme.typography.bodyMedium,
@@ -259,7 +259,7 @@ fun DownloadSheet(item: MediaItem, onDismiss: () -> Unit) {
                 )
 
                 if (versions.size > 1) {
-                    SheetLabel("Version")
+                    SheetLabel(androidx.compose.ui.res.stringResource(R.string.downloads_version))
                     ChoiceGroup(
                         versions.map { version ->
                             Choice(
@@ -273,7 +273,7 @@ fun DownloadSheet(item: MediaItem, onDismiss: () -> Unit) {
                     )
                 }
 
-                SheetLabel("Quality")
+                SheetLabel(androidx.compose.ui.res.stringResource(R.string.downloads_quality))
                 val shown = options
                 if (shown == null) {
                     Row(Modifier.fillMaxWidth().height(120.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
@@ -287,7 +287,7 @@ fun DownloadSheet(item: MediaItem, onDismiss: () -> Unit) {
                                 title = option.title,
                                 detail = listOfNotNull(
                                     option.detail,
-                                    if (option.pending) "…" else option.bytes?.let { b -> if (option.kind == "device") "About ${formatBytes(b)}" else formatBytes(b) },
+                                    if (option.pending) "…" else option.bytes?.let { b -> if (option.kind == "device") androidx.compose.ui.res.stringResource(R.string.downloads_about_size, formatBytes(b)) else formatBytes(b) },
                                 ).joinToString(" · "),
                                 enabled = !option.pending,
                             )
@@ -310,11 +310,11 @@ fun DownloadSheet(item: MediaItem, onDismiss: () -> Unit) {
             ) {
                 Icon(Icons.Filled.Download, contentDescription = null, modifier = Modifier.size(20.dp))
                 Spacer(Modifier.width(8.dp))
-                Text(selected?.bytes?.let { "Download · ${formatBytes(it)}" } ?: "Download")
+                Text(selected?.bytes?.let { androidx.compose.ui.res.stringResource(R.string.downloads_start_with_size, formatBytes(it)) } ?: androidx.compose.ui.res.stringResource(R.string.downloads_start))
             }
             if (DevicePrefs.downloadWifiOnly) {
                 Text(
-                    "Starts when you're on Wi-Fi. You can change this in Settings.",
+                    androidx.compose.ui.res.stringResource(R.string.downloads_wifi_only_note),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,

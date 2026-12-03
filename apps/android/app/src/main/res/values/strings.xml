@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The app's words. Words more than one screen uses live here, prefixed
+  common_; each screen keeps its own in strings_<area>.xml with its area as
+  the prefix (title_, settings_, ...). values-de/ holds the German, which
+  follows the web and Flutter apps' wording.
+-->
+<resources>
+    <!-- The language these strings are in, for dates and numbers (AppLocale). -->
+    <string name="locale_tag" translatable="false">en</string>
+
+    <string name="common_minutes">%1$dm</string>
+    <string name="common_hours">%1$dh</string>
+    <string name="common_hours_minutes">%1$dh %2$dm</string>
+    <string name="common_time_left">%1$s left</string>
+    <string name="common_episode_code">S%1$d\u00A0E%2$d</string>
+    <string name="common_your_profile">Your profile</string>
+    <string name="common_open_profile">Open your profile</string>
+    <string name="common_more">More</string>
+    <string name="common_less">Less</string>
+    <string name="common_show_less">Show less</string>
+    <string name="common_show_overview">Show the whole overview</string>
+    <string name="common_back">Back</string>
+    <string name="common_close">Close</string>
+    <string name="common_cancel">Cancel</string>
+    <string name="common_done">Done</string>
+    <string name="common_try_again">Try again</string>
+    <string name="common_season">Season %1$d</string>
+    <string name="common_movie">Movie</string>
+    <string name="common_series">Series</string>
+</resources>

@@ -53,6 +53,10 @@ android {
         buildConfigField("String", "MATINEE_URL", "\"$matineeUrl\"")
         buildConfigField("String", "MATINEE_TOKEN", "\"$matineeToken\"")
     }
+    // Android 13's per-app language setting lists the languages in res/.
+    androidResources {
+        generateLocaleConfig = true
+    }
     buildFeatures {
         compose = true
         buildConfig = true

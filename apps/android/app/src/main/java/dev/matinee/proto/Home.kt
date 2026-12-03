@@ -59,6 +59,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.animation.togetherWith
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -79,17 +80,16 @@ private data class HomeData(
     val featured: List<FeaturedTitle>,
     val continueWatching: List<MediaItem>,
     val nextUp: List<MediaItem>,
-    val movies: List<TitleSummary>,
-    val shows: List<TitleSummary>,
+    /** Each library's newest titles, as the web's Home has them. */
+    val shelves: List<LibraryShelf>,
 )
 
 private suspend fun loadHome(): HomeData = coroutineScope {
     val featured = async { Api.featured() }
     val resume = async { Api.continueWatching() }
     val next = async { Api.nextUp().map { it.item } }
-    val movies = async { Api.browse(kind = "movie", sort = "recent", limit = 20).items }
-    val shows = async { Api.browse(kind = "show", sort = "recent", limit = 20).items }
-    HomeData(featured.await(), resume.await(), next.await(), movies.await(), shows.await())
+    val shelves = async { runCatching { Shelves.all() }.getOrDefault(emptyList()) }
+    HomeData(featured.await(), resume.await(), next.await(), shelves.await())
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalMaterial3Api::class)
@@ -117,7 +117,7 @@ fun HomeScreen(contentPadding: PaddingValues, onOpenTitle: (String) -> Unit, onP
             when {
                 shown == 0 -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { LoadingIndicator() }
                 shown == 1 || data == null ->
-                    HomeProblem(peopleMessage(result?.exceptionOrNull(), "Couldn't reach the server."), onRetry = { attempt++ })
+                    HomeProblem(peopleMessage(result?.exceptionOrNull(), stringResource(R.string.home_unreachable)), onRetry = { attempt++ })
                 else -> HomeContent(
                     data,
                     contentPadding,
@@ -149,7 +149,7 @@ private fun HomeContent(
     ) {
         item(key = "top") { TopWash(carousel, data.featured, onSearch = onSearch, onOpenTitle = onOpenTitle) }
         if (data.continueWatching.isNotEmpty()) {
-            item(key = "continue-header") { SectionHeader("Continue watching") }
+            item(key = "continue-header") { SectionHeader(stringResource(R.string.home_continue_watching)) }
             item(key = "continue-row") {
                 LazyRow(
                     contentPadding = PaddingValues(horizontal = 16.dp),
@@ -164,7 +164,7 @@ private fun HomeContent(
         if (data.nextUp.isNotEmpty()) {
             item(key = "next-header") {
                 Spacer(Modifier.height(8.dp))
-                SectionHeader("Next up")
+                SectionHeader(stringResource(R.string.home_next_up))
             }
             item(key = "next-row") {
                 LazyRow(
@@ -177,40 +177,18 @@ private fun HomeContent(
                 }
             }
         }
-        posterRow("movies", "Recently added movies", data.movies, onOpenTitle)
-        posterRow("shows", "Recently added shows", data.shows, onOpenTitle)
+        data.shelves.forEach { libraryShelf(it, onOpenTitle) }
     }
     // Once the wash has scrolled away, the clock gets a surface behind it.
     StatusBarScrim(listState, threshold = 200)
     }
 }
 
-private fun androidx.compose.foundation.lazy.LazyListScope.posterRow(
-    key: String,
-    heading: String,
-    titles: List<TitleSummary>,
-    onOpenTitle: (String) -> Unit,
-) {
-    if (titles.isEmpty()) return
-    item(key = "$key-header") {
-        Spacer(Modifier.height(8.dp))
-        SectionHeader(heading)
-    }
-    item(key = "$key-row") {
-        LazyRow(
-            contentPadding = PaddingValues(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            items(titles, key = { it.id }) { SmallPoster(it, onClick = { onOpenTitle(it.id) }) }
-        }
-    }
-}
-
 /** "S3 E3" for an episode, from the numbers the server sends. */
-private fun episodeCode(item: MediaItem): String? {
+internal fun episodeCode(item: MediaItem): String? {
     val s = item.seasonNumber ?: return null
     val e = item.episodeNumber ?: return null
-    return "S$s E$e"
+    return seasonEpisode(s, e)
 }
 
 private fun continueLine(item: MediaItem): String =
@@ -222,7 +200,7 @@ private fun nextLine(item: MediaItem): String {
 }
 
 private fun heroMeta(title: TitleSummary): String = listOfNotNull(
-    if (title.isShow) "Series" else "Movie",
+    AppText.get(if (title.isShow) R.string.common_series else R.string.common_movie),
     title.year?.toString(),
     if (title.isShow) title.genres.firstOrNull() else title.runtimeMinutes?.let(::formatMinutes),
 ).joinToString(" · ")
@@ -279,7 +257,7 @@ private fun SearchPill(onClick: () -> Unit) {
             MatineeMark(Modifier.size(32.dp))
             Spacer(Modifier.width(12.dp))
             Text(
-                "Search Matinee",
+                stringResource(R.string.home_search),
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.weight(1f),
@@ -303,7 +281,7 @@ private fun CarouselItemScope.HeroItem(title: TitleSummary, onOpenTitle: () -> U
     Box(
         Modifier.fillMaxSize()
             .maskClip(MaterialTheme.shapes.extraLarge)
-            .clickable(onClickLabel = "Open details", onClick = onOpenTitle)
+            .clickable(onClickLabel = stringResource(R.string.home_open_details), onClick = onOpenTitle)
     ) {
         ArtImage(title.images.backdrop ?: title.images.poster, Modifier.fillMaxSize(), size = "medium")
         Box(
@@ -373,19 +351,6 @@ private fun WideCard(item: MediaItem, line: String, onClick: () -> Unit) {
     }
 }
 
-/** A poster in a row, 2:3 like the Media grid's. */
-@Composable
-private fun SmallPoster(title: TitleSummary, onClick: () -> Unit) {
-    val press = remember { MutableInteractionSource() }
-    Column(Modifier.width(132.dp).clickable(interactionSource = press, indication = null, onClick = onClick)) {
-        Box(Modifier.size(132.dp, 198.dp).clip(RoundedCornerShape(12.dp)).indication(press, ripple())) {
-            ArtImage(title.images.poster, Modifier.fillMaxSize())
-        }
-        Spacer(Modifier.height(6.dp))
-        PosterCaption(title.name)
-    }
-}
-
 /** What went wrong, in the server's words, and a way to try again. */
 @Composable
 private fun HomeProblem(message: String?, onRetry: () -> Unit) {
@@ -395,11 +360,11 @@ private fun HomeProblem(message: String?, onRetry: () -> Unit) {
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(
-            message ?: "Couldn't reach the server.",
+            message ?: stringResource(R.string.home_unreachable),
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Spacer(Modifier.height(16.dp))
-        Button(onClick = onRetry) { Text("Try again") }
+        Button(onClick = onRetry) { Text(stringResource(R.string.common_try_again)) }
     }
 }

@@ -53,6 +53,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.ToggleButton
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.res.stringResource
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -94,7 +95,11 @@ import kotlinx.serialization.Serializable
  * which search box knows about a title.
  */
 
-enum class SearchScope(val label: String) { All("All"), Library("In library"), Catalog("Catalog") }
+enum class SearchScope(@androidx.annotation.StringRes val label: Int) {
+    All(R.string.search_scope_all),
+    Library(R.string.search_scope_library),
+    Catalog(R.string.search_scope_catalog),
+}
 
 @Serializable
 private data class LibrarySearch(val titles: List<TitleSummary> = emptyList())
@@ -184,10 +189,10 @@ fun SearchScreen(initialScope: SearchScope, onBack: () -> Unit, onOpenTitle: (St
             SearchField(
                 state = query,
                 placeholder = when {
-                    !catalogOn -> "Search your library"
-                    shownScope == SearchScope.Library -> "Search your library"
-                    shownScope == SearchScope.Catalog -> "Search the catalog"
-                    else -> "Search library and catalog"
+                    !catalogOn -> stringResource(R.string.search_placeholder_library)
+                    shownScope == SearchScope.Library -> stringResource(R.string.search_placeholder_library)
+                    shownScope == SearchScope.Catalog -> stringResource(R.string.search_placeholder_catalog)
+                    else -> stringResource(R.string.search_placeholder_all)
                 },
                 focusRequester = focusRequester,
                 onBack = onBack,
@@ -206,9 +211,9 @@ fun SearchScreen(initialScope: SearchScope, onBack: () -> Unit, onOpenTitle: (St
             when {
                 text.isEmpty() -> RecentSearches(
                     hint = when (shownScope) {
-                        SearchScope.All -> "Find a movie or show in your library, or something new to request."
-                        SearchScope.Library -> "Find a movie or show in your library by name."
-                        SearchScope.Catalog -> "Find any movie or show, and request what your library doesn't have."
+                        SearchScope.All -> stringResource(R.string.search_hint_all)
+                        SearchScope.Library -> stringResource(R.string.search_hint_library)
+                        SearchScope.Catalog -> stringResource(R.string.search_hint_catalog)
                     },
                     onPick = { query.setTextAndPlaceCursorAtEnd(it) },
                 )
@@ -233,6 +238,10 @@ fun SearchScreen(initialScope: SearchScope, onBack: () -> Unit, onOpenTitle: (St
                             onSearchCatalog = { scope = SearchScope.Catalog },
                         )
                     } else {
+                        val libraryHeading = stringResource(R.string.search_heading_library)
+                        val catalogHeading = stringResource(R.string.search_heading_catalog)
+                        val libraryFailed = stringResource(R.string.search_library_failed)
+                        val catalogFailed = stringResource(R.string.search_catalog_failed)
                         LazyColumn(
                             state = listState,
                             modifier = Modifier.fillMaxSize().nestedScroll(hideOnScroll),
@@ -242,10 +251,10 @@ fun SearchScreen(initialScope: SearchScope, onBack: () -> Unit, onOpenTitle: (St
                                 section(
                                     key = "library",
                                     first = true,
-                                    heading = if (showCatalog) "In your library" else null,
+                                    heading = if (showCatalog) libraryHeading else null,
                                     result = libraryHits,
                                     shown = libraryShown,
-                                    failure = "Couldn't search your library.",
+                                    failure = libraryFailed,
                                     // A heading with nothing under it only says "no", so it goes.
                                     hideWhenEmpty = showCatalog,
                                     onRetry = { retry++ },
@@ -260,10 +269,10 @@ fun SearchScreen(initialScope: SearchScope, onBack: () -> Unit, onOpenTitle: (St
                                 section(
                                     key = "catalog",
                                     first = !showLibrary,
-                                    heading = if (showLibrary) "Available to request" else null,
+                                    heading = if (showLibrary) catalogHeading else null,
                                     result = catalogHits,
                                     shown = catalogShown,
-                                    failure = "Couldn't reach the catalog.",
+                                    failure = catalogFailed,
                                     hideWhenEmpty = showLibrary,
                                     onRetry = { retry++ },
                                 ) { found ->
@@ -317,7 +326,7 @@ private fun <T> LazyListScope.section(
     if (heading != null) {
         item(key = "$key:heading") {
             SectionHeader(
-                if (result?.isSuccess == true) "$heading · ${shown.size}" else heading,
+                if (result?.isSuccess == true) stringResource(R.string.search_heading_count, heading, shown.size) else heading,
                 modifier = Modifier.padding(top = if (first) 0.dp else 12.dp),
             )
         }
@@ -347,7 +356,7 @@ private fun SearchField(
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack, modifier = Modifier.padding(start = 4.dp)) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.common_back))
             }
             Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
                 if (state.text.isEmpty()) {
@@ -374,7 +383,7 @@ private fun SearchField(
                     state.clearText()
                     focusRequester.requestFocus()
                 }) {
-                    Icon(Icons.Filled.Close, contentDescription = "Clear")
+                    Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.search_clear))
                 }
             } else {
                 Spacer(Modifier.width(12.dp))
@@ -403,7 +412,7 @@ private fun ScopeGroup(scope: SearchScope, onSelect: (SearchScope) -> Unit) {
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                 modifier = Modifier.weight(1f).semantics { role = Role.RadioButton },
             ) {
-                Text(entry.label, maxLines = 1, softWrap = false)
+                Text(stringResource(entry.label), maxLines = 1, softWrap = false)
             }
         }
     }
@@ -440,8 +449,8 @@ private fun RecentSearches(hint: String, onPick: (String) -> Unit) {
                 Modifier.fillMaxWidth().height(48.dp).padding(start = 16.dp, end = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("Recent", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-                TextButton(onClick = { DevicePrefs.clearSearches() }) { Text("Clear") }
+                Text(stringResource(R.string.search_recent), style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                TextButton(onClick = { DevicePrefs.clearSearches() }) { Text(stringResource(R.string.search_clear)) }
             }
         }
         items(recent, key = { it }) { text ->
@@ -461,7 +470,7 @@ private fun RecentSearches(hint: String, onPick: (String) -> Unit) {
                 IconButton(onClick = { DevicePrefs.forgetSearch(text) }) {
                     Icon(
                         Icons.Filled.Close,
-                        contentDescription = "Remove $text from recent searches",
+                        contentDescription = stringResource(R.string.search_remove_recent, text),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(20.dp),
                     )
@@ -477,7 +486,7 @@ private fun LibraryRow(title: TitleSummary, onClick: () -> Unit) {
         poster = title.images.poster,
         name = title.name,
         meta = listOfNotNull(
-            if (title.isShow) "Series" else "Movie",
+            stringResource(if (title.isShow) R.string.common_series else R.string.common_movie),
             title.year?.toString(),
             title.runtimeMinutes?.takeIf { !title.isShow }?.let(::formatMinutes),
         ).joinToString(" · "),
@@ -491,16 +500,16 @@ private fun CatalogRow(found: ExploreSummary, onClick: () -> Unit) {
     ResultRow(
         poster = found.poster,
         name = found.name,
-        meta = listOfNotNull(if (found.ref.kind == "show") "Series" else "Movie", found.year?.toString()).joinToString(" · "),
+        meta = listOfNotNull(stringResource(if (found.ref.kind == "show") R.string.common_series else R.string.common_movie), found.year?.toString()).joinToString(" · "),
         onClick = onClick,
     ) {
         when {
-            availability.libraryTitleId != null || availability.state == "here" -> StatePill("In library", strong = true)
+            availability.libraryTitleId != null || availability.state == "here" -> StatePill(stringResource(R.string.search_in_library), strong = true)
             availability.askable -> FilledTonalIconButton(
                 onClick = onClick,
                 modifier = Modifier.size(40.dp),
             ) {
-                Icon(Icons.Filled.Add, contentDescription = "Request ${found.name}")
+                Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.search_request_named, found.name))
             }
             else -> exploreStateWord(availability)?.let { StatePill(it, strong = false) }
         }
@@ -586,7 +595,7 @@ private fun InlineFailure(message: String, onRetry: () -> Unit) {
     ) {
         Row(Modifier.padding(start = 16.dp, end = 8.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(message, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-            TextButton(onClick = onRetry) { Text("Try again") }
+            TextButton(onClick = onRetry) { Text(stringResource(R.string.common_try_again)) }
         }
     }
 }
@@ -604,17 +613,17 @@ private fun NoMatches(text: String, offerCatalog: Boolean, onSearchCatalog: () -
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Spacer(Modifier.height(12.dp))
-        Text("No matches for “$text”", style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
+        Text(stringResource(R.string.search_no_matches, text), style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
         Spacer(Modifier.height(6.dp))
         Text(
-            "Check the spelling or try a release year.",
+            stringResource(R.string.search_no_matches_hint),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
         )
         if (offerCatalog) {
             Spacer(Modifier.height(20.dp))
-            FilledTonalButton(onClick = onSearchCatalog) { Text("Search catalog") }
+            FilledTonalButton(onClick = onSearchCatalog) { Text(stringResource(R.string.search_catalog)) }
         }
     }
 }

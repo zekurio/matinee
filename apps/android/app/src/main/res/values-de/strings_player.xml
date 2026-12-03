@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="player_failed">Wiedergabe fehlgeschlagen</string>
+    <string name="player_skip_intro">Intro überspringen</string>
+    <string name="player_skip_recap">Rückblick überspringen</string>
+    <string name="player_next_episode">Nächste Folge</string>
+    <string name="player_tap_to_unlock">Zum Entsperren tippen</string>
+    <string name="player_cast">Streamen</string>
+    <string name="player_pip">Bild im Bild</string>
+    <string name="player_change_quality">Qualität ändern</string>
+    <string name="player_skip_back">%1$d Sekunden zurück</string>
+    <string name="player_skip_forward">%1$d Sekunden vor</string>
+    <string name="player_speed_button">Tempo (%1$s)</string>
+    <string name="player_lock">Sperren</string>
+    <string name="player_fill">Bildschirm füllen</string>
+    <string name="player_episodes">Folgen</string>
+    <string name="player_audio_subtitles">Audio &amp; Untertitel</string>
+    <string name="player_original">Original</string>
+    <string name="player_direct_play">Originaldatei</string>
+    <string name="player_remux">Remux</string>
+    <string name="player_transcode">Transkodiert</string>
+    <string name="player_transcode_height">Transkodiert %1$dp</string>
+    <string name="player_pause">Pausieren</string>
+    <string name="player_play">Abspielen</string>
+    <string name="player_skip_seconds">%1$d s</string>
+    <string name="player_brightness">Helligkeit</string>
+    <string name="player_volume">Lautstärke</string>
+    <string name="player_subtitles">Untertitel</string>
+    <string name="player_audio">Audio</string>
+    <string name="player_off">Aus</string>
+    <string name="player_no_subtitles">Keine Untertitel</string>
+    <string name="player_forced">erzwungen</string>
+    <string name="player_file_as_is">Die Datei, wie sie ist</string>
+    <string name="player_quality">Qualität</string>
+    <string name="player_default">Standard</string>
+    <string name="player_speed">Wiedergabegeschwindigkeit</string>
+    <string name="player_episodes_failed">Die Folgen konnten nicht geladen werden.</string>
+    <string name="player_specials">Specials</string>
+    <string name="player_no_episodes">Keine Folgen</string>
+    <string name="player_untitled">Ohne Titel</string>
+    <string name="player_episode_short">F%1$d</string>
+    <string name="player_watched">Gesehen</string>
+    <string name="player_playing">Läuft</string>
+</resources>

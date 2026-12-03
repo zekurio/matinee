@@ -8,6 +8,9 @@ import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.ui.platform.LocalContext
+import android.os.Build
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
@@ -19,9 +22,8 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 
 /*
- * Matinee's look in Material 3 Expressive: a dark scheme seeded from the
- * brand blue #6d8cf5, tertiary from the logo's dusk pink, Red Hat Display
- * for headings and Red Hat Text for the rest, as on the web.
+ * Matinee's look in Material 3 Expressive: the web app's dark palette, Red
+ * Hat Display for headings and Red Hat Text for the rest, as on the web.
  */
 
 private fun redHat(res: Int, vararg weights: Int) = FontFamily(
@@ -40,45 +42,29 @@ object Brand {
     val Horizon = Color(0xFF6D8CF5)
 }
 
-val MatineeDark: ColorScheme = darkColorScheme(
-    primary = Color(0xFFB6C4FF), onPrimary = Color(0xFF182B6A),
-    primaryContainer = Color(0xFF33458A), onPrimaryContainer = Color(0xFFDCE1FF),
-    inversePrimary = Color(0xFF4B5DA3),
-    secondary = Color(0xFFC1C5DD), onSecondary = Color(0xFF2B3042),
-    secondaryContainer = Color(0xFF3F4559), onSecondaryContainer = Color(0xFFDDE1F9),
-    tertiary = Color(0xFFFFB1BD), onTertiary = Color(0xFF5F1426),
-    tertiaryContainer = Color(0xFF7B2C3C), onTertiaryContainer = Color(0xFFFFD9DE),
-    background = Color(0xFF121318), onBackground = Color(0xFFE3E2E9),
-    surface = Color(0xFF121318), onSurface = Color(0xFFE3E2E9),
-    surfaceVariant = Color(0xFF45464F), onSurfaceVariant = Color(0xFFC4C6D1),
-    surfaceTint = Color(0xFFB6C4FF),
-    inverseSurface = Color(0xFFE3E2E9), inverseOnSurface = Color(0xFF2F3036),
-    outline = Color(0xFF8E909B), outlineVariant = Color(0xFF44464F),
-    surfaceBright = Color(0xFF38393F), surfaceDim = Color(0xFF121318),
-    surfaceContainerLowest = Color(0xFF0C0D11), surfaceContainerLow = Color(0xFF1A1B20),
-    surfaceContainer = Color(0xFF1E1F25), surfaceContainerHigh = Color(0xFF282A30),
-    surfaceContainerHighest = Color(0xFF33343B),
-)
-
 /**
- * A title page's scheme, as if made from its artwork's main color (the
- * magenta of Salt & Static). The real app would build it with a dynamic
- * scheme from a seed the server sends with the artwork.
+ * The web app's dark palette (packages/ui theme-presets.ts) in Material
+ * roles: neutral greys with no hue in them, and the brand blue only where
+ * something is chosen or can be pressed.
  */
-val SaltAndStaticScheme: ColorScheme = MatineeDark.copy(
-    primary = Color(0xFFFFAED6), onPrimary = Color(0xFF5E1140),
-    primaryContainer = Color(0xFF7B2958), onPrimaryContainer = Color(0xFFFFD8E9),
-    secondary = Color(0xFFE0BDCF), onSecondary = Color(0xFF412A37),
-    secondaryContainer = Color(0xFF4F3C48), onSecondaryContainer = Color(0xFFF9DBEA),
-    tertiary = Color(0xFF84D5CF), onTertiary = Color(0xFF003734),
-    tertiaryContainer = Color(0xFF00504C), onTertiaryContainer = Color(0xFFA0F2EB),
-    background = Color(0xFF170F17), surface = Color(0xFF170F17),
-    onSurface = Color(0xFFEDDFE8), onSurfaceVariant = Color(0xFFD5C2CD),
-    outline = Color(0xFF9D8C97), outlineVariant = Color(0xFF51434C),
-    surfaceContainerLowest = Color(0xFF110A11), surfaceContainerLow = Color(0xFF20171F),
-    surfaceContainer = Color(0xFF251B24), surfaceContainerHigh = Color(0xFF30252E),
-    surfaceContainerHighest = Color(0xFF3B3039), surfaceDim = Color(0xFF170F17),
-    surfaceBright = Color(0xFF3F343D),
+val MatineeDark: ColorScheme = darkColorScheme(
+    primary = Color(0xFF6D8CF5), onPrimary = Color(0xFF000000),
+    primaryContainer = Color(0xFF333F66), onPrimaryContainer = Color(0xFFDCE1FF),
+    inversePrimary = Color(0xFF3B5BDB),
+    secondary = Color(0xFFC8C8D0), onSecondary = Color(0xFF1A1A1D),
+    secondaryContainer = Color(0xFF2A2A2E), onSecondaryContainer = Color(0xFFFAFAFA),
+    tertiary = Color(0xFFFFC56B), onTertiary = Color(0xFF3D2800),
+    tertiaryContainer = Color(0xFF5C4000), onTertiaryContainer = Color(0xFFFFDEAA),
+    background = Color(0xFF0E0E10), onBackground = Color(0xFFFAFAFA),
+    surface = Color(0xFF0E0E10), onSurface = Color(0xFFFAFAFA),
+    surfaceVariant = Color(0xFF27272A), onSurfaceVariant = Color(0xFFB4B4BB),
+    surfaceTint = Color(0xFF8E8E96),
+    inverseSurface = Color(0xFFFAFAFA), inverseOnSurface = Color(0xFF1A1A1D),
+    outline = Color(0xFF52525B), outlineVariant = Color(0xFF2E2E33),
+    surfaceBright = Color(0xFF313136), surfaceDim = Color(0xFF0E0E10),
+    surfaceContainerLowest = Color(0xFF09090A), surfaceContainerLow = Color(0xFF161618),
+    surfaceContainer = Color(0xFF1A1A1D), surfaceContainerHigh = Color(0xFF232326),
+    surfaceContainerHighest = Color(0xFF2A2A2E),
 )
 
 private val base = Typography()
@@ -104,9 +90,17 @@ val MatineeType = Typography(
     labelSmall = base.labelSmall.body(600),
 )
 
+/**
+ * Material You's colors from the wallpaper when asked for in Settings (Android
+ * 12 and later), else Matinee's own.
+ */
+val wallpaperColorsAvailable: Boolean get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun MatineeTheme(colorScheme: ColorScheme = MatineeDark, content: @Composable () -> Unit) {
+fun MatineeTheme(content: @Composable () -> Unit) {
+    val context = LocalContext.current
+    val colorScheme = if (DevicePrefs.wallpaperColors && wallpaperColorsAvailable) dynamicDarkColorScheme(context) else MatineeDark
     MaterialExpressiveTheme(
         colorScheme = colorScheme,
         motionScheme = MotionScheme.expressive(),

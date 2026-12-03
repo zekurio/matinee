@@ -52,7 +52,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import java.util.Locale
 import kotlin.math.roundToInt
 
 /*
@@ -93,7 +92,7 @@ fun DownloadsScreen(contentPadding: PaddingValues, onPlayLocal: (DownloadEntry) 
         if (active.isNotEmpty()) {
             item(key = "active-header") {
                 Spacer(Modifier.height(8.dp))
-                SectionHeader("Downloading", onMore = null)
+                SectionHeader(androidx.compose.ui.res.stringResource(R.string.downloads_section_downloading), onMore = null)
             }
             items(active, key = { "active-${it.itemId}" }) { entry ->
                 ActiveRow(entry, onRemove = { remove(entry.itemId) })
@@ -103,7 +102,7 @@ fun DownloadsScreen(contentPadding: PaddingValues, onPlayLocal: (DownloadEntry) 
         if (failed.isNotEmpty()) {
             item(key = "failed-header") {
                 Spacer(Modifier.height(8.dp))
-                SectionHeader("Didn't finish", onMore = null)
+                SectionHeader(androidx.compose.ui.res.stringResource(R.string.downloads_section_failed), onMore = null)
             }
             items(failed, key = { "failed-${it.itemId}" }) { entry ->
                 FailedRow(
@@ -117,7 +116,7 @@ fun DownloadsScreen(contentPadding: PaddingValues, onPlayLocal: (DownloadEntry) 
         if (groups.isNotEmpty()) {
             item(key = "done-header") {
                 Spacer(Modifier.height(8.dp))
-                SectionHeader("Downloaded")
+                SectionHeader(androidx.compose.ui.res.stringResource(R.string.downloads_section_done))
             }
             groups.forEach { group ->
                 item(key = "group-${group.titleId}") { GroupHeader(group) }
@@ -138,13 +137,15 @@ private fun DownloadsHeader(active: List<DownloadEntry>, done: List<DownloadEntr
     val scheme = MaterialTheme.colorScheme
     Column(Modifier.fillMaxWidth().statusBarsPadding()) {
         DownloadsTitle()
+        val downloading = androidx.compose.ui.res.pluralStringResource(R.plurals.downloads_downloading_count, active.size, active.size)
+        val downloaded = androidx.compose.ui.res.pluralStringResource(R.plurals.downloads_count, done.size, done.size)
         val line = listOfNotNull(
-            active.size.takeIf { it > 0 }?.let { "$it downloading" },
-            done.size.takeIf { it > 0 }?.let { "${count(it, "download")}" },
+            downloading.takeIf { active.isNotEmpty() },
+            downloaded.takeIf { done.isNotEmpty() },
             done.sumOf { it.bytes }.takeIf { it > 0 }?.let(::bytesText),
         ).joinToString(" · ")
         Text(
-            line.ifEmpty { "Ready offline" },
+            line.ifEmpty { androidx.compose.ui.res.stringResource(R.string.downloads_ready_offline) },
             style = MaterialTheme.typography.bodyMedium,
             color = scheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = 16.dp),
@@ -159,7 +160,7 @@ private fun DownloadsTitle() {
         Modifier.fillMaxWidth().height(64.dp).padding(start = 16.dp, end = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text("Downloads", style = MaterialTheme.typography.headlineLarge, modifier = Modifier.weight(1f))
+        Text(androidx.compose.ui.res.stringResource(R.string.downloads_title), style = MaterialTheme.typography.headlineLarge, modifier = Modifier.weight(1f))
         AccountAvatar()
     }
 }
@@ -188,12 +189,12 @@ private fun StorageCard(storage: StorageSummary, modifier: Modifier = Modifier) 
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
             Text(
-                "${bytesText(storage.used)} used",
+                androidx.compose.ui.res.stringResource(R.string.downloads_storage_used, bytesText(storage.used)),
                 style = MaterialTheme.typography.titleMedium,
                 modifier = Modifier.weight(1f),
             )
             Text(
-                "${bytesText(storage.free)} free",
+                androidx.compose.ui.res.stringResource(R.string.downloads_storage_free, bytesText(storage.free)),
                 style = MaterialTheme.typography.bodySmall,
                 color = scheme.onSurfaceVariant,
             )
@@ -210,8 +211,8 @@ private fun StorageCard(storage: StorageSummary, modifier: Modifier = Modifier) 
         Spacer(Modifier.height(10.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Legend("Matinee", bytesText(storage.matinee), scheme.primary, Modifier.weight(1f))
-            Legend("Other apps", bytesText(storage.other), scheme.secondaryContainer, Modifier.weight(1f))
-            Legend("Free", bytesText(storage.free), scheme.surfaceContainerHighest, Modifier.weight(1f))
+            Legend(androidx.compose.ui.res.stringResource(R.string.downloads_storage_other_apps), bytesText(storage.other), scheme.secondaryContainer, Modifier.weight(1f))
+            Legend(androidx.compose.ui.res.stringResource(R.string.downloads_storage_free_legend), bytesText(storage.free), scheme.surfaceContainerHighest, Modifier.weight(1f))
         }
     }
 }
@@ -304,18 +305,22 @@ private fun ActiveRow(entry: DownloadEntry, onRemove: () -> Unit) {
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        IconButton(onClick = onRemove) { Icon(Icons.Filled.Close, contentDescription = "Stop downloading") }
+        IconButton(onClick = onRemove) { Icon(Icons.Filled.Close, contentDescription = androidx.compose.ui.res.stringResource(R.string.downloads_stop)) }
     }
 }
 
 private fun progressLine(entry: DownloadEntry): String = when {
     entry.state == "queued" && entry.bytes > 0 && entry.estimatedBytes > 0 ->
-        "Waiting to carry on · ${percent(entry.bytes, entry.estimatedBytes)}%"
-    entry.state == "queued" && entry.wifiOnly -> "Waiting for Wi-Fi"
-    entry.state == "queued" -> "Queued"
+        AppText.get(R.string.downloads_waiting_to_resume, percent(entry.bytes, entry.estimatedBytes))
+    entry.state == "queued" && entry.wifiOnly -> AppText.get(R.string.downloads_waiting_for_wifi)
+    entry.state == "queued" -> AppText.get(R.string.downloads_queued)
     entry.estimatedBytes <= 0 -> bytesText(entry.bytes)
-    else -> "${percent(entry.bytes, entry.estimatedBytes)}% · " +
-        "${bytesText(entry.bytes)} of ${bytesText(entry.estimatedBytes)}"
+    else -> AppText.get(
+        R.string.downloads_progress,
+        percent(entry.bytes, entry.estimatedBytes),
+        bytesText(entry.bytes),
+        bytesText(entry.estimatedBytes),
+    )
 }
 
 @Composable
@@ -344,7 +349,7 @@ private fun FailedRow(entry: DownloadEntry, onRetry: () -> Unit, onRemove: () ->
                     )
                 }
                 Text(
-                    entry.error ?: "The download didn't finish.",
+                    entry.error ?: androidx.compose.ui.res.stringResource(R.string.downloads_failed),
                     style = MaterialTheme.typography.bodySmall,
                     color = scheme.error,
                     maxLines = 2,
@@ -354,8 +359,8 @@ private fun FailedRow(entry: DownloadEntry, onRetry: () -> Unit, onRemove: () ->
             }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-            TextButton(onClick = onRemove) { Text("Remove") }
-            TextButton(onClick = onRetry) { Text("Try again") }
+            TextButton(onClick = onRemove) { Text(androidx.compose.ui.res.stringResource(R.string.downloads_remove)) }
+            TextButton(onClick = onRetry) { Text(androidx.compose.ui.res.stringResource(R.string.common_try_again)) }
         }
     }
 }
@@ -380,7 +385,7 @@ private fun groupByShow(done: List<DownloadEntry>): List<DownloadGroup> {
     }
 }
 
-/** "S3 E10" sorts after "S3 E9", which a plain compare gets wrong. */
+/** "S3 E10" sorts after "S3 E9", which a plain compare gets wrong. German codes read "S3 F10". */
 private fun episodeKey(subtitle: String?): Int {
     val code = subtitle?.let { CODE.find(it) } ?: return 0
     val season = code.groupValues[1].toIntOrNull() ?: 0
@@ -388,7 +393,7 @@ private fun episodeKey(subtitle: String?): Int {
     return season * 1000 + episode
 }
 
-private val CODE = Regex("S(\\d+) E(\\d+)")
+private val CODE = Regex("S(\\d+) [EF](\\d+)")
 
 @Composable
 private fun GroupHeader(group: DownloadGroup) {
@@ -407,7 +412,7 @@ private fun GroupHeader(group: DownloadGroup) {
         Spacer(Modifier.width(8.dp))
         Text(
             listOfNotNull(
-                group.entries.size.takeIf { group.isShow }?.let { count(it, "episode") },
+                androidx.compose.ui.res.pluralStringResource(R.plurals.downloads_episode_count, group.entries.size, group.entries.size).takeIf { group.isShow },
                 bytesText(group.bytes),
             ).joinToString(" · "),
             style = MaterialTheme.typography.bodySmall,
@@ -426,7 +431,7 @@ private fun DoneRow(entry: DownloadEntry, showName: Boolean, onPlay: () -> Unit)
             // Opaque, so the delete layer under it only shows while it's swiped.
             .background(scheme.surface)
             .clip(RoundedCornerShape(12.dp))
-            .clickable(onClickLabel = "Play offline", onClick = onPlay)
+            .clickable(onClickLabel = androidx.compose.ui.res.stringResource(R.string.downloads_play_offline), onClick = onPlay)
             .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -469,7 +474,7 @@ private fun doneLine(entry: DownloadEntry, showName: Boolean): String {
     return if (showName) {
         listOfNotNull(bytesText(entry.bytes), length, entry.quality).joinToString(" · ")
     } else {
-        listOfNotNull("Movie", length, bytesText(entry.bytes), entry.quality).joinToString(" · ")
+        listOfNotNull(AppText.get(R.string.common_movie), length, bytesText(entry.bytes), entry.quality).joinToString(" · ")
     }
 }
 
@@ -526,13 +531,13 @@ private fun DownloadsEmpty() {
             }
             Spacer(Modifier.height(24.dp))
             Text(
-                "No downloads yet",
+                androidx.compose.ui.res.stringResource(R.string.downloads_empty_title),
                 style = MaterialTheme.typography.headlineSmall,
                 textAlign = TextAlign.Center,
             )
             Spacer(Modifier.height(8.dp))
             Text(
-                "Tap the download button on any movie or episode to watch it offline.",
+                androidx.compose.ui.res.stringResource(R.string.downloads_empty_body),
                 style = MaterialTheme.typography.bodyMedium,
                 color = scheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
@@ -551,15 +556,15 @@ private const val GB = MB * 1024
 private fun bytesText(bytes: Long): String {
     val value = bytes.coerceAtLeast(0).toDouble()
     return when {
-        value >= GB -> size(value / GB, "GB")
-        value >= MB -> size(value / MB, "MB")
-        value >= KB -> size(value / KB, "KB")
-        else -> "${bytes.coerceAtLeast(0)} B"
+        value >= GB -> size(value / GB, R.string.downloads_gb)
+        value >= MB -> size(value / MB, R.string.downloads_mb)
+        value >= KB -> size(value / KB, R.string.downloads_kb)
+        else -> AppText.get(R.string.downloads_b, bytes.coerceAtLeast(0).toString())
     }
 }
 
-private fun size(value: Double, unit: String): String =
-    if (value >= 100) "${value.roundToInt()} $unit" else "${String.format(Locale.US, "%.1f", value)} $unit"
+private fun size(value: Double, unit: Int): String =
+    AppText.get(unit, if (value >= 100) value.roundToInt().toString() else oneDecimal(value))
 
 private fun percent(bytes: Long, total: Long): Int =
     (bytes * 100.0 / total).roundToInt().coerceIn(0, 100)
@@ -570,10 +575,9 @@ private fun minutesText(seconds: Double): String {
     val hours = minutes / 60
     val rest = minutes % 60
     return when {
-        hours == 0 -> "$rest min"
-        rest == 0 -> "$hours h"
-        else -> "$hours h $rest min"
+        hours == 0 -> AppText.get(R.string.downloads_minutes, rest)
+        rest == 0 -> AppText.get(R.string.downloads_hours, hours)
+        else -> AppText.get(R.string.downloads_hours_minutes, hours, rest)
     }
 }
 
-private fun count(n: Int, one: String): String = if (n == 1) "1 $one" else "$n ${one}s"

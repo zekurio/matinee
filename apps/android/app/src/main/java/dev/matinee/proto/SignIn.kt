@@ -79,6 +79,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -123,7 +124,7 @@ private data class AuthConfig(
 private data class SetupState(val accountRequired: Boolean = false)
 
 @Serializable
-private data class OidcInfo(val displayName: String = "single sign-on")
+private data class OidcInfo(val displayName: String? = null)
 
 /** The wall of artwork behind the login form, as the admin set it up in Branding. */
 @Serializable
@@ -170,7 +171,7 @@ private suspend fun callAt(base: String, path: String, body: String? = null, tok
     }
 
 private fun readableError(answer: Answer, fallback: String): String =
-    runCatching { Server.json.decodeFromString<ApiError>(answer.text).message }.getOrNull() ?: fallback
+    runCatching { Server.json.decodeFromString<ApiError>(answer.text).message }.getOrNull()?.let(ServerText::translate) ?: fallback
 
 /** "media.example.com" or "http://10.0.0.5:8787" as a base URL, or null when it can't be one. */
 internal fun serverAddress(input: String): String? {
@@ -207,10 +208,10 @@ private suspend fun passwordSignIn(base: String, username: String, password: Str
             put("password", password)
         }.toString(),
     )
-    if (answer.code !in 200..299) throw IOException(readableError(answer, "That username and password didn't match."))
+    if (answer.code !in 200..299) throw IOException(readableError(answer, AppText.get(R.string.signin_wrong_password)))
     val token = answer.cookies.firstNotNullOfOrNull { cookie ->
         cookie.substringBefore(';').takeIf { it.startsWith("matinee_session=") }?.substringAfter('=')
-    } ?: throw IOException("The server didn't start a session. Try signing in with the browser.")
+    } ?: throw IOException(AppText.get(R.string.signin_no_session))
     return AppSessionResult(token, Server.json.decodeFromString<Me>(answer.text))
 }
 
@@ -264,10 +265,10 @@ object BrowserSignIn {
 
     /** Trades the code in [uri] for this phone's token, after checking it answers our own request. */
     suspend fun finish(uri: Uri): Pair<String, AppSessionResult> {
-        val waiting = pending ?: throw IOException("This sign-in has expired. Start again.")
-        if (uri.getQueryParameter("state") != waiting.state) throw IOException("This sign-in didn't come from this phone. Start again.")
-        uri.getQueryParameter("error")?.let { throw IOException("The sign-in was cancelled.") }
-        val code = uri.getQueryParameter("code") ?: throw IOException("The server didn't send a sign-in code.")
+        val waiting = pending ?: throw IOException(AppText.get(R.string.signin_expired))
+        if (uri.getQueryParameter("state") != waiting.state) throw IOException(AppText.get(R.string.signin_wrong_phone))
+        uri.getQueryParameter("error")?.let { throw IOException(AppText.get(R.string.signin_cancelled)) }
+        val code = uri.getQueryParameter("code") ?: throw IOException(AppText.get(R.string.signin_no_code))
         val answer = callAt(
             waiting.base,
             "/api/v1/auth/app/token",
@@ -276,7 +277,7 @@ object BrowserSignIn {
                 put("codeVerifier", waiting.verifier)
             }.toString(),
         )
-        if (answer.code !in 200..299) throw IOException(readableError(answer, "The server didn't accept this sign-in. Start again."))
+        if (answer.code !in 200..299) throw IOException(readableError(answer, AppText.get(R.string.signin_not_accepted)))
         pending = null
         val session = Server.json.decodeFromString<AppSession>(answer.text)
         return waiting.base to AppSessionResult(session.token, session.user)
@@ -327,14 +328,14 @@ private suspend fun checkServer(base: String): ServerCheck = try {
     val answer = callAt(base, "/api/v1/auth/config")
     val config = if (answer.code == 200) runCatching { Server.json.decodeFromString<AuthConfig>(answer.text) }.getOrNull() else null
     when {
-        config == null -> ServerCheck.Problem("There's no Matinee server at ${base.withoutScheme()}.")
-        config.setup?.accountRequired == true -> ServerCheck.Problem("This server isn't set up yet. Finish setting it up in a browser first.")
+        config == null -> ServerCheck.Problem(AppText.get(R.string.signin_no_server_at, base.withoutScheme()))
+        config.setup?.accountRequired == true -> ServerCheck.Problem(AppText.get(R.string.signin_not_set_up))
         else -> ServerCheck.Ready(base, config)
     }
 } catch (cancelled: CancellationException) {
     throw cancelled
 } catch (failure: Exception) {
-    ServerCheck.Problem("Couldn't reach ${base.withoutScheme()}. Check the address and your connection.")
+    ServerCheck.Problem(AppText.get(R.string.signin_unreachable, base.withoutScheme()))
 }
 
 /**
@@ -402,7 +403,7 @@ fun AddServerScreen(onBack: (() -> Unit)?) {
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (failure: Exception) {
-            problem = failure.message ?: "Couldn't sign in. Try again."
+            problem = failure.message ?: AppText.get(R.string.signin_failed)
         } finally {
             busy = false
         }
@@ -420,7 +421,7 @@ fun AddServerScreen(onBack: (() -> Unit)?) {
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
-                problem = failure.message ?: "Couldn't sign in. Try again."
+                problem = failure.message ?: AppText.get(R.string.signin_failed)
             } finally {
                 busy = false
             }
@@ -434,27 +435,27 @@ fun AddServerScreen(onBack: (() -> Unit)?) {
             Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding().verticalScroll(rememberScrollState()),
         ) {
             Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (onBack != null) IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
+                if (onBack != null) IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.common_back)) }
             }
             Spacer(Modifier.height(if (tiles.isEmpty()) 24.dp else 120.dp))
             Column(Modifier.padding(horizontal = 24.dp)) {
                 MatineeMark(Modifier.size(48.dp))
                 Spacer(Modifier.height(20.dp))
-                Text("Sign in to Matinee", style = MaterialTheme.typography.headlineMedium)
+                Text(stringResource(R.string.signin_title), style = MaterialTheme.typography.headlineMedium)
                 Spacer(Modifier.height(24.dp))
 
                 OutlinedTextField(
                     value = address,
                     onValueChange = { address = it },
-                    label = { Text("Server") },
-                    placeholder = { Text("media.example.com") },
+                    label = { Text(stringResource(R.string.signin_server)) },
+                    placeholder = { Text(stringResource(R.string.signin_server_placeholder)) },
                     singleLine = true,
                     isError = check is ServerCheck.Problem,
                     supportingText = (check as? ServerCheck.Problem)?.let { failed -> { Text(failed.message) } },
                     trailingIcon = {
                         when (check) {
                             ServerCheck.Checking -> LoadingIndicator(Modifier.size(24.dp))
-                            is ServerCheck.Ready -> Icon(Icons.Filled.CheckCircle, contentDescription = "Matinee server", tint = scheme.primary)
+                            is ServerCheck.Ready -> Icon(Icons.Filled.CheckCircle, contentDescription = stringResource(R.string.signin_matinee_server), tint = scheme.primary)
                             else -> Unit
                         }
                     },
@@ -473,7 +474,7 @@ fun AddServerScreen(onBack: (() -> Unit)?) {
                                     username = it
                                     problem = null
                                 },
-                                label = { Text("Username") },
+                                label = { Text(stringResource(R.string.signin_username)) },
                                 singleLine = true,
                                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next, autoCorrectEnabled = false),
                                 modifier = Modifier.fillMaxWidth(),
@@ -485,14 +486,14 @@ fun AddServerScreen(onBack: (() -> Unit)?) {
                                     password = it
                                     problem = null
                                 },
-                                label = { Text("Password") },
+                                label = { Text(stringResource(R.string.signin_password)) },
                                 singleLine = true,
                                 visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
                                 trailingIcon = {
                                     IconButton(onClick = { showPassword = !showPassword }) {
                                         Icon(
                                             if (showPassword) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
-                                            contentDescription = if (showPassword) "Hide password" else "Show password",
+                                            contentDescription = stringResource(if (showPassword) R.string.signin_hide_password else R.string.signin_show_password),
                                         )
                                     }
                                 },
@@ -506,7 +507,7 @@ fun AddServerScreen(onBack: (() -> Unit)?) {
                                 enabled = !busy && username.isNotBlank() && password.isNotEmpty(),
                                 modifier = Modifier.fillMaxWidth().height(56.dp),
                             ) {
-                                if (busy) LoadingIndicator(Modifier.size(24.dp), color = scheme.onPrimary) else Text("Sign in")
+                                if (busy) LoadingIndicator(Modifier.size(24.dp), color = scheme.onPrimary) else Text(stringResource(R.string.signin_sign_in))
                             }
                         }
                         if (config.passwords && (config.passkeys || config.oidc != null)) OrDivider()
@@ -517,7 +518,7 @@ fun AddServerScreen(onBack: (() -> Unit)?) {
                                 primary = !config.passwords,
                                 enabled = !busy,
                                 icon = { Icon(Icons.Outlined.Key, contentDescription = null, modifier = Modifier.size(20.dp)) },
-                                label = "Sign in with a passkey",
+                                label = stringResource(R.string.signin_passkey),
                                 onClick = { ready?.let { BrowserSignIn.start(context, it.base) } },
                             )
                             Spacer(Modifier.height(12.dp))
@@ -527,14 +528,14 @@ fun AddServerScreen(onBack: (() -> Unit)?) {
                                 primary = !config.passwords && !config.passkeys,
                                 enabled = !busy,
                                 icon = { Icon(Icons.AutoMirrored.Outlined.Login, contentDescription = null, modifier = Modifier.size(20.dp)) },
-                                label = "Continue with ${provider.displayName}",
+                                label = stringResource(R.string.signin_continue_with, provider.displayName ?: stringResource(R.string.signin_single_sign_on)),
                                 onClick = { ready?.let { BrowserSignIn.start(context, it.base, singleSignOn = true) } },
                             )
                             Spacer(Modifier.height(12.dp))
                         }
                         if (!config.passwords && !config.passkeys && config.oidc == null) {
                             Text(
-                                "There's no way to sign in to this server right now. Ask the admin.",
+                                stringResource(R.string.signin_no_way),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = scheme.onSurfaceVariant,
                             )
@@ -545,7 +546,7 @@ fun AddServerScreen(onBack: (() -> Unit)?) {
                         }
                         Spacer(Modifier.height(8.dp))
                         TextButton(onClick = { codeFor = ready?.base }, modifier = Modifier.align(Alignment.CenterHorizontally)) {
-                            Text("Use a code from another device")
+                            Text(stringResource(R.string.signin_use_code_other_device))
                         }
                     }
                 }
@@ -561,7 +562,7 @@ fun AddServerScreen(onBack: (() -> Unit)?) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
                     LoadingIndicator(Modifier.size(56.dp))
                     Text(
-                        "Signing in to ${ready?.base?.withoutScheme() ?: "your server"}",
+                        stringResource(R.string.signin_signing_in_to, ready?.base?.withoutScheme() ?: stringResource(R.string.signin_your_server)),
                         style = MaterialTheme.typography.titleMedium,
                         color = scheme.onSurfaceVariant,
                     )
@@ -608,7 +609,7 @@ private fun OrDivider() {
     Row(Modifier.fillMaxWidth().padding(vertical = 20.dp), verticalAlignment = Alignment.CenterVertically) {
         HorizontalDivider(Modifier.weight(1f))
         Text(
-            "or",
+            stringResource(R.string.signin_or),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = 16.dp),
@@ -701,7 +702,7 @@ private fun CodeSheet(base: String, onDismiss: () -> Unit, onSignedIn: (AppSessi
                         put("platform", "android")
                     }.toString(),
                 )
-                if (started.code !in 200..299) throw IOException(readableError(started, "The server can't sign in with a code right now."))
+                if (started.code !in 200..299) throw IOException(readableError(started, AppText.get(R.string.signin_code_unavailable)))
                 val current = Server.json.decodeFromString<DeviceCode>(started.text)
                 code = current
                 var wait = current.interval.coerceAtLeast(1)
@@ -712,7 +713,7 @@ private fun CodeSheet(base: String, onDismiss: () -> Unit, onSignedIn: (AppSessi
                         // This code ran out: start a new one.
                         polled.code == 404 -> break
                         polled.code == 429 -> wait += 1
-                        polled.code !in 200..299 -> throw IOException(readableError(polled, "The server stopped answering. Try again."))
+                        polled.code !in 200..299 -> throw IOException(readableError(polled, AppText.get(R.string.signin_stopped_answering)))
                         else -> {
                             val answer = Server.json.decodeFromString<DeviceToken>(polled.text)
                             if (answer.status == "approved" && answer.token != null && answer.user != null) {
@@ -726,7 +727,7 @@ private fun CodeSheet(base: String, onDismiss: () -> Unit, onSignedIn: (AppSessi
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (failure: Exception) {
-            problem = failure.message ?: "Couldn't get a code. Try again."
+            problem = failure.message ?: AppText.get(R.string.signin_code_failed)
         }
     }
 
@@ -738,10 +739,10 @@ private fun CodeSheet(base: String, onDismiss: () -> Unit, onSignedIn: (AppSessi
         val shown = code
         val page = shown?.verificationUri?.withoutScheme()
         Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 32.dp)) {
-            Text("Use a code", style = MaterialTheme.typography.headlineSmall)
+            Text(stringResource(R.string.signin_code_title), style = MaterialTheme.typography.headlineSmall)
             Spacer(Modifier.height(8.dp))
             Text(
-                if (page != null) "On a phone or computer that's signed in, open $page and enter this code." else "Getting a code…",
+                if (page != null) stringResource(R.string.signin_code_instructions, page) else stringResource(R.string.signin_code_getting),
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -763,15 +764,15 @@ private fun CodeSheet(base: String, onDismiss: () -> Unit, onSignedIn: (AppSessi
             Spacer(Modifier.height(16.dp))
             if (problem != null) {
                 Text(problem.orEmpty(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
-                TextButton(onClick = { attempt++ }) { Text("Get a new code") }
+                TextButton(onClick = { attempt++ }) { Text(stringResource(R.string.signin_code_new)) }
             } else if (shown != null) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     LoadingIndicator(Modifier.size(24.dp))
-                    Text("Waiting for approval", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(stringResource(R.string.signin_code_waiting), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 TextButton(
                     onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(shown.verificationUriComplete ?: shown.verificationUri))) },
-                ) { Text("Approve on this phone instead") }
+                ) { Text(stringResource(R.string.signin_code_approve_here)) }
             }
         }
     }

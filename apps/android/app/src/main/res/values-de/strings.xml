@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="locale_tag" translatable="false">de</string>
+
+    <string name="common_minutes">%1$d Min.</string>
+    <string name="common_hours">%1$d Std.</string>
+    <string name="common_hours_minutes">%1$d Std. %2$d Min.</string>
+    <string name="common_time_left">noch %1$s</string>
+    <string name="common_episode_code">S%1$d\u00A0F%2$d</string>
+    <string name="common_your_profile">Dein Profil</string>
+    <string name="common_open_profile">Dein Profil öffnen</string>
+    <string name="common_more">Mehr</string>
+    <string name="common_less">Weniger</string>
+    <string name="common_show_less">Weniger anzeigen</string>
+    <string name="common_show_overview">Ganze Beschreibung anzeigen</string>
+    <string name="common_back">Zurück</string>
+    <string name="common_close">Schließen</string>
+    <string name="common_cancel">Abbrechen</string>
+    <string name="common_done">Fertig</string>
+    <string name="common_try_again">Erneut versuchen</string>
+    <string name="common_season">Staffel %1$d</string>
+    <string name="common_movie">Film</string>
+    <string name="common_series">Serie</string>
+</resources>

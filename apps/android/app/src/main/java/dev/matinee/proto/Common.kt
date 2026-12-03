@@ -74,7 +74,7 @@ fun Avatar(initial: String = "A", size: Dp = 36.dp, imageUrl: String? = null) {
         if (imageUrl != null) {
             coil3.compose.AsyncImage(
                 model = Server.url(imageUrl),
-                contentDescription = "Your profile",
+                contentDescription = androidx.compose.ui.res.stringResource(R.string.common_your_profile),
                 contentScale = androidx.compose.ui.layout.ContentScale.Crop,
                 modifier = Modifier.matchParentSize(),
             )
@@ -91,9 +91,10 @@ fun AccountAvatar(size: Dp = 40.dp) {
     androidx.compose.runtime.LaunchedEffect(Unit) { Account.ensure() }
     val me = Account.me
     val open = LocalOpenProfile.current
+    val openLabel = androidx.compose.ui.res.stringResource(R.string.common_open_profile)
     Box(
         Modifier.size(48.dp).clip(androidx.compose.foundation.shape.CircleShape)
-            .then(if (open != null) Modifier.clickable(onClickLabel = "Open your profile", onClick = open) else Modifier),
+            .then(if (open != null) Modifier.clickable(onClickLabel = openLabel, onClick = open) else Modifier),
         contentAlignment = Alignment.Center,
     ) {
         Avatar(initial = me?.initial ?: "", size = size, imageUrl = me?.avatarUrl)
@@ -136,7 +137,7 @@ fun SectionHeader(title: String, modifier: Modifier = Modifier, overline: String
                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
             )
         }
-        if (onMore != null) IconButton(onClick = onMore) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = "More") }
+        if (onMore != null) IconButton(onClick = onMore) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = androidx.compose.ui.res.stringResource(R.string.common_more)) }
     }
 }
 
@@ -169,7 +170,14 @@ fun PosterCaption(
         nameStyle.lineHeight.toDp() * 2 + if (hasMeta) metaStyle.lineHeight.toDp() else 0.dp
     }
     Column(Modifier.fillMaxWidth().heightIn(min = room)) {
-        Text(name, style = nameStyle.forNames(), color = nameColor, maxLines = nameLines, overflow = TextOverflow.Ellipsis)
+        // No hyphens here: a column this narrow broke names at odd places ("Con-an").
+        Text(
+            name,
+            style = nameStyle.forNames().copy(hyphens = androidx.compose.ui.text.style.Hyphens.None),
+            color = nameColor,
+            maxLines = nameLines,
+            overflow = TextOverflow.Ellipsis,
+        )
         if (!meta.isNullOrEmpty()) {
             Text(
                 meta,
@@ -182,21 +190,67 @@ fun PosterCaption(
     }
 }
 
-/** The app's words are English for now, so dates are too, whatever the phone's language. */
-val AppLocale: java.util.Locale = java.util.Locale.ENGLISH
+/**
+ * The app's words for code outside composition: WorkManager notifications,
+ * labels built in objects, error fallbacks. It reads the application's
+ * resources, which follow the app's language (Android 13's per-app setting,
+ * else the phone's).
+ */
+object AppText {
+    private lateinit var context: android.content.Context
 
-/** One way to write a length everywhere: "45m", "2h", "2h 35m". */
+    fun init(context: android.content.Context) {
+        this.context = context.applicationContext
+    }
+
+    val resources: android.content.res.Resources get() = context.resources
+
+    fun get(@androidx.annotation.StringRes id: Int, vararg args: Any): String = context.getString(id, *args)
+
+    fun plural(@androidx.annotation.PluralsRes id: Int, count: Int, vararg args: Any): String =
+        resources.getQuantityString(id, count, *args)
+}
+
+/**
+ * The language the app's words are in, for dates, numbers, and language
+ * names. That's the phone's (or the per-app setting's) locale, region and
+ * all, when the app has its words; else the language the strings fell back
+ * to, so a French phone gets English dates next to English words.
+ */
+val AppLocale: java.util.Locale
+    get() {
+        val words = AppText.get(R.string.locale_tag)
+        val default = java.util.Locale.getDefault()
+        return if (default.language == words) default else java.util.Locale.forLanguageTag(words)
+    }
+
+/** One way to write a length everywhere: "45m", "2h", "2h 35m" ("45 Min.", "2 Std. 35 Min." in German). */
 fun formatMinutes(minutes: Int): String {
     val hours = minutes / 60
     val rest = minutes % 60
     return when {
-        hours == 0 -> "${rest}m"
-        rest == 0 -> "${hours}h"
-        else -> "${hours}h ${rest}m"
+        hours == 0 -> AppText.get(R.string.common_minutes, rest)
+        rest == 0 -> AppText.get(R.string.common_hours, hours)
+        else -> AppText.get(R.string.common_hours_minutes, hours, rest)
     }
 }
 
-fun timeLeft(minutes: Int): String = formatMinutes(minutes) + " left"
+fun timeLeft(minutes: Int): String = AppText.get(R.string.common_time_left, formatMinutes(minutes))
+
+/** An episode's short code: "S3 E10" ("S3 F10" in German). */
+fun seasonEpisode(season: Int, episode: Int): String = AppText.get(R.string.common_episode_code, season, episode)
+
+/**
+ * A season's name: the provider's own, like "Part 2", or the app's words
+ * for "Season 3" when the provider only numbered it (it names them in
+ * English, as the other clients assume).
+ */
+fun seasonName(name: String?, number: Int): String =
+    name?.takeUnless { it.isBlank() || Regex("""Season\s+$number""", RegexOption.IGNORE_CASE).matches(it.trim()) }
+        ?: AppText.get(R.string.common_season, number)
+
+/** A decimal with one place in the app's language: "7.5", "7,5". */
+fun oneDecimal(value: Double): String = String.format(AppLocale, "%.1f", value)
 
 /** Watch progress: flat, with the expressive gap and stop dot. Wavy is only for things in motion. */
 @Composable
@@ -246,12 +300,14 @@ fun Overview(text: String, key: String, lines: Int = 3) {
     val scheme = MaterialTheme.colorScheme
     var expanded by rememberSaveable(key) { mutableStateOf(false) }
     var overflows by remember(key) { mutableStateOf(false) }
+    val showLess = androidx.compose.ui.res.stringResource(R.string.common_show_less)
+    val showAll = androidx.compose.ui.res.stringResource(R.string.common_show_overview)
     Column(
         Modifier.fillMaxWidth()
             .animateContentSize(MaterialTheme.motionScheme.defaultSpatialSpec())
             .clickable(
                 enabled = overflows || expanded,
-                onClickLabel = if (expanded) "Show less" else "Show the whole overview",
+                onClickLabel = if (expanded) showLess else showAll,
             ) { expanded = !expanded },
     ) {
         Text(
@@ -264,7 +320,7 @@ fun Overview(text: String, key: String, lines: Int = 3) {
         )
         if (overflows || expanded) {
             Text(
-                if (expanded) "Less" else "More",
+                androidx.compose.ui.res.stringResource(if (expanded) R.string.common_less else R.string.common_more),
                 style = MaterialTheme.typography.labelLarge,
                 color = scheme.primary,
                 modifier = Modifier.padding(top = 4.dp),

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="nav_home">Start</string>
+    <string name="nav_media">Medien</string>
+    <string name="nav_explore">Entdecken</string>
+    <string name="nav_downloads">Downloads</string>
+</resources>

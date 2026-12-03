@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="signin_title">Bei Matinee anmelden</string>
+    <string name="signin_server">Server</string>
+    <string name="signin_matinee_server">Matinee-Server</string>
+    <string name="signin_username">Benutzername</string>
+    <string name="signin_password">Passwort</string>
+    <string name="signin_show_password">Passwort anzeigen</string>
+    <string name="signin_hide_password">Passwort verbergen</string>
+    <string name="signin_sign_in">Anmelden</string>
+    <string name="signin_passkey">Mit Passkey anmelden</string>
+    <string name="signin_continue_with">Weiter mit %1$s</string>
+    <string name="signin_single_sign_on">Single Sign-on</string>
+    <string name="signin_no_way">Bei diesem Server kannst du dich gerade auf keinem Weg anmelden. Frag den Admin.</string>
+    <string name="signin_use_code_other_device">Code von einem anderen Gerät nutzen</string>
+    <string name="signin_signing_in_to">Anmeldung bei %1$s</string>
+    <string name="signin_your_server">deinem Server</string>
+    <string name="signin_or">oder</string>
+    <string name="signin_failed">Anmeldung fehlgeschlagen. Versuch es noch einmal.</string>
+    <string name="signin_wrong_password">Benutzername und Passwort passen nicht zusammen.</string>
+    <string name="signin_no_session">Der Server hat keine Sitzung gestartet. Melde dich stattdessen im Browser an.</string>
+    <string name="signin_expired">Diese Anmeldung ist abgelaufen. Fang neu an.</string>
+    <string name="signin_wrong_phone">Diese Anmeldung kam nicht von diesem Telefon. Fang neu an.</string>
+    <string name="signin_cancelled">Die Anmeldung wurde abgebrochen.</string>
+    <string name="signin_no_code">Der Server hat keinen Anmeldecode geschickt.</string>
+    <string name="signin_not_accepted">Der Server hat diese Anmeldung nicht angenommen. Fang neu an.</string>
+    <string name="signin_no_server_at">Unter %1$s gibt es keinen Matinee-Server.</string>
+    <string name="signin_not_set_up">Dieser Server ist noch nicht eingerichtet. Schließe die Einrichtung zuerst im Browser ab.</string>
+    <string name="signin_unreachable">%1$s ist nicht erreichbar. Prüfe die Adresse und deine Verbindung.</string>
+    <string name="signin_code_unavailable">Der Server kann gerade nicht mit einem Code anmelden.</string>
+    <string name="signin_stopped_answering">Der Server antwortet nicht mehr. Versuch es noch einmal.</string>
+    <string name="signin_code_failed">Kein Code erhalten. Versuch es noch einmal.</string>
+    <string name="signin_code_title">Code nutzen</string>
+    <string name="signin_code_instructions">Öffne auf einem angemeldeten Telefon oder Computer %1$s und gib diesen Code ein.</string>
+    <string name="signin_code_getting">Code wird geholt …</string>
+    <string name="signin_code_new">Neuen Code holen</string>
+    <string name="signin_code_waiting">Warte auf Bestätigung</string>
+    <string name="signin_code_approve_here">Stattdessen auf diesem Telefon bestätigen</string>
+</resources>

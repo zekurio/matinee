@@ -37,6 +37,7 @@ import java.util.concurrent.TimeUnit
 class MatineeApp : Application(), SingletonImageLoader.Factory {
     override fun onCreate() {
         super.onCreate()
+        AppText.init(this)
         Accounts.init(this)
         DownloadStore.init(this)
         DevicePrefs.init(this)
@@ -95,7 +96,7 @@ object Server {
             val text = response.body.string()
             if (!response.isSuccessful) {
                 val message = runCatching { json.decodeFromString<ApiError>(text).text }.getOrNull()
-                throw ServerError(message ?: "HTTP ${response.code}", readable = message != null)
+                throw ServerError(message?.let(ServerText::translate) ?: "HTTP ${response.code}", readable = message != null)
             }
             text
         }

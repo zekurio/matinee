@@ -53,11 +53,11 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 
-enum class Tab(val label: String, val icon: ImageVector, val selectedIcon: ImageVector) {
-    Home("Home", Icons.Outlined.Home, Icons.Filled.Home),
-    Media("Media", Icons.Outlined.VideoLibrary, Icons.Filled.VideoLibrary),
-    Explore("Explore", Icons.Outlined.Explore, Icons.Filled.Explore),
-    Downloads("Downloads", Icons.Outlined.Download, Icons.Filled.Download),
+enum class Tab(@androidx.annotation.StringRes val label: Int, val icon: ImageVector, val selectedIcon: ImageVector) {
+    Home(R.string.nav_home, Icons.Outlined.Home, Icons.Filled.Home),
+    Media(R.string.nav_media, Icons.Outlined.VideoLibrary, Icons.Filled.VideoLibrary),
+    Explore(R.string.nav_explore, Icons.Outlined.Explore, Icons.Filled.Explore),
+    Downloads(R.string.nav_downloads, Icons.Outlined.Download, Icons.Filled.Download),
 }
 
 sealed interface Route {
@@ -155,7 +155,7 @@ fun App() {
                                 selected = t == tab,
                                 onClick = { tab = t },
                                 icon = { Icon(if (t == tab) t.selectedIcon else t.icon, contentDescription = null) },
-                                label = { Text(t.label) },
+                                label = { Text(androidx.compose.ui.res.stringResource(t.label)) },
                             )
                         }
                     }
@@ -184,11 +184,9 @@ fun App() {
                     }
                 }
             } }
-            is Route.TitlePage -> MatineeTheme(colorScheme = SaltAndStaticScheme) {
-                TitleScreen(id = route.id, onBack = pop, onPlay = { itemId: String -> push(Route.Player(itemId)) })
-            }
+            is Route.TitlePage -> TitleScreen(id = route.id, onBack = pop, onPlay = { itemId: String -> push(Route.Player(itemId)) })
             is Route.Player -> Landscape {
-                MatineeTheme(colorScheme = SaltAndStaticScheme) { PlayerScreen(itemId = route.itemId, onBack = pop, local = route.local) }
+                PlayerScreen(itemId = route.itemId, onBack = pop, local = route.local)
             }
             Route.Profile -> Surface(color = MaterialTheme.colorScheme.surface) {
                 ProfileScreen(

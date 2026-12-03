@@ -238,7 +238,7 @@ object DownloadStore {
         if (entry.state == DONE) return androidx.work.ListenableWorker.Result.success()
         val account = accountFor(entry)
         if (account == null) {
-            fail(itemId, "Sign in to the server this came from to finish it.")
+            fail(itemId, AppText.get(R.string.downloads_error_sign_in))
             return androidx.work.ListenableWorker.Result.failure()
         }
         replace(itemId) { it.copy(state = DOWNLOADING, error = null) }
@@ -257,11 +257,11 @@ object DownloadStore {
             }
             throw stopped
         } catch (refused: Refused) {
-            fail(itemId, refused.message ?: "Matinee can't make this download.")
+            fail(itemId, refused.message ?: AppText.get(R.string.downloads_error_cant_make))
             androidx.work.ListenableWorker.Result.failure()
         } catch (failure: IOException) {
             if (worker.runAttemptCount + 1 >= MAX_ATTEMPTS) {
-                fail(itemId, "The connection kept dropping. Try again.")
+                fail(itemId, AppText.get(R.string.downloads_error_connection))
                 androidx.work.ListenableWorker.Result.failure()
             } else {
                 replace(itemId) { it.copy(state = QUEUED) }
@@ -289,8 +289,8 @@ object DownloadStore {
                 }
                 // Asked past the end: what's here is the whole file.
                 416 -> if (have <= 0) throw IOException("The server sent nothing.")
-                401, 403 -> throw Refused("You can't download this.")
-                404 -> throw Refused("This file isn't on the server anymore.")
+                401, 403 -> throw Refused(AppText.get(R.string.downloads_error_not_allowed))
+                404 -> throw Refused(AppText.get(R.string.downloads_error_gone))
                 else -> throw IOException("HTTP ${response.code}")
             }
         }
@@ -308,7 +308,7 @@ object DownloadStore {
             val part = File("${entry.path}.part")
             try {
                 if (entry.serverId == null) {
-                    val spec = entry.spec ?: throw Refused("This download has nothing to make. Download it again.")
+                    val spec = entry.spec ?: throw Refused(AppText.get(R.string.downloads_error_no_spec))
                     val started = postJson<DownloadStarted>(account, "/api/v1/media/$itemId/downloads", buildJsonObject { put("spec", spec) })
                     part.delete()
                     replace(itemId) {
@@ -343,7 +343,7 @@ object DownloadStore {
                 }
             } catch (gone: Restart) {
                 restarts++
-                if (restarts > MAX_RESTARTS) throw Refused("The server's copy keeps changing. Try again later.")
+                if (restarts > MAX_RESTARTS) throw Refused(AppText.get(R.string.downloads_error_keeps_changing))
                 replace(itemId) { it.copy(serverId = null, segment = -1, bytes = 0) }
                 save()
             }
@@ -381,7 +381,7 @@ object DownloadStore {
 
     private fun refuse(response: Response): Nothing = when (response.code) {
         404, 409, 416 -> throw Restart()
-        401, 403 -> throw Refused("You can't download this.")
+        401, 403 -> throw Refused(AppText.get(R.string.downloads_error_not_allowed))
         else -> throw IOException("HTTP ${response.code}")
     }
 
@@ -416,9 +416,10 @@ object DownloadStore {
             val text = response.body.string()
             when {
                 response.isSuccessful -> Server.json.decodeFromString<T>(text)
-                response.code == 401 || response.code == 403 -> throw Refused("You can't download this.")
+                response.code == 401 || response.code == 403 -> throw Refused(AppText.get(R.string.downloads_error_not_allowed))
                 response.code in 400..499 -> throw Refused(
-                    runCatching { Server.json.decodeFromString<ApiError>(text).message }.getOrNull() ?: "The server can't make this download.",
+                    runCatching { Server.json.decodeFromString<ApiError>(text).message }.getOrNull()?.let(ServerText::translate)
+                        ?: AppText.get(R.string.downloads_error_server_cant_make),
                 )
                 else -> throw IOException("HTTP ${response.code}")
             }
@@ -508,9 +509,10 @@ object DownloadStore {
 
     internal fun foregroundInfo(context: Context, itemId: String?, waiting: Boolean = false): ForegroundInfo {
         val manager = context.getSystemService(NotificationManager::class.java)
-        if (manager.getNotificationChannel(CHANNEL) == null) {
-            manager.createNotificationChannel(NotificationChannel(CHANNEL, "Downloads", NotificationManager.IMPORTANCE_LOW))
-        }
+        // Creating it again only renames it, so its name follows the app's language.
+        manager.createNotificationChannel(
+            NotificationChannel(CHANNEL, AppText.get(R.string.downloads_channel), NotificationManager.IMPORTANCE_LOW),
+        )
         val entry = itemId?.let { id -> entries.firstOrNull { it.itemId == id } }
         val open = PendingIntent.getActivity(
             context,
@@ -522,13 +524,13 @@ object DownloadStore {
         val percent = if (entry != null && total > 0) ((entry.bytes * 100) / total).toInt().coerceIn(0, 99) else 0
         val text = when {
             entry == null -> null
-            waiting -> "Waiting for the server"
-            total > 0 -> "$percent% · ${formatBytes(entry.bytes)} of ${formatBytes(total)}"
+            waiting -> AppText.get(R.string.downloads_waiting_for_server)
+            total > 0 -> AppText.get(R.string.downloads_progress, percent, formatBytes(entry.bytes), formatBytes(total))
             else -> formatBytes(entry.bytes)
         }
         val notification = NotificationCompat.Builder(context, CHANNEL)
             .setSmallIcon(android.R.drawable.stat_sys_download)
-            .setContentTitle(entry?.let { e -> listOfNotNull(e.name, e.subtitle).joinToString(" · ") } ?: "Downloading")
+            .setContentTitle(entry?.let { e -> listOfNotNull(e.name, e.subtitle).joinToString(" · ") } ?: AppText.get(R.string.downloads_notification_downloading))
             .setContentText(text)
             .setProgress(100, percent, entry == null || waiting || total <= 0)
             .setOngoing(true)
@@ -592,7 +594,7 @@ object DownloadStore {
     private fun subtitleFor(item: MediaItem): String? {
         if (item.seasonNumber == null && item.episodeNumber == null) return null
         val code = if (item.seasonNumber != null && item.episodeNumber != null) {
-            "S${item.seasonNumber} E${item.episodeNumber}"
+            seasonEpisode(item.seasonNumber, item.episodeNumber)
         } else {
             item.label?.shortCode ?: item.label?.code
         }

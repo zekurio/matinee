@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="profile_load_failed">Couldn\'t load your profile.</string>
+    <string name="profile_recently_watched">Recently watched</string>
+    <string name="profile_favorites">Favorites</string>
+    <string name="profile_most_watched">Most watched this month</string>
+    <string name="profile_settings">Settings</string>
+    <string name="profile_joined">Joined %1$s</string>
+    <string name="profile_last_30_days">Last 30 days</string>
+    <string name="profile_30_days_ago">30 days ago</string>
+    <string name="profile_today">Today</string>
+    <string name="profile_yesterday">Yesterday</string>
+    <plurals name="profile_movies">
+        <item quantity="one">%1$d movie</item>
+        <item quantity="other">%1$d movies</item>
+    </plurals>
+    <plurals name="profile_episodes">
+        <item quantity="one">%1$d episode</item>
+        <item quantity="other">%1$d episodes</item>
+    </plurals>
+    <plurals name="profile_streak">
+        <item quantity="one">%1$d-day streak</item>
+        <item quantity="other">%1$d-day streak</item>
+    </plurals>
+    <plurals name="profile_plays">
+        <item quantity="one">%1$d play</item>
+        <item quantity="other">%1$d plays</item>
+    </plurals>
+</resources>

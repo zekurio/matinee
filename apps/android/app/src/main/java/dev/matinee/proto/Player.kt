@@ -1,5 +1,7 @@
 package dev.matinee.proto
 
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import android.app.Activity
 import android.app.PictureInPictureParams
 import android.content.Context
@@ -179,10 +181,11 @@ private fun speedLabel(speed: Float): String {
     val hundredths = (speed * 100).roundToInt()
     val whole = hundredths / 100
     val fraction = hundredths % 100
+    val point = java.text.DecimalFormatSymbols.getInstance(AppLocale).decimalSeparator
     val decimal = when {
         fraction == 0 -> ""
-        fraction % 10 == 0 -> ".${fraction / 10}"
-        else -> ".${fraction.toString().padStart(2, '0')}"
+        fraction % 10 == 0 -> "$point${fraction / 10}"
+        else -> "$point${fraction.toString().padStart(2, '0')}"
     }
     return "$whole$decimal×"
 }
@@ -316,7 +319,7 @@ fun PlayerScreen(itemId: String, onBack: () -> Unit, local: DownloadEntry? = nul
                     }
                 }
                 IconButton(onClick = onBack, modifier = Modifier.padding(start = 24.dp, top = 16.dp)) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Color.White)
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.common_back), tint = Color.White)
                 }
             }
         }
@@ -756,9 +759,9 @@ private fun PlayerChrome(
 
         // Skip buttons stay up even while the chrome is hidden, as the server's segments say.
         val skipLabel = when {
-            segment?.kind == "intro" -> "Skip intro"
-            segment?.kind == "recap" -> "Skip recap"
-            credits -> "Next episode"
+            segment?.kind == "intro" -> stringResource(R.string.player_skip_intro)
+            segment?.kind == "recap" -> stringResource(R.string.player_skip_recap)
+            credits -> stringResource(R.string.player_next_episode)
             else -> null
         }
         AnimatedVisibility(
@@ -797,7 +800,7 @@ private fun PlayerChrome(
                 ) {
                     Icon(Icons.Filled.Lock, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text("Tap to unlock")
+                    Text(stringResource(R.string.player_tap_to_unlock))
                 }
             }
         }
@@ -915,7 +918,7 @@ private fun ControlsLayer(
     onNext: (() -> Unit)?,
 ) {
     val item = start.item
-    val code = if (item.seasonNumber != null && item.episodeNumber != null) "S${item.seasonNumber} E${item.episodeNumber}" else null
+    val code = if (item.seasonNumber != null && item.episodeNumber != null) seasonEpisode(item.seasonNumber, item.episodeNumber) else null
     val episode = item.episode?.name?.takeIf { it.isNotBlank() }
     // One line under the title: which episode, or the year, then how the server sends it.
     val subheading = listOfNotNull(
@@ -929,7 +932,7 @@ private fun ControlsLayer(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             IconButton(onClick = onBack) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Color.White)
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.common_back), tint = Color.White)
             }
             Column(Modifier.weight(1f).padding(start = 4.dp)) {
                 Text(
@@ -954,16 +957,16 @@ private fun ControlsLayer(
             ) {
                 if (!offline) {
                     IconButton(onClick = onCast) {
-                        Icon(Icons.Outlined.Cast, contentDescription = "Cast", tint = Color.White)
+                        Icon(Icons.Outlined.Cast, contentDescription = stringResource(R.string.player_cast), tint = Color.White)
                     }
                 }
                 IconButton(onClick = onPip) {
-                    Icon(Icons.Outlined.PictureInPictureAlt, contentDescription = "Picture in picture", tint = Color.White)
+                    Icon(Icons.Outlined.PictureInPictureAlt, contentDescription = stringResource(R.string.player_pip), tint = Color.White)
                 }
                 // Named like Speed (1×) in the bottom row: what it's set to, which is also how to change it.
                 if (onQuality != null) {
                     Row(
-                        Modifier.height(48.dp).clip(CircleShape).clickable(onClickLabel = "Change quality", role = Role.Button, onClick = onQuality)
+                        Modifier.height(48.dp).clip(CircleShape).clickable(onClickLabel = stringResource(R.string.player_change_quality), role = Role.Button, onClick = onQuality)
                             .padding(start = 10.dp, end = 14.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -983,10 +986,10 @@ private fun ControlsLayer(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             val back = skipSeconds(back = true)
-            SkipWell(back = true, seconds = back, description = "Back $back seconds") { onSkip(-back.toDouble()) }
+            SkipWell(back = true, seconds = back, description = stringResource(R.string.player_skip_back, back)) { onSkip(-back.toDouble()) }
             PlayPauseButton(playing = playing, buffering = buffering, onToggle = onTogglePlay)
             val ahead = skipSeconds(back = false)
-            SkipWell(back = false, seconds = ahead, description = "Forward $ahead seconds") { onSkip(ahead.toDouble()) }
+            SkipWell(back = false, seconds = ahead, description = stringResource(R.string.player_skip_forward, ahead)) { onSkip(ahead.toDouble()) }
         }
 
         // Above the seek bar: where you are and the chapter on the left, what's left on the right.
@@ -1025,15 +1028,15 @@ private fun ControlsLayer(
             ) {
                 ActionButton(
                     icon = Icons.Outlined.Speed,
-                    label = "Speed (${speedLabel(speed)})",
+                    label = stringResource(R.string.player_speed_button, speedLabel(speed)),
                     on = abs(speed - 1f) > .001f,
                     onClick = onSpeed,
                 )
-                ActionButton(Icons.Outlined.Lock, "Lock", onClick = onLock)
-                ActionButton(Icons.Outlined.AspectRatio, "Fill screen", on = fill, onClick = onFill)
-                if (onEpisodes != null) ActionButton(Icons.Outlined.VideoLibrary, "Episodes", onClick = onEpisodes)
-                ActionButton(Icons.Outlined.ClosedCaption, "Audio & subtitles", onClick = onAudioSubtitles)
-                if (onNext != null) ActionButton(Icons.Filled.SkipNext, "Next episode", onClick = onNext)
+                ActionButton(Icons.Outlined.Lock, stringResource(R.string.player_lock), onClick = onLock)
+                ActionButton(Icons.Outlined.AspectRatio, stringResource(R.string.player_fill), on = fill, onClick = onFill)
+                if (onEpisodes != null) ActionButton(Icons.Outlined.VideoLibrary, stringResource(R.string.player_episodes), onClick = onEpisodes)
+                ActionButton(Icons.Outlined.ClosedCaption, stringResource(R.string.player_audio_subtitles), onClick = onAudioSubtitles)
+                if (onNext != null) ActionButton(Icons.Filled.SkipNext, stringResource(R.string.player_next_episode), onClick = onNext)
             }
         }
     }
@@ -1101,13 +1104,15 @@ private fun SkipGlyph(back: Boolean, seconds: Int, modifier: Modifier = Modifier
 
 /** The quality picked: the file's own, or the height of the encode. */
 private fun qualityLabel(start: PlaybackStart): String =
-    start.qualities.firstOrNull { it.id == start.quality }?.let { "${it.height}p" } ?: "Original"
+    start.qualities.firstOrNull { it.id == start.quality }?.let { "${it.height}p" } ?: AppText.get(R.string.player_original)
 
 /** How the server sends it: the file as it is, the file repackaged, or an encode. */
 private fun methodLabel(start: PlaybackStart): String = when (start.method) {
-    "direct" -> "Direct play"
-    "remux" -> "Remux"
-    else -> "Transcode" + (start.qualities.firstOrNull { it.id == start.quality }?.let { " ${it.height}p" } ?: "")
+    "direct" -> AppText.get(R.string.player_direct_play)
+    "remux" -> AppText.get(R.string.player_remux)
+    else -> start.qualities.firstOrNull { it.id == start.quality }
+        ?.let { AppText.get(R.string.player_transcode_height, it.height) }
+        ?: AppText.get(R.string.player_transcode)
 }
 
 /**
@@ -1136,7 +1141,7 @@ private fun PlayPauseButton(playing: Boolean, buffering: Boolean, onToggle: () -
             } else {
                 Icon(
                     if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                    contentDescription = if (playing) "Pause" else "Play",
+                    contentDescription = stringResource(if (playing) R.string.player_pause else R.string.player_play),
                     modifier = Modifier.size(44.dp),
                 )
             }
@@ -1343,7 +1348,7 @@ private fun SkipSideFeedback(feedback: SkipFeedback) {
                 tint = Color.White,
             )
             Spacer(Modifier.height(4.dp))
-            Text("${feedback.seconds} s", style = MaterialTheme.typography.titleMedium, color = Color.White)
+            Text(stringResource(R.string.player_skip_seconds, feedback.seconds), style = MaterialTheme.typography.titleMedium, color = Color.White)
         }
     }
 }
@@ -1366,7 +1371,7 @@ private fun LevelGauge(level: LevelFeedback) {
         ) {
             Icon(
                 if (left) Icons.Filled.BrightnessMedium else Icons.AutoMirrored.Filled.VolumeUp,
-                contentDescription = if (left) "Brightness" else "Volume",
+                contentDescription = stringResource(if (left) R.string.player_brightness else R.string.player_volume),
                 modifier = Modifier.size(24.dp),
                 tint = Color.White,
             )
@@ -1605,7 +1610,7 @@ private fun SideSheet(title: String, onClose: () -> Unit, content: @Composable C
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
             Text(title, style = MaterialTheme.typography.titleLarge)
-            IconButton(onClick = onClose) { Icon(Icons.Filled.Close, contentDescription = "Close") }
+            IconButton(onClick = onClose) { Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.common_close)) }
         }
         content()
     }
@@ -1624,7 +1629,7 @@ private fun TrackSheet(
 ) {
     val scheme = MaterialTheme.colorScheme
     var tab by remember(initialTab) { mutableIntStateOf(initialTab) }
-    val tabs = listOf("Subtitles", "Audio")
+    val tabs = listOf(stringResource(R.string.player_subtitles), stringResource(R.string.player_audio))
     val current = TrackChoice(
         audio = start.audio?.index,
         subtitleId = start.subtitle?.id,
@@ -1633,11 +1638,11 @@ private fun TrackSheet(
     )
 
     val rows = when (tab) {
-        0 -> listOf(SheetRow("Off", "No subtitles", start.subtitle == null, serverSubtitle == null, current.copy(subtitleId = null, subtitlesOff = true))) +
+        0 -> listOf(SheetRow(stringResource(R.string.player_off), stringResource(R.string.player_no_subtitles), start.subtitle == null, serverSubtitle == null, current.copy(subtitleId = null, subtitlesOff = true))) +
             start.subtitleTracks.map { t ->
                 SheetRow(
                     t.label,
-                    listOfNotNull(t.format, if (t.forced) "forced" else null).joinToString(" · ").ifEmpty { null },
+                    listOfNotNull(t.format, if (t.forced) stringResource(R.string.player_forced) else null).joinToString(" · ").ifEmpty { null },
                     start.subtitle?.id == t.id,
                     serverSubtitle == t.id,
                     current.copy(subtitleId = t.id, subtitlesOff = false),
@@ -1648,7 +1653,7 @@ private fun TrackSheet(
         }
     }
 
-    SideSheet("Audio & subtitles", onClose) {
+    SideSheet(stringResource(R.string.player_audio_subtitles), onClose) {
         Spacer(Modifier.height(6.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)) {
             tabs.forEachIndexed { index, label ->
@@ -1680,16 +1685,17 @@ private fun QualitySheet(start: PlaybackStart, onChoose: (TrackChoice) -> Unit, 
         quality = start.quality,
     )
     val video = start.item.probe?.video
+    val fileAsIs = stringResource(R.string.player_file_as_is)
     val original = listOfNotNull(
         video?.resolution?.let { if (it == "2160p") "4K" else it },
         video?.dynamicRange?.takeIf { it != "SDR" },
         video?.format,
-    ).joinToString(" · ").ifEmpty { "The file as it is" }
-    val rows = listOf(SheetRow("Original", original, start.quality == "original", false, current.copy(quality = "original"))) +
+    ).joinToString(" · ").ifEmpty { fileAsIs }
+    val rows = listOf(SheetRow(stringResource(R.string.player_original), original, start.quality == "original", false, current.copy(quality = "original"))) +
         start.qualities.map { q ->
             SheetRow("${q.height}p", "%.0f Mbps".format(q.bitrate / 1_000_000.0), start.quality == q.id, false, current.copy(quality = q.id))
         }
-    SideSheet("Quality", onClose) {
+    SideSheet(stringResource(R.string.player_quality), onClose) {
         Spacer(Modifier.height(8.dp))
         ChoiceRows(rows, onChoose)
     }
@@ -1717,7 +1723,7 @@ private fun ColumnScope.ChoiceRows(rows: List<SheetRow>, onChoose: (TrackChoice)
                 }
                 if (row.serverPick) {
                     Box(Modifier.background(scheme.secondaryContainer, RoundedCornerShape(6.dp)).padding(horizontal = 8.dp, vertical = 2.dp)) {
-                        Text("Default", style = MaterialTheme.typography.labelSmall, color = scheme.onSecondaryContainer)
+                        Text(stringResource(R.string.player_default), style = MaterialTheme.typography.labelSmall, color = scheme.onSecondaryContainer)
                     }
                 }
             }
@@ -1732,7 +1738,7 @@ private fun SpeedSheet(speed: Float, onSpeed: (Float) -> Unit, onClose: () -> Un
     var current by remember { mutableFloatStateOf(speed) }
     val sliderState = rememberSliderState(value = speed, steps = 34, trackRange = MIN_SPEED..MAX_SPEED)
 
-    SideSheet("Playback speed", onClose) {
+    SideSheet(stringResource(R.string.player_speed), onClose) {
         Spacer(Modifier.height(16.dp))
         Text(speedLabel(current), style = MaterialTheme.typography.displaySmall)
         Spacer(Modifier.height(8.dp))
@@ -1792,7 +1798,7 @@ private fun EpisodesSheet(start: PlaybackStart, onPlay: (String) -> Unit, onClos
     val loaded by load(titleId to attempt) { Api.title(titleId) }
     val result = loaded
 
-    SideSheet("Episodes", onClose) {
+    SideSheet(stringResource(R.string.player_episodes), onClose) {
         Spacer(Modifier.height(6.dp))
         when {
             result == null -> Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) { LoadingIndicator() }
@@ -1802,24 +1808,24 @@ private fun EpisodesSheet(start: PlaybackStart, onPlay: (String) -> Unit, onClos
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Text(
-                    peopleMessage(result.exceptionOrNull(), "Couldn't load the episodes."),
+                    peopleMessage(result.exceptionOrNull(), stringResource(R.string.player_episodes_failed)),
                     style = MaterialTheme.typography.bodyMedium,
                     color = scheme.onSurfaceVariant,
                 )
                 Spacer(Modifier.height(12.dp))
-                Button(onClick = { attempt++ }) { Text("Try again") }
+                Button(onClick = { attempt++ }) { Text(stringResource(R.string.common_try_again)) }
             }
             else -> {
                 val detail = result.getOrNull()
                 val seasons = remember(detail) {
                     buildList {
-                        detail?.seasons?.forEach { add(SeasonPick(it.number, it.name ?: "Season ${it.number}")) }
-                        detail?.specials?.let { add(SeasonPick(it.number, "Specials")) }
+                        detail?.seasons?.forEach { add(SeasonPick(it.number, seasonName(it.name, it.number))) }
+                        detail?.specials?.let { add(SeasonPick(it.number, AppText.get(R.string.player_specials))) }
                     }
                 }
                 if (detail == null || seasons.isEmpty()) {
                     Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
-                        Text("No episodes", style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant)
+                        Text(stringResource(R.string.player_no_episodes), style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant)
                     }
                 } else {
                     EpisodesBody(detail, seasons, start, onPlay)
@@ -1868,18 +1874,18 @@ private fun ColumnScope.EpisodesBody(
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Text(
-                peopleMessage(state.exceptionOrNull(), "Couldn't load the episodes."),
+                peopleMessage(state.exceptionOrNull(), stringResource(R.string.player_episodes_failed)),
                 style = MaterialTheme.typography.bodyMedium,
                 color = scheme.onSurfaceVariant,
             )
             Spacer(Modifier.height(12.dp))
-            Button(onClick = { episodeAttempt++ }) { Text("Try again") }
+            Button(onClick = { episodeAttempt++ }) { Text(stringResource(R.string.common_try_again)) }
         }
         else -> {
             val list = state.getOrNull().orEmpty()
             if (list.isEmpty()) {
                 Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
-                    Text("No episodes", style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant)
+                    Text(stringResource(R.string.player_no_episodes), style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant)
                 }
             } else {
                 val listState = rememberLazyListState()
@@ -1910,10 +1916,10 @@ private fun EpisodeSheetRow(episode: MediaItem, playing: Boolean, onPlay: () -> 
     val scheme = MaterialTheme.colorScheme
     val progress = episode.fraction
     val minutes = episode.episode?.runtimeMinutes ?: episode.durationSeconds?.div(60)?.toInt()
-    val name = episode.episode?.name ?: episode.label?.title ?: "Untitled"
-    val code = episode.episodeNumber?.let { "E$it" }
+    val name = episode.episode?.name ?: episode.label?.title ?: stringResource(R.string.player_untitled)
+    val code = episode.episodeNumber?.let { AppText.get(R.string.player_episode_short, it) }
     val detail = when {
-        episode.watched -> "Watched"
+        episode.watched -> stringResource(R.string.player_watched)
         else -> progress?.let { episode.minutesLeft }?.let(::timeLeft) ?: minutes?.let(::formatMinutes).orEmpty()
     }
 
@@ -1950,7 +1956,7 @@ private fun EpisodeSheetRow(episode: MediaItem, playing: Boolean, onPlay: () -> 
                     Spacer(Modifier.width(4.dp))
                 }
                 Text(
-                    if (playing) "Playing" else detail,
+                    if (playing) stringResource(R.string.player_playing) else detail,
                     style = MaterialTheme.typography.bodySmall.copy(fontWeight = if (playing || progress != null) FontWeight.SemiBold else FontWeight.Normal),
                     color = if (playing) scheme.primary else scheme.onSurfaceVariant,
                     maxLines = 1,

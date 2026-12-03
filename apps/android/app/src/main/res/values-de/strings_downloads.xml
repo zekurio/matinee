@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="downloads_title">Downloads</string>
+    <string name="downloads_section_downloading">Wird heruntergeladen</string>
+    <string name="downloads_section_failed">Nicht fertig geworden</string>
+    <string name="downloads_section_done">Heruntergeladen</string>
+    <plurals name="downloads_downloading_count">
+        <item quantity="one">%1$d wird geladen</item>
+        <item quantity="other">%1$d werden geladen</item>
+    </plurals>
+    <plurals name="downloads_count">
+        <item quantity="one">%1$d Download</item>
+        <item quantity="other">%1$d Downloads</item>
+    </plurals>
+    <plurals name="downloads_episode_count">
+        <item quantity="one">%1$d Folge</item>
+        <item quantity="other">%1$d Folgen</item>
+    </plurals>
+    <string name="downloads_ready_offline">Offline bereit</string>
+    <string name="downloads_storage_used">%1$s belegt</string>
+    <string name="downloads_storage_free">%1$s frei</string>
+    <string name="downloads_storage_other_apps">Andere Apps</string>
+    <string name="downloads_storage_free_legend">Frei</string>
+    <string name="downloads_stop">Download abbrechen</string>
+    <string name="downloads_waiting_to_resume">Wartet auf Fortsetzung · %1$d %%</string>
+    <string name="downloads_waiting_for_wifi">Wartet auf WLAN</string>
+    <string name="downloads_queued">In der Warteschlange</string>
+    <string name="downloads_progress">%1$d %% · %2$s von %3$s</string>
+    <string name="downloads_failed">Der Download ist nicht fertig geworden.</string>
+    <string name="downloads_remove">Entfernen</string>
+    <string name="downloads_play_offline">Offline abspielen</string>
+    <string name="downloads_empty_title">Noch keine Downloads</string>
+    <string name="downloads_empty_body">Tippe bei einem Film oder einer Folge auf den Download-Button, um sie offline zu schauen.</string>
+    <string name="downloads_gb">%1$s GB</string>
+    <string name="downloads_mb">%1$s MB</string>
+    <string name="downloads_kb">%1$s KB</string>
+    <string name="downloads_b">%1$s B</string>
+    <string name="downloads_minutes">%1$d Min.</string>
+    <string name="downloads_hours">%1$d Std.</string>
+    <string name="downloads_hours_minutes">%1$d Std. %2$d Min.</string>
+
+    <string name="downloads_sheet_title">Herunterladen</string>
+    <string name="downloads_version">Version</string>
+    <string name="downloads_quality">Qualität</string>
+    <string name="downloads_original">Original</string>
+    <string name="downloads_may_not_play">Spielt auf diesem Handy vielleicht nicht</string>
+    <string name="downloads_best_for_phone">Am besten für dieses Handy</string>
+    <string name="downloads_for_this_phone">Für dieses Handy</string>
+    <string name="downloads_picture_as_is">Das Bild unverändert</string>
+    <string name="downloads_about_size">ca. %1$s</string>
+    <string name="downloads_start">Herunterladen</string>
+    <string name="downloads_start_with_size">Herunterladen · %1$s</string>
+    <string name="downloads_wifi_only_note">Startet, sobald du im WLAN bist. Das kannst du in den Einstellungen ändern.</string>
+    <string name="downloads_nothing_to_download">Der Server hatte nichts zum Herunterladen.</string>
+    <string name="downloads_resolve_failed">Der Server konnte zu diesem Download nicht gefragt werden. Versuch es noch einmal.</string>
+    <string name="downloads_cant_make_version">Der Server kann von dieser Datei keine Version erstellen.</string>
+
+    <string name="downloads_channel">Downloads</string>
+    <string name="downloads_notification_downloading">Wird heruntergeladen</string>
+    <string name="downloads_waiting_for_server">Wartet auf den Server</string>
+    <string name="downloads_error_sign_in">Melde dich bei dem Server an, von dem das kommt, um es fertig zu laden.</string>
+    <string name="downloads_error_cant_make">Matinee kann diesen Download nicht erstellen.</string>
+    <string name="downloads_error_connection">Die Verbindung ist immer wieder abgebrochen. Versuch es noch einmal.</string>
+    <string name="downloads_error_not_allowed">Du darfst das nicht herunterladen.</string>
+    <string name="downloads_error_gone">Diese Datei ist nicht mehr auf dem Server.</string>
+    <string name="downloads_error_no_spec">Für diesen Download gibt es nichts zu erstellen. Lade ihn noch einmal herunter.</string>
+    <string name="downloads_error_keeps_changing">Die Kopie auf dem Server ändert sich ständig. Versuch es später noch einmal.</string>
+    <string name="downloads_error_server_cant_make">Der Server kann diesen Download nicht erstellen.</string>
+</resources>

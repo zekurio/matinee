@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="search_scope_all">All</string>
+    <string name="search_scope_library">In library</string>
+    <string name="search_scope_catalog">Catalog</string>
+    <string name="search_placeholder_library">Search your library</string>
+    <string name="search_placeholder_catalog">Search the catalog</string>
+    <string name="search_placeholder_all">Search library and catalog</string>
+    <string name="search_hint_all">Find a movie or show in your library, or something new to request.</string>
+    <string name="search_hint_library">Find a movie or show in your library by name.</string>
+    <string name="search_hint_catalog">Find any movie or show, and request what your library doesn\'t have.</string>
+    <string name="search_heading_library">In your library</string>
+    <string name="search_heading_catalog">Available to request</string>
+    <string name="search_heading_count">%1$s · %2$d</string>
+    <string name="search_library_failed">Couldn\'t search your library.</string>
+    <string name="search_catalog_failed">Couldn\'t reach the catalog.</string>
+    <string name="search_clear">Clear</string>
+    <string name="search_recent">Recent</string>
+    <string name="search_remove_recent">Remove %1$s from recent searches</string>
+    <string name="search_in_library">In library</string>
+    <string name="search_request_named">Request %1$s</string>
+    <string name="search_no_matches">No matches for “%1$s”</string>
+    <string name="search_no_matches_hint">Check the spelling or try a release year.</string>
+    <string name="search_catalog">Search catalog</string>
+</resources>

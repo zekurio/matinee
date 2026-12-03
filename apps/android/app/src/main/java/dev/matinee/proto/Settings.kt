@@ -76,6 +76,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -140,7 +143,7 @@ data class VideoPreset(val height: Int, val bitrate: Long) {
             val size = if (height >= 2160) "4K" else "${height}p"
             val rate = if (bitrate >= 1_000_000) {
                 val mbps = bitrate / 1_000_000.0
-                (if (mbps % 1.0 == 0.0) "${mbps.toInt()}" else String.format(AppLocale, "%.1f", mbps)) + " Mbps"
+                (if (mbps % 1.0 == 0.0) "${mbps.toInt()}" else oneDecimal(mbps)) + " Mbps"
             } else {
                 "${bitrate / 1000} kbps"
             }
@@ -166,6 +169,16 @@ object DevicePrefs {
         recentSearches = prefs.getString("search.recent", null)?.split('\n')?.filter { it.isNotBlank() }.orEmpty()
         downloadQuality = prefs.getString("download.quality", "device") ?: "device"
         downloadWifiOnly = prefs.getBoolean("download.wifiOnly", false)
+        wallpaperColors = prefs.getBoolean("theme.wallpaper", false)
+    }
+
+    /** Material You: the app takes its colors from the wallpaper instead of Matinee's. */
+    var wallpaperColors by mutableStateOf(false)
+        private set
+
+    fun pickWallpaperColors(on: Boolean) {
+        wallpaperColors = on
+        prefs.edit().putBoolean("theme.wallpaper", on).apply()
     }
 
     /** What you searched for last, newest first, kept on this phone only. */
@@ -222,25 +235,25 @@ object DevicePrefs {
     }
 }
 
-/** A language tag in the phone's language: "ja" reads "Japanese". */
+/** A language tag in the app's language: "ja" reads "Japanese", or "Japanisch" in German. */
 fun languageName(tag: String): String =
     Locale.forLanguageTag(tag).getDisplayName(AppLocale).replaceFirstChar { it.titlecase(AppLocale) }
 
 private fun qualityName(id: String, qualities: List<QualityPreset>): String {
-    if (id == "original") return "Original"
+    if (id == "original") return AppText.get(R.string.settings_original)
     val preset = qualities.firstOrNull { it.id == id } ?: return id
     return "${preset.height}p · ${preset.bitrate / 1_000_000} Mbps"
 }
 
-private val subtitleModes = listOf(
-    Triple("default", "File default", "The track the file marks default, or a forced one"),
-    Triple("always", "Always", "A full track in your subtitle language"),
-    Triple("foreign", "For other languages", "Full subtitles when the audio isn't in your language"),
-    Triple("forced", "Only forced", "Just signs and foreign dialogue"),
-    Triple("off", "Off", "No subtitles unless you turn them on"),
+private fun subtitleModes() = listOf(
+    Triple("default", AppText.get(R.string.settings_subtitles_default), AppText.get(R.string.settings_subtitles_default_detail)),
+    Triple("always", AppText.get(R.string.settings_subtitles_always), AppText.get(R.string.settings_subtitles_always_detail)),
+    Triple("foreign", AppText.get(R.string.settings_subtitles_foreign), AppText.get(R.string.settings_subtitles_foreign_detail)),
+    Triple("forced", AppText.get(R.string.settings_subtitles_forced), AppText.get(R.string.settings_subtitles_forced_detail)),
+    Triple("off", AppText.get(R.string.settings_subtitles_off), AppText.get(R.string.settings_subtitles_off_detail)),
 )
 
-private fun seconds(n: Int) = if (n == 1) "1 second" else "$n seconds"
+private fun seconds(n: Int) = AppText.plural(R.plurals.settings_seconds, n, n)
 
 /** One open picker: its title, its options as (value, label, description), and what a pick does. */
 private data class Picker(
@@ -274,7 +287,7 @@ fun SettingsScreen(onBack: () -> Unit, onAddServer: () -> Unit) {
                 .onSuccess { Account.me = it }
                 .onFailure {
                     Account.me = before
-                    failure = peopleMessage(it, "Couldn't save that. Try again.")
+                    failure = peopleMessage(it, AppText.get(R.string.settings_save_failed))
                 }
         }
     }
@@ -294,7 +307,7 @@ fun SettingsScreen(onBack: () -> Unit, onAddServer: () -> Unit) {
                 }
                 .onFailure {
                     Account.me = before
-                    failure = peopleMessage(it, "Couldn't save that. Try again.")
+                    failure = peopleMessage(it, AppText.get(R.string.settings_save_failed))
                 }
         }
     }
@@ -305,9 +318,9 @@ fun SettingsScreen(onBack: () -> Unit, onAddServer: () -> Unit) {
         containerColor = MaterialTheme.colorScheme.surface,
         topBar = {
             LargeFlexibleTopAppBar(
-                title = { Text("Settings") },
+                title = { Text(stringResource(R.string.settings_title)) },
                 navigationIcon = {
-                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
+                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.common_back)) }
                 },
                 scrollBehavior = scrollBehavior,
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -337,7 +350,7 @@ fun SettingsScreen(onBack: () -> Unit, onAddServer: () -> Unit) {
                 }
             }
 
-            group("Servers") {
+            group(AppText.get(R.string.settings_servers)) {
                 val active = Accounts.active
                 Accounts.all.map { account ->
                     @Composable {
@@ -347,7 +360,7 @@ fun SettingsScreen(onBack: () -> Unit, onAddServer: () -> Unit) {
                     {
                         SettingRow(
                             icon = Icons.Outlined.Add,
-                            title = "Add server",
+                            title = stringResource(R.string.settings_add_server),
                             value = null,
                             trailingArrow = true,
                             onClick = onAddServer,
@@ -356,7 +369,7 @@ fun SettingsScreen(onBack: () -> Unit, onAddServer: () -> Unit) {
                     {
                         SettingRow(
                             icon = Icons.AutoMirrored.Outlined.Logout,
-                            title = "Sign out of ${active?.host ?: "this server"}",
+                            title = active?.host?.let { stringResource(R.string.settings_sign_out_of, it) } ?: stringResource(R.string.settings_sign_out_this),
                             value = null,
                             destructive = true,
                             onClick = { confirmSignOut = true },
@@ -365,33 +378,36 @@ fun SettingsScreen(onBack: () -> Unit, onAddServer: () -> Unit) {
                 )
             }
 
-            group("Languages", "Saved to your account, so every device plays the same") {
+            group(AppText.get(R.string.settings_languages), AppText.get(R.string.settings_languages_detail)) {
                 listOf(
                     {
                         val audioOptions = listOf<Triple<String?, String, String?>>(
-                            Triple(null, "File default", "The track the file marks default"),
-                            Triple("original", "Original language", "The language the title was made in"),
+                            Triple(null, stringResource(R.string.settings_file_default), stringResource(R.string.settings_file_default_detail)),
+                            Triple("original", stringResource(R.string.settings_original_language), stringResource(R.string.settings_original_language_detail)),
                         ) + options?.audioLanguages.orEmpty().map { Triple(it, languageName(it), null) }
+                        val audioTitle = stringResource(R.string.settings_audio_language)
                         SettingRow(
                             icon = Icons.Outlined.GraphicEq,
-                            title = "Audio",
+                            title = stringResource(R.string.settings_audio),
                             value = when (val l = prefs.audioLanguage) {
-                                null -> "File default"
-                                "original" -> "Original language"
+                                null -> stringResource(R.string.settings_file_default)
+                                "original" -> stringResource(R.string.settings_original_language)
                                 else -> languageName(l)
                             },
                             onClick = {
-                                picker = Picker("Audio language", audioOptions, prefs.audioLanguage) { save(prefs.copy(audioLanguage = it)) }
+                                picker = Picker(audioTitle, audioOptions, prefs.audioLanguage) { save(prefs.copy(audioLanguage = it)) }
                             },
                         )
                     },
                     {
+                        val subtitleModes = subtitleModes()
+                        val subtitlesTitle = stringResource(R.string.settings_subtitles)
                         SettingRow(
                             icon = Icons.Outlined.Subtitles,
-                            title = "Subtitles",
+                            title = subtitlesTitle,
                             value = subtitleModes.firstOrNull { it.first == prefs.subtitleMode }?.second ?: prefs.subtitleMode,
                             onClick = {
-                                picker = Picker("Subtitles", subtitleModes.map { Triple(it.first, it.second, it.third) }, prefs.subtitleMode) {
+                                picker = Picker(subtitlesTitle, subtitleModes.map { Triple(it.first, it.second, it.third) }, prefs.subtitleMode) {
                                     save(prefs.copy(subtitleMode = it ?: "default"))
                                 }
                             },
@@ -399,23 +415,24 @@ fun SettingsScreen(onBack: () -> Unit, onAddServer: () -> Unit) {
                     },
                     {
                         val subtitleOptions = listOf<Triple<String?, String, String?>>(
-                            Triple(null, "Device language", languageName(Locale.getDefault().language)),
+                            Triple(null, stringResource(R.string.settings_device_language), languageName(Locale.getDefault().language)),
                         ) + options?.subtitleLanguages.orEmpty().map { Triple(it, languageName(it), null) }
+                        val subtitleLanguageTitle = stringResource(R.string.settings_subtitle_language)
                         SettingRow(
                             icon = Icons.Outlined.Language,
-                            title = "Subtitle language",
-                            value = prefs.subtitleLanguage?.let(::languageName) ?: "Device language",
+                            title = subtitleLanguageTitle,
+                            value = prefs.subtitleLanguage?.let(::languageName) ?: stringResource(R.string.settings_device_language),
                             enabled = prefs.subtitleMode != "off",
                             onClick = {
-                                picker = Picker("Subtitle language", subtitleOptions, prefs.subtitleLanguage) { save(prefs.copy(subtitleLanguage = it)) }
+                                picker = Picker(subtitleLanguageTitle, subtitleOptions, prefs.subtitleLanguage) { save(prefs.copy(subtitleLanguage = it)) }
                             },
                         )
                     },
                     {
                         SwitchRow(
                             icon = Icons.Outlined.History,
-                            title = "Remember track choices",
-                            supporting = "Keep the audio and subtitles you pick across episodes",
+                            title = stringResource(R.string.settings_remember_tracks),
+                            supporting = stringResource(R.string.settings_remember_tracks_detail),
                             checked = prefs.rememberAudio && prefs.rememberSubtitles,
                             onChange = { save(prefs.copy(rememberAudio = it, rememberSubtitles = it)) },
                         )
@@ -423,29 +440,31 @@ fun SettingsScreen(onBack: () -> Unit, onAddServer: () -> Unit) {
                 )
             }
 
-            group("Player") {
+            group(AppText.get(R.string.settings_player)) {
                 val steps = options?.skipSteps ?: listOf(5, 10, 15, 20, 30, 45, 60)
                 val stepOptions = steps.map { Triple<String?, String, String?>(it.toString(), seconds(it), null) }
                 listOf(
                     {
+                        val skipBack = stringResource(R.string.settings_skip_back)
                         SettingRow(
                             icon = Icons.Outlined.FastRewind,
-                            title = "Skip back",
+                            title = skipBack,
                             value = seconds(prefs.skipBackSeconds),
                             onClick = {
-                                picker = Picker("Skip back", stepOptions, prefs.skipBackSeconds.toString()) {
+                                picker = Picker(skipBack, stepOptions, prefs.skipBackSeconds.toString()) {
                                     save(prefs.copy(skipBackSeconds = it?.toInt() ?: 10))
                                 }
                             },
                         )
                     },
                     {
+                        val skipForward = stringResource(R.string.settings_skip_forward)
                         SettingRow(
                             icon = Icons.Outlined.FastForward,
-                            title = "Skip forward",
+                            title = skipForward,
                             value = seconds(prefs.skipForwardSeconds),
                             onClick = {
-                                picker = Picker("Skip forward", stepOptions, prefs.skipForwardSeconds.toString()) {
+                                picker = Picker(skipForward, stepOptions, prefs.skipForwardSeconds.toString()) {
                                     save(prefs.copy(skipForwardSeconds = it?.toInt() ?: 10))
                                 }
                             },
@@ -454,8 +473,8 @@ fun SettingsScreen(onBack: () -> Unit, onAddServer: () -> Unit) {
                     {
                         SettingRow(
                             icon = Icons.Outlined.ClosedCaption,
-                            title = "Caption style",
-                            value = "Size, color, and background in Android settings",
+                            title = stringResource(R.string.settings_caption_style),
+                            value = stringResource(R.string.settings_caption_style_detail),
                             trailingArrow = true,
                             onClick = { context.startActivity(Intent(android.provider.Settings.ACTION_CAPTIONING_SETTINGS)) },
                         )
@@ -463,13 +482,13 @@ fun SettingsScreen(onBack: () -> Unit, onAddServer: () -> Unit) {
                 )
             }
 
-            group("Library", "Saved to your account") {
+            group(AppText.get(R.string.settings_library), AppText.get(R.string.settings_saved_to_account)) {
                 listOf(
                     {
                         SwitchRow(
                             icon = Icons.Outlined.AutoAwesomeMotion,
-                            title = "Show specials",
-                            supporting = "Season 0 shows up in seasons, Next up, and requests",
+                            title = stringResource(R.string.settings_show_specials),
+                            supporting = stringResource(R.string.settings_show_specials_detail),
                             checked = me?.library?.showSpecials == true,
                             onChange = ::saveSpecials,
                         )
@@ -477,54 +496,73 @@ fun SettingsScreen(onBack: () -> Unit, onAddServer: () -> Unit) {
                 )
             }
 
-            group("Streaming quality", "On this device only") {
+            if (wallpaperColorsAvailable) {
+                group(AppText.get(R.string.settings_appearance), AppText.get(R.string.settings_device_only)) {
+                    listOf(
+                        {
+                            SwitchRow(
+                                icon = Icons.Outlined.Palette,
+                                title = stringResource(R.string.settings_wallpaper_colors),
+                                supporting = stringResource(R.string.settings_wallpaper_colors_detail),
+                                checked = DevicePrefs.wallpaperColors,
+                                onChange = DevicePrefs::pickWallpaperColors,
+                            )
+                        },
+                    )
+                }
+            }
+
+            group(AppText.get(R.string.settings_streaming_quality), AppText.get(R.string.settings_device_only)) {
                 val qualities = options?.qualities.orEmpty()
-                val qualityOptions = listOf<Triple<String?, String, String?>>(Triple("original", "Original", "The file as it is, when this device can play it")) +
+                val qualityOptions = listOf<Triple<String?, String, String?>>(Triple("original", AppText.get(R.string.settings_original), AppText.get(R.string.settings_original_streaming_detail))) +
                     qualities.map { Triple(it.id, qualityName(it.id, qualities), null) }
                 listOf(
                     {
+                        val wifiTitle = stringResource(R.string.settings_quality_wifi)
                         SettingRow(
                             icon = Icons.Outlined.Wifi,
-                            title = "On Wi-Fi",
+                            title = stringResource(R.string.settings_on_wifi),
                             value = qualityName(DevicePrefs.wifiQuality, qualities),
-                            onClick = { picker = Picker("Quality on Wi-Fi", qualityOptions, DevicePrefs.wifiQuality) { DevicePrefs.pickWifiQuality(it ?: "original") } },
+                            onClick = { picker = Picker(wifiTitle, qualityOptions, DevicePrefs.wifiQuality) { DevicePrefs.pickWifiQuality(it ?: "original") } },
                         )
                     },
                     {
+                        val cellularTitle = stringResource(R.string.settings_quality_cellular)
                         SettingRow(
                             icon = Icons.Outlined.SignalCellularAlt,
-                            title = "On mobile data",
+                            title = stringResource(R.string.settings_on_cellular),
                             value = qualityName(DevicePrefs.cellularQuality, qualities),
-                            onClick = { picker = Picker("Quality on mobile data", qualityOptions, DevicePrefs.cellularQuality) { DevicePrefs.pickCellularQuality(it ?: "original") } },
+                            onClick = { picker = Picker(cellularTitle, qualityOptions, DevicePrefs.cellularQuality) { DevicePrefs.pickCellularQuality(it ?: "original") } },
                         )
                     },
                 )
             }
 
-            group("Downloads", "On this device only") {
+            group(AppText.get(R.string.settings_downloads), AppText.get(R.string.settings_device_only)) {
                 val done = DownloadStore.entries.filter { it.state == "done" }
                 val bytes = DownloadStore.entries.sumOf { it.bytes }
                 val presets = options?.downloadVideoPresets.orEmpty()
                 val downloadOptions = listOf<Triple<String?, String, String?>>(
-                    Triple("device", "For this phone", "What the server picks for what this phone plays"),
+                    Triple("device", AppText.get(R.string.settings_download_device), AppText.get(R.string.settings_download_device_detail)),
                 ) + presets.map { Triple(it.id, it.label, null) } +
-                    Triple("original", "Original", "The file as it is, the largest")
+                    Triple("original", AppText.get(R.string.settings_original), AppText.get(R.string.settings_original_download_detail))
                 val downloadQualityName = downloadOptions.firstOrNull { it.first == DevicePrefs.downloadQuality }?.second
                     ?: DevicePrefs.downloadQuality.substringBefore('-')
                 listOf(
                     {
+                        val downloadTitle = stringResource(R.string.settings_download_quality)
                         SettingRow(
                             icon = Icons.Outlined.HighQuality,
-                            title = "Quality",
-                            value = "$downloadQualityName, unless you pick another when you download",
-                            onClick = { picker = Picker("Download quality", downloadOptions, DevicePrefs.downloadQuality) { DevicePrefs.pickDownloadQuality(it ?: "device") } },
+                            title = stringResource(R.string.settings_quality),
+                            value = stringResource(R.string.settings_download_quality_value, downloadQualityName),
+                            onClick = { picker = Picker(downloadTitle, downloadOptions, DevicePrefs.downloadQuality) { DevicePrefs.pickDownloadQuality(it ?: "device") } },
                         )
                     },
                     {
                         SwitchRow(
                             icon = Icons.Outlined.Wifi,
-                            title = "Wi-Fi only",
-                            supporting = "Downloads wait until you're off mobile data",
+                            title = stringResource(R.string.settings_wifi_only),
+                            supporting = stringResource(R.string.settings_wifi_only_detail),
                             checked = DevicePrefs.downloadWifiOnly,
                             onChange = DevicePrefs::pickDownloadWifiOnly,
                         )
@@ -532,15 +570,15 @@ fun SettingsScreen(onBack: () -> Unit, onAddServer: () -> Unit) {
                     {
                         SettingRow(
                             icon = Icons.Outlined.SdStorage,
-                            title = "Storage",
-                            value = if (done.isEmpty()) "Nothing downloaded" else "${if (done.size == 1) "1 download" else "${done.size} downloads"} · ${formatBytes(bytes)}",
+                            title = stringResource(R.string.settings_storage),
+                            value = if (done.isEmpty()) stringResource(R.string.settings_nothing_downloaded) else pluralStringResource(R.plurals.settings_storage_value, done.size, done.size, formatBytes(bytes)),
                             onClick = null,
                         )
                     },
                     {
                         SettingRow(
                             icon = Icons.Outlined.DeleteSweep,
-                            title = "Remove all downloads",
+                            title = stringResource(R.string.settings_remove_all_downloads),
                             value = null,
                             enabled = DownloadStore.entries.isNotEmpty(),
                             destructive = true,
@@ -550,20 +588,20 @@ fun SettingsScreen(onBack: () -> Unit, onAddServer: () -> Unit) {
                 )
             }
 
-            group("About") {
+            group(AppText.get(R.string.settings_about)) {
                 listOf(
                     {
                         SettingRow(
                             icon = Icons.Outlined.Info,
-                            title = "Matinee for Android",
-                            value = "Version ${BuildConfig.VERSION_NAME} · prototype",
+                            title = stringResource(R.string.settings_app_name),
+                            value = stringResource(R.string.settings_version, BuildConfig.VERSION_NAME),
                             onClick = null,
                         )
                     },
                     {
                         SettingRow(
                             icon = Icons.Outlined.Gavel,
-                            title = "Open-source licenses",
+                            title = stringResource(R.string.settings_licenses),
                             value = null,
                             trailingArrow = true,
                             onClick = { showLicenses = true },
@@ -581,15 +619,15 @@ fun SettingsScreen(onBack: () -> Unit, onAddServer: () -> Unit) {
     if (confirmClear) {
         AlertDialog(
             onDismissRequest = { confirmClear = false },
-            title = { Text("Remove all downloads?") },
-            text = { Text("They'll need to download again to play without a connection.") },
+            title = { Text(stringResource(R.string.settings_remove_all_title)) },
+            text = { Text(stringResource(R.string.settings_remove_all_body)) },
             confirmButton = {
                 TextButton(onClick = {
                     DownloadStore.entries.map { it.itemId }.forEach { DownloadStore.remove(context, it) }
                     confirmClear = false
-                }) { Text("Remove all") }
+                }) { Text(stringResource(R.string.settings_remove_all)) }
             },
-            dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("Cancel") } },
+            dismissButton = { TextButton(onClick = { confirmClear = false }) { Text(stringResource(R.string.common_cancel)) } },
         )
     }
 
@@ -597,13 +635,13 @@ fun SettingsScreen(onBack: () -> Unit, onAddServer: () -> Unit) {
         val active = Accounts.active
         AlertDialog(
             onDismissRequest = { confirmSignOut = false },
-            title = { Text("Sign out of ${active?.host ?: "this server"}?") },
+            title = { Text(active?.host?.let { stringResource(R.string.settings_sign_out_title, it) } ?: stringResource(R.string.settings_sign_out_this_title)) },
             text = {
                 Text(
                     if (Accounts.all.size > 1) {
-                        "This phone forgets the server. Its downloads stay until you remove them."
+                        stringResource(R.string.settings_sign_out_body_others)
                     } else {
-                        "This phone forgets the server, and you'll need to sign in again to use Matinee."
+                        stringResource(R.string.settings_sign_out_body_last)
                     },
                 )
             },
@@ -616,16 +654,16 @@ fun SettingsScreen(onBack: () -> Unit, onAddServer: () -> Unit) {
                         attempt { Server.call("/auth/sign-out", "{}") }
                         Accounts.remove(leaving.id)
                     }
-                }) { Text("Sign out") }
+                }) { Text(stringResource(R.string.settings_sign_out)) }
             },
-            dismissButton = { TextButton(onClick = { confirmSignOut = false }) { Text("Cancel") } },
+            dismissButton = { TextButton(onClick = { confirmSignOut = false }) { Text(stringResource(R.string.common_cancel)) } },
         )
     }
 
     if (showLicenses) {
         AlertDialog(
             onDismissRequest = { showLicenses = false },
-            title = { Text("Open-source licenses") },
+            title = { Text(stringResource(R.string.settings_licenses)) },
             text = {
                 Text(
                     "Red Hat Display and Red Hat Text: SIL Open Font License 1.1\n" +
@@ -635,7 +673,7 @@ fun SettingsScreen(onBack: () -> Unit, onAddServer: () -> Unit) {
                     style = MaterialTheme.typography.bodyMedium,
                 )
             },
-            confirmButton = { TextButton(onClick = { showLicenses = false }) { Text("Done") } },
+            confirmButton = { TextButton(onClick = { showLicenses = false }) { Text(stringResource(R.string.common_done)) } },
         )
     }
 }
@@ -699,14 +737,14 @@ private fun ServerRow(account: ServerAccount, active: Boolean, onClick: () -> Un
         Column(Modifier.weight(1f)) {
             Text(account.host, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
-                (account.displayName ?: account.userName)?.let { "Signed in as $it" } ?: "Signed in",
+                (account.displayName ?: account.userName)?.let { stringResource(R.string.settings_signed_in_as, it) } ?: stringResource(R.string.settings_signed_in),
                 style = MaterialTheme.typography.bodyMedium,
                 color = scheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        if (active) Icon(Icons.Filled.Check, contentDescription = "Showing now", tint = scheme.primary)
+        if (active) Icon(Icons.Filled.Check, contentDescription = stringResource(R.string.settings_showing_now), tint = scheme.primary)
     }
 }
 

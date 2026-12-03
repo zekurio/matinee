@@ -1,5 +1,7 @@
 package dev.matinee.proto
 
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -99,27 +101,27 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
-private enum class MediaType(val label: String) {
-    All("All"),
-    Movies("Movies"),
-    Shows("Shows"),
-    Collections("Collections"),
+private enum class MediaType(@androidx.annotation.StringRes val label: Int) {
+    All(R.string.media_type_all),
+    Movies(R.string.media_type_movies),
+    Shows(R.string.media_type_shows),
+    Collections(R.string.media_type_collections),
 }
 
 /** The server's sort keys, in the order the menu shows them. */
-private enum class MediaSort(val label: String, val value: String, val icon: ImageVector) {
-    Recent("Recently added", "recent", Icons.AutoMirrored.Filled.Sort),
-    Name("Name", "name", Icons.Filled.SortByAlpha),
-    Year("Year", "year", Icons.Filled.CalendarMonth),
-    Rating("Rating", "score", Icons.Filled.Star),
+private enum class MediaSort(@androidx.annotation.StringRes val label: Int, val value: String, val icon: ImageVector) {
+    Recent(R.string.media_sort_recent, "recent", Icons.AutoMirrored.Filled.Sort),
+    Name(R.string.media_sort_name, "name", Icons.Filled.SortByAlpha),
+    Year(R.string.media_sort_year, "year", Icons.Filled.CalendarMonth),
+    Rating(R.string.media_sort_rating, "score", Icons.Filled.Star),
 }
 
 /** The server's watched filter, with null for every title. */
-private enum class MediaWatched(val label: String, val value: String?, val icon: ImageVector) {
-    Any("All titles", null, Icons.Outlined.VideoLibrary),
-    Unwatched("Unwatched", "unwatched", Icons.Outlined.VisibilityOff),
-    InProgress("In progress", "inProgress", Icons.Outlined.Timelapse),
-    Watched("Watched", "watched", Icons.Outlined.CheckCircle),
+private enum class MediaWatched(@androidx.annotation.StringRes val label: Int, val value: String?, val icon: ImageVector) {
+    Any(R.string.media_watched_any, null, Icons.Outlined.VideoLibrary),
+    Unwatched(R.string.media_watched_unwatched, "unwatched", Icons.Outlined.VisibilityOff),
+    InProgress(R.string.media_watched_in_progress, "inProgress", Icons.Outlined.Timelapse),
+    Watched(R.string.media_watched_watched, "watched", Icons.Outlined.CheckCircle),
 }
 
 private const val PAGE = 60
@@ -161,7 +163,7 @@ private class TitlePager(val kind: String?, val sort: String, val watched: Strin
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (failure: Exception) {
-            error = peopleMessage(failure, "Couldn't load titles.")
+            error = peopleMessage(failure, AppText.get(R.string.media_load_failed))
         } finally {
             loading = false
             loadedOnce = true
@@ -210,7 +212,7 @@ fun MediaScreen(contentPadding: PaddingValues, onOpenTitle: (String) -> Unit, on
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    "Media",
+                    stringResource(R.string.media_heading),
                     style = MaterialTheme.typography.headlineLarge,
                     modifier = Modifier.weight(1f),
                 )
@@ -220,10 +222,10 @@ fun MediaScreen(contentPadding: PaddingValues, onOpenTitle: (String) -> Unit, on
                     exit = fadeOut(fastEffects),
                 ) {
                     IconButton(onClick = { settled.titles.randomOrNull()?.let { onOpenTitle(it.id) } }) {
-                        Icon(Icons.Filled.Shuffle, contentDescription = "Open a random title")
+                        Icon(Icons.Filled.Shuffle, contentDescription = stringResource(R.string.media_random))
                     }
                 }
-                IconButton(onClick = onSearch) { Icon(Icons.Filled.Search, contentDescription = "Search your library") }
+                IconButton(onClick = onSearch) { Icon(Icons.Filled.Search, contentDescription = stringResource(R.string.media_search)) }
                 AccountAvatar()
             }
 
@@ -259,10 +261,10 @@ fun MediaScreen(contentPadding: PaddingValues, onOpenTitle: (String) -> Unit, on
                     when {
                         state == null -> LoadingBox()
                         state.isFailure -> ErrorBox(
-                            message = peopleMessage(state.exceptionOrNull(), "Couldn't load collections."),
+                            message = peopleMessage(state.exceptionOrNull(), stringResource(R.string.media_collections_failed)),
                             onRetry = { collectionsAttempt++ },
                         )
-                        state.getOrNull().isNullOrEmpty() -> MessageBox("No collections yet")
+                        state.getOrNull().isNullOrEmpty() -> MessageBox(stringResource(R.string.media_no_collections))
                         else -> CollectionGrid(state.getOrNull().orEmpty(), contentPadding, onOpenCollection)
                     }
                 } else {
@@ -308,7 +310,7 @@ private fun TypeGroup(type: MediaType, onSelect: (MediaType) -> Unit, modifier: 
                 modifier = Modifier.semantics { role = Role.RadioButton },
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
             ) {
-                Text(entry.label, maxLines = 1, softWrap = false)
+                Text(stringResource(entry.label), maxLines = 1, softWrap = false)
             }
         }
     }
@@ -331,28 +333,28 @@ private fun FilterMenu(
     Box {
         if (active) {
             FilledTonalIconButton(onClick = { open = true }) {
-                Icon(Icons.Filled.FilterList, contentDescription = "Sort and filter, changed")
+                Icon(Icons.Filled.FilterList, contentDescription = stringResource(R.string.media_filter_changed))
             }
         } else {
             IconButton(onClick = { open = true }) {
-                Icon(Icons.Filled.FilterList, contentDescription = "Sort and filter")
+                Icon(Icons.Filled.FilterList, contentDescription = stringResource(R.string.media_filter))
             }
         }
         // It stays open on a pick, so sort and filter can both change in one visit.
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            MenuHeading("Sort by")
+            MenuHeading(stringResource(R.string.media_sort_by))
             MediaSort.entries.forEach { option ->
-                MenuChoice(option.label, option.icon, selected = option == sort) { onSort(option) }
+                MenuChoice(stringResource(option.label), option.icon, selected = option == sort) { onSort(option) }
             }
             HorizontalDivider(Modifier.padding(vertical = 4.dp))
-            MenuHeading("Show")
+            MenuHeading(stringResource(R.string.media_show))
             MediaWatched.entries.forEach { option ->
-                MenuChoice(option.label, option.icon, selected = option == watched) { onWatched(option) }
+                MenuChoice(stringResource(option.label), option.icon, selected = option == watched) { onWatched(option) }
             }
             if (total > 0) {
                 HorizontalDivider(Modifier.padding(vertical = 4.dp))
                 Text(
-                    if (total == 1) "1 title" else "$total titles",
+                    pluralStringResource(R.plurals.media_titles, total, total),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
@@ -379,7 +381,7 @@ private fun MenuChoice(label: String, icon: ImageVector, selected: Boolean, onCl
         onClick = onClick,
         leadingIcon = { Icon(icon, contentDescription = null) },
         trailingIcon = if (selected) {
-            { Icon(Icons.Filled.Check, contentDescription = "Selected") }
+            { Icon(Icons.Filled.Check, contentDescription = stringResource(R.string.media_selected)) }
         } else {
             null
         },
@@ -411,9 +413,9 @@ private fun TitleBrowser(
 
     when {
         pager.titles.isEmpty() && pager.error != null ->
-            ErrorBox(message = pager.error ?: "Couldn't load titles.", onRetry = retry)
+            ErrorBox(message = pager.error ?: stringResource(R.string.media_load_failed), onRetry = retry)
         pager.titles.isEmpty() && (!pager.loadedOnce || pager.loading) -> LoadingBox()
-        pager.titles.isEmpty() -> MessageBox("No titles here yet")
+        pager.titles.isEmpty() -> MessageBox(stringResource(R.string.media_no_titles))
         else -> LazyVerticalGrid(
             columns = GridCells.Adaptive(108.dp),
             state = gridState,
@@ -433,7 +435,7 @@ private fun TitleBrowser(
             when {
                 pager.loading -> item(span = { GridItemSpan(maxLineSpan) }) { FooterLoading() }
                 pager.error != null -> item(span = { GridItemSpan(maxLineSpan) }) {
-                    FooterError(message = pager.error ?: "Couldn't load more titles.", onRetry = retry)
+                    FooterError(message = pager.error ?: stringResource(R.string.media_load_more_failed), onRetry = retry)
                 }
             }
         }
@@ -459,7 +461,7 @@ private fun TitleCell(title: TitleSummary, onOpenTitle: () -> Unit) {
                 ) {
                     Icon(
                         Icons.Filled.Check,
-                        contentDescription = "Watched",
+                        contentDescription = stringResource(R.string.media_watched),
                         modifier = Modifier.size(15.dp),
                         tint = MaterialTheme.colorScheme.onPrimary,
                     )
@@ -493,7 +495,7 @@ private fun CollectionGrid(
             // The ripple stays on the art; the text under it isn't clipped by the card's corners.
             val press = remember { MutableInteractionSource() }
             Column(
-                Modifier.clickable(interactionSource = press, indication = null, onClickLabel = "Open collection") { onOpen(collection) },
+                Modifier.clickable(interactionSource = press, indication = null, onClickLabel = stringResource(R.string.media_open_collection)) { onOpen(collection) },
             ) {
                 CollectionArt(
                     collection,
@@ -502,7 +504,7 @@ private fun CollectionGrid(
                 Spacer(Modifier.height(6.dp))
                 PosterCaption(
                     collection.name,
-                    if (collection.itemCount == 1) "1 title" else "${collection.itemCount} titles",
+                    pluralStringResource(R.plurals.media_titles, collection.itemCount, collection.itemCount),
                 )
             }
         }
@@ -565,7 +567,7 @@ private fun ErrorBox(message: String, onRetry: () -> Unit) {
             textAlign = TextAlign.Center,
         )
         Spacer(Modifier.height(12.dp))
-        Button(onClick = onRetry) { Text("Try again") }
+        Button(onClick = onRetry) { Text(stringResource(R.string.common_try_again)) }
     }
 }
 
@@ -587,7 +589,7 @@ private fun FooterError(message: String, onRetry: () -> Unit) {
             color = MaterialTheme.colorScheme.error,
             modifier = Modifier.weight(1f),
         )
-        TextButton(onClick = onRetry) { Text("Try again") }
+        TextButton(onClick = onRetry) { Text(stringResource(R.string.common_try_again)) }
     }
 }
 
@@ -634,9 +636,8 @@ private data class CollectionDetail(
             val years = items.mapNotNull { it.title.year } + missing.mapNotNull { it.year }
             val span = years.takeIf { it.isNotEmpty() }?.let { if (it.min() == it.max()) "${it.min()}" else "${it.min()}–${it.max()}" }
             val count = when {
-                missing.isNotEmpty() -> "${items.size} of ${items.size + missing.size} in library"
-                items.size == 1 -> "1 title"
-                else -> "${items.size} titles"
+                missing.isNotEmpty() -> AppText.get(R.string.media_in_library, items.size, items.size + missing.size)
+                else -> AppText.plural(R.plurals.media_titles, items.size, items.size)
             }
             val runtimes = items.mapNotNull { entry -> entry.title.runtimeMinutes?.takeIf { entry.title.kind == "movie" && it > 0 } }
             val runtime = if (missing.isEmpty() && items.isNotEmpty() && runtimes.size == items.size) formatMinutes(runtimes.sum()) else null
@@ -714,7 +715,7 @@ fun CollectionScreen(id: String, name: String, onBack: () -> Unit, onOpenTitle: 
                     subtitle = loaded?.let { { Text(it.facts, maxLines = 2, overflow = TextOverflow.Ellipsis) } },
                     navigationIcon = {
                         IconButton(onClick = onBack) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.common_back))
                         }
                     },
                     expandedHeight = expanded,
@@ -730,10 +731,10 @@ fun CollectionScreen(id: String, name: String, onBack: () -> Unit, onOpenTitle: 
                 when {
                     detail == null -> LoadingBox()
                     loaded == null -> ErrorBox(
-                        message = peopleMessage(detail?.exceptionOrNull(), "Couldn't load this collection."),
+                        message = peopleMessage(detail?.exceptionOrNull(), stringResource(R.string.media_collection_failed)),
                         onRetry = { reload++ },
                     )
-                    loaded.shown.isEmpty() -> MessageBox("Nothing in this collection is in your library yet.")
+                    loaded.shown.isEmpty() -> MessageBox(stringResource(R.string.media_collection_empty))
                     else -> LazyVerticalGrid(
                         columns = GridCells.Adaptive(160.dp),
                         modifier = Modifier.fillMaxSize(),
@@ -784,15 +785,15 @@ private fun MissingCell(part: ExploreSummary, onClick: () -> Unit) {
             Modifier.fillMaxWidth()
                 .aspectRatio(2f / 3f)
                 .clip(RoundedCornerShape(12.dp))
-                .clickable(onClickLabel = "View details", onClick = onClick),
+                .clickable(onClickLabel = stringResource(R.string.media_view_details), onClick = onClick),
         ) {
             ArtImage(part.poster, Modifier.matchParentSize().graphicsLayer { alpha = .4f })
             CatalogCorner(part.availability, part.name, onClick, Modifier.align(Alignment.TopEnd).padding(6.dp))
         }
         Spacer(Modifier.height(6.dp))
         val note = when (part.availability.state) {
-            "none" -> "Not in library"
-            "unavailable" -> "Not available"
+            "none" -> stringResource(R.string.media_not_in_library)
+            "unavailable" -> stringResource(R.string.media_not_available)
             else -> null
         }
         PosterCaption(

@@ -125,7 +125,7 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.foundation.text.TextAutoSize
 
-private val Glass = Color(0x8C121318)
+private val Glass = Color(0x8C0E0E10)
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalMaterial3Api::class)
 @Composable
@@ -139,7 +139,7 @@ fun TitleScreen(id: String, onBack: () -> Unit, onPlay: (itemId: String) -> Unit
         when {
             detail == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { LoadingIndicator() }
             detail.isFailure -> TitleError(
-                message = detail.exceptionOrNull()?.message ?: "Could not load this title",
+                message = detail.exceptionOrNull()?.message ?: androidx.compose.ui.res.stringResource(R.string.title_load_failed),
                 onBack = onBack,
                 onRetry = { attempt++ },
             )
@@ -171,8 +171,8 @@ private fun BoxScope.TitleContent(detail: TitleDetail, onBack: () -> Unit, onPla
 
     val seasons = remember(detail) {
         buildList {
-            detail.seasons.forEach { add(SeasonChoice(it, it.name ?: "Season ${it.number}")) }
-            detail.specials?.let { add(SeasonChoice(it, "Specials")) }
+            detail.seasons.forEach { add(SeasonChoice(it, seasonName(it.name, it.number))) }
+            detail.specials?.let { add(SeasonChoice(it, AppText.get(R.string.title_specials))) }
         }
     }
     val initialSeason = remember(seasons) {
@@ -235,7 +235,7 @@ private fun BoxScope.TitleContent(detail: TitleDetail, onBack: () -> Unit, onPla
                 state == null -> item(key = "episodes-loading") { EpisodeLoading() }
                 state.isFailure -> item(key = "episodes-error") {
                     EpisodeError(
-                        message = peopleMessage(state.exceptionOrNull(), "Couldn't load the episodes."),
+                        message = peopleMessage(state.exceptionOrNull(), androidx.compose.ui.res.stringResource(R.string.title_episodes_failed)),
                         onRetry = { episodesAttempt++ },
                     )
                 }
@@ -259,7 +259,7 @@ private fun BoxScope.TitleContent(detail: TitleDetail, onBack: () -> Unit, onPla
         }
 
         if (cast.isNotEmpty()) {
-            item(key = "cast-header") { SectionHeader("Cast") }
+            item(key = "cast-header") { SectionHeader(androidx.compose.ui.res.stringResource(R.string.title_cast)) }
             item(key = "cast-row") { CastRow(cast) }
         }
     }
@@ -331,7 +331,7 @@ private fun TitleHeader(
                 Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                GlassButton(onClick = onBack, icon = Icons.AutoMirrored.Filled.ArrowBack, description = "Back")
+                GlassButton(onClick = onBack, icon = Icons.AutoMirrored.Filled.ArrowBack, description = androidx.compose.ui.res.stringResource(R.string.common_back))
                 Spacer(Modifier.weight(1f))
             }
 
@@ -390,7 +390,7 @@ private fun TitleHeader(
                         contentPadding = PaddingValues(0.dp),
                         modifier = Modifier.width(52.dp).height(56.dp),
                     ) {
-                        Icon(Icons.Filled.Check, contentDescription = "Watched", modifier = Modifier.size(24.dp))
+                        Icon(Icons.Filled.Check, contentDescription = androidx.compose.ui.res.stringResource(R.string.title_watched), modifier = Modifier.size(24.dp))
                     }
                     ToggleButton(
                         checked = marks.favorite,
@@ -400,7 +400,7 @@ private fun TitleHeader(
                         contentPadding = PaddingValues(0.dp),
                         modifier = Modifier.width(52.dp).height(56.dp),
                     ) {
-                        Icon(Icons.Filled.Favorite, contentDescription = "Favorite", modifier = Modifier.size(24.dp))
+                        Icon(Icons.Filled.Favorite, contentDescription = androidx.compose.ui.res.stringResource(R.string.title_favorite), modifier = Modifier.size(24.dp))
                     }
                     ToggleButton(
                         checked = download != null,
@@ -438,16 +438,18 @@ private fun playDetail(detail: TitleDetail): String? {
 
 /** "Resume S3 E3" for a show that's part way in, "Play S3 E3" for one that isn't, or just Resume / Play. */
 private fun playLabel(detail: TitleDetail): String {
-    val next = detail.next ?: return "Play"
+    val next = detail.next ?: return AppText.get(R.string.title_play)
     val resumed = next.fraction != null
-    if (!detail.isShow) return if (resumed) "Resume" else "Play"
+    if (!detail.isShow) return AppText.get(if (resumed) R.string.title_resume else R.string.title_play)
     val code = if (next.seasonNumber != null && next.episodeNumber != null) {
-        "S${next.seasonNumber} E${next.episodeNumber}"
+        seasonEpisode(next.seasonNumber, next.episodeNumber)
     } else {
         next.label?.code.orEmpty()
     }
-    val prefix = if (resumed) "Resume" else "Play"
-    return if (code.isEmpty()) prefix else "$prefix $code"
+    return when {
+        code.isEmpty() -> AppText.get(if (resumed) R.string.title_resume else R.string.title_play)
+        else -> AppText.get(if (resumed) R.string.title_resume_episode else R.string.title_play_episode, code)
+    }
 }
 
 @Composable
@@ -466,7 +468,13 @@ private fun GlassButton(onClick: () -> Unit, icon: ImageVector, description: Str
 private fun MetaRow(detail: TitleDetail) {
     val scheme = MaterialTheme.colorScheme
     val length = if (detail.isShow) {
-        detail.extent?.let { "${it.count} ${it.unit}" } ?: detail.runtimeMinutes?.let(::formatMinutes)
+        detail.extent?.let {
+            when (it.unit) {
+                "seasons" -> AppText.plural(R.plurals.title_season_count, it.count, it.count)
+                "episodes" -> AppText.plural(R.plurals.title_episode_count, it.count, it.count)
+                else -> "${it.count} ${it.unit}"
+            }
+        } ?: detail.runtimeMinutes?.let(::formatMinutes)
     } else {
         detail.runtimeMinutes?.let(::formatMinutes)
     }
@@ -493,7 +501,7 @@ private fun MetaRow(detail: TitleDetail) {
                 Icon(Icons.Filled.Star, contentDescription = null, modifier = Modifier.size(18.dp), tint = Brand.Sun)
                 Spacer(Modifier.width(4.dp))
                 Text(
-                    String.format(Locale.US, "%.1f", rating),
+                    oneDecimal(rating),
                     style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
                     color = Brand.Sun,
                 )
@@ -520,7 +528,7 @@ private val bibliographicLanguages = mapOf(
 private fun languageName(code: String?): String? {
     val raw = code?.trim()?.lowercase()?.takeIf { it.isNotEmpty() && it != "und" && it != "zxx" } ?: return null
     val two = if (raw.length == 2) raw else iso3Languages[bibliographicLanguages[raw] ?: raw]
-    val name = two?.let { Locale.forLanguageTag(it).getDisplayLanguage(Locale.ENGLISH) }
+    val name = two?.let { Locale.forLanguageTag(it).getDisplayLanguage(AppLocale) }
     return name?.takeIf { it.isNotBlank() && !it.equals(two, ignoreCase = true) } ?: raw
 }
 
@@ -552,6 +560,10 @@ private fun TrackSummary(probe: Probe) {
     val scheme = MaterialTheme.colorScheme
     val video = probe.video
     val audio = probe.audio.firstOrNull { it.default } ?: probe.audio.firstOrNull()
+    val unknown = androidx.compose.ui.res.stringResource(R.string.title_language_unknown)
+    val sdh = androidx.compose.ui.res.stringResource(R.string.title_track_sdh)
+    val forced = androidx.compose.ui.res.stringResource(R.string.title_track_forced)
+    val none = androidx.compose.ui.res.stringResource(R.string.title_tracks_none)
 
     val picture = video?.let { listOfNotNull(it.resolution?.let { r -> if (r == "2160p") "4K" else r }) + dynamicRanges(it) }
         .orEmpty()
@@ -564,39 +576,39 @@ private fun TrackSummary(probe: Probe) {
     }
     val sound = listOfNotNull(audio?.layout, objectAudio).joinToString(" ").ifEmpty { null }
     val audioNames = (listOfNotNull(audio) + probe.audio.filter { it !== audio })
-        .map { languageName(it.language) ?: "Unknown" }
+        .map { languageName(it.language) ?: unknown }
         .distinct()
     val subtitleNames = probe.subtitles.filter { !it.forced }.ifEmpty { probe.subtitles }
         .sortedByDescending { it.default }
         .map { track ->
             listOfNotNull(
-                languageName(track.language) ?: "Unknown",
-                "SDH".takeIf { track.hearingImpaired },
-                "forced".takeIf { track.forced },
+                languageName(track.language) ?: unknown,
+                sdh.takeIf { track.hearingImpaired },
+                forced.takeIf { track.forced },
             ).joinToString(" ")
         }
         .distinct()
 
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         if (picture.isNotEmpty()) {
-            TrackLine(Icons.Filled.Movie, "Video", AnnotatedString(picture.joinToString(" · ")))
+            TrackLine(Icons.Filled.Movie, androidx.compose.ui.res.stringResource(R.string.title_track_video), AnnotatedString(picture.joinToString(" · ")))
         }
         TrackLine(
             Icons.Filled.GraphicEq,
-            "Audio",
+            androidx.compose.ui.res.stringResource(R.string.title_track_audio),
             buildAnnotatedString {
-                append(languageList(audioNames, scheme.onSurfaceVariant))
+                append(languageList(audioNames, scheme.onSurfaceVariant, none))
                 sound?.let { append(" · $it") }
             },
         )
-        TrackLine(Icons.Filled.Subtitles, "Subtitles", languageList(subtitleNames, scheme.onSurfaceVariant))
+        TrackLine(Icons.Filled.Subtitles, androidx.compose.ui.res.stringResource(R.string.title_track_subtitles), languageList(subtitleNames, scheme.onSurfaceVariant, none))
     }
 }
 
 /** "German, Japanese", the first in bold since it's what plays; "None" when empty. */
-private fun languageList(names: List<String>, quiet: Color): AnnotatedString = buildAnnotatedString {
+private fun languageList(names: List<String>, quiet: Color, none: String): AnnotatedString = buildAnnotatedString {
     if (names.isEmpty()) {
-        withStyle(SpanStyle(color = quiet)) { append("None") }
+        withStyle(SpanStyle(color = quiet)) { append(none) }
         return@buildAnnotatedString
     }
     withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { append(names.first()) }
@@ -634,10 +646,10 @@ private fun EpisodesHeader(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            Text("Episodes", style = MaterialTheme.typography.titleLarge)
+            Text(androidx.compose.ui.res.stringResource(R.string.title_episodes), style = MaterialTheme.typography.titleLarge)
             Text(
                 // One season needs no picker; its name goes in this line instead.
-                if (seasons.size == 1) "${seasons.first().label} · $watched of $total watched" else "$watched of $total watched",
+                if (seasons.size == 1) androidx.compose.ui.res.stringResource(R.string.title_season_watched, seasons.first().label, watched, total) else androidx.compose.ui.res.stringResource(R.string.title_watched_of, watched, total),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -679,7 +691,7 @@ private fun EpisodeRow(
     val scheme = MaterialTheme.colorScheme
     val progress = episode.fraction
     val minutes = episode.episode?.runtimeMinutes ?: episode.durationSeconds?.div(60)?.toInt()
-    val name = episode.episode?.name ?: episode.label?.title ?: "Untitled"
+    val name = episode.episode?.name ?: episode.label?.title ?: androidx.compose.ui.res.stringResource(R.string.title_untitled)
 
     Row(modifier, verticalAlignment = Alignment.Top) {
         Box(
@@ -693,7 +705,7 @@ private fun EpisodeRow(
                     Modifier.align(Alignment.TopEnd).padding(6.dp).size(20.dp).background(scheme.primary, CircleShape),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(Icons.Filled.Check, contentDescription = "Watched", modifier = Modifier.size(14.dp), tint = scheme.onPrimary)
+                    Icon(Icons.Filled.Check, contentDescription = androidx.compose.ui.res.stringResource(R.string.title_watched), modifier = Modifier.size(14.dp), tint = scheme.onPrimary)
                 }
             }
             if (progress != null) {
@@ -713,7 +725,7 @@ private fun EpisodeRow(
                         contentColor = scheme.onPrimary,
                     ),
                 ) {
-                    Icon(Icons.Filled.PlayArrow, contentDescription = "Play", modifier = Modifier.size(20.dp))
+                    Icon(Icons.Filled.PlayArrow, contentDescription = androidx.compose.ui.res.stringResource(R.string.title_play), modifier = Modifier.size(20.dp))
                 }
             }
         }
@@ -721,7 +733,7 @@ private fun EpisodeRow(
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(
-                text = if (episode.episodeNumber != null) "${episode.episodeNumber}. $name" else name,
+                text = if (episode.episodeNumber != null) androidx.compose.ui.res.stringResource(R.string.title_episode_numbered, episode.episodeNumber, name) else name,
                 style = MaterialTheme.typography.titleSmall,
             )
             Text(
@@ -762,7 +774,7 @@ private fun EpisodeError(message: String, onRetry: () -> Unit) {
             color = MaterialTheme.colorScheme.error,
             modifier = Modifier.weight(1f),
         )
-        TextButton(onClick = onRetry) { Text("Try again") }
+        TextButton(onClick = onRetry) { Text(androidx.compose.ui.res.stringResource(R.string.common_try_again)) }
     }
 }
 
@@ -869,7 +881,7 @@ private fun ScrolledBar(name: String, subtitle: String?, onBack: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         IconButton(onClick = onBack) {
-            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = androidx.compose.ui.res.stringResource(R.string.common_back))
         }
         Column(Modifier.weight(1f)) {
             Text(
@@ -957,14 +969,14 @@ private fun FloatingActions(
                     onCheckedChange = marks::markWatched,
                     modifier = Modifier.unfolding({ unfold.value }, fromEnd = buttons - 1),
                 ) {
-                    Icon(Icons.Filled.Check, contentDescription = "Watched")
+                    Icon(Icons.Filled.Check, contentDescription = androidx.compose.ui.res.stringResource(R.string.title_watched))
                 }
                 IconToggleButton(
                     checked = marks.favorite,
                     onCheckedChange = marks::markFavorite,
                     modifier = Modifier.unfolding({ unfold.value }, fromEnd = buttons - 2),
                 ) {
-                    Icon(if (marks.favorite) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder, contentDescription = "Favorite")
+                    Icon(if (marks.favorite) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder, contentDescription = androidx.compose.ui.res.stringResource(R.string.title_favorite))
                 }
                 if (onDownload != null) {
                     IconToggleButton(
@@ -989,7 +1001,7 @@ private fun FloatingActions(
                     translationY = (1f - v) * lift
                 },
             ) {
-                Icon(Icons.Filled.PlayArrow, contentDescription = "Play")
+                Icon(Icons.Filled.PlayArrow, contentDescription = androidx.compose.ui.res.stringResource(R.string.title_play))
             }
         }
     }
@@ -1047,9 +1059,9 @@ private fun DownloadMark(entry: DownloadEntry?) {
         Icon(
             if (entry?.state == DownloadStore.DONE) Icons.Filled.DownloadDone else Icons.Filled.Download,
             contentDescription = when {
-                entry == null -> "Download"
-                running -> "Cancel download"
-                else -> "Remove download"
+                entry == null -> androidx.compose.ui.res.stringResource(R.string.title_download)
+                running -> androidx.compose.ui.res.stringResource(R.string.title_cancel_download)
+                else -> androidx.compose.ui.res.stringResource(R.string.title_remove_download)
             },
             modifier = Modifier.size(if (running) 18.dp else 24.dp),
         )
@@ -1064,7 +1076,7 @@ private fun TitleError(message: String, onBack: () -> Unit, onRetry: () -> Unit)
             verticalAlignment = Alignment.CenterVertically,
         ) {
             IconButton(onClick = onBack) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = androidx.compose.ui.res.stringResource(R.string.common_back))
             }
         }
         Column(
@@ -1079,7 +1091,7 @@ private fun TitleError(message: String, onBack: () -> Unit, onRetry: () -> Unit)
                 textAlign = TextAlign.Center,
             )
             Spacer(Modifier.height(12.dp))
-            Button(onClick = onRetry) { Text("Try again") }
+            Button(onClick = onRetry) { Text(androidx.compose.ui.res.stringResource(R.string.common_try_again)) }
         }
     }
 }

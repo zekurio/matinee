@@ -250,7 +250,7 @@ class PlaybackController(context: Context, firstItemId: String, private val loca
                     failed += method
                     load(position = filePosition)
                 } else {
-                    error = e.message ?: "Playback failed"
+                    error = e.message ?: AppText.get(R.string.player_failed)
                 }
             }
             override fun onIsPlayingChanged(isPlaying: Boolean) {

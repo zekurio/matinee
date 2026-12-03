@@ -112,7 +112,9 @@ private data class WatchStats(
 
 private fun hours(seconds: Double): String = formatMinutes((seconds / 60).toInt())
 
-private fun count(n: Int, one: String, many: String) = if (n == 1) "1 $one" else "$n $many"
+/** A date pattern for [skeleton] ("MMMd") in the app's language: "Dec 3", "3. Dez.". */
+private fun datePattern(skeleton: String): DateTimeFormatter =
+    DateTimeFormatter.ofPattern(android.text.format.DateFormat.getBestDateTimePattern(AppLocale, skeleton), AppLocale)
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -138,7 +140,7 @@ fun ProfileScreen(onBack: () -> Unit, onOpenSettings: () -> Unit, onOpenTitle: (
         when {
             profile == null -> CenteredLoading()
             found == null -> Column(Modifier.fillMaxSize().padding(32.dp), verticalArrangement = Arrangement.Center) {
-                Text(peopleMessage(profile.exceptionOrNull(), "Couldn't load your profile."), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(peopleMessage(profile.exceptionOrNull(), androidx.compose.ui.res.stringResource(R.string.profile_load_failed)), color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             else -> LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(bottom = 40.dp)) {
                 item(key = "head") { ProfileHead(found.user) }
@@ -147,7 +149,7 @@ fun ProfileScreen(onBack: () -> Unit, onOpenSettings: () -> Unit, onOpenTitle: (
                 }
                 val recent = found.recent.orEmpty()
                 if (recent.isNotEmpty()) {
-                    item(key = "recent-h") { SectionHeader("Recently watched") }
+                    item(key = "recent-h") { SectionHeader(androidx.compose.ui.res.stringResource(R.string.profile_recently_watched)) }
                     item(key = "recent") {
                         LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             items(recent, key = { it.item.id }) { entry ->
@@ -158,7 +160,7 @@ fun ProfileScreen(onBack: () -> Unit, onOpenSettings: () -> Unit, onOpenTitle: (
                 }
                 val favorites = found.favorites.orEmpty().mapNotNull { it.title ?: it.item?.title }.distinctBy { it.id }
                 if (favorites.isNotEmpty()) {
-                    item(key = "fav-h") { SectionHeader("Favorites") }
+                    item(key = "fav-h") { SectionHeader(androidx.compose.ui.res.stringResource(R.string.profile_favorites)) }
                     item(key = "fav") {
                         LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             items(favorites, key = { it.id }) { title -> PosterTile(title, onClick = { onOpenTitle(title.id) }) }
@@ -166,7 +168,7 @@ fun ProfileScreen(onBack: () -> Unit, onOpenSettings: () -> Unit, onOpenTitle: (
                     }
                 }
                 stats?.getOrNull()?.takeIf { it.titles.isNotEmpty() }?.let { s ->
-                    item(key = "top-h") { SectionHeader("Most watched this month") }
+                    item(key = "top-h") { SectionHeader(androidx.compose.ui.res.stringResource(R.string.profile_most_watched)) }
                     items(s.titles.take(5), key = { "top:" + it.title.id }) { stat ->
                         TopTitleRow(stat, onClick = { onOpenTitle(stat.title.id) })
                     }
@@ -178,7 +180,7 @@ fun ProfileScreen(onBack: () -> Unit, onOpenSettings: () -> Unit, onOpenTitle: (
             Modifier.fillMaxWidth().background(barColor).statusBarsPadding().height(64.dp).padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
+            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = androidx.compose.ui.res.stringResource(R.string.common_back)) }
             androidx.compose.animation.AnimatedVisibility(
                 visible = collapsed,
                 modifier = Modifier.weight(1f).padding(start = 4.dp),
@@ -193,7 +195,7 @@ fun ProfileScreen(onBack: () -> Unit, onOpenSettings: () -> Unit, onOpenTitle: (
                 )
             }
             if (!collapsed) Spacer(Modifier.weight(1f))
-            IconButton(onClick = onOpenSettings) { Icon(Icons.Outlined.Settings, contentDescription = "Settings") }
+            IconButton(onClick = onOpenSettings) { Icon(Icons.Outlined.Settings, contentDescription = androidx.compose.ui.res.stringResource(R.string.profile_settings)) }
         }
     }
 }
@@ -201,7 +203,7 @@ fun ProfileScreen(onBack: () -> Unit, onOpenSettings: () -> Unit, onOpenTitle: (
 @Composable
 private fun ProfileHead(user: ProfileUser) {
     val joined = user.createdAt?.let {
-        runCatching { OffsetDateTime.parse(it).toLocalDate().format(DateTimeFormatter.ofPattern("MMMM yyyy", AppLocale)) }.getOrNull()
+        runCatching { OffsetDateTime.parse(it).toLocalDate().format(datePattern("MMMMyyyy")) }.getOrNull()
     }
     Column(
         Modifier.fillMaxWidth().statusBarsPadding().padding(top = 56.dp, bottom = 8.dp),
@@ -212,7 +214,7 @@ private fun ProfileHead(user: ProfileUser) {
         Text(user.displayName ?: user.username, style = MaterialTheme.typography.headlineMedium)
         Spacer(Modifier.height(4.dp))
         Text(
-            listOfNotNull("@${user.username}", joined?.let { "Joined $it" }).joinToString(" · "),
+            listOfNotNull("@${user.username}", joined?.let { androidx.compose.ui.res.stringResource(R.string.profile_joined, it) }).joinToString(" · "),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -230,7 +232,7 @@ private fun StatsCard(stats: WatchStats) {
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 16.dp),
     ) {
         Column(Modifier.padding(20.dp)) {
-            Text("Last 30 days", style = MaterialTheme.typography.labelLarge, color = scheme.onSurfaceVariant)
+            Text(androidx.compose.ui.res.stringResource(R.string.profile_last_30_days), style = MaterialTheme.typography.labelLarge, color = scheme.onSurfaceVariant)
             Spacer(Modifier.height(4.dp))
             Text(hours(stats.totals.watchSeconds), style = MaterialTheme.typography.displaySmall)
             Spacer(Modifier.height(16.dp))
@@ -251,14 +253,14 @@ private fun StatsCard(stats: WatchStats) {
             }
             // Which end is today.
             Row(Modifier.fillMaxWidth().padding(top = 6.dp)) {
-                Text("30 days ago", style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant, modifier = Modifier.weight(1f))
-                Text("Today", style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant)
+                Text(androidx.compose.ui.res.stringResource(R.string.profile_30_days_ago), style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+                Text(androidx.compose.ui.res.stringResource(R.string.profile_today), style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant)
             }
             Spacer(Modifier.height(14.dp))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                StatChip(count(stats.totals.movies, "movie", "movies"))
-                StatChip(count(stats.totals.episodes, "episode", "episodes"))
-                if (stats.currentStreak > 1) StatChip("${stats.currentStreak}-day streak")
+                StatChip(androidx.compose.ui.res.pluralStringResource(R.plurals.profile_movies, stats.totals.movies, stats.totals.movies))
+                StatChip(androidx.compose.ui.res.pluralStringResource(R.plurals.profile_episodes, stats.totals.episodes, stats.totals.episodes))
+                if (stats.currentStreak > 1) StatChip(androidx.compose.ui.res.pluralStringResource(R.plurals.profile_streak, stats.currentStreak, stats.currentStreak))
                 stats.genres.take(2).forEach { StatChip(it.name, outlined = true) }
             }
         }
@@ -291,13 +293,13 @@ private fun RecentCard(entry: WatchedEntry, onClick: () -> Unit) {
             val day = OffsetDateTime.parse(it).toLocalDate()
             val today = LocalDate.now()
             when (day) {
-                today -> "Today"
-                today.minusDays(1) -> "Yesterday"
-                else -> day.format(DateTimeFormatter.ofPattern(if (day.year == today.year) "MMM d" else "MMM d, yyyy", AppLocale))
+                today -> AppText.get(R.string.profile_today)
+                today.minusDays(1) -> AppText.get(R.string.profile_yesterday)
+                else -> day.format(datePattern(if (day.year == today.year) "MMMd" else "yMMMd"))
             }
         }.getOrNull()
     }
-    val code = if (item.seasonNumber != null && item.episodeNumber != null) "S${item.seasonNumber} E${item.episodeNumber}" else null
+    val code = if (item.seasonNumber != null && item.episodeNumber != null) seasonEpisode(item.seasonNumber, item.episodeNumber) else null
     Column(Modifier.width(220.dp).clickable(onClick = onClick)) {
         ArtImage(item.episode?.still ?: item.title.images.backdrop, Modifier.size(220.dp, 124.dp).clip(RoundedCornerShape(16.dp)))
         Spacer(Modifier.height(8.dp))
@@ -331,7 +333,7 @@ private fun TopTitleRow(stat: TitleStat, onClick: () -> Unit) {
         Column(Modifier.weight(1f)) {
             Text(stat.title.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
-                listOf(hours(stat.watchSeconds), count(stat.plays, "play", "plays")).joinToString(" · "),
+                listOf(hours(stat.watchSeconds), androidx.compose.ui.res.pluralStringResource(R.plurals.profile_plays, stat.plays, stat.plays)).joinToString(" · "),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

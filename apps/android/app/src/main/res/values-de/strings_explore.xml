@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="explore_title">Entdecken</string>
+    <string name="explore_search_pill">Etwas zum Anfragen finden</string>
+    <string name="explore_your_requests">Deine Anfragen</string>
+    <string name="explore_requests_failed">Deine Anfragen konnten nicht geladen werden.</string>
+    <string name="explore_unreachable">Der Server war nicht erreichbar.</string>
+    <string name="explore_nothing_to_suggest">Gerade nichts vorzuschlagen. Die Suche findet den Rest.</string>
+    <string name="explore_because_watched_overline">Passend zu</string>
+    <string name="explore_because_watched">Passend zu dem, was du schaust</string>
+    <string name="explore_because_watched_named">Weil du %1$s geschaut hast</string>
+    <string name="explore_row_failed">Diese Reihe hat nicht geladen.</string>
+    <string name="explore_open_in_library">In der Mediathek öffnen</string>
+    <string name="explore_view_details">Details ansehen</string>
+    <string name="explore_view_request">Anfrage ansehen</string>
+    <string name="explore_quoted_note">„%1$s“</string>
+    <string name="explore_tap_for_details">Für Details tippen</string>
+    <string name="explore_downloading">Wird geladen</string>
+    <string name="explore_processing">In Bearbeitung</string>
+    <string name="explore_processing_percent">In Bearbeitung · %1$d %%</string>
+    <string name="explore_still_looking">Wird gesucht</string>
+    <plurals name="explore_episodes_of">
+        <item quantity="one">%1$d von %2$d Folge</item>
+        <item quantity="other">%1$d von %2$d Folgen</item>
+    </plurals>
+    <plurals name="explore_episodes">
+        <item quantity="one">%1$d Folge</item>
+        <item quantity="other">%1$d Folgen</item>
+    </plurals>
+    <string name="explore_upcoming">Demnächst</string>
+    <string name="explore_out_on">Ab %1$s</string>
+    <string name="explore_not_out_yet">Noch nicht erschienen</string>
+    <string name="explore_requested">Angefragt</string>
+    <string name="explore_watch_now">Jetzt ansehen</string>
+    <string name="explore_request_named">%1$s anfragen</string>
+    <string name="explore_title_failed">Der Titel konnte nicht geladen werden.</string>
+    <string name="explore_send_failed">Die Anfrage konnte nicht gesendet werden.</string>
+    <string name="explore_cancel_failed">Die Anfrage konnte nicht zurückgezogen werden.</string>
+    <string name="explore_sending">Wird gesendet …</string>
+    <string name="explore_request">Anfragen</string>
+    <string name="explore_cancelling">Wird zurückgezogen …</string>
+    <string name="explore_cancel_request">Anfrage zurückziehen</string>
+    <string name="explore_off_title">Entdecken ist auf diesem Server nicht eingerichtet</string>
+    <string name="explore_off_hint">Die Suche findet weiter alles in deiner Mediathek.</string>
+    <string name="explore_search_library">Deine Mediathek durchsuchen</string>
+    <string name="explore_rail_for_you">Für dich</string>
+    <string name="explore_rail_popular_movies">Beliebte Filme</string>
+    <string name="explore_rail_popular_shows">Beliebte Serien</string>
+    <string name="explore_rail_coming_soon">Demnächst</string>
+    <string name="explore_in_library">In der Mediathek</string>
+    <string name="explore_soon">Bald</string>
+    <string name="explore_not_available">Nicht verfügbar</string>
+    <string name="explore_line_requested_self">Angefragt. Sobald der Titel bereit ist, erscheint er in deiner Mediathek.</string>
+    <string name="explore_line_requested_other">Jemand anderes hat das schon angefragt.</string>
+    <string name="explore_line_not_found">Der Titel ließ sich nicht finden.</string>
+    <string name="explore_line_declined">Ein Admin hat diesen Titel abgelehnt.</string>
+    <string name="explore_line_not_available">Nicht verfügbar.</string>
+    <string name="explore_line_in_library">In deiner Mediathek.</string>
+    <string name="explore_why_off">Dein Konto kann keine Titel anfragen.</string>
+    <string name="explore_why_no_destination">Keine Mediathek hier nimmt das auf.</string>
+    <string name="explore_why_no_requests_left">Gerade keine Anfragen mehr.</string>
+    <plurals name="explore_why_requests_left">
+        <item quantity="one">Noch %1$d Anfrage.</item>
+        <item quantity="other">Noch %1$d Anfragen.</item>
+    </plurals>
+    <string name="explore_why_declined">Ein Admin hat diesen Titel abgelehnt, deshalb kann man ihn nicht anfragen.</string>
+    <string name="explore_season">Staffel %1$d</string>
+    <string name="explore_seasons_range">Staffeln %1$d–%2$d</string>
+    <string name="explore_no_copy_found">Nicht auffindbar</string>
+    <string name="explore_declined">Abgelehnt</string>
+    <string name="explore_available">Verfügbar</string>
+    <string name="explore_pending">Ausstehend</string>
+    <string name="explore_needs_attention">Fehlerhaft</string>
+</resources>
