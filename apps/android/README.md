@@ -40,6 +40,27 @@ It installs as `dev.matinee.proto`, "Matinee sketch". The version and
 version code come from the root `package.json`, as for every part of
 Matinee.
 
+A debug build is slow to scroll and play, since Android doesn't optimize
+a debuggable app. To use the app day to day, build a release:
+
+```sh
+nix develop .#android -c ./gradlew assembleRelease  # from apps/android
+adb install -r app/build/outputs/apk/release/app-release.apk
+```
+
+A release signs with the release key when `local.properties` (or
+`MATINEE_SIGNING`) names its `keystore.properties`, a file kept outside
+the repository with `storeFile`, `storePassword`, `keyAlias`, and
+`keyPassword`:
+
+```properties
+matinee.signing=/home/you/matinee-android-signing/keystore.properties
+```
+
+Without it, a release signs with the debug key. Android only updates an
+app with an APK signed by the same key, so a phone that has one kind
+needs the app uninstalled before it takes the other.
+
 ## What's here
 
 One file per screen or concern, in `app/src/main/java/dev/matinee/proto`:
