@@ -8,6 +8,7 @@ export default {
   "link.device.enterCodeOrScan":
     "Gib den Code ein, den dein Fernseher oder deine App anzeigt. Auf dem Handy kannst du stattdessen den QR-Code mit der Kamera scannen.",
   "link.device.code": "Code",
+  "link.device.notInCode": "Codes enthalten nie {character}.",
   "link.device.continue": "Weiter",
   "link.device.signedIn": "Angemeldet",
   "link.device.signedInDescription":
