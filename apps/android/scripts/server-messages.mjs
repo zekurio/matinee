@@ -1,37 +1,57 @@
-// Copies the web app's translations of the server's English messages into
+#!/usr/bin/env node
+// Copy the web app's translations of the server's English messages into
 // res/raw-<lang>/server_messages.json, so ServerText.kt can show them in the
-// app's language the way the web and Flutter apps do. Run it from
-// apps/android after the web catalog's server or validation areas change:
-//   node scripts/server-messages.mjs
-import { readFileSync, writeFileSync, mkdirSync } from "node:fs"
-import { join } from "node:path"
+// app's language the way the web and Flutter apps do. Run
+// `pnpm strings:android` after changing the web catalog's server or
+// validation areas; `pnpm codegen:check` verifies the files.
 
-const locales = new URL("../../web/src/i18n/locales/", import.meta.url).pathname
-const res = new URL("../app/src/main/res/", import.meta.url).pathname
+import {
+  parseCodegenArgs,
+  syncGeneratedFiles,
+} from "../../../tools/codegen/lib.mjs"
+import { readCatalog } from "../../../tools/codegen/web-catalog.mjs"
+
+const { check } = parseCodegenArgs(process.argv.slice(2), {
+  command: "pnpm strings:android",
+  description:
+    "Sync the web app's server-message translations into apps/android's raw resources.",
+})
+
+const res = "apps/android/app/src/main/res"
 const areas = ["server", "validation"]
-const languages = ["de"]
 
-// The catalog files are one object literal of plain strings each.
-function read(lang, area) {
-  const text = readFileSync(join(locales, lang, `${area}.ts`), "utf8")
-  const start = text.indexOf("{", text.indexOf("export default"))
-  const end = text.lastIndexOf("}")
-  return new Function(`return (${text.slice(start, end + 1)})`)()
-}
-
-for (const lang of languages) {
-  const pairs = []
+/**
+ * Each English message the server can send, mapped to its translation.
+ * Plural messages are left out: the server words those itself.
+ *
+ * @param {"de"} lang
+ * @returns {Map<string, string>}
+ */
+function messages(lang) {
+  /** @type {Map<string, string>} */
+  const translations = new Map()
   for (const area of areas) {
-    const english = read("en", area)
-    const translated = read(lang, area)
-    for (const [key, source] of Object.entries(english)) {
-      if (typeof source !== "string" || typeof translated[key] !== "string") continue
-      pairs.push([source, translated[key]])
+    const english = readCatalog("en", area)
+    const translated = readCatalog(lang, area)
+    for (const [key, source] of english) {
+      const translation = translated.get(key)
+      if (source instanceof Map || translation === undefined) continue
+      if (translation instanceof Map) continue
+      translations.set(source, translation)
     }
   }
-  mkdirSync(join(res, `raw-${lang}`), { recursive: true })
-  writeFileSync(join(res, `raw-${lang}`, "server_messages.json"), JSON.stringify(pairs, null, 0).replaceAll('],["', '],\n["') + "\n")
-  console.log(`${lang}: ${pairs.length} messages`)
+  return translations
 }
-mkdirSync(join(res, "raw"), { recursive: true })
-writeFileSync(join(res, "raw", "server_messages.json"), "[]\n")
+
+/** @param {Map<string, string>} translations */
+const json = (translations) =>
+  `${JSON.stringify(Object.fromEntries(translations), null, 2)}\n`
+
+await syncGeneratedFiles(
+  [
+    // English needs no translating; the file is there so the lookup always finds one.
+    [`${res}/raw/server_messages.json`, json(new Map())],
+    [`${res}/raw-de/server_messages.json`, json(messages("de"))],
+  ],
+  { check, rerun: "pnpm strings:android" },
+)

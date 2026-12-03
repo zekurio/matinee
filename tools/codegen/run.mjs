@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 /*
- * Runs all Dart code generators in order, or checks that every generated file
- * is up to date with `--check`.
+ * Runs all code generators in order, or checks that every generated file is
+ * up to date with `--check`: the Flutter app's, and the Android prototype's
+ * server messages.
  *
  *   pnpm codegen
  *   pnpm codegen:check
@@ -17,13 +18,14 @@ export const GENERATORS = [
   { name: "icons", script: "icons:dart" },
   { name: "logo", script: "logo:dart" },
   { name: "strings", script: "strings:dart" },
+  { name: "android strings", script: "strings:android" },
 ]
 
 if (isMain(import.meta.url)) {
   const { check } = parseCodegenArgs(process.argv.slice(2), {
     command: "pnpm codegen",
     description:
-      "Regenerate (or verify with --check) all generated Flutter files: API client, theme presets, icons, logo, and shared strings.",
+      "Regenerate (or verify with --check) all generated files: the Flutter API client, theme presets, icons, logo, and shared strings, and the Android server messages.",
   })
 
   for (const generator of GENERATORS) {

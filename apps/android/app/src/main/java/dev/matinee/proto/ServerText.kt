@@ -5,8 +5,8 @@ import kotlinx.serialization.json.Json
 /**
  * The server writes its messages in English. The web app keeps their
  * translations (its `server` and `validation` areas), and
- * `scripts/server-messages.mjs` copies them into `res/raw-<lang>/server_messages.json`
- * as pairs of English and the translation. A `{name}` in the English matches
+ * `pnpm strings:android` copies them into `res/raw-<lang>/server_messages.json`,
+ * an object from each English message to its translation. A `{name}` in the English matches
  * any value there and carries it into the translation, as on the web.
  * Text the catalog doesn't know shows as it came.
  */
@@ -23,7 +23,7 @@ object ServerText {
         val tag = AppText.get(R.string.locale_tag)
         if (loadedFor == tag) return
         val text = AppText.resources.openRawResource(R.raw.server_messages).bufferedReader().use { it.readText() }
-        val pairs = Json.decodeFromString<List<List<String>>>(text)
+        val pairs = Json.decodeFromString<Map<String, String>>(text)
         val exact = HashMap<String, String>()
         val patterns = ArrayList<Entry>()
         for ((english, translation) in pairs) {

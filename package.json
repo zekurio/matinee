@@ -22,6 +22,7 @@
     "lint": "oxlint",
     "logo:dart": "node apps/flutter/scripts/logo.mjs",
     "start": "pnpm --filter @matinee/server start",
+    "strings:android": "node apps/android/scripts/server-messages.mjs",
     "strings:dart": "node apps/flutter/scripts/web_strings.mjs",
     "test": "pnpm test:server && pnpm test:tools",
     "test:server": "pnpm --filter @matinee/server test",
