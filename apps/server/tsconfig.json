@@ -1,6 +1,6 @@
 {
   "extends": "../../tsconfig.base.json",
-  "include": ["src/**/*.ts", "scripts/**/*.ts"],
+  "include": ["src/**/*.ts"],
   "compilerOptions": {
     "lib": ["ES2023", "ES2024.Promise", "DOM", "DOM.Iterable"],
     "types": ["node"]

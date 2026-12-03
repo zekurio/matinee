@@ -1,5 +1,5 @@
 # Only what fetching the pnpm dependencies and building @matinee/server and
-# @matinee/web read, so a change to the Flutter app, docs, tests, or CI
+# @matinee/web read, so a change to the Android app, docs, tests, or CI
 # scripts doesn't rebuild the package or miss the binary cache.
 {
   lib,
@@ -37,13 +37,9 @@ let
     (root + "/apps/web")
   ];
 
-  unused = fileset.unions [
-    (fileset.fileFilter (
-      file: file.hasExt "md" || lib.hasSuffix ".test.ts" file.name || lib.hasSuffix ".test.mjs" file.name
-    ) root)
-    # The Dart API generator, run by `pnpm api:dart`, not the build.
-    (root + "/apps/server/scripts")
-  ];
+  unused = fileset.fileFilter (
+    file: file.hasExt "md" || lib.hasSuffix ".test.ts" file.name || lib.hasSuffix ".test.mjs" file.name
+  ) root;
 in
 fileset.toSource {
   inherit root;

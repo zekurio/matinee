@@ -5,7 +5,7 @@ README.md introduces the project, and CONTRIBUTING.md sets up the dev
 shell. Each app's README has the rest: `apps/server/README.md` for
 hosting, NixOS included, configuration, auth, and how the server behaves,
 `apps/web/README.md` for the web app and its translations, and
-`apps/flutter/README.md` for the app for phones, tablets, and TVs.
+`apps/android/README.md` for the native Android app.
 
 ## Repository map
 
@@ -22,7 +22,7 @@ hosting, NixOS included, configuration, auth, and how the server behaves,
 - `packages/db`: Drizzle schema (`src/schema/`, one file per domain) and migrations.
 - `packages/ui`: `globals.css` with the theme tokens, and the
   framework-free helpers in `src/lib` (themes, colors, `cn`, `uiText`)
-  that the web app and the Flutter generators read.
+  that the web app reads.
 - `apps/server`: Hono app (`src/app.ts`), RPC procedures (`src/rpc`), auth
   (`src/auth`), scanner and title grouping (`src/library`), metadata
   providers and refresh (`src/metadata`), streaming and artwork (`src/media`),
@@ -37,24 +37,15 @@ hosting, NixOS included, configuration, auth, and how the server behaves,
 - `brand/`: the logo, the wordmark, and the app icons, with the
   scripts that draw the wordmark and render their PNGs, the web app's
   favicon, and `apps/web/src/components/logo.gen.ts`. See `brand/README.md`.
-- `apps/flutter`: the app for phones, tablets, and TVs, one Flutter
-  codebase with each platform's player behind the Flutter view. It ships
-  for Android, Android tablets, and Android TV. Its iPhone and iPad side,
-  `ios/Runner`, compiles in CI and has run on simulators, but not yet on
-  a device. Its Apple TV side, `tvos/`, builds on Plezy's tvOS engine and
-  shares `ios/Runner`'s player. CI compiles it, and nobody has run it
-  yet. Generated files (`lib/api`, theme presets, Lucide icons, logo, and
-  shared strings) regenerate through `pnpm codegen` and verify through
-  `pnpm codegen:check`. Screens build from `lib/kit`, its port of the web
-  app's kit; only the kit and `lib/app.dart` import Material or Cupertino,
-  and `test/kit_boundary_test.dart` holds that. Strings live in ARB files
-  in `lib/l10n`. See `apps/flutter/AGENTS.md` and `apps/flutter/README.md`.
-- `apps/android`: a prototype of a native Android phone app, in Kotlin
-  with Jetpack Compose, Material 3 Expressive, and Media3. It doesn't
-  ship and has no sign-in yet: a build reads its server and API token
-  from the gitignored `apps/android/local.properties`. Build it with
-  `nix develop .#android -c ./gradlew assembleDebug` from that folder.
-  `pnpm verify` and CI don't build it. See `apps/android/README.md`.
+- `apps/android`: the native Android phone app, in Kotlin with Jetpack
+  Compose, Material 3 Expressive, and Media3, package `dev.matinee.proto`.
+  It's still a prototype and doesn't ship. People sign in from the app,
+  but a build still needs a server address in the gitignored
+  `apps/android/local.properties`, and a token there starts it signed in.
+  Build it with `nix develop .#android -c ./gradlew assembleDebug` from
+  that folder. `pnpm verify` and CI don't build it. Its server messages,
+  `res/raw*/server_messages.json`, regenerate through `pnpm codegen` and
+  verify through `pnpm codegen:check`. See `apps/android/README.md`.
 - `tools/`: repository tooling, scripts, and custom lint rules. See
   `tools/README.md` for the full command-to-script table:
   - `tools/lib.mjs`: shared zero-dependency Node helpers.
@@ -67,7 +58,7 @@ hosting, NixOS included, configuration, auth, and how the server behaves,
   - `tools/release/`: scripts behind `just tag` and
     `.github/workflows/release.yml`, on Node's own modules only.
 - `nix/`: the flake's package (`package.nix`), dev shells (`dev-shell.nix`,
-  `flutter.nix`, `android.nix`, `dev-postgres.sh`), source filter
+  `android.nix`, `dev-postgres.sh`), source filter
   (`source.nix`), and NixOS module (`module.nix`), with tests in
   `nix/tests`. A server variable
   the module should set for people gets a typed option there; any other

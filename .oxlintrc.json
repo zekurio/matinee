@@ -195,8 +195,6 @@
       "files": [
         "**/*.config.ts",
         "tools/**/*.mjs",
-        "apps/flutter/scripts/**/*.mjs",
-        "apps/server/scripts/**/*.ts",
         "apps/server/build.mjs"
       ],
       "rules": {

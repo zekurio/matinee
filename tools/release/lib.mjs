@@ -39,8 +39,8 @@ export function readVersion(file = packageJson) {
 
 /**
  * The Android version code of `version`: major, minor, patch, two digits
- * for each of the last two. apps/flutter/android/app/build.gradle.kts
- * and apps/flutter/ios/version.sh pack it the same way.
+ * for each of the last two. apps/android/app/build.gradle.kts packs it the
+ * same way.
  *
  * @param {string} version
  * @returns {number}
@@ -53,24 +53,6 @@ export function versionCode(version) {
   }
   const [major = 0, minor = 0, patch = 0] = version.split(".").map(Number)
   return major * 10000 + minor * 100 + patch
-}
-
-/**
- * Escape a value for Java `java.util.Properties.load()`.
- * Escapes backslashes, control characters, and leading spaces so passwords
- * with special characters are never mangled or split across lines.
- *
- * @param {string} value
- * @returns {string}
- */
-export function escapePropertiesValue(value) {
-  return value
-    .replaceAll("\\", "\\\\")
-    .replaceAll("\n", "\\n")
-    .replaceAll("\r", "\\r")
-    .replaceAll("\t", "\\t")
-    .replaceAll("\f", "\\f")
-    .replace(/^ +/, (spaces) => spaces.replaceAll(" ", "\\ "))
 }
 
 /**

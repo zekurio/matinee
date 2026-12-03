@@ -11,7 +11,7 @@ A feature needs an issue where we agreed on it. -->
 ## Change
 
 <!-- How this fixes it. If it touches several parts (contract, server, web,
-Flutter app), say why each one is needed for this fix. -->
+Android app), say why each one is needed for this fix. -->
 
 ## Verification
 
