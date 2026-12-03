@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -304,16 +305,125 @@ private fun TitleHeader(
     onBack: () -> Unit,
     onPlay: (String) -> Unit,
 ) {
-    val scheme = MaterialTheme.colorScheme
     val leading = ButtonGroupDefaults.connectedLeadingButtonShapes()
     val middle = ButtonGroupDefaults.connectedMiddleButtonShapes()
     val trailing = ButtonGroupDefaults.connectedTrailingButtonShapes()
     val next = detail.next
 
+    TitleHero(detail.images.backdrop ?: detail.images.poster, detail.name, onBack) {
+        Spacer(Modifier.height(6.dp))
+        MetaRow(detail)
+        Spacer(Modifier.height(16.dp))
+
+        // The row is as tall as Play's label needs, and the three toggles stretch
+        // with it, so a long label or a large font wraps instead of being cut.
+        Row(
+            Modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min)
+                .onGloballyPositioned { onActionsMoved(it.positionInWindow().y + it.size.height) },
+            horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Button(
+                onClick = { next?.let { onPlay(it.id) } },
+                enabled = next != null,
+                shapes = ButtonShapes(leading.shape, leading.pressedShape),
+                modifier = Modifier.weight(1f).heightIn(min = 56.dp),
+                // The label and the time left fill the 56 dp between them.
+                contentPadding = PaddingValues(start = 20.dp, end = 24.dp, top = 8.dp, bottom = 8.dp),
+            ) {
+                Icon(Icons.Filled.PlayArrow, contentDescription = null)
+                Spacer(Modifier.width(8.dp))
+                // "Resume S3 E3", then the time left on a line of its own: side by side,
+                // "S3 F3 fortsetzen · noch 23 Min." didn't fit next to the toggles.
+                Column {
+                    Text(playLabel(detail), style = MaterialTheme.typography.titleMedium)
+                    playDetail(detail)?.let {
+                        Text(it, style = MaterialTheme.typography.bodySmall, color = LocalContentColor.current.copy(alpha = .78f))
+                    }
+                }
+            }
+            ToggleButton(
+                checked = marks.watched,
+                onCheckedChange = marks::markWatched,
+                buttonSize = ToggleButtonSize.Medium,
+                shapes = middle,
+                contentPadding = PaddingValues(0.dp),
+                modifier = Modifier.width(52.dp).heightIn(min = 56.dp).fillMaxHeight(),
+            ) {
+                Icon(Icons.Filled.Check, contentDescription = androidx.compose.ui.res.stringResource(R.string.title_watched), modifier = Modifier.size(24.dp))
+            }
+            ToggleButton(
+                checked = marks.favorite,
+                onCheckedChange = marks::markFavorite,
+                buttonSize = ToggleButtonSize.Medium,
+                shapes = middle,
+                contentPadding = PaddingValues(0.dp),
+                modifier = Modifier.width(52.dp).heightIn(min = 56.dp).fillMaxHeight(),
+            ) {
+                Icon(Icons.Filled.Favorite, contentDescription = androidx.compose.ui.res.stringResource(R.string.title_favorite), modifier = Modifier.size(24.dp))
+            }
+            ToggleButton(
+                checked = download != null,
+                enabled = onDownload != null,
+                onCheckedChange = { on -> onDownload?.invoke(on) },
+                buttonSize = ToggleButtonSize.Medium,
+                shapes = trailing,
+                contentPadding = PaddingValues(0.dp),
+                modifier = Modifier.width(52.dp).heightIn(min = 56.dp).fillMaxHeight(),
+            ) {
+                DownloadMark(download)
+            }
+        }
+
+        if (next?.probe != null) {
+            Spacer(Modifier.height(16.dp))
+            TrackSummary(next.probe)
+        }
+
+        detail.overview?.let {
+            Spacer(Modifier.height(12.dp))
+            Overview(it, key = detail.id)
+        }
+        Spacer(Modifier.height(16.dp))
+    }
+}
+
+/**
+ * The name, big. Broken like a heading, and hyphenated only when one of its
+ * words is wider than the line: "The Promised Neverland" breaks between
+ * words, not at "Promi-sed", and a long compound still breaks at a syllable.
+ */
+@Composable
+private fun HeroName(name: String) {
+    val base = MaterialTheme.typography.displaySmall.forNames().copy(
+        fontFamily = Display,
+        fontWeight = FontWeight.Black,
+        fontSize = 38.sp,
+        lineHeight = 40.sp,
+    )
+    val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val width = constraints.maxWidth
+        val widest = remember(name, base, width) {
+            name.split(' ').filter { it.isNotEmpty() }.maxOfOrNull { measurer.measure(it, base, softWrap = false).size.width } ?: 0
+        }
+        val hyphens = if (widest > width) androidx.compose.ui.text.style.Hyphens.Auto else androidx.compose.ui.text.style.Hyphens.None
+        Text(text = name, style = base.copy(hyphens = hyphens), color = Color.White)
+    }
+}
+
+/**
+ * A title page's top, for a library title and a catalog one alike: the
+ * backdrop fading into the page, the back button over it, then the name,
+ * big, and [content] under the name.
+ */
+@Composable
+internal fun TitleHero(backdrop: Artwork?, name: String, onBack: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    val scheme = MaterialTheme.colorScheme
     Box(Modifier.fillMaxWidth()) {
         // The backdrop and its fade into the surface.
         Box(Modifier.fillMaxWidth().height(330.dp)) {
-            ArtImage(detail.images.backdrop ?: detail.images.poster, Modifier.matchParentSize(), size = "medium")
+            ArtImage(backdrop, Modifier.matchParentSize(), size = "medium")
             Box(
                 Modifier.matchParentSize().background(
                     Brush.verticalGradient(
@@ -340,90 +450,8 @@ private fun TitleHeader(
             Spacer(Modifier.height(110.dp))
 
             Column(Modifier.padding(horizontal = 16.dp)) {
-                Text(
-                    text = detail.name,
-                    style = MaterialTheme.typography.displaySmall.forNames().copy(
-                        fontFamily = Display,
-                        fontWeight = FontWeight.Black,
-                        fontSize = 38.sp,
-                        lineHeight = 40.sp,
-                    ),
-                    color = Color.White,
-                )
-                Spacer(Modifier.height(6.dp))
-                MetaRow(detail)
-                Spacer(Modifier.height(16.dp))
-
-                // The row is as tall as Play's label needs, and the three toggles stretch
-                // with it, so a long label or a large font wraps instead of being cut.
-                Row(
-                    Modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min)
-                        .onGloballyPositioned { onActionsMoved(it.positionInWindow().y + it.size.height) },
-                    horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Button(
-                        onClick = { next?.let { onPlay(it.id) } },
-                        enabled = next != null,
-                        shapes = ButtonShapes(leading.shape, leading.pressedShape),
-                        modifier = Modifier.weight(1f).heightIn(min = 56.dp),
-                        // The label and the time left fill the 56 dp between them.
-                        contentPadding = PaddingValues(start = 20.dp, end = 24.dp, top = 8.dp, bottom = 8.dp),
-                    ) {
-                        Icon(Icons.Filled.PlayArrow, contentDescription = null)
-                        Spacer(Modifier.width(8.dp))
-                        // "Resume S3 E3", then the time left on a line of its own: side by side,
-                        // "S3 F3 fortsetzen · noch 23 Min." didn't fit next to the toggles.
-                        Column {
-                            Text(playLabel(detail), style = MaterialTheme.typography.titleMedium)
-                            playDetail(detail)?.let {
-                                Text(it, style = MaterialTheme.typography.bodySmall, color = LocalContentColor.current.copy(alpha = .78f))
-                            }
-                        }
-                    }
-                    ToggleButton(
-                        checked = marks.watched,
-                        onCheckedChange = marks::markWatched,
-                        buttonSize = ToggleButtonSize.Medium,
-                        shapes = middle,
-                        contentPadding = PaddingValues(0.dp),
-                        modifier = Modifier.width(52.dp).heightIn(min = 56.dp).fillMaxHeight(),
-                    ) {
-                        Icon(Icons.Filled.Check, contentDescription = androidx.compose.ui.res.stringResource(R.string.title_watched), modifier = Modifier.size(24.dp))
-                    }
-                    ToggleButton(
-                        checked = marks.favorite,
-                        onCheckedChange = marks::markFavorite,
-                        buttonSize = ToggleButtonSize.Medium,
-                        shapes = middle,
-                        contentPadding = PaddingValues(0.dp),
-                        modifier = Modifier.width(52.dp).heightIn(min = 56.dp).fillMaxHeight(),
-                    ) {
-                        Icon(Icons.Filled.Favorite, contentDescription = androidx.compose.ui.res.stringResource(R.string.title_favorite), modifier = Modifier.size(24.dp))
-                    }
-                    ToggleButton(
-                        checked = download != null,
-                        enabled = onDownload != null,
-                        onCheckedChange = { on -> onDownload?.invoke(on) },
-                        buttonSize = ToggleButtonSize.Medium,
-                        shapes = trailing,
-                        contentPadding = PaddingValues(0.dp),
-                        modifier = Modifier.width(52.dp).heightIn(min = 56.dp).fillMaxHeight(),
-                    ) {
-                        DownloadMark(download)
-                    }
-                }
-
-                if (next?.probe != null) {
-                    Spacer(Modifier.height(16.dp))
-                    TrackSummary(next.probe)
-                }
-
-                detail.overview?.let {
-                    Spacer(Modifier.height(12.dp))
-                    Overview(it, key = detail.id)
-                }
-                Spacer(Modifier.height(16.dp))
+                HeroName(name)
+                content()
             }
         }
     }
@@ -452,7 +480,7 @@ private fun playLabel(detail: TitleDetail): String {
 }
 
 @Composable
-private fun GlassButton(onClick: () -> Unit, icon: ImageVector, description: String) {
+internal fun GlassButton(onClick: () -> Unit, icon: ImageVector, description: String) {
     FilledIconButton(
         onClick = onClick,
         modifier = Modifier.size(40.dp),
@@ -465,7 +493,6 @@ private fun GlassButton(onClick: () -> Unit, icon: ImageVector, description: Str
 
 @Composable
 private fun MetaRow(detail: TitleDetail) {
-    val scheme = MaterialTheme.colorScheme
     val length = if (detail.isShow) {
         detail.extent?.let {
             when (it.unit) {
@@ -477,30 +504,37 @@ private fun MetaRow(detail: TitleDetail) {
     } else {
         detail.runtimeMinutes?.let(::formatMinutes)
     }
+    MetaLine(listOfNotNull(detail.year?.toString(), length), detail.contentRating, detail.rating)
+}
+
+/** "2019 · 2 seasons", the age rating in its box, and the score, under a title's name. */
+@Composable
+internal fun MetaLine(parts: List<String>, contentRating: String?, rating: Double?) {
+    val scheme = MaterialTheme.colorScheme
     Row(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        listOfNotNull(detail.year?.toString(), length).takeIf { it.isNotEmpty() }?.let {
+        parts.takeIf { it.isNotEmpty() }?.let {
             Text(it.joinToString(" · "), style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant)
         }
-        detail.contentRating?.let { rating ->
+        contentRating?.let { age ->
             Box(
                 Modifier.border(1.dp, scheme.outline, RoundedCornerShape(4.dp)).padding(horizontal = 4.dp),
             ) {
                 Text(
-                    rating,
+                    age,
                     style = MaterialTheme.typography.labelSmall.copy(fontSize = 12.sp, lineHeight = 18.sp),
                     color = scheme.onSurfaceVariant,
                 )
             }
         }
-        detail.rating?.let { rating ->
+        rating?.let { score ->
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Filled.Star, contentDescription = null, modifier = Modifier.size(18.dp), tint = Brand.Sun)
                 Spacer(Modifier.width(4.dp))
                 Text(
-                    oneDecimal(rating),
+                    oneDecimal(score),
                     style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
                     color = Brand.Sun,
                 )
@@ -802,7 +836,7 @@ private fun EpisodeError(message: String, onRetry: () -> Unit) {
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun CastRow(cast: List<Credit>) {
+internal fun CastRow(cast: List<Credit>) {
     LazyRow(
         contentPadding = PaddingValues(horizontal = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -1068,7 +1102,7 @@ private fun DownloadMark(entry: DownloadEntry?) {
 }
 
 @Composable
-private fun TitleError(message: String, onBack: () -> Unit, onRetry: () -> Unit) {
+internal fun TitleError(message: String, onBack: () -> Unit, onRetry: () -> Unit) {
     Column(Modifier.fillMaxSize()) {
         Row(
             Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 4.dp, vertical = 6.dp),

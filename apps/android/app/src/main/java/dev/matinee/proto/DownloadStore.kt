@@ -84,7 +84,43 @@ data class DownloadEntry(
     val episodeName: String? = null,
     /** The title's own picture, for the row that stands for the whole show. */
     val titleArt: Artwork? = null,
-)
+    /** About how long a device version's segments are, from the server's plan. Older entries lack it. */
+    val segmentSeconds: Double? = null,
+) {
+    /**
+     * How far along the transfer is, from 0 and short of 1 until it's done. A device version counts
+     * its segments against the runtime, since the server's size for it is a guess from bit rates and
+     * the bytes can run past it. Anything else counts bytes. Null with nothing to measure against.
+     */
+    val fraction: Float?
+        get() {
+            val seconds = segmentSeconds?.takeIf { it > 0 }
+            val runtime = durationSeconds?.takeIf { it > 0 }
+            val done = when {
+                seconds != null && runtime != null -> segment.coerceAtLeast(0) * seconds / runtime
+                estimatedBytes > 0 -> bytes.toDouble() / estimatedBytes
+                else -> return null
+            }
+            return done.toFloat().coerceIn(0f, MAX_FRACTION)
+        }
+
+    /**
+     * The whole size to show: the server's guess while the bytes stay under it, then what the
+     * segments so far point to. Null once the bytes pass a guess with no segments to go by.
+     */
+    val expectedBytes: Long?
+        get() {
+            if (bytes <= estimatedBytes) return estimatedBytes.takeIf { it > 0 }
+            if (segmentSeconds == null) return null
+            val done = fraction?.takeIf { it > 0f } ?: return null
+            return (bytes / done).toLong()
+        }
+
+    private companion object {
+        /** Where the bar waits for the last piece, so it never reads 100 % with a transfer still going. */
+        const val MAX_FRACTION = 0.99f
+    }
+}
 
 /** What the download sheet hands over: which file, and what to make of it. */
 class DownloadRequest(
@@ -113,7 +149,11 @@ object DownloadStore {
 
     private const val INDEX_NAME = "index.json"
     private const val INDEX_TEMP = "index.json.tmp"
-    private const val CHANNEL = "downloads"
+    /** At the default importance, so a transfer has its icon in the status bar; made silent. */
+    private const val CHANNEL = "transfers"
+
+    /** The first channel, at low importance, which put transfers among the silent notifications. */
+    private const val OLD_CHANNEL = "downloads"
     private const val PROGRESS_MS = 250L
     private const val NOTIFY_MS = 1_000L
     private const val SAVE_MS = 2_000L
@@ -143,7 +183,14 @@ object DownloadStore {
         appContext = app
         folder = dir
         load(dir)
+        sweep(dir)
         entries.filter { it.state == QUEUED || it.state == DOWNLOADING }.forEach { enqueue(app, it, ExistingWorkPolicy.KEEP) }
+    }
+
+    /** Deletes what no entry claims: a file a crash or a removal mid-write left behind. */
+    private fun sweep(dir: File) {
+        val kept = entries.flatMap { listOf(File(it.path).name, File(it.path).name + ".part") }.toSet() + INDEX_NAME + INDEX_TEMP
+        dir.listFiles()?.filter { it.isFile && it.name !in kept }?.forEach { it.delete() }
     }
 
     /** Starts a download of [request]'s file, unless it's already here or on its way. */
@@ -280,6 +327,12 @@ object DownloadStore {
             withContext(NonCancellable) {
                 replace(itemId) { if (it.state == DOWNLOADING) it.copy(state = QUEUED) else it }
                 save()
+                // Removed with a piece in hand: its write came after the delete and made the file again.
+                val removed = withContext(Dispatchers.Main) { entries.none { it.itemId == itemId } }
+                if (removed) withContext(Dispatchers.IO) {
+                    File(entry.path).delete()
+                    File("${entry.path}.part").delete()
+                }
             }
             throw stopped
         } catch (refused: Refused) {
@@ -344,6 +397,7 @@ object DownloadStore {
                             bytes = 0,
                             estimatedBytes = started.plan?.estimatedBytes?.takeIf { b -> b > 0 } ?: it.estimatedBytes,
                             durationSeconds = started.plan?.durationSeconds ?: it.durationSeconds,
+                            segmentSeconds = started.plan?.segmentSeconds?.takeIf { s -> s > 0 } ?: it.segmentSeconds,
                         )
                     }
                     save()
@@ -533,11 +587,23 @@ object DownloadStore {
         suspend fun waiting() = show(force = true, waiting = true)
     }
 
+    @Volatile
+    private var channelMoved = false
+
     internal fun foregroundInfo(context: Context, itemId: String?, waiting: Boolean = false): ForegroundInfo {
         val manager = context.getSystemService(NotificationManager::class.java)
+        // An app can't raise a channel's importance once it exists, so the low one goes for a new one.
+        if (!channelMoved) {
+            manager.deleteNotificationChannel(OLD_CHANNEL)
+            channelMoved = true
+        }
         // Creating it again only renames it, so its name follows the app's language.
         manager.createNotificationChannel(
-            NotificationChannel(CHANNEL, AppText.get(R.string.downloads_channel), NotificationManager.IMPORTANCE_LOW),
+            NotificationChannel(CHANNEL, AppText.get(R.string.downloads_channel), NotificationManager.IMPORTANCE_DEFAULT).apply {
+                setSound(null, null)
+                enableVibration(false)
+                setShowBadge(false)
+            },
         )
         val entry = itemId?.let { id -> entries.firstOrNull { it.itemId == id } }
         val open = PendingIntent.getActivity(
@@ -546,22 +612,27 @@ object DownloadStore {
             Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        val total = entry?.estimatedBytes ?: 0
-        val percent = if (entry != null && total > 0) ((entry.bytes * 100) / total).toInt().coerceIn(0, 99) else 0
+        val fraction = entry?.fraction
+        val percent = ((fraction ?: 0f) * 100).toInt()
+        val total = entry?.expectedBytes
         val text = when {
             entry == null -> null
             waiting -> AppText.get(R.string.downloads_waiting_for_server)
-            total > 0 -> AppText.get(R.string.downloads_progress, percent, formatBytes(entry.bytes), formatBytes(total))
+            fraction != null && total != null -> AppText.get(R.string.downloads_progress, percent, formatBytes(entry.bytes), formatBytes(total))
+            fraction != null -> AppText.get(R.string.downloads_progress_size, percent, formatBytes(entry.bytes))
             else -> formatBytes(entry.bytes)
         }
         val notification = NotificationCompat.Builder(context, CHANNEL)
             .setSmallIcon(android.R.drawable.stat_sys_download)
             .setContentTitle(entry?.let { e -> listOfNotNull(e.name, e.subtitle).joinToString(" · ") } ?: AppText.get(R.string.downloads_notification_downloading))
             .setContentText(text)
-            .setProgress(100, percent, entry == null || waiting || total <= 0)
+            .setProgress(100, percent, entry == null || waiting || fraction == null)
+            .setCategory(NotificationCompat.CATEGORY_PROGRESS)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setSilent(true)
+            // Android 12 holds a foreground service's notification back for 10 seconds otherwise.
+            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
             .setContentIntent(open)
             .build()
         val id = (itemId ?: "downloads").hashCode()
@@ -628,7 +699,7 @@ object DownloadStore {
     }
 
     @Serializable
-    private data class DownloadPlanInfo(val estimatedBytes: Long = 0, val durationSeconds: Double? = null)
+    private data class DownloadPlanInfo(val estimatedBytes: Long = 0, val durationSeconds: Double? = null, val segmentSeconds: Double? = null)
 
     @Serializable
     private data class DownloadStarted(val id: String, val plan: DownloadPlanInfo? = null)

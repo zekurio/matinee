@@ -24,6 +24,7 @@
     <string name="downloads_waiting_for_wifi">Wartet auf WLAN</string>
     <string name="downloads_queued">In der Warteschlange</string>
     <string name="downloads_progress">%1$d %% · %2$s von %3$s</string>
+    <string name="downloads_progress_size">%1$d %% · %2$s</string>
     <string name="downloads_failed">Der Download ist nicht fertig geworden.</string>
     <string name="downloads_remove">Entfernen</string>
     <string name="downloads_play_offline">Offline abspielen</string>

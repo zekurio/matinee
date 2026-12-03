@@ -111,7 +111,12 @@ private const val SEARCH_FRESH_MS = 10 * 60_000L
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun SearchScreen(initialScope: SearchScope, onBack: () -> Unit, onOpenTitle: (String) -> Unit) {
+fun SearchScreen(
+    initialScope: SearchScope,
+    onBack: () -> Unit,
+    onOpenTitle: (String) -> Unit,
+    onOpenCatalog: (CatalogPick) -> Unit,
+) {
     val query = rememberTextFieldState()
     var scope by rememberSaveable { mutableStateOf(initialScope) }
     var sheet by remember { mutableStateOf<CatalogPick?>(null) }
@@ -276,11 +281,19 @@ fun SearchScreen(initialScope: SearchScope, onBack: () -> Unit, onOpenTitle: (St
                                     hideWhenEmpty = showLibrary,
                                     onRetry = { retry++ },
                                 ) { found ->
-                                    CatalogRow(found, onClick = {
-                                        open(text)
-                                        val here = found.availability.libraryTitleId
-                                        if (here != null) onOpenTitle(here) else sheet = CatalogPick(found.ref, found.name, found.year, found.poster)
-                                    })
+                                    val pick = CatalogPick(found.ref, found.name, found.year, found.poster)
+                                    CatalogRow(
+                                        found,
+                                        onClick = {
+                                            open(text)
+                                            val here = found.availability.libraryTitleId
+                                            if (here != null) onOpenTitle(here) else onOpenCatalog(pick)
+                                        },
+                                        onRequest = {
+                                            open(text)
+                                            sheet = pick
+                                        },
+                                    )
                                 }
                             }
                             item(key = "nav") { Spacer(Modifier.navigationBarsPadding()) }
@@ -292,20 +305,15 @@ fun SearchScreen(initialScope: SearchScope, onBack: () -> Unit, onOpenTitle: (St
     }
 
     sheet?.let { pick ->
-        ExploreDetailSheet(
+        RequestSheet(
             pick = pick,
             onDismiss = { sheet = null },
             onOpenTitle = { id ->
                 sheet = null
                 onOpenTitle(id)
             },
-            onChanged = {
-                // The marks on these rows, the requests row, and the rails all change.
-                Cache.drop("catalog-search:")
-                Cache.drop("requests:")
-                Cache.drop("discover:row:")
-                retry++
-            },
+            // The marks on these rows change with it.
+            onChanged = { retry++ },
         )
     }
 }
@@ -494,7 +502,7 @@ private fun LibraryRow(title: TitleSummary, onClick: () -> Unit) {
 }
 
 @Composable
-private fun CatalogRow(found: ExploreSummary, onClick: () -> Unit) {
+private fun CatalogRow(found: ExploreSummary, onClick: () -> Unit, onRequest: () -> Unit) {
     val availability = found.availability
     ResultRow(
         poster = found.poster,
@@ -505,7 +513,7 @@ private fun CatalogRow(found: ExploreSummary, onClick: () -> Unit) {
         when {
             availability.libraryTitleId != null || availability.state == "here" -> StatePill(stringResource(R.string.search_in_library), strong = true)
             availability.askable -> FilledTonalIconButton(
-                onClick = onClick,
+                onClick = onRequest,
                 modifier = Modifier.size(40.dp),
             ) {
                 Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.search_request_named, found.name))

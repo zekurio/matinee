@@ -872,9 +872,18 @@ private fun PlayerChrome(
             credits -> stringResource(R.string.player_next_episode)
             else -> null
         }
+        // Just over the times row while the controls show, at the bottom edge while they don't,
+        // and in line with the seek bar's end either way.
+        val skipBottom by animateDpAsState(
+            if (controlsVisible) BottomChromeHeight + 8.dp else SeekBarBottom + 16.dp,
+            animationSpec = motion.defaultSpatialSpec(),
+            label = "skip",
+        )
         AnimatedVisibility(
             visible = skipLabel != null && !scrubbing && !sheetOpen && !locked && !inPip,
-            modifier = Modifier.align(Alignment.BottomEnd).padding(end = 24.dp, bottom = 140.dp),
+            modifier = Modifier.align(Alignment.BottomEnd)
+                .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
+                .padding(end = SeekBarSide, bottom = skipBottom),
             enter = fadeIn(motion.fastEffectsSpec()),
             exit = fadeOut(motion.fastEffectsSpec()),
         ) {

@@ -18,6 +18,25 @@ val localProperties = Properties().apply {
 fun setting(property: String, variable: String): String? =
     providers.environmentVariable(variable).orNull ?: localProperties.getProperty(property)
 
+// The release key: matinee.signing (or MATINEE_SIGNING) names a
+// keystore.properties file with storeFile, storePassword, keyAlias, and
+// keyPassword, kept outside the repository. A relative storeFile is read
+// from that file's folder.
+class ReleaseSigning(val properties: Properties, val storeFile: File)
+
+val releaseSigning: ReleaseSigning? =
+    setting("matinee.signing", "MATINEE_SIGNING")?.trim()?.takeIf { it.isNotEmpty() }?.let { path ->
+        val file = File(path)
+        val properties = Properties().apply {
+            providers.fileContents(rootProject.layout.projectDirectory.file(file.absolutePath)).asText.orNull
+                ?.let { load(it.reader()) }
+                ?: throw GradleException("matinee.signing names $path, which can't be read")
+        }
+        val store = properties.getProperty("storeFile")
+            ?: throw GradleException("$path has no storeFile")
+        ReleaseSigning(properties, File(store).let { if (it.isAbsolute) it else File(file.absoluteFile.parentFile, store) })
+    }
+
 val matineeUrl: String = setting("matinee.url", "MATINEE_URL")?.trim()?.takeIf { it.isNotEmpty() }
     ?: throw GradleException("Set matinee.url in apps/android/local.properties, or MATINEE_URL, to your server's address")
 val matineeToken: String = setting("matinee.token", "MATINEE_TOKEN")?.trim().orEmpty()
@@ -53,6 +72,24 @@ android {
         versionName = matineeVersion
         buildConfigField("String", "MATINEE_URL", "\"$matineeUrl\"")
         buildConfigField("String", "MATINEE_TOKEN", "\"$matineeToken\"")
+    }
+    signingConfigs {
+        releaseSigning?.let { signing ->
+            create("release") {
+                storeFile = signing.storeFile
+                storePassword = signing.properties.getProperty("storePassword")
+                keyAlias = signing.properties.getProperty("keyAlias")
+                keyPassword = signing.properties.getProperty("keyPassword")
+            }
+        }
+    }
+    buildTypes {
+        // Not debuggable, so it runs as fast as a shipped app would. Signed
+        // with the release key when matinee.signing names it, and with the
+        // debug key otherwise, so any phone can install it for dogfooding.
+        release {
+            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
+        }
     }
     // Android 13's per-app language setting lists the languages in res/.
     androidResources {
