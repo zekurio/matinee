@@ -28,6 +28,7 @@
     <string name="downloads_queued">Queued</string>
     <!-- Percent done, bytes so far, and the bytes it comes to. -->
     <string name="downloads_progress">%1$d%% · %2$s of %3$s</string>
+    <string name="downloads_progress_size">%1$d%% · %2$s</string>
     <string name="downloads_failed">The download didn\'t finish.</string>
     <string name="downloads_remove">Remove</string>
     <string name="downloads_play_offline">Play offline</string>

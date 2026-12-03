@@ -374,11 +374,7 @@ private fun Bar(modifier: Modifier, color: androidx.compose.ui.graphics.Color) {
 @Composable
 private fun ActiveRow(entry: DownloadEntry, onRemove: () -> Unit, modifier: Modifier = Modifier) {
     val scheme = MaterialTheme.colorScheme
-    val fraction = if (entry.estimatedBytes > 0) {
-        (entry.bytes.toFloat() / entry.estimatedBytes).coerceIn(0f, 1f)
-    } else {
-        0f
-    }
+    val fraction = entry.fraction ?: 0f
     Row(
         modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -429,18 +425,18 @@ private fun ActiveRow(entry: DownloadEntry, onRemove: () -> Unit, modifier: Modi
     }
 }
 
-private fun progressLine(entry: DownloadEntry): String = when {
-    entry.state == "queued" && entry.bytes > 0 && entry.estimatedBytes > 0 ->
-        AppText.get(R.string.downloads_waiting_to_resume, percent(entry.bytes, entry.estimatedBytes))
-    entry.state == "queued" && entry.wifiOnly -> AppText.get(R.string.downloads_waiting_for_wifi)
-    entry.state == "queued" -> AppText.get(R.string.downloads_queued)
-    entry.estimatedBytes <= 0 -> bytesText(entry.bytes)
-    else -> AppText.get(
-        R.string.downloads_progress,
-        percent(entry.bytes, entry.estimatedBytes),
-        bytesText(entry.bytes),
-        bytesText(entry.estimatedBytes),
-    )
+private fun progressLine(entry: DownloadEntry): String {
+    val fraction = entry.fraction
+    val total = entry.expectedBytes
+    return when {
+        entry.state == "queued" && entry.bytes > 0 && fraction != null ->
+            AppText.get(R.string.downloads_waiting_to_resume, percent(fraction))
+        entry.state == "queued" && entry.wifiOnly -> AppText.get(R.string.downloads_waiting_for_wifi)
+        entry.state == "queued" -> AppText.get(R.string.downloads_queued)
+        fraction == null -> bytesText(entry.bytes)
+        total == null -> AppText.get(R.string.downloads_progress_size, percent(fraction), bytesText(entry.bytes))
+        else -> AppText.get(R.string.downloads_progress, percent(fraction), bytesText(entry.bytes), bytesText(total))
+    }
 }
 
 @Composable
@@ -715,8 +711,8 @@ private fun bytesText(bytes: Long): String {
 private fun size(value: Double, unit: Int): String =
     AppText.get(unit, if (value >= 100) value.roundToInt().toString() else oneDecimal(value))
 
-private fun percent(bytes: Long, total: Long): Int =
-    (bytes * 100.0 / total).roundToInt().coerceIn(0, 100)
+/** Rounded down, so 99.6 % of a transfer doesn't read as done. */
+private fun percent(fraction: Float): Int = (fraction * 100).toInt()
 
 /** 141 becomes "2 h 21 min", 41 becomes "41 min". */
 private fun minutesText(seconds: Double): String {
