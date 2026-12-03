@@ -60,6 +60,7 @@ import androidx.compose.material3.FloatingToolbarDefaults
 import androidx.compose.material3.HorizontalFloatingToolbar
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.IconToggleButton
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.runtime.rememberCoroutineScope
@@ -93,6 +94,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -167,12 +169,25 @@ private fun BoxScope.TitleContent(detail: TitleDetail, onBack: () -> Unit, onPla
     val playNext: () -> Unit = { detail.next?.let { onPlay(it.id) } }
     val marks = rememberTitleMarks(detail)
 
+    // Both download buttons keep what Resume plays: the next episode, or the movie.
+    val context = LocalContext.current
+    val next = detail.next
+    val download = next?.let { DownloadStore.entryFor(it.id) }?.takeIf { it.state != DownloadStore.FAILED }
+    // Picking the version and quality comes first, in a sheet.
+    var downloadSheet by remember { mutableStateOf<MediaItem?>(null) }
+    downloadSheet?.let { item -> DownloadSheet(item, onDismiss = { downloadSheet = null }) }
+    val onDownload: ((Boolean) -> Unit)? = next?.let { item ->
+        { on -> if (on) downloadSheet = item else DownloadStore.remove(context, item.id) }
+    }
+
     LazyColumn(
         state = listState,
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(bottom = navBottom + 128.dp),
     ) {
-        item(key = "header") { TitleHeader(detail, marks, onBack = onBack, onPlay = onPlay) }
+        item(key = "header") {
+            TitleHeader(detail, marks, download = download, onDownload = onDownload, onBack = onBack, onPlay = onPlay)
+        }
 
         if (detail.isShow && seasons.isNotEmpty()) {
             item(key = "episodes-header") {
@@ -239,7 +254,7 @@ private fun BoxScope.TitleContent(detail: TitleDetail, onBack: () -> Unit, onPla
         enter = fadeIn(MaterialTheme.motionScheme.fastEffectsSpec()) + slideInVertically(MaterialTheme.motionScheme.defaultSpatialSpec()) { it },
         exit = fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()) + slideOutVertically(MaterialTheme.motionScheme.defaultSpatialSpec()) { it },
     ) {
-        FloatingActions(marks, onPlay = playNext)
+        FloatingActions(marks, download = download, onDownload = onDownload, onPlay = playNext)
     }
 }
 
@@ -247,18 +262,19 @@ private data class SeasonChoice(val season: Season, val label: String)
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun TitleHeader(detail: TitleDetail, marks: TitleMarks, onBack: () -> Unit, onPlay: (String) -> Unit) {
+private fun TitleHeader(
+    detail: TitleDetail,
+    marks: TitleMarks,
+    download: DownloadEntry?,
+    onDownload: ((Boolean) -> Unit)?,
+    onBack: () -> Unit,
+    onPlay: (String) -> Unit,
+) {
     val scheme = MaterialTheme.colorScheme
-    val context = androidx.compose.ui.platform.LocalContext.current
     val leading = ButtonGroupDefaults.connectedLeadingButtonShapes()
     val middle = ButtonGroupDefaults.connectedMiddleButtonShapes()
     val trailing = ButtonGroupDefaults.connectedTrailingButtonShapes()
     val next = detail.next
-    // The download button keeps what Resume plays: the next episode, or the movie.
-    val download = next?.let { DownloadStore.entryFor(it.id) }?.takeIf { it.state != "failed" }
-    // Picking the version and quality comes first, in a sheet.
-    var downloadSheet by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<MediaItem?>(null) }
-    downloadSheet?.let { item -> DownloadSheet(item, onDismiss = { downloadSheet = null }) }
 
     Box(Modifier.fillMaxWidth()) {
         // The backdrop and its fade into the surface.
@@ -356,22 +372,14 @@ private fun TitleHeader(detail: TitleDetail, marks: TitleMarks, onBack: () -> Un
                     }
                     ToggleButton(
                         checked = download != null,
-                        enabled = next != null,
-                        onCheckedChange = { on ->
-                            if (next != null) {
-                                if (on) downloadSheet = next else DownloadStore.remove(context, next.id)
-                            }
-                        },
+                        enabled = onDownload != null,
+                        onCheckedChange = { on -> onDownload?.invoke(on) },
                         buttonSize = ToggleButtonSize.Medium,
                         shapes = trailing,
                         contentPadding = PaddingValues(0.dp),
                         modifier = Modifier.width(52.dp).height(56.dp),
                     ) {
-                        Icon(
-                            if (download?.state == "done") Icons.Filled.DownloadDone else Icons.Filled.Download,
-                            contentDescription = if (download != null) "Remove download" else "Download",
-                            modifier = Modifier.size(24.dp),
-                        )
+                        DownloadMark(download)
                     }
                 }
 
@@ -851,7 +859,12 @@ private fun ScrolledBar(name: String, subtitle: String?, onBack: () -> Unit) {
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun FloatingActions(marks: TitleMarks, onPlay: () -> Unit) {
+private fun FloatingActions(
+    marks: TitleMarks,
+    download: DownloadEntry?,
+    onDownload: ((Boolean) -> Unit)?,
+    onPlay: () -> Unit,
+) {
     Box(
         Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 16.dp),
         contentAlignment = Alignment.Center,
@@ -875,7 +888,53 @@ private fun FloatingActions(marks: TitleMarks, onPlay: () -> Unit) {
             IconToggleButton(checked = marks.favorite, onCheckedChange = marks::markFavorite) {
                 Icon(if (marks.favorite) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder, contentDescription = "Favorite")
             }
+            if (onDownload != null) {
+                IconToggleButton(checked = download != null, onCheckedChange = onDownload) {
+                    DownloadMark(download)
+                }
+            }
         }
+    }
+}
+
+/**
+ * The download button's face: an arrow to start, a ring around it while the
+ * file comes in, and a tick once it's on the phone.
+ */
+@Composable
+private fun DownloadMark(entry: DownloadEntry?) {
+    val running = entry != null && entry.state != DownloadStore.DONE
+    Box(Modifier.size(32.dp), contentAlignment = Alignment.Center) {
+        if (running) {
+            val fraction = entry.bytes.toFloat() / entry.estimatedBytes.coerceAtLeast(1)
+            val track = LocalContentColor.current.copy(alpha = .24f)
+            if (entry.state == DownloadStore.DOWNLOADING && entry.estimatedBytes > 0) {
+                CircularProgressIndicator(
+                    progress = { fraction.coerceIn(0f, 1f) },
+                    modifier = Modifier.matchParentSize(),
+                    color = LocalContentColor.current,
+                    trackColor = track,
+                    strokeWidth = 2.5.dp,
+                    gapSize = 0.dp,
+                )
+            } else {
+                CircularProgressIndicator(
+                    modifier = Modifier.matchParentSize(),
+                    color = LocalContentColor.current,
+                    trackColor = track,
+                    strokeWidth = 2.5.dp,
+                )
+            }
+        }
+        Icon(
+            if (entry?.state == DownloadStore.DONE) Icons.Filled.DownloadDone else Icons.Filled.Download,
+            contentDescription = when {
+                entry == null -> "Download"
+                running -> "Cancel download"
+                else -> "Remove download"
+            },
+            modifier = Modifier.size(if (running) 18.dp else 24.dp),
+        )
     }
 }
 
