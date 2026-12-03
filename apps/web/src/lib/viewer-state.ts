@@ -15,6 +15,9 @@ export async function invalidateViewerState(queryClient: QueryClient) {
     orpc.favorites.key(),
     orpc.profiles.key(),
     orpc.stats.key(),
+    orpc.recommendations.key(),
+    orpc.collections.get.key(),
+    orpc.catalog.relatedTitles.key(),
   ]
   await Promise.all(
     keys.map((queryKey) => queryClient.invalidateQueries({ queryKey })),
