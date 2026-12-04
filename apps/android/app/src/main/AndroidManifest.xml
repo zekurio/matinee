@@ -6,7 +6,7 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    <application android:name=".MatineeApp" android:label="Matinee sketch" android:theme="@style/Theme.Matinee"
+    <application android:name=".MatineeApp" android:label="${appLabel}" android:theme="@style/Theme.Matinee"
         android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher">
         <activity android:name=".MainActivity" android:exported="true"
             android:launchMode="singleTask"
@@ -16,12 +16,12 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-            <!-- Signing in through the browser comes back here. -->
+            <!-- Signing in through the browser comes back here, to this build alone. -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="matinee" android:host="proto" android:path="/auth" />
+                <data android:scheme="matinee" android:host="${applicationId}" android:path="/auth" />
             </intent-filter>
         </activity>
         <service

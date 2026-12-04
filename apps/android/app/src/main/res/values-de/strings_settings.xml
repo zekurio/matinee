@@ -13,7 +13,6 @@
     <string name="settings_showing_now">Wird gerade angezeigt</string>
 
     <string name="settings_languages">Sprachen</string>
-    <string name="settings_languages_detail">In deinem Konto gespeichert, damit jedes Gerät gleich abspielt</string>
     <string name="settings_file_default">Standard der Datei</string>
     <string name="settings_file_default_detail">Die Spur, die die Datei als Standard markiert</string>
     <string name="settings_original_language">Originalsprache</string>
@@ -47,12 +46,10 @@
     <string name="settings_caption_style_detail">Größe, Farbe und Hintergrund in den Android-Einstellungen</string>
 
     <string name="settings_library">Mediathek</string>
-    <string name="settings_saved_to_account">In deinem Konto gespeichert</string>
     <string name="settings_show_specials">Specials anzeigen</string>
     <string name="settings_show_specials_detail">Staffel 0 erscheint bei den Staffeln, unter „Als Nächstes“ und bei Anfragen</string>
 
     <string name="settings_appearance">Darstellung</string>
-    <string name="settings_device_only">Nur auf diesem Gerät</string>
     <string name="settings_wallpaper_colors">Farben vom Hintergrundbild</string>
     <string name="settings_wallpaper_colors_detail">Färbt die App nach deinem Hintergrundbild statt in Matinees Blau</string>
 

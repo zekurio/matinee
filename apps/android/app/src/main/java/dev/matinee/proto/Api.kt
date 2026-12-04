@@ -159,7 +159,11 @@ data class Progress(val positionSeconds: Double = 0.0, val completed: Boolean = 
 data class EpisodeInfo(
     val name: String? = null,
     val overview: String? = null,
+    /** YYYY-MM-DD. */
+    val airDate: String? = null,
     val runtimeMinutes: Int? = null,
+    /** Out of 10: the episode's own, never its show's. */
+    val rating: Double? = null,
     val still: Artwork? = null,
 )
 
@@ -223,6 +227,8 @@ data class MediaItem(
     val container: String? = null,
     /** For a film split into files, like CD1 and CD2. */
     val partNumber: Int? = null,
+    /** An episode the viewer marked; a movie is a favorite through its title. */
+    val favorite: Boolean = false,
 ) {
     /** How far in, 0 to 1, or null when it hasn't been started or is finished. */
     val fraction: Float?
@@ -373,6 +379,16 @@ object Api {
 
     suspend fun setFavorite(titleId: String, favorite: Boolean) {
         Server.call("/titles/$titleId/favorite", buildJsonObject { put("favorite", favorite) }.toString(), method = "PUT")
+    }
+
+    suspend fun item(id: String): MediaItem = Server.get("/media/$id")
+
+    suspend fun setItemWatched(itemId: String, watched: Boolean) {
+        Server.call("/media/$itemId/watched", buildJsonObject { put("watched", watched) }.toString(), method = "PUT")
+    }
+
+    suspend fun setItemFavorite(itemId: String, favorite: Boolean) {
+        Server.call("/media/$itemId/favorite", buildJsonObject { put("favorite", favorite) }.toString(), method = "PUT")
     }
 }
 

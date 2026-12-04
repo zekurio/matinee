@@ -23,7 +23,7 @@ class MainActivity : ComponentActivity() {
         take(intent)
     }
 
-    /** The browser's way back from signing in: `matinee://proto/auth?code=…&state=…`. */
+    /** The browser's way back from signing in: [BrowserSignIn.REDIRECT] with `code` and `state`. */
     private fun take(intent: Intent?) {
         intent?.data?.takeIf(BrowserSignIn::accepts)?.let { BrowserSignIn.callback = it }
     }

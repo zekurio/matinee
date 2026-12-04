@@ -132,7 +132,7 @@ private val Glass = Color(0x8C0E0E10)
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalMaterial3Api::class)
 @Composable
-fun TitleScreen(id: String, onBack: () -> Unit, onPlay: (itemId: String) -> Unit) {
+fun TitleScreen(id: String, onBack: () -> Unit, onPlay: (itemId: String) -> Unit, onOpenEpisode: (itemId: String) -> Unit) {
     var attempt by remember(id) { mutableIntStateOf(0) }
     val loaded by cached("title:$id", refresh = attempt) { Api.title(id) }
     val scheme = MaterialTheme.colorScheme
@@ -146,14 +146,14 @@ fun TitleScreen(id: String, onBack: () -> Unit, onPlay: (itemId: String) -> Unit
                 onBack = onBack,
                 onRetry = { attempt++ },
             )
-            else -> detail.getOrNull()?.let { TitleContent(it, onBack = onBack, onPlay = onPlay) }
+            else -> detail.getOrNull()?.let { TitleContent(it, onBack = onBack, onPlay = onPlay, onOpenEpisode = onOpenEpisode) }
         }
     }
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalMaterial3Api::class)
 @Composable
-private fun BoxScope.TitleContent(detail: TitleDetail, onBack: () -> Unit, onPlay: (String) -> Unit) {
+private fun BoxScope.TitleContent(detail: TitleDetail, onBack: () -> Unit, onPlay: (String) -> Unit, onOpenEpisode: (String) -> Unit) {
     val listState = rememberLazyListState()
     val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val density = LocalDensity.current
@@ -228,8 +228,6 @@ private fun BoxScope.TitleContent(detail: TitleDetail, onBack: () -> Unit, onPla
                 EpisodesHeader(
                     seasons = seasons,
                     selected = seasons.indexOf(season).coerceAtLeast(0),
-                    watched = season?.season?.watchedCount ?: 0,
-                    total = season?.season?.itemCount ?: 0,
                     onSelect = { selectedSeason = it },
                 )
             }
@@ -246,16 +244,17 @@ private fun BoxScope.TitleContent(detail: TitleDetail, onBack: () -> Unit, onPla
                     val now = episode.id == detail.next?.id
                     EpisodeRow(
                         episode = episode,
-                        now = now,
-                        onPlay = { onPlay(episode.id) },
-                        modifier = if (now) {
-                            Modifier.fillMaxWidth()
-                                .padding(horizontal = 8.dp, vertical = 6.dp)
-                                .background(MaterialTheme.colorScheme.surfaceContainerHigh, RoundedCornerShape(20.dp))
-                                .padding(8.dp)
-                        } else {
-                            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)
+                        onClick = {
+                            // The page shows the row's copy at once and fetches a fresh one behind it.
+                            Cache.put("item:${episode.id}", episode)
+                            Cache.expire("item:${episode.id}")
+                            onOpenEpisode(episode.id)
                         },
+                        modifier = Modifier.fillMaxWidth()
+                            .padding(horizontal = 8.dp, vertical = if (now) 6.dp else 2.dp)
+                            .clip(RoundedCornerShape(20.dp))
+                            .then(if (now) Modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh) else Modifier),
+                        contentPadding = if (now) PaddingValues(8.dp) else PaddingValues(horizontal = 8.dp, vertical = 4.dp),
                     )
                 }
             }
@@ -298,16 +297,13 @@ private data class SeasonChoice(val season: Season, val label: String)
 @Composable
 private fun TitleHeader(
     detail: TitleDetail,
-    marks: TitleMarks,
+    marks: Marks,
     download: DownloadEntry?,
     onDownload: ((Boolean) -> Unit)?,
     onActionsMoved: (bottom: Float) -> Unit,
     onBack: () -> Unit,
     onPlay: (String) -> Unit,
 ) {
-    val leading = ButtonGroupDefaults.connectedLeadingButtonShapes()
-    val middle = ButtonGroupDefaults.connectedMiddleButtonShapes()
-    val trailing = ButtonGroupDefaults.connectedTrailingButtonShapes()
     val next = detail.next
 
     TitleHero(detail.images.backdrop ?: detail.images.poster, detail.name, onBack) {
@@ -315,65 +311,15 @@ private fun TitleHeader(
         MetaRow(detail)
         Spacer(Modifier.height(16.dp))
 
-        // The row is as tall as Play's label needs, and the three toggles stretch
-        // with it, so a long label or a large font wraps instead of being cut.
-        Row(
-            Modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min)
-                .onGloballyPositioned { onActionsMoved(it.positionInWindow().y + it.size.height) },
-            horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Button(
-                onClick = { next?.let { onPlay(it.id) } },
-                enabled = next != null,
-                shapes = ButtonShapes(leading.shape, leading.pressedShape),
-                modifier = Modifier.weight(1f).heightIn(min = 56.dp),
-                // The label and the time left fill the 56 dp between them.
-                contentPadding = PaddingValues(start = 20.dp, end = 24.dp, top = 8.dp, bottom = 8.dp),
-            ) {
-                Icon(Icons.Filled.PlayArrow, contentDescription = null)
-                Spacer(Modifier.width(8.dp))
-                // "Resume S3 E3", then the time left on a line of its own: side by side,
-                // "S3 F3 fortsetzen · noch 23 Min." didn't fit next to the toggles.
-                Column {
-                    Text(playLabel(detail), style = MaterialTheme.typography.titleMedium)
-                    playDetail(detail)?.let {
-                        Text(it, style = MaterialTheme.typography.bodySmall, color = LocalContentColor.current.copy(alpha = .78f))
-                    }
-                }
-            }
-            ToggleButton(
-                checked = marks.watched,
-                onCheckedChange = marks::markWatched,
-                buttonSize = ToggleButtonSize.Medium,
-                shapes = middle,
-                contentPadding = PaddingValues(0.dp),
-                modifier = Modifier.width(52.dp).heightIn(min = 56.dp).fillMaxHeight(),
-            ) {
-                Icon(Icons.Filled.Check, contentDescription = androidx.compose.ui.res.stringResource(R.string.title_watched), modifier = Modifier.size(24.dp))
-            }
-            ToggleButton(
-                checked = marks.favorite,
-                onCheckedChange = marks::markFavorite,
-                buttonSize = ToggleButtonSize.Medium,
-                shapes = middle,
-                contentPadding = PaddingValues(0.dp),
-                modifier = Modifier.width(52.dp).heightIn(min = 56.dp).fillMaxHeight(),
-            ) {
-                Icon(Icons.Filled.Favorite, contentDescription = androidx.compose.ui.res.stringResource(R.string.title_favorite), modifier = Modifier.size(24.dp))
-            }
-            ToggleButton(
-                checked = download != null,
-                enabled = onDownload != null,
-                onCheckedChange = { on -> onDownload?.invoke(on) },
-                buttonSize = ToggleButtonSize.Medium,
-                shapes = trailing,
-                contentPadding = PaddingValues(0.dp),
-                modifier = Modifier.width(52.dp).heightIn(min = 56.dp).fillMaxHeight(),
-            ) {
-                DownloadMark(download)
-            }
-        }
+        PlayActions(
+            label = playLabel(detail),
+            detail = playDetail(detail),
+            marks = marks,
+            download = download,
+            onDownload = onDownload,
+            onPlay = next?.let { item -> { onPlay(item.id) } },
+            modifier = Modifier.onGloballyPositioned { onActionsMoved(it.positionInWindow().y + it.size.height) },
+        )
 
         if (next?.probe != null) {
             Spacer(Modifier.height(16.dp))
@@ -385,6 +331,84 @@ private fun TitleHeader(
             Overview(it, key = detail.id)
         }
         Spacer(Modifier.height(16.dp))
+    }
+}
+
+/**
+ * Play, then watched, favorite, and download, joined in one row. The row is
+ * as tall as Play's label needs, and the three toggles stretch with it, so a
+ * long label or a large font wraps instead of being cut. Play is off when
+ * [onPlay] is null, and download when [onDownload] is.
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+internal fun PlayActions(
+    label: String,
+    detail: String?,
+    marks: Marks,
+    download: DownloadEntry?,
+    onDownload: ((Boolean) -> Unit)?,
+    onPlay: (() -> Unit)?,
+    modifier: Modifier = Modifier,
+) {
+    val leading = ButtonGroupDefaults.connectedLeadingButtonShapes()
+    val middle = ButtonGroupDefaults.connectedMiddleButtonShapes()
+    val trailing = ButtonGroupDefaults.connectedTrailingButtonShapes()
+    Row(
+        modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min),
+        horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Button(
+            onClick = { onPlay?.invoke() },
+            enabled = onPlay != null,
+            shapes = ButtonShapes(leading.shape, leading.pressedShape),
+            modifier = Modifier.weight(1f).heightIn(min = 56.dp),
+            // The label and the time left fill the 56 dp between them.
+            contentPadding = PaddingValues(start = 20.dp, end = 24.dp, top = 8.dp, bottom = 8.dp),
+        ) {
+            Icon(Icons.Filled.PlayArrow, contentDescription = null)
+            Spacer(Modifier.width(8.dp))
+            // "Resume S3 E3", then the time left on a line of its own: side by side,
+            // "S3 F3 fortsetzen · noch 23 Min." didn't fit next to the toggles.
+            Column {
+                Text(label, style = MaterialTheme.typography.titleMedium)
+                detail?.let {
+                    Text(it, style = MaterialTheme.typography.bodySmall, color = LocalContentColor.current.copy(alpha = .78f))
+                }
+            }
+        }
+        ToggleButton(
+            checked = marks.watched,
+            onCheckedChange = marks::markWatched,
+            buttonSize = ToggleButtonSize.Medium,
+            shapes = middle,
+            contentPadding = PaddingValues(0.dp),
+            modifier = Modifier.width(52.dp).heightIn(min = 56.dp).fillMaxHeight(),
+        ) {
+            Icon(Icons.Filled.Check, contentDescription = androidx.compose.ui.res.stringResource(R.string.title_watched), modifier = Modifier.size(24.dp))
+        }
+        ToggleButton(
+            checked = marks.favorite,
+            onCheckedChange = marks::markFavorite,
+            buttonSize = ToggleButtonSize.Medium,
+            shapes = middle,
+            contentPadding = PaddingValues(0.dp),
+            modifier = Modifier.width(52.dp).heightIn(min = 56.dp).fillMaxHeight(),
+        ) {
+            Icon(Icons.Filled.Favorite, contentDescription = androidx.compose.ui.res.stringResource(R.string.title_favorite), modifier = Modifier.size(24.dp))
+        }
+        ToggleButton(
+            checked = download != null,
+            enabled = onDownload != null,
+            onCheckedChange = { on -> onDownload?.invoke(on) },
+            buttonSize = ToggleButtonSize.Medium,
+            shapes = trailing,
+            contentPadding = PaddingValues(0.dp),
+            modifier = Modifier.width(52.dp).heightIn(min = 56.dp).fillMaxHeight(),
+        ) {
+            DownloadMark(download)
+        }
     }
 }
 
@@ -413,12 +437,18 @@ private fun HeroName(name: String) {
 }
 
 /**
- * A title page's top, for a library title and a catalog one alike: the
- * backdrop fading into the page, the back button over it, then the name,
- * big, and [content] under the name.
+ * A title page's top, for a library title, a catalog one, and an episode
+ * alike: the backdrop fading into the page, the back button over it, then
+ * [overline] if any, the name, big, and [content] under the name.
  */
 @Composable
-internal fun TitleHero(backdrop: Artwork?, name: String, onBack: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+internal fun TitleHero(
+    backdrop: Artwork?,
+    name: String,
+    onBack: () -> Unit,
+    overline: String? = null,
+    content: @Composable ColumnScope.() -> Unit,
+) {
     val scheme = MaterialTheme.colorScheme
     Box(Modifier.fillMaxWidth()) {
         // The backdrop and its fade into the surface.
@@ -450,6 +480,10 @@ internal fun TitleHero(backdrop: Artwork?, name: String, onBack: () -> Unit, con
             Spacer(Modifier.height(110.dp))
 
             Column(Modifier.padding(horizontal = 16.dp)) {
+                overline?.let {
+                    Text(it, style = MaterialTheme.typography.titleSmall, color = Color.White.copy(alpha = .86f))
+                    Spacer(Modifier.height(4.dp))
+                }
                 HeroName(name)
                 content()
             }
@@ -589,7 +623,7 @@ internal fun dynamicRanges(video: VideoStream): List<String> {
  * which turn on by themselves.
  */
 @Composable
-private fun TrackSummary(probe: Probe) {
+internal fun TrackSummary(probe: Probe) {
     val scheme = MaterialTheme.colorScheme
     val video = probe.video
     val audio = probe.audio.firstOrNull { it.default } ?: probe.audio.firstOrNull()
@@ -689,27 +723,14 @@ private fun TrackLine(icon: ImageVector, label: String, labelWidth: androidx.com
 private fun EpisodesHeader(
     seasons: List<SeasonChoice>,
     selected: Int,
-    watched: Int,
-    total: Int,
     onSelect: (Int) -> Unit,
 ) {
     Column {
-        Row(
-            Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 4.dp).heightIn(min = 40.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(androidx.compose.ui.res.stringResource(R.string.title_episodes), style = MaterialTheme.typography.titleLarge)
-            Spacer(Modifier.width(12.dp))
-            // A long season name from the provider wraps here instead of pushing past the edge.
-            Text(
-                // One season needs no picker; its name goes in this line instead.
-                if (seasons.size == 1) androidx.compose.ui.res.stringResource(R.string.title_season_watched, seasons.first().label, watched, total) else androidx.compose.ui.res.stringResource(R.string.title_watched_of, watched, total),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.End,
-                modifier = Modifier.weight(1f),
-            )
-        }
+        Text(
+            androidx.compose.ui.res.stringResource(R.string.title_episodes),
+            style = MaterialTheme.typography.titleLarge,
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 12.dp),
+        )
         if (seasons.size > 1) LazyRow(
             contentPadding = PaddingValues(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
@@ -738,18 +759,19 @@ private fun connectedShapes(index: Int, lastIndex: Int): ToggleButtonShapes = wh
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
+/** An episode in its season's list: tap it for the episode's page. */
 private fun EpisodeRow(
     episode: MediaItem,
-    now: Boolean,
-    onPlay: () -> Unit,
+    onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    contentPadding: PaddingValues = PaddingValues(0.dp),
 ) {
     val scheme = MaterialTheme.colorScheme
     val progress = episode.fraction
     val minutes = episode.episode?.runtimeMinutes ?: episode.durationSeconds?.div(60)?.toInt()
     val name = episode.episode?.name ?: episode.label?.title ?: androidx.compose.ui.res.stringResource(R.string.title_untitled)
 
-    Row(modifier, verticalAlignment = Alignment.Top) {
+    Row(modifier.clickable(onClick = onClick).padding(contentPadding), verticalAlignment = Alignment.Top) {
         Box(
             Modifier.size(width = 132.dp, height = 74.dp)
                 .clip(RoundedCornerShape(12.dp))
@@ -771,19 +793,6 @@ private fun EpisodeRow(
                     onArt = true,
                 )
             }
-            if (now || progress != null) {
-                FilledIconButton(
-                    onClick = onPlay,
-                    modifier = Modifier.align(Alignment.Center).size(32.dp),
-                    shape = CircleShape,
-                    colors = IconButtonDefaults.filledIconButtonColors(
-                        containerColor = scheme.primary,
-                        contentColor = scheme.onPrimary,
-                    ),
-                ) {
-                    Icon(Icons.Filled.PlayArrow, contentDescription = androidx.compose.ui.res.stringResource(R.string.title_play), modifier = Modifier.size(20.dp))
-                }
-            }
         }
 
         Spacer(Modifier.width(12.dp))
@@ -792,12 +801,10 @@ private fun EpisodeRow(
                 text = if (episode.episodeNumber != null) androidx.compose.ui.res.stringResource(R.string.title_episode_numbered, episode.episodeNumber, name) else name,
                 style = MaterialTheme.typography.titleSmall,
             )
-            Text(
-                text = progress?.let { episode.minutesLeft }?.let(::timeLeft)
-                    ?: minutes?.let(::formatMinutes).orEmpty(),
-                style = MaterialTheme.typography.bodySmall.copy(fontWeight = if (progress != null) FontWeight.SemiBold else FontWeight.Normal),
-                color = if (progress != null) scheme.primary else scheme.onSurfaceVariant,
-            )
+            // The runtime; how far in shows once, as the bar on the still.
+            minutes?.let {
+                Text(formatMinutes(it), style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
+            }
             episode.episode?.overview?.let {
                 Text(
                     it,
@@ -881,16 +888,20 @@ internal fun CastRow(cast: List<Credit>) {
 }
 
 /**
- * Watched and favorite for a title page: the header and the floating toolbar
- * share them. A tap shows at once and goes to the server; if the server says
- * no, the mark goes back.
+ * Watched and favorite for a title or an episode page: the header and the
+ * floating toolbar share them. A tap shows at once and goes to the server;
+ * if the server says no, the mark goes back, and if it says yes, [forget]
+ * lets the answers it changed go.
  */
-private class TitleMarks(
-    private val titleId: String,
+internal class Marks(
     private val scope: kotlinx.coroutines.CoroutineScope,
     watched: Boolean,
     favorite: Boolean,
+    private val sendWatched: suspend (Boolean) -> Unit,
+    private val sendFavorite: suspend (Boolean) -> Unit,
+    private val forget: () -> Unit,
 ) {
+
     var watched by mutableStateOf(watched)
         private set
     var favorite by mutableStateOf(favorite)
@@ -899,8 +910,8 @@ private class TitleMarks(
     fun markWatched(on: Boolean) {
         watched = on
         scope.launch {
-            runCatching { Api.setWatched(titleId, on) }
-                .onSuccess { forgetAnswers() }
+            runCatching { sendWatched(on) }
+                .onSuccess { forget() }
                 .onFailure { watched = !on }
         }
     }
@@ -908,29 +919,36 @@ private class TitleMarks(
     fun markFavorite(on: Boolean) {
         favorite = on
         scope.launch {
-            runCatching { Api.setFavorite(titleId, on) }
-                .onSuccess { forgetAnswers() }
+            runCatching { sendFavorite(on) }
+                .onSuccess { forget() }
                 .onFailure { favorite = !on }
         }
     }
-
-    private fun forgetAnswers() {
-        Cache.drop("title:$titleId")
-        Cache.drop("items:$titleId")
-        Cache.drop("home")
-    }
 }
 
 @Composable
-private fun rememberTitleMarks(detail: TitleDetail): TitleMarks {
+private fun rememberTitleMarks(detail: TitleDetail): Marks {
     val scope = rememberCoroutineScope()
     return remember(detail.id, detail.watched, detail.favorite) {
-        TitleMarks(detail.id, scope, detail.watched, detail.favorite)
+        val id = detail.id
+        Marks(
+            scope,
+            detail.watched,
+            detail.favorite,
+            sendWatched = { Api.setWatched(id, it) },
+            sendFavorite = { Api.setFavorite(id, it) },
+            forget = {
+                Cache.drop("title:$id")
+                Cache.drop("items:$id")
+                Cache.drop("item:")
+                Cache.drop("home")
+            },
+        )
     }
 }
 
 @Composable
-private fun ScrolledBar(name: String, subtitle: String?, onBack: () -> Unit) {
+internal fun ScrolledBar(name: String, subtitle: String?, onBack: () -> Unit) {
     BackBar(name, subtitle, onBack, Modifier.background(MaterialTheme.colorScheme.surfaceContainer))
 }
 
@@ -944,7 +962,7 @@ private fun ScrolledBar(name: String, subtitle: String?, onBack: () -> Unit) {
 @Composable
 private fun FloatingActions(
     shown: Boolean,
-    marks: TitleMarks,
+    marks: Marks,
     download: DownloadEntry?,
     onDownload: ((Boolean) -> Unit)?,
     onPlay: () -> Unit,

@@ -378,7 +378,7 @@ fun SettingsScreen(onBack: () -> Unit, onAddServer: () -> Unit) {
                 )
             }
 
-            group(AppText.get(R.string.settings_languages), AppText.get(R.string.settings_languages_detail)) {
+            group(AppText.get(R.string.settings_languages)) {
                 listOf(
                     {
                         val audioOptions = listOf<Triple<String?, String, String?>>(
@@ -482,7 +482,7 @@ fun SettingsScreen(onBack: () -> Unit, onAddServer: () -> Unit) {
                 )
             }
 
-            group(AppText.get(R.string.settings_library), AppText.get(R.string.settings_saved_to_account)) {
+            group(AppText.get(R.string.settings_library)) {
                 listOf(
                     {
                         SwitchRow(
@@ -497,7 +497,7 @@ fun SettingsScreen(onBack: () -> Unit, onAddServer: () -> Unit) {
             }
 
             if (wallpaperColorsAvailable) {
-                group(AppText.get(R.string.settings_appearance), AppText.get(R.string.settings_device_only)) {
+                group(AppText.get(R.string.settings_appearance)) {
                     listOf(
                         {
                             SwitchRow(
@@ -512,7 +512,7 @@ fun SettingsScreen(onBack: () -> Unit, onAddServer: () -> Unit) {
                 }
             }
 
-            group(AppText.get(R.string.settings_streaming_quality), AppText.get(R.string.settings_device_only)) {
+            group(AppText.get(R.string.settings_streaming_quality)) {
                 val qualities = options?.qualities.orEmpty()
                 val qualityOptions = listOf<Triple<String?, String, String?>>(Triple("original", AppText.get(R.string.settings_original), AppText.get(R.string.settings_original_streaming_detail))) +
                     qualities.map { Triple(it.id, qualityName(it.id, qualities), null) }
@@ -538,7 +538,7 @@ fun SettingsScreen(onBack: () -> Unit, onAddServer: () -> Unit) {
                 )
             }
 
-            group(AppText.get(R.string.settings_downloads), AppText.get(R.string.settings_device_only)) {
+            group(AppText.get(R.string.settings_downloads)) {
                 val done = DownloadStore.entries.filter { it.state == "done" }
                 val bytes = DownloadStore.entries.sumOf { it.bytes }
                 val presets = options?.downloadVideoPresets.orEmpty()
@@ -689,23 +689,15 @@ fun formatBytes(bytes: Long): String = when {
  * group's outer corners large and the inner ones small, as Android's own
  * settings draw them.
  */
-private fun LazyListScope.group(title: String, supporting: String? = null, rows: () -> List<@Composable () -> Unit>) {
+private fun LazyListScope.group(title: String, rows: () -> List<@Composable () -> Unit>) {
     item(key = "group:$title") {
         Column(Modifier.padding(top = 28.dp)) {
             Text(
                 title,
-                style = MaterialTheme.typography.titleSmall,
+                style = MaterialTheme.typography.titleLarge,
                 color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.padding(start = 16.dp, bottom = if (supporting == null) 8.dp else 2.dp),
+                modifier = Modifier.padding(start = 16.dp, bottom = 12.dp),
             )
-            if (supporting != null) {
-                Text(
-                    supporting,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(start = 16.dp, bottom = 8.dp),
-                )
-            }
             val list = rows()
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 list.forEachIndexed { index, row ->
