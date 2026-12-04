@@ -4,20 +4,11 @@
     <string name="title_load_failed">Could not load this title</string>
     <string name="title_episodes_failed">Couldn\'t load the episodes.</string>
     <string name="title_episode_load_failed">Could not load this episode</string>
-    <string name="title_specials">Specials</string>
     <string name="title_play">Play</string>
     <string name="title_resume">Resume</string>
     <!-- %1$s is the episode's code, like "S3 E3". -->
     <string name="title_play_episode">Play %1$s</string>
     <string name="title_resume_episode">Resume %1$s</string>
-    <plurals name="title_season_count">
-        <item quantity="one">%1$d season</item>
-        <item quantity="other">%1$d seasons</item>
-    </plurals>
-    <plurals name="title_episode_count">
-        <item quantity="one">%1$d episode</item>
-        <item quantity="other">%1$d episodes</item>
-    </plurals>
     <string name="title_language_unknown">Unknown</string>
     <string name="title_track_sdh">SDH</string>
     <string name="title_track_forced">forced</string>

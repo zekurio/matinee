@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- PlaybackController's own words. -->
+<resources>
+    <string name="player_failed">Playback failed</string>
+</resources>

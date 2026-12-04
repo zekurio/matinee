@@ -98,6 +98,17 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import dev.matinee.core.Api
+import dev.matinee.core.AppText
+import dev.matinee.core.CatalogPick
+import dev.matinee.core.CollectionDetail
+import dev.matinee.core.CollectionSummary
+import dev.matinee.core.ExploreSummary
+import dev.matinee.core.R as CoreR
+import dev.matinee.core.TitleSummary
+import dev.matinee.core.cached
+import dev.matinee.core.formatMinutes
+import dev.matinee.core.peopleMessage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -329,7 +340,7 @@ fun LibraryScreen(id: String, name: String, onBack: () -> Unit, onOpenTitle: (St
                 subtitle = { Text(count?.let { pluralStringResource(R.plurals.media_titles, it, it) } ?: "") },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.common_back))
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(CoreR.string.common_back))
                     }
                 },
                 actions = {
@@ -639,7 +650,7 @@ private fun ErrorBox(message: String, onRetry: () -> Unit) {
             textAlign = TextAlign.Center,
         )
         Spacer(Modifier.height(12.dp))
-        Button(onClick = onRetry) { Text(stringResource(R.string.common_try_again)) }
+        Button(onClick = onRetry) { Text(stringResource(CoreR.string.common_try_again)) }
     }
 }
 
@@ -661,61 +672,27 @@ private fun FooterError(message: String, onRetry: () -> Unit) {
             color = MaterialTheme.colorScheme.error,
             modifier = Modifier.weight(1f),
         )
-        TextButton(onClick = onRetry) { Text(stringResource(R.string.common_try_again)) }
+        TextButton(onClick = onRetry) { Text(stringResource(CoreR.string.common_try_again)) }
     }
 }
 
-@kotlinx.serialization.Serializable
-private data class CollectionItem(val title: TitleSummary)
-
-/** One place in the series: a title in the library, or a part TMDB knows that isn't here. */
-@kotlinx.serialization.Serializable
-private data class CollectionEntry(val item: CollectionItem? = null, val missing: ExploreSummary? = null)
-
-@kotlinx.serialization.Serializable
-private data class CollectionDetail(
-    val id: String,
-    val name: String,
-    val overview: String? = null,
-    val itemCount: Int = 0,
-    val poster: Artwork? = null,
-    val backdrop: Artwork? = null,
-    val previewPosters: List<Artwork> = emptyList(),
-    val items: List<CollectionItem> = emptyList(),
-    val entries: List<CollectionEntry> = emptyList(),
-) {
-    /** The series in order, missing parts included; just the titles here when there's no series. */
-    val shown: List<CollectionEntry> get() = entries.ifEmpty { items.map { CollectionEntry(item = it) } }
-
-    val missing: List<ExploreSummary> get() = entries.mapNotNull { it.missing }
-
-    /** The art behind the header: the collection's backdrop, or its first title's. */
-    val hero: Artwork? get() = backdrop ?: items.firstNotNullOfOrNull { it.title.images.backdrop }
-
-    /** The colour behind the header when there's no backdrop at all. */
-    val tint: androidx.compose.ui.graphics.Color?
-        get() = poster?.average
-            ?: previewPosters.firstNotNullOfOrNull { it.average }
-            ?: items.firstNotNullOfOrNull { it.title.images.poster?.average }
-
-    /**
-     * "2009–2031 · 1 of 5 in library", or "2001–2003 · 3 titles · 9h 18m" once
-     * it's all here: a length is only the series' length when nothing's missing.
-     * Watched shows on the posters, so it isn't repeated here.
-     */
-    val facts: String
-        get() {
-            val years = items.mapNotNull { it.title.year } + missing.mapNotNull { it.year }
-            val span = years.takeIf { it.isNotEmpty() }?.let { if (it.min() == it.max()) "${it.min()}" else "${it.min()}–${it.max()}" }
-            val count = when {
-                missing.isNotEmpty() -> AppText.get(R.string.media_in_library, items.size, items.size + missing.size)
-                else -> AppText.plural(R.plurals.media_titles, items.size, items.size)
-            }
-            val runtimes = items.mapNotNull { entry -> entry.title.runtimeMinutes?.takeIf { entry.title.kind == "movie" && it > 0 } }
-            val runtime = if (missing.isEmpty() && items.isNotEmpty() && runtimes.size == items.size) formatMinutes(runtimes.sum()) else null
-            return listOfNotNull(span, count, runtime).joinToString(" · ")
+/**
+ * "2009–2031 · 1 of 5 in library", or "2001–2003 · 3 titles · 9h 18m" once
+ * it's all here: a length is only the series' length when nothing's missing.
+ * Watched shows on the posters, so it isn't repeated here.
+ */
+private val CollectionDetail.facts: String
+    get() {
+        val years = items.mapNotNull { it.title.year } + missing.mapNotNull { it.year }
+        val span = years.takeIf { it.isNotEmpty() }?.let { if (it.min() == it.max()) "${it.min()}" else "${it.min()}–${it.max()}" }
+        val count = when {
+            missing.isNotEmpty() -> AppText.get(R.string.media_in_library, items.size, items.size + missing.size)
+            else -> AppText.plural(R.plurals.media_titles, items.size, items.size)
         }
-}
+        val runtimes = items.mapNotNull { entry -> entry.title.runtimeMinutes?.takeIf { entry.title.kind == "movie" && it > 0 } }
+        val runtime = if (missing.isEmpty() && items.isNotEmpty() && runtimes.size == items.size) formatMinutes(runtimes.sum()) else null
+        return listOfNotNull(span, count, runtime).joinToString(" · ")
+    }
 
 /**
  * One collection: its backdrop and what the series is, then every part in
@@ -733,7 +710,7 @@ fun CollectionScreen(
 ) {
     val key = "collection:$id"
     var reload by remember { mutableIntStateOf(0) }
-    val detail by cached(key, refresh = reload) { Server.get<CollectionDetail>("/collections/$id") }
+    val detail by cached(key, refresh = reload) { Api.collection(id) }
     val loaded = detail?.getOrNull()
     val scrollBehavior = androidx.compose.material3.TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     val hero = loaded?.hero
@@ -790,7 +767,7 @@ fun CollectionScreen(
                     subtitle = loaded?.let { { Text(it.facts, maxLines = 2, overflow = TextOverflow.Ellipsis) } },
                     navigationIcon = {
                         IconButton(onClick = onBack) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.common_back))
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(CoreR.string.common_back))
                         }
                     },
                     expandedHeight = expanded,

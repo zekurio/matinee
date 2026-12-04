@@ -12,60 +12,42 @@ import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.ui.platform.LocalContext
 import android.os.Build
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.Font
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import dev.matinee.core.Body
+import dev.matinee.core.Display
+import dev.matinee.core.MatineePalette
 
 /*
  * Matinee's look in Material 3 Expressive: the web app's dark palette, Red
  * Hat Display for headings and Red Hat Text for the rest, as on the web.
+ * The colors and faces themselves come from :core's Brand.kt.
  */
 
-private fun redHat(res: Int, vararg weights: Int) = FontFamily(
-    weights.map { w ->
-        Font(res, FontWeight(w), variationSettings = FontVariation.Settings(FontVariation.weight(w)))
-    },
-)
-
-val Display = redHat(R.font.red_hat_display, 400, 500, 600, 700, 800, 900)
-val Body = redHat(R.font.red_hat_text, 400, 500, 600, 700)
-
-/** The logo's colors, for the mark and the avatar only. */
-object Brand {
-    val Sun = Color(0xFFFFC56B)
-    val Dusk = Color(0xFFF27A8F)
-    val Horizon = Color(0xFF6D8CF5)
+/** [MatineePalette] in Material's roles. */
+val MatineeDark: ColorScheme = with(MatineePalette) {
+    darkColorScheme(
+        primary = Primary, onPrimary = OnPrimary,
+        primaryContainer = PrimaryContainer, onPrimaryContainer = OnPrimaryContainer,
+        inversePrimary = InversePrimary,
+        secondary = Secondary, onSecondary = OnSecondary,
+        secondaryContainer = SecondaryContainer, onSecondaryContainer = OnSecondaryContainer,
+        tertiary = Tertiary, onTertiary = OnTertiary,
+        tertiaryContainer = TertiaryContainer, onTertiaryContainer = OnTertiaryContainer,
+        background = Background, onBackground = OnBackground,
+        surface = Surface, onSurface = OnSurface,
+        surfaceVariant = SurfaceVariant, onSurfaceVariant = OnSurfaceVariant,
+        surfaceTint = SurfaceTint,
+        inverseSurface = InverseSurface, inverseOnSurface = InverseOnSurface,
+        outline = Outline, outlineVariant = OutlineVariant,
+        surfaceBright = SurfaceBright, surfaceDim = SurfaceDim,
+        surfaceContainerLowest = SurfaceContainerLowest, surfaceContainerLow = SurfaceContainerLow,
+        surfaceContainer = SurfaceContainer, surfaceContainerHigh = SurfaceContainerHigh,
+        surfaceContainerHighest = SurfaceContainerHighest,
+    )
 }
-
-/**
- * The web app's dark palette (packages/ui theme-presets.ts) in Material
- * roles: neutral greys with no hue in them, and the brand blue only where
- * something is chosen or can be pressed.
- */
-val MatineeDark: ColorScheme = darkColorScheme(
-    primary = Color(0xFF6D8CF5), onPrimary = Color(0xFF000000),
-    primaryContainer = Color(0xFF333F66), onPrimaryContainer = Color(0xFFDCE1FF),
-    inversePrimary = Color(0xFF3B5BDB),
-    secondary = Color(0xFFC8C8D0), onSecondary = Color(0xFF1A1A1D),
-    secondaryContainer = Color(0xFF2A2A2E), onSecondaryContainer = Color(0xFFFAFAFA),
-    tertiary = Color(0xFFFFC56B), onTertiary = Color(0xFF3D2800),
-    tertiaryContainer = Color(0xFF5C4000), onTertiaryContainer = Color(0xFFFFDEAA),
-    background = Color(0xFF0E0E10), onBackground = Color(0xFFFAFAFA),
-    surface = Color(0xFF0E0E10), onSurface = Color(0xFFFAFAFA),
-    surfaceVariant = Color(0xFF27272A), onSurfaceVariant = Color(0xFFB4B4BB),
-    surfaceTint = Color(0xFF8E8E96),
-    inverseSurface = Color(0xFFFAFAFA), inverseOnSurface = Color(0xFF1A1A1D),
-    outline = Color(0xFF52525B), outlineVariant = Color(0xFF2E2E33),
-    surfaceBright = Color(0xFF313136), surfaceDim = Color(0xFF0E0E10),
-    surfaceContainerLowest = Color(0xFF09090A), surfaceContainerLow = Color(0xFF161618),
-    surfaceContainer = Color(0xFF1A1A1D), surfaceContainerHigh = Color(0xFF232326),
-    surfaceContainerHighest = Color(0xFF2A2A2E),
-)
 
 private val base = Typography()
 private fun TextStyle.display(weight: Int, tracking: Double = 0.0) =

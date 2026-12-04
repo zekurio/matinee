@@ -20,6 +20,18 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
+import dev.matinee.core.Accounts
+import dev.matinee.core.ApiError
+import dev.matinee.core.AppText
+import dev.matinee.core.Artwork
+import dev.matinee.core.MediaItem
+import dev.matinee.core.Segment
+import dev.matinee.core.Server
+import dev.matinee.core.ServerAccount
+import dev.matinee.core.ServerText
+import dev.matinee.core.episodeCode
+import dev.matinee.core.formatBytes
+import dev.matinee.core.load
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -690,11 +702,7 @@ object DownloadStore {
     /** "S3 E3 · Low Tide" for an episode; a film has no subtitle, since its name says it all. */
     private fun subtitleFor(item: MediaItem): String? {
         if (item.seasonNumber == null && item.episodeNumber == null) return null
-        val code = if (item.seasonNumber != null && item.episodeNumber != null) {
-            seasonEpisode(item.seasonNumber, item.episodeNumber)
-        } else {
-            item.label?.shortCode ?: item.label?.code
-        }
+        val code = episodeCode(item) ?: item.label?.shortCode ?: item.label?.code
         return listOfNotNull(code, item.episode?.name ?: item.label?.title).joinToString(" · ").takeIf { it.isNotEmpty() }
     }
 

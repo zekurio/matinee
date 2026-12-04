@@ -67,6 +67,23 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.matinee.core.Api
+import dev.matinee.core.AppText
+import dev.matinee.core.Display
+import dev.matinee.core.FeaturedTitle
+import dev.matinee.core.LibraryInfo
+import dev.matinee.core.LibraryShelf
+import dev.matinee.core.MatineeMark
+import dev.matinee.core.MediaItem
+import dev.matinee.core.R as CoreR
+import dev.matinee.core.Shelves
+import dev.matinee.core.TitleSummary
+import dev.matinee.core.attempt
+import dev.matinee.core.cached
+import dev.matinee.core.episodeCode
+import dev.matinee.core.formatMinutes
+import dev.matinee.core.peopleMessage
+import dev.matinee.core.timeLeft
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -192,13 +209,6 @@ private fun HomeContent(
     }
 }
 
-/** "S3 E3" for an episode, from the numbers the server sends. */
-internal fun episodeCode(item: MediaItem): String? {
-    val s = item.seasonNumber ?: return null
-    val e = item.episodeNumber ?: return null
-    return seasonEpisode(s, e)
-}
-
 private fun continueLine(item: MediaItem): String =
     listOfNotNull(episodeCode(item), item.minutesLeft?.let(::timeLeft)).joinToString(" · ")
 
@@ -208,7 +218,7 @@ private fun nextLine(item: MediaItem): String {
 }
 
 private fun heroMeta(title: TitleSummary): String = listOfNotNull(
-    AppText.get(if (title.isShow) R.string.common_series else R.string.common_movie),
+    AppText.get(if (title.isShow) CoreR.string.common_series else CoreR.string.common_movie),
     title.year?.toString(),
     if (title.isShow) title.genres.firstOrNull() else title.runtimeMinutes?.let(::formatMinutes),
 ).joinToString(" · ")
@@ -373,6 +383,6 @@ private fun HomeProblem(message: String?, onRetry: () -> Unit) {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Spacer(Modifier.height(16.dp))
-        Button(onClick = onRetry) { Text(stringResource(R.string.common_try_again)) }
+        Button(onClick = onRetry) { Text(stringResource(CoreR.string.common_try_again)) }
     }
 }

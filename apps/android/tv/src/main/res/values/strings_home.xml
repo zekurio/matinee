@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Home tab. -->
+<resources>
+    <string name="home_continue_watching">Continue watching</string>
+    <string name="home_next_up">Next up</string>
+    <string name="home_new_in">New in %1$s</string>
+    <string name="home_view_all">View all</string>
+    <string name="home_play">Play</string>
+    <string name="home_resume">Resume</string>
+    <string name="home_details">Details</string>
+    <string name="home_unreachable">Couldn\'t reach the server.</string>
+    <string name="home_empty_title">Nothing here yet</string>
+    <plurals name="home_new_episodes">
+        <item quantity="one">%1$d new episode</item>
+        <item quantity="other">%1$d new episodes</item>
+    </plurals>
+</resources>

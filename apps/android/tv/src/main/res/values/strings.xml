@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Words the whole TV app shares: its name, the navigation, and common actions. :core's
+  common_ strings (back, cancel, close, try again, durations) come from dev.matinee.core.R. -->
+<resources>
+    <string name="app_name" translatable="false">Matinee TV</string>
+    <string name="nav_search">Search</string>
+    <string name="nav_home">Home</string>
+    <string name="nav_media">Media</string>
+    <string name="nav_explore">Explore</string>
+    <string name="nav_profile">Profile</string>
+    <string name="nav_settings">Settings</string>
+    <string name="tv_retry">Retry</string>
+    <string name="tv_watched">Watched</string>
+    <string name="tv_unwatched">Unwatched</string>
+    <string name="tv_unreachable">Couldn\'t reach the server.</string>
+    <string name="tv_load_failed">This didn\'t load.</string>
+</resources>

@@ -46,7 +46,20 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import kotlinx.serialization.Serializable
+import dev.matinee.core.Account
+import dev.matinee.core.Api
+import dev.matinee.core.AppLocale
+import dev.matinee.core.AppText
+import dev.matinee.core.ProfileUser
+import dev.matinee.core.R as CoreR
+import dev.matinee.core.TitleStat
+import dev.matinee.core.TitleSummary
+import dev.matinee.core.WatchStats
+import dev.matinee.core.WatchedEntry
+import dev.matinee.core.cached
+import dev.matinee.core.episodeCode
+import dev.matinee.core.formatMinutes
+import dev.matinee.core.peopleMessage
 import java.time.LocalDate
 import java.time.OffsetDateTime
 import java.time.format.DateTimeFormatter
@@ -60,56 +73,6 @@ import java.util.Locale
  * screen only draws them.
  */
 
-@Serializable
-private data class ProfileUser(
-    val username: String,
-    val displayName: String? = null,
-    val role: String? = null,
-    val avatarUrl: String? = null,
-    val createdAt: String? = null,
-)
-
-@Serializable
-private data class WatchedEntry(val item: MediaItem, val watchedAt: String? = null, val completed: Boolean = false)
-
-@Serializable
-private data class FavoriteEntry(val kind: String, val title: TitleSummary? = null, val item: MediaItem? = null)
-
-@Serializable
-private data class ProfileAnswer(
-    val user: ProfileUser,
-    val favorites: List<FavoriteEntry>? = null,
-    val recent: List<WatchedEntry>? = null,
-)
-
-@Serializable
-private data class WatchTotals(
-    val watchSeconds: Double = 0.0,
-    val plays: Int = 0,
-    val movies: Int = 0,
-    val episodes: Int = 0,
-    val shows: Int = 0,
-)
-
-@Serializable
-private data class StatsBucket(val start: String, val watchSeconds: Double = 0.0)
-
-@Serializable
-private data class GenreStat(val name: String, val watchSeconds: Double = 0.0)
-
-@Serializable
-private data class TitleStat(val title: TitleSummary, val watchSeconds: Double = 0.0, val plays: Int = 0)
-
-@Serializable
-private data class WatchStats(
-    val totals: WatchTotals = WatchTotals(),
-    val buckets: List<StatsBucket> = emptyList(),
-    val scaleTop: Double = 1.0,
-    val genres: List<GenreStat> = emptyList(),
-    val titles: List<TitleStat> = emptyList(),
-    val currentStreak: Int = 0,
-)
-
 private fun hours(seconds: Double): String = formatMinutes((seconds / 60).toInt())
 
 /** A date pattern for [skeleton] ("MMMd") in the app's language: "Dec 3", "3. Dez.". */
@@ -122,9 +85,9 @@ fun ProfileScreen(onBack: () -> Unit, onOpenSettings: () -> Unit, onOpenTitle: (
     LaunchedEffect(Unit) { Account.ensure() }
     val username = Account.me?.username
     val zone = java.util.TimeZone.getDefault().id
-    val profile = username?.let { cached("profile:$it") { Server.get<ProfileAnswer>("/profiles/$it") }.value }
+    val profile = username?.let { cached("profile:$it") { Api.profile(it) }.value }
     val stats = username?.let {
-        cached("profile:$it:stats") { Server.get<WatchStats?>("/profiles/$it/stats?range=30d&timeZone=" + android.net.Uri.encode(zone)) }.value
+        cached("profile:$it:stats") { Api.profileStats(it, zone) }.value
     }
     val found = profile?.getOrNull()
     val list = androidx.compose.foundation.lazy.rememberLazyListState()
@@ -180,7 +143,7 @@ fun ProfileScreen(onBack: () -> Unit, onOpenSettings: () -> Unit, onOpenTitle: (
             Modifier.fillMaxWidth().background(barColor).statusBarsPadding().height(64.dp).padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = androidx.compose.ui.res.stringResource(R.string.common_back)) }
+            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = androidx.compose.ui.res.stringResource(CoreR.string.common_back)) }
             androidx.compose.animation.AnimatedVisibility(
                 visible = collapsed,
                 modifier = Modifier.weight(1f).padding(start = 4.dp),
@@ -293,7 +256,7 @@ private fun RecentCard(entry: WatchedEntry, onClick: () -> Unit) {
             }
         }.getOrNull()
     }
-    val code = if (item.seasonNumber != null && item.episodeNumber != null) seasonEpisode(item.seasonNumber, item.episodeNumber) else null
+    val code = episodeCode(item)
     Column(Modifier.width(220.dp).clickable(onClick = onClick)) {
         ArtImage(item.episode?.still ?: item.title.images.backdrop, Modifier.size(220.dp, 124.dp).clip(RoundedCornerShape(16.dp)))
         Spacer(Modifier.height(8.dp))

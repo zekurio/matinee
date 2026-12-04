@@ -47,6 +47,19 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import dev.matinee.core.AppText
+import dev.matinee.core.CatalogPick
+import dev.matinee.core.ExploreDetail
+import dev.matinee.core.ExploreDetailSeason
+import dev.matinee.core.R as CoreR
+import dev.matinee.core.attempt
+import dev.matinee.core.cached
+import dev.matinee.core.catalogChanged
+import dev.matinee.core.catalogDetailKey
+import dev.matinee.core.exploreCancel
+import dev.matinee.core.exploreDetail
+import dev.matinee.core.formatMinutes
+import dev.matinee.core.peopleMessage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -184,7 +197,7 @@ private fun CatalogHeader(
     val availability = detail.availability
     val library = availability.libraryTitleId
     val length = if (detail.ref.kind == "show") {
-        detail.seasons.count { it.number > 0 }.takeIf { it > 0 }?.let { AppText.plural(R.plurals.title_season_count, it, it) }
+        detail.seasons.count { it.number > 0 }.takeIf { it > 0 }?.let { AppText.plural(CoreR.plurals.title_season_count, it, it) }
     } else {
         detail.runtimeMinutes?.let(::formatMinutes)
     }
