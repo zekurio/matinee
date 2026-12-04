@@ -535,6 +535,7 @@ function playbackAnswer(
             input.itemId,
             subtitle.id,
             subtitle.delivery === "ass" ? "ass" : undefined,
+            input.sessionId,
           )
         : null,
     audioTracks: facts.audio,

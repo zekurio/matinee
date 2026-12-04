@@ -130,12 +130,12 @@ async function totalsOf(where: SQL | undefined, playMinSeconds: number) {
 }
 
 /**
- * What one user, or everyone without `userId`, watched in the range. Titles
+ * What one profile, or everyone without `profileId`, watched in the range. Titles
  * carry the viewer's own state.
  */
 async function collectWatchStats(
   input: StatsInput,
-  userId: string | undefined,
+  profileId: string | undefined,
   viewer: Viewer,
 ) {
   const [zone, rules] = await Promise.all([
@@ -143,14 +143,14 @@ async function collectWatchStats(
     playbackRules(),
   ])
   const { playMinSeconds } = rules
-  const where = scopeOf(input, zone, userId)
+  const where = scopeOf(input, zone, profileId)
   const [{ unit, buckets }, activity, titles, totals, streaks] =
     await Promise.all([
       bucketsOf(input, zone, where, playMinSeconds),
       activityOf(zone, where),
       titlesOf(viewer, where, playMinSeconds),
       totalsOf(where, playMinSeconds),
-      streaksOf(input, zone, userId, playMinSeconds),
+      streaksOf(input, zone, profileId, playMinSeconds),
     ])
   const { viewers, ...watchTotals } = totals
   const top = titles.slice(0, TOP_TITLES)
@@ -158,7 +158,7 @@ async function collectWatchStats(
     placeholders(top.flatMap((entry) => titleArtwork(entry.row))),
     viewerStates(
       top.map((entry) => entry.row.id),
-      viewer.id,
+      viewer,
     ),
   ])
   const stats: WatchStats = {
@@ -182,12 +182,13 @@ async function collectWatchStats(
   return { stats, viewers, where, playMinSeconds }
 }
 
+/** What the profile `profileId` watched in the range, as the viewer sees it. */
 export async function watchStats(
   input: StatsInput,
-  userId: string,
+  profileId: string,
   viewer: Viewer,
 ): Promise<WatchStats> {
-  const { stats } = await collectWatchStats(input, userId, viewer)
+  const { stats } = await collectWatchStats(input, profileId, viewer)
   return stats
 }
 
@@ -238,7 +239,7 @@ export async function liveActivity(viewer: Viewer): Promise<LiveActivity> {
           .where(and(visibleItems(viewer), inArray(mediaItem.id, ids)))
       : []
   const items = new Map(
-    (await publicItems(files, viewer.id)).map((item) => [item.id, item]),
+    (await publicItems(files, viewer)).map((item) => [item.id, item]),
   )
   const running = runningStreams()
   const answeredAt = Date.now()
@@ -313,11 +314,11 @@ export async function sessionStream(
 }
 
 /**
- * The latest file of each title a user played, newest first, `limit`
- * titles at most: a dozen for a profile, more for the whole list.
+ * The latest file of each title a profile played, newest first, `limit`
+ * titles at most: a dozen for a profile page, more for the whole list.
  */
 export async function recentlyWatched(
-  userId: string,
+  profileId: string,
   viewer: Viewer,
   limit = RECENT_TITLES,
 ): Promise<WatchedEntry[]> {
@@ -331,7 +332,7 @@ export async function recentlyWatched(
     .where(
       and(
         visibleItems(viewer),
-        eq(playbackSession.userId, userId),
+        eq(playbackSession.profileId, profileId),
         isPlayFor(playMinSeconds),
         dated,
       ),
@@ -347,7 +348,7 @@ export async function recentlyWatched(
   })
   const items = await publicItems(
     picks.map((row) => row.item),
-    viewer.id,
+    viewer,
   )
   return items.flatMap((item, index) => {
     const pick = picks[index]

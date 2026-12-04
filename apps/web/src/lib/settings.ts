@@ -21,6 +21,7 @@ declare module "@tanstack/solid-router" {
 /** Settings sections in nav order, each with its path under `/settings`. */
 const SECTIONS = [
   { id: "account", path: "account" },
+  { id: "profiles", path: "profiles" },
   { id: "appearance", path: "appearance" },
   { id: "playback", path: "playback" },
   { id: "libraries", path: "admin/libraries" },

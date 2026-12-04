@@ -9,8 +9,9 @@ import {
 import { t } from "@matinee/contracts/schema"
 import { Hono } from "hono"
 
+import { readWholeAccountViewer } from "../access/viewer"
 import { consumeChallenge, createChallenge } from "./challenges"
-import { cleanDeviceName, readSession } from "./session"
+import { cleanDeviceName } from "./session"
 import { safeEqual, sha256 } from "./tokens"
 
 /*
@@ -89,14 +90,17 @@ export const appRoutes = new Hono()
         })}`,
       )
     }
-    // The page's own form, so only its session approves: `readSession`
-    // takes no API token here. A token approves a device through
-    // `auth.device.approve` instead, with `session.create`.
-    const current = await readSession(c)
-    if (!current) {
+    // The page's own form, so only its session approves, never an API
+    // token. The app gets a full session of its own, so only a session
+    // that acts for the whole account, unlocked, may hand one out. A
+    // token approves a device through `auth.device.approve` instead.
+    const page = appAuthorizePagePath(request.data)
+    const viewer = await readWholeAccountViewer(c, "session.create")
+    if (!viewer) {
       // Signed out since the page loaded: sign in, then approve again.
-      const page = appAuthorizePagePath(request.data)
       return c.redirect(`/login?${new URLSearchParams({ redirect: page })}`)
     }
-    return c.redirect(await approve(current.id, request.data))
+    // Back to the page, which says to switch to the main profile.
+    if (viewer === "refused") return c.redirect(page)
+    return c.redirect(await approve(viewer.id, request.data))
   })

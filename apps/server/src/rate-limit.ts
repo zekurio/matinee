@@ -82,6 +82,11 @@ export const LIMITS = {
   passwordSignUp: rateLimit({ tries: 10, windowMs: 15 * MINUTE_MS }),
   /** Account recovery token checks and completions. */
   recovery: rateLimit({ tries: 15, windowMs: 15 * MINUTE_MS }),
+  /**
+   * Profile PIN guesses, over all profiles. Each profile also locks
+   * after a few wrong ones in a row; see `auth/profiles.ts`.
+   */
+  profilePin: rateLimit({ tries: 20, windowMs: 15 * MINUTE_MS }),
 } satisfies Record<string, RateLimit>
 
 /** The 64-bit prefix of an IPv6 address, which one client usually holds. */

@@ -281,12 +281,14 @@ private sealed interface Sheet {
 @Composable
 fun PlayerScreen(itemId: String, onBack: () -> Unit, local: DownloadEntry? = null) {
     val context = LocalContext.current
+    // Only the profile that downloaded it plays it offline; anyone else streams, where the server decides.
+    val download = remember(local) { local?.takeIf(DownloadStore::owns) }
     val controller = remember(itemId) {
         PlaybackController(
             context.applicationContext,
             itemId,
             streamingQuality = DevicePrefs::streamingQuality,
-            localSource = local?.let(::DownloadSource),
+            localSource = download?.let(::DownloadSource),
         )
     }
     DisposableEffect(controller) { onDispose { controller.release() } }
@@ -354,7 +356,7 @@ fun PlayerScreen(itemId: String, onBack: () -> Unit, local: DownloadEntry? = nul
             start != null -> PlayerChrome(
                 controller = controller,
                 start = start,
-                download = local,
+                download = download,
                 inPip = inPip,
                 fill = fill,
                 onFill = { fill = it },

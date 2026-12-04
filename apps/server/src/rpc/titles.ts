@@ -190,15 +190,14 @@ export async function withEpisodeLocks(
  * first unwatched one after the last they finished, else the first.
  */
 async function toTitle(row: TitleRow, viewer: Viewer): Promise<Title> {
-  const userId = viewer.id
   const [rawSeasons, rawNext, credits, states, art, tracking] =
     await Promise.all([
       row.kind === "show"
-        ? seasonsByTitle([row.id], userId).then((by) => by.get(row.id) ?? [])
+        ? seasonsByTitle([row.id], viewer).then((by) => by.get(row.id) ?? [])
         : [],
       nextItem(row, viewer),
       creditsOf(row),
-      viewerStates([row.id], userId),
+      viewerStates([row.id], viewer),
       placeholders(titleArtwork(row)),
       hasTracked()
         ? loadRouting().then((routing) => {
@@ -385,7 +384,7 @@ export const titles = {
       db.select({ n: count() }).from(title).where(where),
     ])
     return {
-      items: await toSummaries(rows, context.user.id),
+      items: await toSummaries(rows, context.user),
       total: total?.n ?? 0,
     }
   }),
@@ -423,7 +422,7 @@ export const titles = {
       show: byKind.get("show") ?? 0,
     }
     return {
-      items: await toSummaries(rows, context.user.id),
+      items: await toSummaries(rows, context.user),
       total: input.kind ? counts[input.kind] : counts.movie + counts.show,
       kinds: counts,
     }
@@ -478,7 +477,7 @@ export const titles = {
         and(eq(mediaItem.titleId, row.id), roleFilter, inSeason(input.season)),
       )
       .orderBy(...fileDisplayOrder)
-    return withEpisodeLocks(await publicItems(rows, context.user.id))
+    return withEpisodeLocks(await publicItems(rows, context.user))
   }),
 
   findMatches: authed.titles.findMatches.handler(async ({ context, input }) => {
@@ -771,7 +770,7 @@ export const titles = {
       })
 
       libraryChanged(visible.libraryId)
-      const byTitle = await seasonsByTitle([visible.id], context.user.id)
+      const byTitle = await seasonsByTitle([visible.id], context.user)
       const seasons = await withSeasonLocks(
         visible.id,
         byTitle.get(visible.id) ?? [],
@@ -979,7 +978,7 @@ export const titles = {
 
         const sourceFavorites = await tx
           .select({
-            userId: favorite.userId,
+            profileId: favorite.profileId,
             createdAt: favorite.createdAt,
           })
           .from(favorite)
@@ -989,7 +988,7 @@ export const titles = {
             .insert(favorite)
             .values(
               sourceFavorites.map((row) => ({
-                userId: row.userId,
+                profileId: row.profileId,
                 titleId: target.id,
                 createdAt: row.createdAt,
               })),
@@ -1000,7 +999,7 @@ export const titles = {
         if (target.kind === "show") {
           const sourceSeasonFavorites = await tx
             .select({
-              userId: favoriteSeason.userId,
+              profileId: favoriteSeason.profileId,
               seasonNumber: favoriteSeason.seasonNumber,
               createdAt: favoriteSeason.createdAt,
             })
@@ -1011,7 +1010,7 @@ export const titles = {
               .insert(favoriteSeason)
               .values(
                 sourceSeasonFavorites.map((row) => ({
-                  userId: row.userId,
+                  profileId: row.profileId,
                   titleId: target.id,
                   seasonNumber: row.seasonNumber,
                   createdAt: row.createdAt,

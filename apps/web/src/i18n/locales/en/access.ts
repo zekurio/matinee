@@ -35,6 +35,14 @@ export default defineMessages("access", {
     one: "{count} device at once",
     other: "{count} devices at once",
   }),
+  "access.profiles": "Extra profiles",
+  "access.profiles.hint":
+    "Viewing profiles an account may add besides its own, one per person.",
+  "access.profiles.none": "Main profile only",
+  "access.profiles.count": plural({
+    one: "Up to {count} more profile",
+    other: "Up to {count} more profiles",
+  }),
   "access.requests": "Requests",
   "access.requests.off": "Off",
   "access.requests.ask": "Needs approval",
@@ -151,8 +159,7 @@ export default defineMessages("access", {
   // When the person editing lacks some of them.
   "access.permissions.ownOnly":
     "You can only grant or take away permissions you have yourself.",
-  "access.permission.account":
-    "The account's profile, picture, and preferences.",
+  "access.permission.account": "The account's profile and picture.",
   "access.permission.adminApiToken": "Revoking other accounts' API tokens.",
   "access.permission.adminRequest":
     "Everyone's requests: the queue, approving, declining, and retrying.",
@@ -180,6 +187,8 @@ export default defineMessages("access", {
   "access.permission.oidcAccount": "The account's single sign-on link.",
   "access.permission.party": "Watch parties.",
   "access.permission.passkey": "The account's passkeys.",
+  "access.permission.preference":
+    "The profile's playback and library preferences.",
   "access.permission.profile": "Other people's profiles.",
   "access.permission.recommendation": "Recommendations.",
   "access.permission.request":

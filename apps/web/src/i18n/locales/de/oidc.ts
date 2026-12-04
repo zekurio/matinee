@@ -95,7 +95,7 @@ export default {
   "oidc.allowedGroups.description":
     "Nur Konten aus einer dieser Anbietergruppen dürfen sich anmelden oder ein Konto erstellen. Leer erlaubt alle. Admin-Gruppen sind immer erlaubt.",
   "oidc.policyClaim.description":
-    "Der Claim mit den Grenzen eines Kontos, ein Objekt mit beliebigen von libraries, maxBitrate, transcode, downloads und maxStreams. Bei jeder Anmeldung ersetzt er, was unter Benutzer für das Konto eingestellt ist.",
+    "Der Claim mit den Grenzen eines Kontos, ein Objekt mit beliebigen von libraries, maxBitrate, transcode, downloads, maxStreams und maxProfiles. Bei jeder Anmeldung ersetzt er, was unter Benutzer für das Konto eingestellt ist.",
   "oidc.signOutRefused": "Konten abmelden, die der Anbieter ablehnt",
   "oidc.signOutRefused.description":
     "Beendet jede Sitzung und widerruft alle API-Tokens eines Kontos, sobald der Anbieter die Erneuerung ablehnt oder das Konto aus erlaubten Gruppen entfernt. Das erreicht nur Konten mit einem Refresh-Token, wofür es den Scope offline_access braucht.",

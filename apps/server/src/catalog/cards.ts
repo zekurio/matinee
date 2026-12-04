@@ -63,7 +63,7 @@ export async function catalogCards<R extends Row>(
           .select()
           .from(title)
           .where(and(inArray(title.id, here), visibleTitles(viewer))),
-        viewer.id,
+        viewer,
       )
     : []
   const saved = await saveArtwork(

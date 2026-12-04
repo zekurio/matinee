@@ -72,13 +72,13 @@ export function computeStreaks(
 }
 
 /**
- * Current and longest consecutive-day streaks for one user (or server-wide
- * when `userId` is undefined), computed in `zone`.
+ * Current and longest consecutive-day streaks for one profile (or
+ * server-wide when `profileId` is undefined), computed in `zone`.
  */
 export async function streaksOf(
   window: DateWindow,
   zone: string,
-  userId: string | undefined,
+  profileId: string | undefined,
   playMinSeconds: number,
 ): Promise<WatchStreaks> {
   const localDay = sql<string>`to_char((${playbackSession.startedAt} at time zone ${zone})::date, 'YYYY-MM-DD')`
@@ -89,7 +89,9 @@ export async function streaksOf(
       .from(playbackSession)
       .where(
         and(
-          userId === undefined ? undefined : eq(playbackSession.userId, userId),
+          profileId === undefined
+            ? undefined
+            : eq(playbackSession.profileId, profileId),
           isPlayFor(playMinSeconds),
           dated,
         ),

@@ -29,6 +29,9 @@ export function createUsersPanelStore() {
   /** The account whose access is open, kept the same way. */
   const [accessUserId, setAccessUserId] = createSignal<string | null>(null)
   const [accessOpen, setAccessOpen] = createSignal(false)
+  /** The account whose profiles are open, kept the same way. */
+  const [profilesUser, setProfilesUser] = createSignal<AdminUser | null>(null)
+  const [profilesOpen, setProfilesOpen] = createSignal(false)
   /** Create-user dialog visibility. */
   const [createOpen, setCreateOpen] = createSignal(false)
   /** One-time recovery link shown after creation. */
@@ -43,6 +46,8 @@ export function createUsersPanelStore() {
     confirmOpen,
     accessUserId,
     accessOpen,
+    profilesUser,
+    profilesOpen,
     createOpen,
     recoveryLink,
     recoveryOpen,
@@ -56,6 +61,11 @@ export function createUsersPanelStore() {
       setAccessOpen(true)
     },
     closeAccess: () => setAccessOpen(false),
+    openProfiles: (user: AdminUser) => {
+      setProfilesUser(user)
+      setProfilesOpen(true)
+    },
+    closeProfiles: () => setProfilesOpen(false),
     openCreate: () => setCreateOpen(true),
     closeCreate: () => setCreateOpen(false),
     openRecoveryLink: (name: string, link: CreatedRecoveryLink) => {

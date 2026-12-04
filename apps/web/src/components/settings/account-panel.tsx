@@ -72,6 +72,7 @@ import { formatDate, formatRelative } from "@/lib/format"
 import { addPasskey } from "@/lib/passkey"
 import { can } from "@/lib/permissions"
 import { client, errorMessage, orpc } from "@/lib/rpc"
+import { actsForAccount } from "@/lib/viewing-profiles"
 import { createSettingsPasskeysStore } from "@/stores/settings-passkeys"
 
 import { ApiTokensSection } from "./api-tokens"
@@ -88,6 +89,12 @@ export function AccountPanel() {
   const config = useQuery(() => orpc.auth.config.queryOptions())
   const session = useQuery(() => orpc.auth.session.queryOptions())
   const oidc = () => config.data?.oidc ?? null
+  // How the account signs in is the whole account's to change: a device
+  // sign-in or another profile sees only its own parts.
+  const wholeAccount = () => {
+    const user = session.data?.user
+    return user ? actsForAccount(user) : false
+  }
   useLinkErrorToast(() => search()[AUTH_ERROR_QUERY_KEY])
 
   return (
@@ -119,7 +126,7 @@ export function AccountPanel() {
           </>
         )}
       </Show>
-      <Show when={config.data?.passkeys}>
+      <Show when={wholeAccount() && config.data?.passkeys}>
         <Passkeys
           oidcEnabled={oidc() !== null}
           hasActivePassword={
@@ -128,11 +135,13 @@ export function AccountPanel() {
           }
         />
       </Show>
-      <Show when={oidc()}>
-        {(provider) => <LinkedAccount displayName={provider().displayName} />}
+      <Show when={wholeAccount()}>
+        <Show when={oidc()}>
+          {(provider) => <LinkedAccount displayName={provider().displayName} />}
+        </Show>
+        <Sessions />
+        <ApiTokensSection />
       </Show>
-      <Sessions />
-      <ApiTokensSection />
       <Show when={session.data?.user}>
         {(user) => (
           <WatchHistoryPortabilitySection

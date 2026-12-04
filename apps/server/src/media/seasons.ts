@@ -10,7 +10,7 @@ import { and, eq, max, min, sql } from "drizzle-orm"
 
 import { anyOf, arg, db } from "../db"
 import { placeholders, toArtwork } from "./artwork"
-import { isMainFile } from "./items"
+import { isMainFile, type Watcher } from "./items"
 
 /**
  * Seasons are labelled by number. Provider names disagree with each other
@@ -46,7 +46,7 @@ const seasonCounts = db
     watchProgress,
     and(
       eq(watchProgress.mediaItemId, mediaItem.id),
-      eq(watchProgress.userId, arg("userId")),
+      eq(watchProgress.profileId, arg("profileId")),
     ),
   )
   // The provider's episodes for the files, for when the season aired.
@@ -77,7 +77,7 @@ const likedSeasons = db
   .from(favoriteSeason)
   .where(
     and(
-      eq(favoriteSeason.userId, arg("userId")),
+      eq(favoriteSeason.profileId, arg("profileId")),
       anyOf(favoriteSeason.titleId, arg("ids"), "uuid"),
     ),
   )
@@ -89,14 +89,15 @@ const likedSeasons = db
  */
 export async function seasonsByTitle(
   titleIds: string[],
-  userId: string,
+  watcher: Watcher,
 ): Promise<Map<string, Season[]>> {
   const bySeason = new Map<string, Season[]>()
   if (titleIds.length === 0) return bySeason
+  const profileId = watcher.profile.id
   const [counts, meta, liked] = await Promise.all([
-    seasonCounts.execute({ userId, ids: titleIds }),
+    seasonCounts.execute({ profileId, ids: titleIds }),
     seasonRows.execute({ ids: titleIds }),
-    likedSeasons.execute({ userId, ids: titleIds }),
+    likedSeasons.execute({ profileId, ids: titleIds }),
   ])
   const info = new Map(meta.map((s) => [`${s.titleId}/${s.number}`, s]))
   const favorites = new Set(liked.map((s) => `${s.titleId}/${s.number}`))

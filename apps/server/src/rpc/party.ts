@@ -75,21 +75,21 @@ function settle(result: PartyRefusal | null): void {
 }
 
 function partyOf(viewer: Viewer): PartyState {
-  const party = partyOfUser(viewer.id)
+  const party = partyOfUser(viewer.profile.id)
   if (!party) throw badRequest("You aren't in a watch party.")
   return party
 }
 
 function owned(viewer: Viewer): PartyState {
   const party = partyOf(viewer)
-  if (party.ownerId !== viewer.id) throw refusal("not-owner")
+  if (party.ownerId !== viewer.profile.id) throw refusal("not-owner")
   return party
 }
 
 /** The viewer's party as they see it, after members who went away left. */
 async function viewOf(viewer: Viewer): Promise<Party | null> {
   sweepParties()
-  const state = partyOfUser(viewer.id)
+  const state = partyOfUser(viewer.profile.id)
   return state ? partyView(viewer, state) : null
 }
 
@@ -97,7 +97,7 @@ export const party = {
   get: authed.party.get.handler(({ context }) => viewOf(context.user)),
 
   follow: authed.party.follow.handler(async function* ({ context, signal }) {
-    const release = attend(context.user.id)
+    const release = attend(context.user.profile.id)
     try {
       yield* follow({
         topics: ["party"],
@@ -113,14 +113,17 @@ export const party = {
   }),
 
   create: authed.party.create.handler(({ context, input }) =>
-    partyView(context.user, createParty(context.user.id, input.name || null)),
+    partyView(
+      context.user,
+      createParty(context.user.profile.id, input.name || null),
+    ),
   ),
 
   invite: authed.party.invite.handler(async ({ context, input }) => {
     const found = partyById(input.partyId)
     // Someone the owner removed learns nothing more about it.
     const invite =
-      found && !found.removed.has(context.user.id)
+      found && !found.removed.has(context.user.profile.id)
         ? await partyInvite(context.user, found)
         : null
     if (!invite) throw refusal("none")
@@ -128,35 +131,40 @@ export const party = {
   }),
 
   join: authed.party.join.handler(async ({ context, input }) => {
-    const joined = joinParty(context.user.id, input.partyId)
+    const joined = joinParty(context.user.profile.id, input.partyId)
     if ("refused" in joined) throw refusal(joined.refused)
     return partyView(context.user, joined.party)
   }),
 
   leave: authed.party.leave.handler(({ context }) => {
-    leaveParty(context.user.id)
+    leaveParty(context.user.profile.id)
   }),
 
   rename: authed.party.rename.handler(({ context, input }) => {
     const current = partyOf(context.user)
-    settle(renameParty(current, context.user.id, input.name || null))
+    settle(renameParty(current, context.user.profile.id, input.name || null))
   }),
 
   transfer: authed.party.transfer.handler(({ context, input }) => {
     const current = partyOf(context.user)
-    settle(transferParty(current, context.user.id, input.userId))
+    settle(transferParty(current, context.user.profile.id, input.userId))
   }),
 
   kick: authed.party.kick.handler(({ context, input }) => {
     const current = partyOf(context.user)
-    settle(kickFromParty(current, context.user.id, input.userId))
+    settle(kickFromParty(current, context.user.profile.id, input.userId))
   }),
 
   play: authed.party.play.handler(async ({ context, input }) => {
     const current = owned(context.user)
     const item = await itemFor(context.user, input.itemId)
     if (!item) throw notFound("This title isn't in any library.")
-    playInParty(current, context.user.id, item, input.positionSeconds ?? 0)
+    playInParty(
+      current,
+      context.user.profile.id,
+      item,
+      input.positionSeconds ?? 0,
+    )
   }),
 
   control: authed.party.control.handler(async ({ context, input }) => {
@@ -164,14 +172,14 @@ export const party = {
     // Only someone who may watch the file moves it for the others.
     const item = await itemFor(context.user, input.itemId)
     if (!item) throw notFound("This title isn't in any library.")
-    controlParty(current, context.user.id, input)
+    controlParty(current, context.user.profile.id, input)
   }),
 
   next: authed.party.next.handler(async ({ context, input }) => {
     const current = partyOf(context.user)
     // A queued file that is gone by now is skipped.
     for (;;) {
-      const next = takeNext(current, context.user.id, input.itemId)
+      const next = takeNext(current, context.user.profile.id, input.itemId)
       if ("refused" in next) throw refusal(next.refused)
       if (!next.entry) return
       // ACCESS: The owner queued this file, which `queue.add` checked they
@@ -182,7 +190,7 @@ export const party = {
         .from(mediaItem)
         .where(eq(mediaItem.id, next.entry.itemId))
       if (!row) continue
-      playInParty(current, context.user.id, row, 0)
+      playInParty(current, context.user.profile.id, row, 0)
       return
     }
   }),
@@ -198,7 +206,7 @@ export const party = {
     ) {
       throw notFound("This title isn't in any library.")
     }
-    reportStatus(current, context.user.id, input)
+    reportStatus(current, context.user.profile.id, input)
   }),
 
   health: authed.party.health.handler(async function* ({ context, signal }) {
@@ -206,7 +214,7 @@ export const party = {
       topics: ["party", "partyHealth"],
       load: () => {
         sweepParties()
-        const state = partyOfUser(context.user.id)
+        const state = partyOfUser(context.user.profile.id)
         return Promise.resolve(state ? partyHealth(state) : null)
       },
       signal,
@@ -220,7 +228,7 @@ export const party = {
       const current = partyOf(context.user)
       const item = await itemFor(context.user, input.itemId)
       if (!item) throw notFound("This title isn't in any library.")
-      settle(addToParty(current, context.user.id, item.id))
+      settle(addToParty(current, context.user.profile.id, item.id))
     }),
 
     accept: authed.party.queue.accept.handler(async ({ context, input }) => {
@@ -232,17 +240,24 @@ export const party = {
       if (proposal && !(await itemFor(context.user, proposal.itemId))) {
         throw notFound("This title isn't in any library.")
       }
-      settle(acceptInParty(current, context.user.id, input.entryId))
+      settle(acceptInParty(current, context.user.profile.id, input.entryId))
     }),
 
     remove: authed.party.queue.remove.handler(({ context, input }) => {
       const current = partyOf(context.user)
-      settle(removeFromParty(current, context.user.id, input.entryId))
+      settle(removeFromParty(current, context.user.profile.id, input.entryId))
     }),
 
     move: authed.party.queue.move.handler(({ context, input }) => {
       const current = partyOf(context.user)
-      settle(moveInParty(current, context.user.id, input.entryId, input.index))
+      settle(
+        moveInParty(
+          current,
+          context.user.profile.id,
+          input.entryId,
+          input.index,
+        ),
+      )
     }),
   },
 }

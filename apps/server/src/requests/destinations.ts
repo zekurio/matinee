@@ -1,11 +1,12 @@
 import type { CatalogRef } from "@matinee/contracts"
-import { library, request, requestFollower, user } from "@matinee/db"
+import { library, profile, request, requestFollower, user } from "@matinee/db"
 import { and, asc, eq, inArray, or, sql } from "drizzle-orm"
 
 import { accessOf } from "../access/groups"
-import type { Access } from "../access/policy"
+import { type Access, clampAccess } from "../access/policy"
 import type { Viewer } from "../access/viewer"
 import { inLibraries, seesLibrary, visibleLibraries } from "../access/visible"
+import { limitsOf } from "../auth/profiles"
 import { db } from "../db"
 import { loadRouting, type Plan, type Routing } from "./fulfilment/connections"
 import type { TitleFacts } from "./fulfilment/types"
@@ -147,7 +148,8 @@ export async function requestedIn(
 /**
  * What each request's followers may open, by request id, for keeping a
  * moved request where all of them can still see it. One moved into a
- * library someone who asked can't see would drop out of their list.
+ * library someone who asked can't see would drop out of their list. Each
+ * follower is a profile, with what its limits leave of its account's.
  */
 export async function followerAccess(
   requestIds: readonly string[],
@@ -157,18 +159,31 @@ export async function followerAccess(
   const rows = await db
     .select({
       requestId: requestFollower.requestId,
-      id: user.id,
-      role: user.role,
-      accessOverride: user.accessOverride,
+      account: {
+        id: user.id,
+        role: user.role,
+        accessOverride: user.accessOverride,
+      },
+      profile: {
+        id: profile.id,
+        isPrimary: profile.isPrimary,
+        limits: profile.limits,
+      },
     })
     .from(requestFollower)
     .innerJoin(user, eq(user.id, requestFollower.userId))
+    .innerJoin(profile, eq(profile.id, requestFollower.profileId))
     .where(inArray(requestFollower.requestId, [...requestIds]))
-  for (const row of rows)
+  const accounts = new Map<string, Promise<Access>>()
+  for (const row of rows) {
+    const account = accounts.get(row.account.id) ?? accessOf(row.account)
+    accounts.set(row.account.id, account)
+    const own = row.profile.isPrimary ? null : limitsOf(row.profile)
     found.set(row.requestId, [
       ...(found.get(row.requestId) ?? []),
-      await accessOf(row),
+      clampAccess(await account, own, row.profile.isPrimary),
     ])
+  }
   return found
 }
 

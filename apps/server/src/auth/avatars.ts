@@ -14,7 +14,13 @@ import { Readable } from "node:stream"
 
 import type { AvatarSource } from "@matinee/contracts"
 import { t } from "@matinee/contracts/schema"
-import { oidcAccount, user, type UserRow } from "@matinee/db"
+import {
+  oidcAccount,
+  profile,
+  type ProfileRow,
+  user,
+  type UserRow,
+} from "@matinee/db"
 import { and, eq, isNotNull, sql } from "drizzle-orm"
 import { Hono } from "hono"
 
@@ -25,6 +31,7 @@ import { defineQueue } from "../jobs/queue"
 import { log } from "../log"
 import { sniffImage } from "../media/artwork"
 import { processFailureKind, run } from "../media/process"
+import { syncPrimaryProfile } from "./profiles"
 import { readSession } from "./session"
 
 const SIZE = 256
@@ -159,6 +166,8 @@ async function setAvatar(
       .set({ ...next, updatedAt: new Date() })
       .where(eq(user.id, userId))
       .returning()
+    // The primary profile shows the account's picture.
+    if (updated) await syncPrimaryProfile(userId, tx)
     return updated ? { updated, old: row.avatarId } : null
   })
   if (!result) {
@@ -214,6 +223,7 @@ export async function recordProviderPicture(account: {
             sql`${user.avatarUrl} IS DISTINCT FROM ${picture}`,
           ),
         )
+      await syncPrimaryProfile(account.userId, tx)
     })
   } catch (cause) {
     log.warn("Couldn't record the OIDC picture", cause)
@@ -267,6 +277,70 @@ export function removeAvatar(userId: string): Promise<UserRow | null> {
 }
 
 /**
+ * Point a profile other than the primary one at a new picture, and delete
+ * its old upload. The primary profile takes the account's; see
+ * `setAvatar`. Returns null when the profile is gone.
+ */
+async function setProfileAvatar(
+  userId: string,
+  profileId: string,
+  avatarId: string | null,
+): Promise<ProfileRow | null> {
+  const result = await db.transaction(async (tx) => {
+    const [row] = await tx
+      .select()
+      .from(profile)
+      .where(
+        and(
+          eq(profile.id, profileId),
+          eq(profile.userId, userId),
+          eq(profile.isPrimary, false),
+        ),
+      )
+      .for("update")
+    if (!row) return null
+    const [updated] = await tx
+      .update(profile)
+      .set({
+        avatarId,
+        avatarSource: avatarId ? "upload" : "none",
+        avatarUrl: null,
+        updatedAt: new Date(),
+      })
+      .where(eq(profile.id, profileId))
+      .returning()
+    return updated ? { updated, old: row.avatarId } : null
+  })
+  if (!result) {
+    await deleteFile(avatarId)
+    return null
+  }
+  if (result.old !== avatarId) await deleteFile(result.old)
+  return result.updated
+}
+
+/** Store an uploaded picture for a profile other than the primary one. */
+export async function uploadProfileAvatar(
+  userId: string,
+  profileId: string,
+  bytes: Uint8Array,
+): Promise<ProfileRow | null> {
+  const id = await avatars.run(
+    { key: randomBytes(16).toString("hex"), bytes },
+    { priority: "high" },
+  )
+  return setProfileAvatar(userId, profileId, id)
+}
+
+/** Show the initial for a profile other than the primary one. */
+export function removeProfileAvatar(
+  userId: string,
+  profileId: string,
+): Promise<ProfileRow | null> {
+  return setProfileAvatar(userId, profileId, null)
+}
+
+/**
  * Delete the files no user points at: copies of provider pictures from
  * before clients loaded those themselves, and an upload's leftovers from a
  * crash. Only at startup, before any upload can be under way.
@@ -279,7 +353,11 @@ export async function sweepAvatars(): Promise<void> {
       .select({ avatarId: user.avatarId })
       .from(user)
       .where(isNotNull(user.avatarId))
-    const kept = new Set(rows.map((row) => row.avatarId))
+    const profiles = await db
+      .select({ avatarId: profile.avatarId })
+      .from(profile)
+      .where(isNotNull(profile.avatarId))
+    const kept = new Set([...rows, ...profiles].map((row) => row.avatarId))
     const stale = names.filter((name) => {
       const match = /^([0-9a-f]{32})\.(jpg|png)$/.exec(name)
       return !match || !kept.has(match[1] ?? "")

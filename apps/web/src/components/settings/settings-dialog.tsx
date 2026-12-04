@@ -1,8 +1,8 @@
 import type { User } from "@matinee/contracts"
 import { cn } from "@matinee/ui/lib/utils"
 import { Dynamic, type JSX } from "@solidjs/web"
-import { useQueryClient } from "@tanstack/solid-query"
-import { ArrowLeft, LogOut, Search, X } from "lucide"
+import { useQuery, useQueryClient } from "@tanstack/solid-query"
+import { ArrowLeft, ArrowLeftRight, Lock, LogOut, Search, X } from "lucide"
 import { createMemo, createSignal, For, onSettled, Show } from "solid-js"
 
 import { UserAvatar } from "@/components/user-avatar"
@@ -12,9 +12,16 @@ import { Icon } from "@/kit/icon"
 import { Input } from "@/kit/input"
 import { List, ListItemButton } from "@/kit/list"
 import { ScrollArea } from "@/kit/scroll-area"
+import { toast } from "@/kit/toast"
 import { pointerIntent } from "@/lib/pointer-intent"
+import { errorMessage } from "@/lib/rpc"
 import type { SettingsTarget } from "@/lib/settings"
 import { useSignOut } from "@/lib/sign-out"
+import {
+  askWhoIsWatching,
+  useLockProfile,
+  viewingProfilesOptions,
+} from "@/lib/viewing-profiles"
 import { mediaQuery } from "@/lib/viewport"
 import { setSaveBarSlot } from "@/stores/settings-dialog"
 
@@ -197,6 +204,14 @@ function SettingsOverview(props: {
   const groups = createMemo(() => searchSettings(props.categories, query()))
   const name = () => props.user.displayName ?? props.user.username
   const signOut = useSignOut()
+  const lockProfile = useLockProfile()
+  const profiles = useQuery(() => viewingProfilesOptions())
+  const maySwitch = () =>
+    profiles.isSuccess &&
+    profiles.data.profiles.length > 1 &&
+    props.user.pinnedProfileId === null
+  const mayLock = () =>
+    props.user.activeProfile.hasPin && props.user.activeProfile.unlocked
 
   return (
     <div class="flex min-w-0 flex-1 flex-col">
@@ -273,6 +288,32 @@ function SettingsOverview(props: {
         </Show>
         <Show when={!query().trim()}>
           <List>
+            <Show when={maySwitch()}>
+              <ListItemButton
+                onClick={() => askWhoIsWatching()}
+                trailing={false}
+              >
+                <Icon icon={ArrowLeftRight} class="size-5 shrink-0" />
+                <span class="min-w-0 flex-1 truncate font-medium">
+                  {tr("profiles.menu.switch")}
+                </span>
+              </ListItemButton>
+            </Show>
+            <Show when={mayLock()}>
+              <ListItemButton
+                onClick={() =>
+                  void lockProfile(props.user).catch((error: Error) =>
+                    toast.error(errorMessage(error)),
+                  )
+                }
+                trailing={false}
+              >
+                <Icon icon={Lock} class="size-5 shrink-0" />
+                <span class="min-w-0 flex-1 truncate font-medium">
+                  {tr("profiles.menu.lock")}
+                </span>
+              </ListItemButton>
+            </Show>
             <ListItemButton
               class="text-destructive"
               disabled={signOut.isPending}

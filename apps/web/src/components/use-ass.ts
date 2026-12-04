@@ -7,12 +7,14 @@ import type { drawAss } from "@/lib/ass-renderer"
 /**
  * Draws an ASS track over `video` with JASSUB, loaded only for this. Each
  * script, and each source it times against, gets a renderer of its own,
- * whose worker ends with it.
+ * whose worker ends with it. The fonts load for the playback session
+ * `sessionId`, as its profile.
  */
 export function useAss(
   video: () => HTMLVideoElement | undefined,
   text: Accessor<string | undefined>,
   itemId: string,
+  sessionId: string,
   source: Accessor<string>,
   offset: Accessor<number>,
   onError: () => void,
@@ -35,7 +37,7 @@ export function useAss(
     const start = async () => {
       const [{ drawAss }, response] = await Promise.all([
         import("@/lib/ass-renderer"),
-        fetch(subtitleFontsPath(itemId), { signal: abort.signal }),
+        fetch(subtitleFontsPath(itemId, sessionId), { signal: abort.signal }),
       ])
       const fonts = response.ok
         ? t.array(t.string()).parse(await response.json())

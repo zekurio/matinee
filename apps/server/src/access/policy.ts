@@ -1,6 +1,8 @@
 import {
   ACCESS_LEVELS,
   type AccessOverride,
+  BASE_PERMISSIONS,
+  DEVICE_PERMISSIONS,
   type AccessPolicy,
   grantsPermissions,
   holdsPermission,
@@ -8,10 +10,12 @@ import {
   type ManagedArea,
   MANAGES_EVERYTHING,
   MANAGES_NOTHING,
+  MAX_PROFILES_LIMIT,
   MIN_BITRATE_LIMIT,
   type ParentalPolicy,
   type Permission,
   permissionsOf,
+  type ProfileLimits,
   REQUEST_MODES,
   type RequestMode,
 } from "@matinee/contracts"
@@ -21,6 +25,7 @@ import {
   normalizeParental,
   type ResolvedParental,
   resolveParental,
+  stricterParental,
   type TmdbCertificationTable,
 } from "./parental"
 
@@ -41,6 +46,7 @@ export const EVERYTHING: AccessPolicy = {
   requestLimit: null,
   apiTokens: true,
   parental: null,
+  maxProfiles: MAX_PROFILES_LIMIT,
   manages: MANAGES_EVERYTHING,
 }
 
@@ -58,6 +64,7 @@ const NOTHING: AccessPolicy = {
   requestLimit: null,
   apiTokens: false,
   parental: null,
+  maxProfiles: 0,
   manages: MANAGES_NOTHING,
 }
 
@@ -170,6 +177,7 @@ export function mostGenerous(
     requestLimit: requestQuota(policies),
     apiTokens: policies.some((policy) => policy.apiTokens),
     parental,
+    maxProfiles: Math.max(...policies.map((policy) => policy.maxProfiles)),
     manages: mostManaged(policies),
   }
 }
@@ -224,6 +232,7 @@ export function withOverride(
       override.parental === undefined
         ? normalizeParental(policy.parental)
         : normalizeParental(override.parental),
+    maxProfiles: override.maxProfiles ?? policy.maxProfiles,
     manages: { ...policy.manages, ...override.manages },
   }
 }
@@ -275,6 +284,13 @@ export type Access = {
    * to its own permissions.
    */
   permissions: readonly Permission[]
+  /**
+   * Permissions held back although every account has them, as a viewing
+   * profile kept out of watch parties is.
+   */
+  withheld: readonly Permission[]
+  /** Viewing profiles the account may add besides its primary one. */
+  maxProfiles: number
 }
 
 /** `policy` for request code. An admin's permissions are `all` and parental controls never restrict them. */
@@ -291,26 +307,142 @@ export function toAccess(
     transcode: policy.transcode,
     maxStreams: policy.maxStreams,
     parental: admin ? null : resolveParental(policy.parental, tmdb),
+    withheld: [],
+    maxProfiles: admin ? MAX_PROFILES_LIMIT : policy.maxProfiles,
   }
 }
 
+/** The smaller of two limits, where null is no limit. */
+function tighter(a: number | null, b: number | null): number | null {
+  if (a === null) return b
+  if (b === null) return a
+  return Math.min(a, b)
+}
+
+/** The earlier of two values in `order`, which lists them least first. */
+function lower<Value extends string>(
+  order: readonly string[],
+  a: Value,
+  b: Value,
+): Value {
+  return order.indexOf(a) <= order.indexOf(b) ? a : b
+}
+
+/** What a profile kept out of watch parties loses. */
+const PARTY_PERMISSIONS: readonly Permission[] = [
+  "party.create",
+  "party.read",
+  "party.update",
+]
+
+/**
+ * What every account holds that only its primary profile uses: looking
+ * after the account, its sign-ins, sessions, and API tokens. A profile
+ * other than the primary one watches, as a device session does.
+ */
+export const ACCOUNT_ONLY_PERMISSIONS: readonly Permission[] =
+  BASE_PERMISSIONS.filter(
+    (permission) => !DEVICE_PERMISSIONS.includes(permission),
+  )
+
+/** The libraries both open, where null opens every library. */
+function sharedLibraries(
+  account: ReadonlySet<string> | null,
+  limit: ProfileLimits["libraries"],
+): ReadonlySet<string> | null {
+  if (!limit || limit.all) return account
+  if (account === null) return new Set(limit.ids)
+  return new Set(limit.ids.filter((id) => account.has(id)))
+}
+
+/**
+ * What a viewing profile may do: its account's access, narrowed by the
+ * profile's limits. The primary profile is the account and keeps it all.
+ * Any other profile only ever narrows it: never an admin, so parental
+ * controls hold for the profile of an admin too, never managing the
+ * server, the account, or API tokens, nor adding profiles, and each limit
+ * the stricter of the account's and its own.
+ */
+export function clampAccess(
+  account: Access,
+  limits: ProfileLimits | null,
+  isPrimary: boolean,
+  tmdb?: TmdbCertificationTable | null,
+): Access {
+  if (isPrimary) return account
+  const own = limits ?? {}
+  const holds = (permission: Permission) =>
+    holdsPermission(account.permissions, permission)
+  const accountRequests: RequestMode = holds("request.autoApprove")
+    ? "add"
+    : holds("request.create")
+      ? "ask"
+      : "off"
+  const requests = own.requests
+    ? lower(REQUEST_MODES, accountRequests, own.requests)
+    : accountRequests
+  const parental = stricterParental(
+    account.parental?.policy ?? null,
+    own.parental ?? null,
+    tmdb,
+  )
+  return {
+    permissions: permissionsOf({
+      downloads: holds("media.download") && own.downloads !== false,
+      requests,
+      apiTokens: false,
+      manages: MANAGES_NOTHING,
+    }),
+    withheld: [
+      ...new Set([
+        ...account.withheld,
+        ...ACCOUNT_ONLY_PERMISSIONS,
+        ...(own.parties === false ? PARTY_PERMISSIONS : []),
+      ]),
+    ],
+    requestLimit: account.requestLimit,
+    libraries: sharedLibraries(account.libraries, own.libraries),
+    maxBitrate:
+      own.maxBitrate === undefined
+        ? account.maxBitrate
+        : tighter(account.maxBitrate, own.maxBitrate),
+    transcode: account.transcode && own.transcode !== false,
+    maxStreams:
+      own.maxStreams === undefined
+        ? account.maxStreams
+        : tighter(account.maxStreams, own.maxStreams),
+    parental: resolveParental(
+      parental.policy,
+      tmdb,
+      parental.matchesNothing || (account.parental?.matchesNothing ?? false),
+    ),
+    maxProfiles: 0,
+  }
+}
+
+/**
+ * What a request's credential lets it do of what its account may: a
+ * full session everything, a device session `DEVICE_PERMISSIONS`, which
+ * it carries as `permissions`, and an API token what it was given.
+ */
 export type CredentialScope =
-  | { kind: "session" }
+  | { kind: "session"; permissions?: readonly Permission[] }
   | { kind: "apiToken"; permissions: readonly Permission[] }
 
 /**
- * Whether an account with `accessPermissions` authenticating via `credential`
- * may exercise `permission`. An API token can only narrow the account's
- * permissions, never expand them.
+ * Whether `access`, authenticating via `credential`, may exercise
+ * `permission`. A credential can only narrow what the access holds,
+ * never expand it.
  */
 export function allowsPermission(
-  accessPermissions: readonly Permission[],
+  access: Pick<Access, "permissions" | "withheld">,
   credential: CredentialScope,
   permission: Permission,
 ): boolean {
-  if (!holdsPermission(accessPermissions, permission)) return false
+  if (!holdsPermission(access.permissions, permission)) return false
+  if (access.withheld.includes(permission)) return false
   return (
-    credential.kind === "session" ||
+    credential.permissions === undefined ||
     grantsPermissions(credential.permissions, [permission])
   )
 }

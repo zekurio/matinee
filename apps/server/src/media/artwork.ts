@@ -36,8 +36,7 @@ import type { PgColumn, PgTable } from "drizzle-orm/pg-core"
 import { Hono } from "hono"
 
 import { seesArtwork } from "../access/artwork"
-import { viewerOf } from "../access/viewer"
-import { readSession } from "../auth/session"
+import { readViewer } from "../access/viewer"
 import { anyOf, arg, db } from "../db"
 import { env } from "../env"
 import { ShownError } from "../errors"
@@ -778,8 +777,9 @@ artworkRoutes.get("/:id", async (c) => {
   const size =
     ARTWORK_SIZES.find((name) => name === c.req.query("size")) ?? "small"
   const valid = /^[0-9a-f]{32}$/.test(id)
-  const user = await readSession(c, "title.read")
-  if (!user) {
+  // A profile that waits for its PIN sees what anyone signed out does.
+  const viewer = await readViewer(c, "title.read")
+  if (!viewer) {
     // The login page loads its backdrop before anyone signs in.
     if (!valid || !(await showsOnLoginBackdrop(id, size))) {
       return c.body(null, 401)
@@ -789,10 +789,7 @@ artworkRoutes.get("/:id", async (c) => {
     // ACCESS: an image the viewer may not see answers as one that doesn't
     // exist, so a hashed provider URL says nothing about hidden libraries.
     // The login backdrop is shown to everyone anyway.
-    !(
-      (await seesArtwork(await viewerOf(user), id)) ||
-      (await showsOnLoginBackdrop(id, size))
-    )
+    !((await seesArtwork(viewer, id)) || (await showsOnLoginBackdrop(id, size)))
   ) {
     return c.body(null, 404)
   }

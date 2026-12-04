@@ -205,6 +205,11 @@ function SessionRow(props: { session: Session; onSignOut: () => void }) {
             platform: platformLabel(props.session.platform),
           })
         : null,
+      props.session.pinnedProfileName === null
+        ? null
+        : tr("account.sessions.pinned", {
+            name: props.session.pinnedProfileName,
+          }),
       lastActive(props.session),
       tr("account.sessions.signedIn", {
         date: formatDate(props.session.createdAt),
@@ -224,6 +229,14 @@ function SessionRow(props: { session: Session; onSignOut: () => void }) {
           <Show when={props.session.current}>
             <Badge variant="secondary">
               {tr("account.sessions.thisDevice")}
+            </Badge>
+          </Show>
+          <Show when={props.session.scope === "device"}>
+            <Badge
+              variant="outline"
+              title={tr("account.sessions.playbackOnlyHint")}
+            >
+              {tr("account.sessions.playbackOnly")}
             </Badge>
           </Show>
         </div>

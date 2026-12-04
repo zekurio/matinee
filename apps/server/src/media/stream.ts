@@ -23,6 +23,8 @@ import {
   isSessionTerminated,
   onSessionTerminated,
   recordSessionTelemetry,
+  type StreamLimits,
+  streamLimitsOf,
   streamsBusy,
 } from "../stats/live"
 import {
@@ -83,7 +85,7 @@ function parseRange(header: string, size: number): ByteRange | null {
 export const streamRoutes = new Hono()
 
 streamRoutes.get("/:id/thumbnail", async (c) => {
-  const viewer = await readViewer(c, "media.play")
+  const viewer = await readViewer(c, "media.play", c.req.query("session"))
   if (!viewer) return c.body(null, 401)
   const id = c.req.param("id")
   if (!/^[0-9a-f-]{36}$/i.test(id)) return c.body(null, 404)
@@ -112,7 +114,7 @@ const TILE_NAME = /^(\d{1,5})\.jpg$/
 
 /** Trickplay images as an HLS image playlist; see `trickplayPlaylistPath`. */
 streamRoutes.get("/:id/trickplay/tiles.m3u8", async (c) => {
-  const viewer = await readViewer(c, "media.play")
+  const viewer = await readViewer(c, "media.play", c.req.query("session"))
   if (!viewer) return c.body(null, 401)
   const id = c.req.param("id")
   if (!/^[0-9a-f-]{36}$/i.test(id)) return c.body(null, 404)
@@ -130,7 +132,7 @@ streamRoutes.get("/:id/trickplay/tiles.m3u8", async (c) => {
 
 /** A tile of trickplay images; see `trickplayTilePath`. */
 streamRoutes.get("/:id/trickplay/:key/:name", async (c) => {
-  const viewer = await readViewer(c, "media.play")
+  const viewer = await readViewer(c, "media.play", c.req.query("session"))
   if (!viewer) return c.body(null, 401)
   const id = c.req.param("id")
   const key = c.req.param("key")
@@ -222,9 +224,9 @@ onSessionTerminated((sessionId) => {
  */
 async function refusedStream(
   owner: SessionOwner,
-  limit: number | null,
+  limits: StreamLimits,
 ): Promise<Response | null> {
-  const refused = await admitStream(owner, limit).catch((cause: unknown) => {
+  const refused = await admitStream(owner, limits).catch((cause: unknown) => {
     log.warn("Couldn't record a stream in its session", cause)
     return null
   })
@@ -237,7 +239,7 @@ async function refusedStream(
 
 /** One audio track, the video copied or encoded; see `mediaPlaybackPath`. */
 streamRoutes.get("/:id/play", async (c) => {
-  const viewer = await readViewer(c, "media.play")
+  const viewer = await readViewer(c, "media.play", c.req.query("session"))
   if (!viewer) return c.body(null, 401)
   const id = c.req.param("id")
   if (!/^[0-9a-f-]{36}$/i.test(id)) return c.body(null, 404)
@@ -261,13 +263,14 @@ streamRoutes.get("/:id/play", async (c) => {
     ? {
         id: sessionId,
         userId: viewer.id,
+        profileId: viewer.profile.id,
         item,
         client: viewer.clientName,
         authSessionId: viewer.credential.id,
       }
     : null
   const refused = owner
-    ? await refusedStream(owner, viewer.access.maxStreams)
+    ? await refusedStream(owner, streamLimitsOf(viewer))
     : null
   if (refused) return refused
   if (c.req.raw.signal.aborted) return c.body(null, 204)
@@ -350,7 +353,9 @@ async function hlsRequest(
 }
 
 function watcherFor(
-  viewer: Pick<SessionUser, "id" | "clientName" | "credential">,
+  viewer: Pick<SessionUser, "id" | "clientName" | "credential"> & {
+    profile: { id: string }
+  },
   item: MediaItemRow,
   session: string | undefined,
 ): Watcher {
@@ -360,6 +365,7 @@ function watcherFor(
       ? {
           id: session,
           userId: viewer.id,
+          profileId: viewer.profile.id,
           item,
           client: viewer.clientName,
           authSessionId: viewer.credential.id,
@@ -376,7 +382,7 @@ function fileBody(path: string): ReadableStream<Uint8Array> {
 
 /** A remux or encode as HLS; see `mediaHlsPath`. */
 streamRoutes.get("/:id/hls/main.m3u8", async (c) => {
-  const viewer = await readViewer(c, "media.play")
+  const viewer = await readViewer(c, "media.play", c.req.query("session"))
   if (!viewer) return c.body(null, 401)
   const id = c.req.param("id")
   if (!/^[0-9a-f-]{36}$/i.test(id)) return c.body(null, 404)
@@ -409,7 +415,7 @@ streamRoutes.get("/:id/hls/main.m3u8", async (c) => {
   if (!spec) return c.body(null, 500)
   const watcher = watcherFor(viewer, item, query.data.session)
   const refused = watcher.owner
-    ? await refusedStream(watcher.owner, viewer.access.maxStreams)
+    ? await refusedStream(watcher.owner, streamLimitsOf(viewer))
     : null
   if (refused) return refused
   if (c.req.raw.signal.aborted) return c.body(null, 204)
@@ -430,7 +436,7 @@ const SEGMENT_NAME = /^(?:init\.mp4|(\d{1,6})\.m4s)$/
 
 /** One segment of an encode, or its init segment. */
 streamRoutes.get("/:id/hls/:key/:name", async (c) => {
-  const viewer = await readViewer(c, "media.play")
+  const viewer = await readViewer(c, "media.play", c.req.query("session"))
   if (!viewer) return c.body(null, 401)
   const id = c.req.param("id")
   const key = c.req.param("key")
@@ -501,7 +507,7 @@ streamRoutes.get("/:id/hls/:key/:name", async (c) => {
 })
 
 streamRoutes.get("/:id/fonts/:index?", async (c) => {
-  const viewer = await readViewer(c, "media.play")
+  const viewer = await readViewer(c, "media.play", c.req.query("session"))
   if (!viewer) return c.body(null, 401)
   const id = c.req.param("id")
   if (!/^[0-9a-f-]{36}$/i.test(id)) return c.body(null, 404)
@@ -515,12 +521,16 @@ streamRoutes.get("/:id/fonts/:index?", async (c) => {
   if (ifNoneMatchSatisfied(c.req.header("if-none-match"), headers.ETag))
     return c.body(null, 304, headers)
   const index = c.req.param("index")
-  if (index === undefined)
+  if (index === undefined) {
+    // Each font loads as the same playback session's profile.
+    const session = c.req.query("session")
+    const query = session ? `?${new URLSearchParams({ session })}` : ""
     return c.json(
-      result.fonts.map((_, i) => `/api/media/${id}/fonts/${i}`),
+      result.fonts.map((_, i) => `/api/media/${id}/fonts/${i}${query}`),
       200,
       headers,
     )
+  }
   if (!/^\d{1,2}$/.test(index)) return c.body(null, 404)
   const font = result.fonts[Number(index)]
   return font
@@ -532,7 +542,7 @@ streamRoutes.get("/:id/fonts/:index?", async (c) => {
 })
 
 streamRoutes.get("/:id/subtitles/:trackId", async (c) => {
-  const viewer = await readViewer(c, "media.play")
+  const viewer = await readViewer(c, "media.play", c.req.query("session"))
   if (!viewer) return c.body(null, 401)
   const id = c.req.param("id")
   if (!/^[0-9a-f-]{36}$/i.test(id)) return c.body(null, 404)
@@ -578,7 +588,7 @@ streamRoutes.on(["GET", "HEAD"], "/:id/stream", async (c) => {
   // This route also serves original downloads, so a token that only
   // downloads reaches it too. Which of the two it is, the check below says.
   const viewer =
-    (await readViewer(c, "media.play")) ??
+    (await readViewer(c, "media.play", c.req.query("session"))) ??
     (await readViewer(c, "media.download"))
   if (!viewer) return c.body(null, 401)
   const id = c.req.param("id")

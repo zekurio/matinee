@@ -7,6 +7,7 @@ import {
   type DeviceRequest,
   deviceLinkPagePath,
   formatUserCode,
+  type SessionScope,
   USER_CODE_LETTERS,
 } from "@matinee/contracts"
 import { deviceAuthorization } from "@matinee/db"
@@ -43,8 +44,13 @@ function randomUserCode(): string {
   return formatUserCode(letters)
 }
 
+/**
+ * Start a sign-in for `device`. `ip` is where the request came from, by
+ * the network settings, for the person approving it to check.
+ */
 export async function startDeviceSignIn(
   device: AppDevice,
+  ip: string | null,
 ): Promise<DeviceCode> {
   const now = new Date()
   await deleteSomeExpired(deviceAuthorization)
@@ -59,6 +65,7 @@ export async function startDeviceSignIn(
         userCode,
         deviceName: cleanDeviceName(device.name),
         platform: device.platform,
+        ip,
         expiresAt: new Date(now.getTime() + CODE_TTL_MS),
       })
       .onConflictDoNothing({ target: deviceAuthorization.userCode })
@@ -99,32 +106,48 @@ export async function findDeviceRequest(
     userCode: row.userCode,
     deviceName: row.deviceName,
     platform: row.platform,
+    ip: row.ip,
     expiresAt: row.expiresAt,
   }
 }
 
-/** Sign the device in as `userId`. False when the code isn't waiting. */
+/** How an approved device signs in; see `auth.device.approve`. */
+export type DeviceApproval = {
+  userId: string
+  /** The profile it signs in as. */
+  profileId: string
+  /** The session stays on `profileId`. */
+  pin: boolean
+  scope: SessionScope
+}
+
+/** Sign the device in as `approval` says. False when the code isn't waiting. */
 export async function approveDeviceRequest(
   userCode: string,
-  userId: string,
+  approval: DeviceApproval,
 ): Promise<boolean> {
   const approved = await db
     .update(deviceAuthorization)
-    .set({ userId })
+    .set(approval)
     .where(waiting(userCode))
     .returning({ id: deviceAuthorization.id })
   return approved.length > 0
 }
 
 /**
- * Who approved the device, once someone has, which uses the code up.
+ * Who approved the device, and as which profile, once someone has, which
+ * uses the code up. A null `profileId` is the primary profile.
  * `pending` until then, `slow-down` for a poll sooner than the interval
  * after the last, and null for a code that expired or never was.
  */
-export async function pollDeviceSignIn(
-  deviceCode: string,
-): Promise<
-  { userId: string; device: AppDevice } | "pending" | "slow-down" | null
+export async function pollDeviceSignIn(deviceCode: string): Promise<
+  | (Omit<DeviceApproval, "profileId"> & {
+      device: AppDevice
+      profileId: string | null
+    })
+  | "pending"
+  | "slow-down"
+  | null
 > {
   const hash = sha256(deviceCode)
   const now = new Date()
@@ -169,6 +192,9 @@ export async function pollDeviceSignIn(
   if (!approved?.userId) return null
   return {
     userId: approved.userId,
+    profileId: approved.profileId,
+    pin: approved.pin,
+    scope: approved.scope,
     device: {
       name: approved.deviceName ?? undefined,
       platform: approved.platform,

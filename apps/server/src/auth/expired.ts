@@ -1,4 +1,8 @@
-import { authChallenge, deviceAuthorization } from "@matinee/db"
+import {
+  authChallenge,
+  deviceAuthorization,
+  sessionProfileUnlock,
+} from "@matinee/db"
 import { inArray, lt } from "drizzle-orm"
 
 import { db } from "../db"
@@ -25,11 +29,14 @@ export async function deleteSomeExpired(table: Expiring): Promise<void> {
   await db.delete(table).where(inArray(table.id, expired))
 }
 
-/** Delete every expired challenge and device code. */
+/** Delete every expired challenge, device code, and profile unlock. */
 export async function deleteAllExpired(): Promise<void> {
   const now = new Date()
   await db.delete(authChallenge).where(lt(authChallenge.expiresAt, now))
   await db
     .delete(deviceAuthorization)
     .where(lt(deviceAuthorization.expiresAt, now))
+  await db
+    .delete(sessionProfileUnlock)
+    .where(lt(sessionProfileUnlock.expiresAt, now))
 }

@@ -68,7 +68,7 @@ async function hydrateHistory(
           .from(mediaItem)
           .where(and(visibleItems(viewer), inArray(mediaItem.id, itemIds)))
       : []
-  const hydratedItems = await publicItems(files, viewer.id)
+  const hydratedItems = await publicItems(files, viewer)
   const itemsById = new Map(hydratedItems.map((item) => [item.id, item]))
 
   // Titles referenced only by `titleId` (e.g. a deleted file whose title stays).
@@ -90,7 +90,7 @@ async function hydrateHistory(
           .from(title)
           .where(and(visibleTitles(viewer), inArray(title.id, missingTitleIds)))
       : []
-  const extraTitles = await toSummaries(extraTitleRows, viewer.id)
+  const extraTitles = await toSummaries(extraTitleRows, viewer)
   const titlesById = new Map(extraTitles.map((entry) => [entry.id, entry]))
 
   return sessions.map((session) => {

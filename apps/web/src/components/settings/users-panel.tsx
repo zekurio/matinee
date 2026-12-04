@@ -27,6 +27,7 @@ import {
   TriangleAlert,
   Unlink,
   UserPlus,
+  UsersRound,
 } from "lucide"
 import { For, omit, Show } from "solid-js"
 
@@ -61,6 +62,7 @@ import {
   CreateUserDialog,
   RecoveryLinkDialog,
 } from "./user-dialogs"
+import { UserProfilesDialog } from "./user-profiles-dialog"
 
 const displayName = (user: AdminUser) => user.displayName ?? user.username
 
@@ -377,6 +379,7 @@ export function UsersPanel() {
                     may={may}
                     onConfirm={(action) => ask(action, user())}
                     onAccess={() => store.openAccess(user())}
+                    onProfiles={() => store.openProfiles(user())}
                     onSyncOidc={() => syncOidc.mutate(user())}
                     syncingOidc={
                       syncOidc.isPending && syncOidc.variables?.id === user().id
@@ -403,6 +406,15 @@ export function UsersPanel() {
           mayRevoke={may("invite.delete")}
         />
       </Show>
+
+      <UserProfilesDialog
+        user={store.profilesUser()}
+        open={store.profilesOpen()}
+        mayUpdate={may("adminUser.update")}
+        onOpenChange={(open) => {
+          if (!open) store.closeProfiles()
+        }}
+      />
 
       <UserAccessDialog
         userId={store.accessUserId()}
@@ -474,6 +486,7 @@ function UserItem(props: {
   may: (permission: Permission) => boolean
   onConfirm: (action: UserAction) => void
   onAccess: () => void
+  onProfiles: () => void
   onSyncOidc: () => void
   syncingOidc: boolean
   onCreateRecoveryLink: () => void
@@ -487,6 +500,8 @@ function UserItem(props: {
   const mayUpdate = () => props.may("adminUser.update")
   // The access dialog lists the groups to put the account in.
   const mayAccess = () => mayUpdate() && props.may("group.read")
+  // Reading them is enough to see them; changing them takes an update.
+  const mayProfiles = () => props.may("adminUser.read")
   const mayOidc = () => mayUpdate() && props.user.oidcLinked
   const mayRecovery = () =>
     mayUpdate() && !inactive() && (props.passwordsOn || props.passkeysOn)
@@ -501,6 +516,7 @@ function UserItem(props: {
   const anything = () =>
     reachable() &&
     (mayAccess() ||
+      mayProfiles() ||
       mayOidc() ||
       mayRecovery() ||
       mayStatus() ||
@@ -576,6 +592,12 @@ function UserItem(props: {
                 {tr("users.menu.access")}
               </BlockableItem>
             </Show>
+            <Show when={mayProfiles()}>
+              <DropdownMenuItem onSelect={() => props.onProfiles()}>
+                <Icon icon={UsersRound} />
+                {tr("users.menu.profiles")}
+              </DropdownMenuItem>
+            </Show>
             <Show when={mayRecovery()}>
               <DropdownMenuItem
                 disabled={props.creatingRecoveryLink}
@@ -600,7 +622,7 @@ function UserItem(props: {
             </Show>
             <Show
               when={
-                (mayAccess() || mayRecovery() || mayOidc()) &&
+                (mayAccess() || mayProfiles() || mayRecovery() || mayOidc()) &&
                 (mayRole() || maySignOut() || mayRevoke())
               }
             >
@@ -643,6 +665,7 @@ function UserItem(props: {
               when={
                 (mayStatus() || mayDelete()) &&
                 (mayAccess() ||
+                  mayProfiles() ||
                   mayRecovery() ||
                   mayOidc() ||
                   mayRole() ||

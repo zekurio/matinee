@@ -28,6 +28,7 @@ import playback from "./playback"
 import playbackRules from "./playbackRules"
 import player from "./player"
 import profile from "./profile"
+import profiles from "./profiles"
 import requests from "./requests"
 import search from "./search"
 import server from "./server"
@@ -65,6 +66,7 @@ export default {
   ...ask,
   ...stats,
   ...profile,
+  ...profiles,
   ...libraries,
   ...ui,
   ...users,

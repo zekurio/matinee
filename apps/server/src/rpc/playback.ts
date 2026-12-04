@@ -61,6 +61,7 @@ import { follow } from "../realtime/follow"
 import {
   isSessionTerminated,
   recordSessionTelemetry,
+  streamLimitsOf,
   streamsBusy,
   terminatedReason,
 } from "../stats/live"
@@ -91,7 +92,7 @@ const OFFLINE_MAX_AGE_MS = 365 * 24 * 3_600_000
  * while keeping `completed = true` so it leaves Continue Watching cleanly.
  */
 async function saveProgress(
-  userId: string,
+  profileId: string,
   mediaItemId: string,
   positionSeconds: number,
   completed: boolean,
@@ -99,9 +100,14 @@ async function saveProgress(
   const storedPosition = completed ? 0 : positionSeconds
   await db
     .insert(watchProgress)
-    .values({ userId, mediaItemId, positionSeconds: storedPosition, completed })
+    .values({
+      profileId,
+      mediaItemId,
+      positionSeconds: storedPosition,
+      completed,
+    })
     .onConflictDoUpdate({
-      target: [watchProgress.userId, watchProgress.mediaItemId],
+      target: [watchProgress.profileId, watchProgress.mediaItemId],
       set: {
         positionSeconds: storedPosition,
         // Rewatching part of a finished file keeps it watched.
@@ -166,7 +172,7 @@ export const playback = {
           input.positionSeconds >= resumeThreshold(duration, rules)
         ) {
           await saveProgress(
-            context.user.id,
+            context.user.profile.id,
             item.id,
             input.positionSeconds,
             completed,
@@ -187,6 +193,7 @@ export const playback = {
             {
               id: input.sessionId,
               userId: context.user.id,
+              profileId: context.user.profile.id,
               item,
               client: context.user.clientName,
               authSessionId: context.user.credential.id,
@@ -198,12 +205,12 @@ export const playback = {
               paused: input.paused ?? false,
               closed: input.closed ?? false,
             },
-            context.user.access.maxStreams,
+            streamLimitsOf(context.user),
           )
         : null
     if (completed || input.positionSeconds >= resumeThreshold(duration, rules))
       await saveProgress(
-        context.user.id,
+        context.user.profile.id,
         item.id,
         input.positionSeconds,
         completed,
@@ -227,9 +234,9 @@ export const playback = {
 
   presence: authed.playback.presence.handler(({ context, input, signal }) =>
     holdPresence(
-      context.user.id,
+      { userId: context.user.id, profileId: context.user.profile.id },
       input.sessionId,
-      context.user.access.maxStreams,
+      streamLimitsOf(context.user),
       signal,
     ),
   ),
@@ -275,6 +282,7 @@ export const playback = {
         {
           id: play.sessionId,
           userId: context.user.id,
+          profileId: context.user.profile.id,
           item,
           client: context.user.clientName,
           authSessionId: context.user.credential.id,
@@ -299,9 +307,9 @@ export const playback = {
     if (!item) throw notFound("This title isn't in any library.")
     const files = eq(mediaItem.id, item.id)
     if (input.watched) {
-      await markWatched(context.user.id, files, input.watchedAt)
+      await markWatched(context.user, files, input.watchedAt)
     } else {
-      await markUnwatched(context.user.id, files)
+      await markUnwatched(context.user, files)
     }
   }),
 
@@ -318,9 +326,9 @@ export const playback = {
         inSeason(input.season),
       )
       if (input.watched) {
-        await markWatched(context.user.id, files, input.watchedAt)
+        await markWatched(context.user, files, input.watchedAt)
       } else {
-        await markUnwatched(context.user.id, files)
+        await markUnwatched(context.user, files)
       }
     },
   ),
@@ -365,7 +373,7 @@ const filesAfter = db
     watchProgress,
     and(
       eq(watchProgress.mediaItemId, mediaItem.id),
-      eq(watchProgress.userId, arg("userId")),
+      eq(watchProgress.profileId, arg("profileId")),
     ),
   )
   .where(
@@ -405,7 +413,7 @@ export const home = {
         .where(
           and(
             visibleItems(context.user),
-            eq(watchProgress.userId, context.user.id),
+            eq(watchProgress.profileId, context.user.profile.id),
             shownFiles(context.user),
             cutoff ? gte(watchProgress.updatedAt, cutoff) : undefined,
             sql`${watchProgress.positionSeconds} >= ${threshold}`,
@@ -416,7 +424,7 @@ export const home = {
         .limit(input.limit)
       return publicItems(
         rows.map((row) => row.item),
-        context.user.id,
+        context.user,
       )
     },
   ),
@@ -440,7 +448,7 @@ export const home = {
       const row = byId.get(id)
       return row ? [row] : []
     })
-    const items = await publicItems(ordered, context.user.id)
+    const items = await publicItems(ordered, context.user)
     return items.map((item) => ({
       item,
       // Every candidate above has its show's timestamp.
@@ -449,7 +457,7 @@ export const home = {
   }),
 
   featured: authed.home.featured.handler(async ({ context, input }) => {
-    const userId = context.user.id
+    const profileId = context.user.profile.id
     const files = count(mediaItem.id)
     // When the user last watched each title they started.
     const watched = db
@@ -459,7 +467,9 @@ export const home = {
       })
       .from(watchProgress)
       .innerJoin(mediaItem, eq(mediaItem.id, watchProgress.mediaItemId))
-      .where(and(visibleItems(context.user), eq(watchProgress.userId, userId)))
+      .where(
+        and(visibleItems(context.user), eq(watchProgress.profileId, profileId)),
+      )
       .groupBy(mediaItem.titleId)
       .as("watched")
     // Titles the user hasn't started, and shows that got a file since they
@@ -569,7 +579,7 @@ async function* watchedShows(viewer: Viewer): AsyncGenerator<{
       and(
         visibleItems(viewer),
         visibleTitles(viewer),
-        eq(watchProgress.userId, viewer.id),
+        eq(watchProgress.profileId, viewer.profile.id),
         eq(watchProgress.completed, true),
         sql`not ${midRewatchSql(rules)}`,
         ne(title.kind, "movie"),
@@ -592,7 +602,7 @@ async function* watchedShows(viewer: Viewer): AsyncGenerator<{
       async (cursor, limit) => {
         const page = await filesAfter.execute({
           ...libs,
-          userId: viewer.id,
+          profileId: viewer.profile.id,
           titleId,
           season: cursor.seasonNumber ?? UNNUMBERED_POSITION,
           episode: cursor.episodeNumber ?? UNNUMBERED_POSITION,

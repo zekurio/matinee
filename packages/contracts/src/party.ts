@@ -4,16 +4,18 @@ import { PlaybackMethod } from "./stats"
 import { PlaybackQuality } from "./transcoding"
 
 /*
- * A watch party: accounts on the server that watch the same file at the
- * same point. Everyone in it plays, pauses, and seeks for all. Only its
- * owner picks what plays and sets the queue; the others propose files,
- * which the owner takes into the queue or turns down. The owner also
- * names the party, removes members, and hands it to another. An account
- * is in one party at a time. The server keeps parties in memory, so a restart
- * ends them.
+ * A watch party: viewing profiles on the server that watch the same file
+ * at the same point. Everyone in it plays, pauses, and seeks for all.
+ * Only its owner picks what plays and sets the queue; the others propose
+ * files, which the owner takes into the queue or turns down. The owner
+ * also names the party, removes members, and hands it to another. A
+ * profile is in one party at a time. A member's `ProfileUser` stands for
+ * its profile: its `id` is the profile's, as is every member `userId`
+ * here, with the account's username. The server keeps parties in memory,
+ * so a restart ends them.
  */
 
-/** The most accounts in one party. */
+/** The most profiles in one party. */
 export const PARTY_MAX_MEMBERS = 50
 /** The most files in a party's queue, and as many proposals beside it. */
 export const PARTY_MAX_QUEUE = 100

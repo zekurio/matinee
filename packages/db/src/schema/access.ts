@@ -58,6 +58,8 @@ export const accessGroup = pgTable(
     /** Null for no limit. */
     maxStreams: integer(),
     apiTokens: boolean().notNull().default(false),
+    /** Viewing profiles an account may add besides its primary one. */
+    maxProfiles: integer().notNull().default(0),
     /** Server-enforced parental controls; null for unrestricted. Readers parse the JSON. */
     parental: jsonb().$type<ParentalPolicy | null>(),
     /**
@@ -78,6 +80,7 @@ export const accessGroup = pgTable(
       "access_group_limits_check",
       sql`(${t.maxBitrate} is null or ${t.maxBitrate} > 0) and (${t.maxStreams} is null or ${t.maxStreams} > 0)`,
     ),
+    check("access_group_max_profiles_check", sql`${t.maxProfiles} >= 0`),
   ],
 )
 

@@ -70,7 +70,7 @@ export async function rebuildSignals(viewer: Viewer) {
   const [latest] = await db
     .select({ at: playbackSession.updatedAt })
     .from(playbackSession)
-    .where(eq(playbackSession.userId, viewer.id))
+    .where(eq(playbackSession.profileId, viewer.profile.id))
     .orderBy(desc(playbackSession.updatedAt))
     .limit(1)
   const signalsAt = latest?.at ?? null
@@ -87,11 +87,16 @@ export async function rebuildSignals(viewer: Viewer) {
         eq(episode.episodeNumber, mediaItem.episodeNumber),
       ),
     )
-    .where(and(eq(playbackSession.userId, viewer.id), visibleTitles(viewer)))
+    .where(
+      and(
+        eq(playbackSession.profileId, viewer.profile.id),
+        visibleTitles(viewer),
+      ),
+    )
   const signals = new Map<
     string,
     {
-      userId: string
+      profileId: string
       kind: TitleKind
       tmdbId: string
       titleId: string | null
@@ -115,7 +120,7 @@ export async function rebuildSignals(viewer: Viewer) {
     let value = signals.get(key)
     if (!value) {
       value = {
-        userId: viewer.id,
+        profileId: viewer.profile.id,
         kind: row.kind,
         tmdbId: id,
         titleId: row.id,
@@ -181,18 +186,27 @@ export async function rebuildSignals(viewer: Viewer) {
     .select({ title })
     .from(favorite)
     .innerJoin(title, eq(title.id, favorite.titleId))
-    .where(and(eq(favorite.userId, viewer.id), visibleTitles(viewer)))
+    .where(
+      and(eq(favorite.profileId, viewer.profile.id), visibleTitles(viewer)),
+    )
   const seasons = await db
     .select({ title })
     .from(favoriteSeason)
     .innerJoin(title, eq(title.id, favoriteSeason.titleId))
-    .where(and(eq(favoriteSeason.userId, viewer.id), visibleTitles(viewer)))
+    .where(
+      and(
+        eq(favoriteSeason.profileId, viewer.profile.id),
+        visibleTitles(viewer),
+      ),
+    )
   const items = await db
     .select({ title })
     .from(favoriteItem)
     .innerJoin(mediaItem, eq(mediaItem.id, favoriteItem.mediaItemId))
     .innerJoin(title, eq(title.id, mediaItem.titleId))
-    .where(and(eq(favoriteItem.userId, viewer.id), visibleTitles(viewer)))
+    .where(
+      and(eq(favoriteItem.profileId, viewer.profile.id), visibleTitles(viewer)),
+    )
   for (const [list, weight] of [
     [favorites, 1],
     [seasons, 0.3],
@@ -218,7 +232,7 @@ export async function rebuildSignals(viewer: Viewer) {
       .from(userTitleSignal)
       .where(
         and(
-          eq(userTitleSignal.userId, viewer.id),
+          eq(userTitleSignal.profileId, viewer.profile.id),
           isNull(userTitleSignal.titleId),
         ),
       )
@@ -231,7 +245,7 @@ export async function rebuildSignals(viewer: Viewer) {
         })
     await tx
       .delete(userTitleSignal)
-      .where(eq(userTitleSignal.userId, viewer.id))
+      .where(eq(userTitleSignal.profileId, viewer.profile.id))
     for (let i = 0; i < values.length; i += INSERT_BATCH)
       await tx.insert(userTitleSignal).values(values.slice(i, i + INSERT_BATCH))
   })

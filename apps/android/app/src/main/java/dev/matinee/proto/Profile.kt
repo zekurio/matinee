@@ -16,7 +16,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.foundation.background
 import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.padding
@@ -29,7 +32,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.SwitchAccount
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -56,6 +61,7 @@ import dev.matinee.core.TitleStat
 import dev.matinee.core.TitleSummary
 import dev.matinee.core.WatchStats
 import dev.matinee.core.WatchedEntry
+import dev.matinee.core.attempt
 import dev.matinee.core.cached
 import dev.matinee.core.episodeCode
 import dev.matinee.core.formatMinutes
@@ -65,6 +71,7 @@ import java.time.OffsetDateTime
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.util.Locale
+import kotlinx.coroutines.launch
 
 /*
  * Your profile: who you are on this server, what you've been watching, and
@@ -83,6 +90,10 @@ private fun datePattern(skeleton: String): DateTimeFormatter =
 @Composable
 fun ProfileScreen(onBack: () -> Unit, onOpenSettings: () -> Unit, onOpenTitle: (String) -> Unit) {
     LaunchedEffect(Unit) { Account.ensure() }
+    val scope = rememberCoroutineScope()
+    val snackbar = LocalAppSnackbar.current
+    var switching by remember { mutableStateOf(false) }
+    if (switching) ProfileSwitchSheet(onDismiss = { switching = false })
     val username = Account.me?.username
     val zone = java.util.TimeZone.getDefault().id
     val profile = username?.let { cached("profile:$it") { Api.profile(it) }.value }
@@ -158,6 +169,25 @@ fun ProfileScreen(onBack: () -> Unit, onOpenSettings: () -> Unit, onOpenTitle: (
                 )
             }
             if (!collapsed) Spacer(Modifier.weight(1f))
+            val shown = Account.activeProfile
+            if (shown != null && shown.hasPin && shown.unlocked) {
+                IconButton(onClick = {
+                    scope.launch {
+                        attempt { Api.lockProfile(shown.id) }
+                            .onSuccess {
+                                // The profile asks for its PIN again before anything else shows.
+                                Account.forget()
+                                Account.pinRequired = true
+                            }
+                            .onFailure { snackbar.show(peopleMessage(it, AppText.get(CoreR.string.profiles_lock_failed))) }
+                    }
+                }) { Icon(Icons.Outlined.Lock, contentDescription = androidx.compose.ui.res.stringResource(CoreR.string.profiles_lock_profile)) }
+            }
+            if (PhoneProfiles.canSwitch) {
+                IconButton(onClick = { switching = true }) {
+                    Icon(Icons.Outlined.SwitchAccount, contentDescription = androidx.compose.ui.res.stringResource(CoreR.string.profiles_switch))
+                }
+            }
             IconButton(onClick = onOpenSettings) { Icon(Icons.Outlined.Settings, contentDescription = androidx.compose.ui.res.stringResource(R.string.profile_settings)) }
         }
     }

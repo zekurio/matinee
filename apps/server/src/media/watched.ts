@@ -16,6 +16,7 @@ import { db } from "../db"
 import { events } from "../realtime/events"
 import { queueRecommendations } from "../recommendations/enqueue"
 import { fileDuration } from "../stats/sql"
+import type { AccountWatcher } from "./items"
 
 /*
  * Marking files watched by hand. Statistics count a mark as Trakt does, as
@@ -88,10 +89,11 @@ function partOf(row: {
  */
 async function addMarkedPlays(
   tx: Tx,
-  userId: string,
+  watcher: AccountWatcher,
   files: SQL | undefined,
   watchedAt: WatchedAt | undefined,
 ): Promise<void> {
+  const profileId = watcher.profile.id
   // ACCESS: files is keyed by a visible item or title checked by the playback procedure.
   const rows = await tx
     .select({
@@ -121,7 +123,7 @@ async function addMarkedPlays(
       watchProgress,
       and(
         eq(watchProgress.mediaItemId, mediaItem.id),
-        eq(watchProgress.userId, userId),
+        eq(watchProgress.profileId, profileId),
       ),
     )
     .where(files)
@@ -145,7 +147,8 @@ async function addMarkedPlays(
       const seconds = Math.max(0, row.runtime - (row.position ?? 0))
       return {
         id: randomUUID(),
-        userId,
+        userId: watcher.id,
+        profileId,
         mediaItemId: row.itemId,
         titleId: row.titleId,
         titleKind: row.kind,
@@ -168,17 +171,18 @@ async function addMarkedPlays(
 
 /** Mark the user's files in `files` watched, each at `watchedAt`. */
 export async function markWatched(
-  userId: string,
+  watcher: AccountWatcher,
   files: SQL | undefined,
   watchedAt: WatchedAt | undefined,
 ): Promise<void> {
+  const profileId = watcher.profile.id
   await db.transaction(async (tx) => {
     // Two marks at once would both find the files unwatched and add a
     // play each.
     await tx.execute(
-      sql`select pg_advisory_xact_lock(hashtextextended(${`marks:${userId}`}, 0))`,
+      sql`select pg_advisory_xact_lock(hashtextextended(${`marks:${profileId}`}, 0))`,
     )
-    await addMarkedPlays(tx, userId, files, watchedAt)
+    await addMarkedPlays(tx, watcher, files, watchedAt)
     // One statement, so every file gets the same time; reverseEpisodeOrder
     // then counts the last one as the latest for Play and next up.
     // Position resets to 0 so finished items leave Continue Watching cleanly
@@ -190,7 +194,7 @@ export async function markWatched(
       .select(
         tx
           .select({
-            userId: sql`${userId}::uuid`.as("user_id"),
+            profileId: sql`${profileId}::uuid`.as("profile_id"),
             mediaItemId: mediaItem.id,
             positionSeconds: sql`0::double precision`.as("position_seconds"),
             completed: sql`true`.as("completed"),
@@ -200,7 +204,7 @@ export async function markWatched(
           .where(files),
       )
       .onConflictDoUpdate({
-        target: [watchProgress.userId, watchProgress.mediaItemId],
+        target: [watchProgress.profileId, watchProgress.mediaItemId],
         set: {
           positionSeconds: 0,
           completed: true,
@@ -208,7 +212,7 @@ export async function markWatched(
         },
       })
   })
-  queueRecommendations(userId)
+  queueRecommendations(profileId)
   events.publish("playback", undefined)
 }
 
@@ -217,9 +221,10 @@ export async function markWatched(
  * take back the plays marking them added.
  */
 export async function markUnwatched(
-  userId: string,
+  watcher: AccountWatcher,
   files: SQL | undefined,
 ): Promise<void> {
+  const profileId = watcher.profile.id
   // ACCESS: files is keyed by a visible item or title checked by the playback procedure.
   const ids = db.select({ id: mediaItem.id }).from(mediaItem).where(files)
   await db.transaction(async (tx) => {
@@ -227,7 +232,7 @@ export async function markUnwatched(
       .delete(watchProgress)
       .where(
         and(
-          eq(watchProgress.userId, userId),
+          eq(watchProgress.profileId, profileId),
           inArray(watchProgress.mediaItemId, ids),
         ),
       )
@@ -235,11 +240,11 @@ export async function markUnwatched(
       .delete(playbackSession)
       .where(
         and(
-          eq(playbackSession.userId, userId),
+          eq(playbackSession.profileId, profileId),
           eq(playbackSession.marked, true),
           inArray(playbackSession.mediaItemId, ids),
         ),
       )
   })
-  queueRecommendations(userId)
+  queueRecommendations(profileId)
 }

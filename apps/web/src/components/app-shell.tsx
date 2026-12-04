@@ -1,11 +1,14 @@
 import type { User } from "@matinee/contracts"
 import { cn } from "@matinee/ui/lib/utils"
 import type { JSX } from "@solidjs/web"
+import { useQuery } from "@tanstack/solid-query"
 import { Link, useNavigate } from "@tanstack/solid-router"
 import {
+  ArrowLeftRight,
   ChartColumn,
   ChevronLeft,
   ChevronRight,
+  Lock,
   LogOut,
   Search,
   Settings,
@@ -23,12 +26,19 @@ import {
   DropdownMenuTrigger,
 } from "@/kit/dropdown-menu"
 import { Icon, type IconNode } from "@/kit/icon"
+import { toast } from "@/kit/toast"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/kit/tooltip"
 import { useHistorySteps } from "@/lib/history-steps"
 import { usePartyRole } from "@/lib/party"
 import { canAny } from "@/lib/permissions"
+import { errorMessage } from "@/lib/rpc"
 import { useOpenSettings, useSettingsLocation } from "@/lib/settings"
 import { useSignOut } from "@/lib/sign-out"
+import {
+  askWhoIsWatching,
+  useLockProfile,
+  viewingProfilesOptions,
+} from "@/lib/viewing-profiles"
 import { isPhone } from "@/lib/viewport"
 import { focusSearch, resetSearch } from "@/stores/search"
 
@@ -49,7 +59,7 @@ import {
   usePhoneTab,
 } from "./phone-nav"
 import { SearchField } from "./search/search-field"
-import { UserAvatar } from "./user-avatar"
+import { ProfileAvatar } from "./user-avatar"
 
 /*
  * The signed-in frame. From `sm` up it's a desktop app's: a rail of
@@ -252,13 +262,14 @@ function TopBar(props: { user: User }) {
   )
 }
 
-/** The account's name, with a shield for admins. */
-function AccountName(props: { user: User }) {
+/**
+ * The account's name, or the profile's on an account with several, with
+ * a shield for admins.
+ */
+function AccountName(props: { user: User; name: string }) {
   return (
     <>
-      <span class="truncate">
-        {props.user.displayName ?? props.user.username}
-      </span>
+      <span class="truncate">{props.name}</span>
       <Show when={props.user.role === "admin"}>
         <Icon
           icon={Shield}
@@ -278,16 +289,23 @@ function AccountName(props: { user: User }) {
 function AccountMenu(props: { user: User; class?: string }) {
   const signOut = useSignOut()
   const navigate = useNavigate()
-  const name = () => props.user.displayName ?? props.user.username
+  const lockProfile = useLockProfile()
+  const profiles = useQuery(() => viewingProfilesOptions())
+  const several = () => profiles.isSuccess && profiles.data.profiles.length > 1
+  const profile = () => props.user.activeProfile
+  const accountName = () => props.user.displayName ?? props.user.username
+  // The profile's own name says who's watching on an account with several.
+  const name = () => (several() ? profile().name : accountName())
+  const mayLock = () => profile().hasPin && profile().unlocked
+  const maySwitch = () => several() && props.user.pinnedProfileId === null
   const role = usePartyRole()
   const [partyOpen, setPartyOpen] = createSignal(false)
   const accountLabel = () => tr("shell.account", { name: name() })
   const separateUsername = () => {
-    const displayName = props.user.displayName?.trim()
+    const shown = name().trim()
     return (
-      displayName !== undefined &&
-      displayName.length > 0 &&
-      displayName.toLowerCase() !== props.user.username.toLowerCase()
+      shown.length > 0 &&
+      shown.toLowerCase() !== props.user.username.toLowerCase()
     )
   }
   const item = (icon: IconNode, label: string): JSX.Element => (
@@ -306,7 +324,7 @@ function AccountMenu(props: { user: User; class?: string }) {
             props.class,
           )}
         >
-          <UserAvatar user={props.user} class="size-8 text-sm" />
+          <ProfileAvatar profile={profile()} class="size-8 text-sm" />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" sideOffset={6} class="w-56">
           <DropdownMenuItem
@@ -319,10 +337,10 @@ function AccountMenu(props: { user: User; class?: string }) {
               })
             }
           >
-            <UserAvatar user={props.user} class="size-8 text-sm" />
+            <ProfileAvatar profile={profile()} class="size-8 text-sm" />
             <span class="min-w-0 flex-1">
               <span class="text-foreground flex items-center gap-1.5 truncate text-sm font-medium">
-                <AccountName user={props.user} />
+                <AccountName user={props.user} name={name()} />
               </span>
               <Show when={separateUsername()}>
                 <span class="text-muted-foreground block truncate text-xs">
@@ -336,6 +354,25 @@ function AccountMenu(props: { user: User; class?: string }) {
             />
           </DropdownMenuItem>
           <DropdownMenuSeparator />
+          <Show when={maySwitch()}>
+            <DropdownMenuItem onSelect={() => askWhoIsWatching()}>
+              {item(ArrowLeftRight, tr("profiles.menu.switch"))}
+            </DropdownMenuItem>
+          </Show>
+          <Show when={mayLock()}>
+            <DropdownMenuItem
+              onSelect={() =>
+                void lockProfile(props.user).catch((error: Error) =>
+                  toast.error(errorMessage(error)),
+                )
+              }
+            >
+              {item(Lock, tr("profiles.menu.lock"))}
+            </DropdownMenuItem>
+          </Show>
+          <Show when={maySwitch() || mayLock()}>
+            <DropdownMenuSeparator />
+          </Show>
           <DropdownMenuItem onSelect={() => setPartyOpen(true)}>
             {item(UsersRound, tr("party.title"))}
             <Show when={role()}>

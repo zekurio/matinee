@@ -14,6 +14,8 @@ import {
   isSessionTerminated,
   LEFT_GRACE_SECONDS,
   mayGoLive,
+  type StreamLimits,
+  type StreamScope,
   terminatedReason,
 } from "./live"
 
@@ -46,14 +48,14 @@ export function presenceOpen(userId: string, sessionId: string): boolean {
 
 /**
  * Write whether the player is there, by the connections open when it
- * runs. Coming back takes a place under the stream `limit`.
+ * runs. Coming back takes a place under the stream `limits`.
  */
 function sync(
   key: string,
   entry: Presence,
-  userId: string,
+  scope: StreamScope,
   sessionId: string,
-  limit: number | null,
+  limits: StreamLimits,
 ) {
   const write = async () => {
     // Shutdown ends every stream at once, and no player left. One that
@@ -66,12 +68,12 @@ function sync(
       .where(
         and(
           eq(playbackSession.id, sessionId),
-          eq(playbackSession.userId, userId),
+          eq(playbackSession.userId, scope.userId),
           // Leaving keeps the first drop's time.
           here
             ? and(
                 isNotNull(playbackSession.leftAt),
-                mayGoLive(userId, sessionId, limit),
+                mayGoLive(scope, sessionId, limits),
               )
             : isNull(playbackSession.leftAt),
         ),
@@ -91,13 +93,13 @@ function sync(
 }
 
 /**
- * Hold `userId`'s session `sessionId` as there until the stream ends,
- * within the account's stream `limit`.
+ * Hold the session `sessionId` of `scope` as there until the stream
+ * ends, within the account's and the profile's stream `limits`.
  */
 export async function* holdPresence(
-  userId: string,
+  scope: StreamScope,
   sessionId: string,
-  limit: number | null,
+  limits: StreamLimits,
   request: AbortSignal | undefined,
 ): AsyncGenerator<PlaybackPresence, void, void> {
   if (isSessionTerminated(sessionId)) {
@@ -114,14 +116,14 @@ export async function* holdPresence(
     return
   }
   const signal = streamSignal(request)
-  const key = `${userId}:${sessionId}`
+  const key = `${scope.userId}:${sessionId}`
   let entry = presences.get(key)
   if (!entry) {
     entry = { open: 0, writing: Promise.resolve() }
     presences.set(key, entry)
   }
   entry.open++
-  if (entry.open === 1) sync(key, entry, userId, sessionId, limit)
+  if (entry.open === 1) sync(key, entry, scope, sessionId, limits)
 
   const pending: PlaybackControlEvent[] = []
   let wake: (() => void) | null = null
@@ -160,6 +162,6 @@ export async function* holdPresence(
     unsubscribe()
     signal.removeEventListener("abort", onAbort)
     entry.open--
-    if (entry.open === 0) sync(key, entry, userId, sessionId, limit)
+    if (entry.open === 0) sync(key, entry, scope, sessionId, limits)
   }
 }

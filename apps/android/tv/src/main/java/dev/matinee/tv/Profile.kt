@@ -25,6 +25,8 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.SwitchAccount
 import androidx.compose.material.icons.outlined.LocalFireDepartment
 import androidx.compose.material.icons.outlined.Movie
 import androidx.compose.material.icons.outlined.LiveTv
@@ -36,6 +38,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -53,6 +57,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.tv.material3.Button
+import androidx.tv.material3.ButtonDefaults
 import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
@@ -68,6 +74,7 @@ import dev.matinee.core.ProfileAnswer
 import dev.matinee.core.ProfileUser
 import dev.matinee.core.WatchStats
 import dev.matinee.core.WatchedEntry
+import dev.matinee.core.attempt
 import dev.matinee.core.cached
 import dev.matinee.core.episodeCode
 import dev.matinee.core.formatMinutes
@@ -77,6 +84,8 @@ import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.TimeZone
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import dev.matinee.core.R as CoreR
 
 /*
@@ -156,8 +165,38 @@ private fun ProfileList(profile: ProfileAnswer, stats: WatchStats?, onOpenTitle:
             list.animateScrollToItem(0)
         }
     }
+    val firstRowFocus = remember { FocusRequester() }
     val snapTop: (String) -> Modifier = { key ->
-        if (key == firstRow) Modifier.onFocusChanged { firstRowFocused = it.hasFocus } else Modifier
+        if (key == firstRow) Modifier.focusRequester(firstRowFocus).onFocusChanged { firstRowFocused = it.hasFocus } else Modifier
+    }
+
+    // Who's watching, and a way to be someone else or lock this profile again.
+    val scope = rememberCoroutineScope()
+    val toast = LocalTvToast.current
+    val lockFailed = stringResource(CoreR.string.profiles_lock_failed)
+    val shownProfile = Account.activeProfile
+    val onSwitch: (() -> Unit)? = if (TvProfiles.canSwitch) ({ TvProfiles.open() }) else null
+    val onLock: (() -> Unit)? = if (shownProfile != null && shownProfile.hasPin && shownProfile.unlocked) {
+        {
+            scope.launch {
+                attempt { Api.lockProfile(shownProfile.id) }
+                    .onSuccess {
+                        // Nothing this profile loaded stays on screen, not even under the picker, which asks who's next.
+                        Accounts.active?.let { Accounts.switchTo(it.id) }
+                        TvProfiles.open(keepApp = false)
+                    }
+                    .onFailure { toast.show(peopleMessage(it, lockFailed)) }
+            }
+        }
+    } else {
+        null
+    }
+    // Focus starts on the first row, as before the header had buttons; Up reaches them.
+    var listFocused by remember { mutableStateOf(false) }
+    var headerFocused by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        snapshotFlow { listFocused }.first { it }
+        if (headerFocused && firstRow != null) runCatching { firstRowFocus.requestFocus() }
     }
     // Keep the profile header and borderless stats card visible when the first row has focus.
     val bringIntoView = remember {
@@ -172,11 +211,21 @@ private fun ProfileList(profile: ProfileAnswer, stats: WatchStats?, onOpenTitle:
 
     CompositionLocalProvider(LocalBringIntoViewSpec provides bringIntoView) {
         LazyColumn(
+            modifier = Modifier.onFocusChanged { listFocused = it.hasFocus },
             state = list,
             contentPadding = PaddingValues(top = TvVerticalPadding, bottom = TvVerticalPadding + 16.dp),
             verticalArrangement = Arrangement.spacedBy(TvSectionSpacing),
         ) {
-        item(key = "head") { ProfileHeader(profile.user, Accounts.active?.host) }
+        item(key = "head") {
+            ProfileHeader(
+                user = profile.user,
+                host = Accounts.active?.host,
+                profileName = shownProfile?.takeUnless { it.isPrimary }?.name,
+                onSwitch = onSwitch,
+                onLock = onLock,
+                modifier = Modifier.onFocusChanged { headerFocused = it.hasFocus },
+            )
+        }
         if (stats != null) {
             item(key = "stats") { ProfileStatsCard(stats) }
         }
@@ -264,13 +313,24 @@ private fun ProfileList(profile: ProfileAnswer, stats: WatchStats?, onOpenTitle:
     }
 }
 
-/** Your picture, your name, and a line of who you are where. */
+/**
+ * Your picture, your name, and a line of who you are where, with the profile's
+ * own name when it isn't the account's. [onSwitch] and [onLock], when given,
+ * are borderless pills at the end of the row.
+ */
 @Composable
-private fun ProfileHeader(user: ProfileUser, host: String?) {
-    val name = user.displayName ?: user.username
+private fun ProfileHeader(
+    user: ProfileUser,
+    host: String?,
+    profileName: String?,
+    onSwitch: (() -> Unit)?,
+    onLock: (() -> Unit)?,
+    modifier: Modifier = Modifier,
+) {
+    val name = profileName ?: user.displayName ?: user.username
     val meta = listOfNotNull("@${user.username}", host).joinToString("  ·  ")
-    Row(Modifier.fillMaxWidth().padding(horizontal = TvHorizontalPadding), verticalAlignment = Alignment.CenterVertically) {
-        TvAvatar(initial = name.take(1).uppercase(), size = 48.dp, imageUrl = user.avatarUrl)
+    Row(modifier.fillMaxWidth().padding(horizontal = TvHorizontalPadding), verticalAlignment = Alignment.CenterVertically) {
+        TvAvatar(initial = name.take(1).uppercase(), size = 48.dp, imageUrl = Account.me?.avatarUrl ?: user.avatarUrl)
         Spacer(Modifier.width(16.dp))
         Column(Modifier.weight(1f)) {
             Text(
@@ -288,6 +348,36 @@ private fun ProfileHeader(user: ProfileUser, host: String?) {
                 overflow = TextOverflow.Ellipsis,
             )
         }
+        if (onSwitch != null || onLock != null) {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (onSwitch != null) ProfileHeaderAction(stringResource(CoreR.string.profiles_switch), Icons.Outlined.SwitchAccount, onSwitch)
+                if (onLock != null) ProfileHeaderAction(stringResource(CoreR.string.profiles_lock), Icons.Outlined.Lock, onLock)
+            }
+        }
+    }
+}
+
+/** A soft filled pill with no border, solid near-white under focus, like the app's chips. */
+@Composable
+private fun ProfileHeaderAction(label: String, icon: ImageVector, onClick: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    Button(
+        onClick = onClick,
+        modifier = Modifier.tvFocusMemory(),
+        contentPadding = TvButtonWithIconPadding,
+        scale = ButtonDefaults.scale(focusedScale = 1.04f),
+        colors = ButtonDefaults.colors(
+            containerColor = MatineePalette.SurfaceContainerHigh,
+            contentColor = scheme.onSurfaceVariant,
+            focusedContainerColor = scheme.onSurface,
+            focusedContentColor = scheme.surface,
+            pressedContainerColor = scheme.onSurface,
+            pressedContentColor = scheme.surface,
+        ),
+    ) {
+        Icon(icon, contentDescription = null, modifier = Modifier.size(TvButtonIconSize))
+        Spacer(Modifier.width(ButtonDefaults.IconSpacing))
+        Text(label, style = MaterialTheme.typography.labelLarge, maxLines = 1)
     }
 }
 

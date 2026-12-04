@@ -16,7 +16,7 @@ export const recommendations = {
       if (input.ref.provider !== "tmdb")
         throw badRequest("Choose a TMDB title to change your recommendations.")
       const value = {
-        userId: context.user.id,
+        profileId: context.user.profile.id,
         kind: input.ref.kind,
         tmdbId: input.ref.providerId,
       }
@@ -31,13 +31,13 @@ export const recommendations = {
           .delete(recommendationDismissal)
           .where(
             and(
-              eq(recommendationDismissal.userId, value.userId),
+              eq(recommendationDismissal.profileId, value.profileId),
               eq(recommendationDismissal.kind, value.kind),
               eq(recommendationDismissal.tmdbId, value.tmdbId),
             ),
           )
       // Another title takes its place once the list is worked out again.
-      queueRecommendations(context.user.id)
+      queueRecommendations(context.user.profile.id)
     },
   ),
 }

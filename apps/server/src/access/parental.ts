@@ -358,6 +358,77 @@ export function looserParental(
   })
 }
 
+/** Pick the stricter of two content rating ceilings, where null is none. */
+export function strictestRating(
+  a: AgeLimit | null,
+  b: AgeLimit | null,
+  tmdb: TmdbCertificationTable | null = currentTmdbCertifications(),
+): AgeLimit | null {
+  if (a === null) return b
+  if (b === null) return a
+  // The more permissive of the two is the other one's ceiling lifted, so
+  // the stricter is whichever that isn't.
+  return mostPermissiveRating(a, b, tmdb) === a ? b : a
+}
+
+/**
+ * Parental controls that narrow `base` with `extra`, as a viewing profile
+ * narrows its account's: every rule of either holds. `matchesNothing` is
+ * set when both have an allowlist and no tag is on both, so no title
+ * passes; the policy alone can't say that, since an empty allowlist
+ * means no allowlist.
+ */
+export type StricterParental = {
+  policy: ParentalPolicy | null
+  matchesNothing: boolean
+}
+
+/**
+ * Combine two parental policies so both restrict, the opposite of
+ * `looserParental`:
+ * - `maxContentRating` => the stricter ceiling (any beats none).
+ * - `blockUnratedMovies` / `blockUnratedShows` => blocked if either blocks.
+ * - `blockedTags` => union (case-insensitive).
+ * - `allowedTags` => the other if one has none, else the case-insensitive
+ *   intersection, and nothing at all when that is empty.
+ */
+export function stricterParental(
+  a: ParentalPolicy | null | undefined,
+  b: ParentalPolicy | null | undefined,
+  tmdb: TmdbCertificationTable | null = currentTmdbCertifications(),
+): StricterParental {
+  const normA = normalizeParental(a)
+  const normB = normalizeParental(b)
+  if (normA === null) return { policy: normB, matchesNothing: false }
+  if (normB === null) return { policy: normA, matchesNothing: false }
+
+  let allowedTags: string[]
+  let matchesNothing = false
+  if (normA.allowedTags.length === 0) allowedTags = normB.allowedTags
+  else if (normB.allowedTags.length === 0) allowedTags = normA.allowedTags
+  else {
+    const inB = new Set(normB.allowedTags.map((tag) => tag.toLowerCase()))
+    allowedTags = normA.allowedTags.filter((tag) => inB.has(tag.toLowerCase()))
+    matchesNothing = allowedTags.length === 0
+  }
+
+  const policy = normalizeParental({
+    maxContentRating: strictestRating(
+      normA.maxContentRating,
+      normB.maxContentRating,
+      tmdb,
+    ),
+    blockUnratedMovies: normA.blockUnratedMovies || normB.blockUnratedMovies,
+    blockUnratedShows: normA.blockUnratedShows || normB.blockUnratedShows,
+    blockedTags: cleanParentalTags([
+      ...normA.blockedTags,
+      ...normB.blockedTags,
+    ]),
+    allowedTags,
+  })
+  return { policy, matchesNothing }
+}
+
 /**
  * Resolved parental constraints attached to `Access` so SQL filters in
  * `visible.ts` run synchronously on every request without extra queries.
@@ -377,6 +448,8 @@ export type ResolvedParental = {
   blockedTagsLower: readonly string[]
   /** Lowercased allowed tags for case-insensitive matching. */
   allowedTagsLower: readonly string[]
+  /** No title passes, as when two allowlists share no tag. */
+  matchesNothing: boolean
 }
 
 function allowedRatingsForKind(
@@ -480,12 +553,26 @@ function fallbackRatingsForKind(
   return [...fallback]
 }
 
-/** Resolve a `ParentalPolicy` into exact allowed rating lists and normalized tags. */
+/**
+ * Resolve a `ParentalPolicy` into exact allowed rating lists and normalized
+ * tags. With `matchesNothing`, nothing passes whatever the policy says.
+ */
 export function resolveParental(
   policy: ParentalPolicy | null | undefined,
   tmdb: TmdbCertificationTable | null = currentTmdbCertifications(),
+  matchesNothing = false,
 ): ResolvedParental | null {
-  const normalized = normalizeParental(policy)
+  const normalized =
+    normalizeParental(policy) ??
+    (matchesNothing
+      ? {
+          maxContentRating: null,
+          blockUnratedMovies: false,
+          blockUnratedShows: false,
+          blockedTags: [],
+          allowedTags: [],
+        }
+      : null)
   if (!normalized) return null
   const limit = normalized.maxContentRating
   const allowedMovieRatings = limit
@@ -509,6 +596,7 @@ export function resolveParental(
         : null,
     blockedTagsLower: normalized.blockedTags.map((tag) => tag.toLowerCase()),
     allowedTagsLower: normalized.allowedTags.map((tag) => tag.toLowerCase()),
+    matchesNothing,
   }
 }
 
@@ -526,6 +614,7 @@ export function allowsTitleByParental(
   },
 ): boolean {
   if (!resolved) return true
+  if (resolved.matchesNothing) return false
   const { policy } = resolved
 
   // 1. Tag rules (case-insensitive).

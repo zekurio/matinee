@@ -109,6 +109,12 @@ export default defineMessages("account", {
     "Every browser and app but this one has to sign in again.",
   "account.sessions.signOutOthersConfirm": "Sign out others",
   "account.sessions.thisDevice": "This device",
+  // A session that stays on one viewing profile; {name} is the profile's.
+  "account.sessions.pinned": "Stays on {name}",
+  // A session signed in to watch only, as a TV approved by its code.
+  "account.sessions.playbackOnly": "Playback only",
+  "account.sessions.playbackOnlyHint":
+    "Signed in to watch only. It can't change the account, its sign-ins, or the server.",
   "account.sessions.signedIn": "Signed in {date}",
   "account.sessions.activeNow": "Active now",
   "account.sessions.activeLastHour": "Active in the last hour",

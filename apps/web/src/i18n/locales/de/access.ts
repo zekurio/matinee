@@ -34,6 +34,14 @@ export default {
     one: "{count} Gerät gleichzeitig",
     other: "{count} Geräte gleichzeitig",
   }),
+  "access.profiles": "Zusätzliche Profile",
+  "access.profiles.hint":
+    "Profile, die ein Konto neben seinem eigenen anlegen darf, eins pro Person.",
+  "access.profiles.none": "Nur das Hauptprofil",
+  "access.profiles.count": plural({
+    one: "Bis zu {count} weiteres Profil",
+    other: "Bis zu {count} weitere Profile",
+  }),
   "access.requests": "Anfragen",
   "access.requests.off": "Aus",
   "access.requests.ask": "Freigabe nötig",
@@ -64,7 +72,7 @@ export default {
   "access.permissions.allHint": "Admins dürfen alles.",
   "access.permissions.ownOnly":
     "Du kannst nur Berechtigungen vergeben oder entziehen, die du selbst hast.",
-  "access.permission.account": "Profil, Bild und Einstellungen des Kontos.",
+  "access.permission.account": "Profil und Bild des Kontos.",
   "access.permission.adminApiToken": "API-Tokens anderer Konten widerrufen.",
   "access.permission.adminRequest":
     "Die Anfragen aller: die Warteschlange, Freigeben, Ablehnen und erneut Versuchen.",
@@ -93,6 +101,8 @@ export default {
   "access.permission.oidcAccount": "Die Single-Sign-on-Verknüpfung des Kontos.",
   "access.permission.party": "Watch-Partys.",
   "access.permission.passkey": "Die Passkeys des Kontos.",
+  "access.permission.preference":
+    "Die Wiedergabe- und Mediathek-Einstellungen des Profils.",
   "access.permission.profile": "Die Profile anderer.",
   "access.permission.recommendation": "Empfehlungen.",
   "access.permission.request":

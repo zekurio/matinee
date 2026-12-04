@@ -20,14 +20,18 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
+import dev.matinee.core.Account
 import dev.matinee.core.Accounts
+import dev.matinee.core.Api
 import dev.matinee.core.ApiError
 import dev.matinee.core.AppText
 import dev.matinee.core.Artwork
 import dev.matinee.core.MediaItem
+import dev.matinee.core.PROFILE_LOCKED
 import dev.matinee.core.Segment
 import dev.matinee.core.Server
 import dev.matinee.core.ServerAccount
+import dev.matinee.core.signedAs
 import dev.matinee.core.ServerText
 import dev.matinee.core.episodeCode
 import dev.matinee.core.formatBytes
@@ -56,6 +60,7 @@ import java.io.FileOutputStream
 import java.io.IOException
 import java.io.InputStream
 import java.io.RandomAccessFile
+import java.util.UUID
 import java.util.concurrent.TimeUnit
 
 /**
@@ -66,6 +71,10 @@ import java.util.concurrent.TimeUnit
  * [segment] is the next segment to fetch (-1 until `init.mp4` is in) and [bytes] how much of the
  * file is safely written, so a transfer that stops picks up where it was. [estimatedBytes] is the
  * server's estimate for a device version and the real size for an original.
+ *
+ * A download belongs to the account and profile that started it ([accountId], [profileId]), and
+ * only that profile sees it: see [DownloadStore.owns]. Two profiles can each keep the same item, so
+ * an entry is known by its [key], not its [itemId].
  */
 @Serializable
 data class DownloadEntry(
@@ -82,6 +91,8 @@ data class DownloadEntry(
     val state: String,
     val error: String? = null,
     val accountId: String? = null,
+    /** The profile it downloads as, so a switch while it runs doesn't change whose it is. */
+    val profileId: String? = null,
     val kind: String = "device",
     val spec: JsonObject? = null,
     /** What was picked, for the list: "1080p · 10 Mbps", "Original", "For this device". */
@@ -96,9 +107,14 @@ data class DownloadEntry(
     val episodeName: String? = null,
     /** The title's own picture, for the row that stands for the whole show. */
     val titleArt: Artwork? = null,
+    /** This download's own id. Null for one from before profiles, whose key is its item id. */
+    val id: String? = null,
     /** About how long a device version's segments are, from the server's plan. Older entries lack it. */
     val segmentSeconds: Double? = null,
 ) {
+    /** What the store knows this download by. */
+    val key: String get() = id ?: itemId
+
     /**
      * How far along the transfer is, from 0 and short of 1 until it's done. A device version counts
      * its segments against the runtime, since the server's size for it is a guess from bit rates and
@@ -181,8 +197,33 @@ object DownloadStore {
     private var appContext: Context? = null
     private var folder: File? = null
 
-    /** Newest first. Compose reads this; every change happens on the main thread. */
-    val entries: SnapshotStateList<DownloadEntry> = mutableStateListOf()
+    /**
+     * Every profile's downloads, newest first. Compose reads this; every change happens on the main
+     * thread. Screens read [activeEntries] instead: a profile only sees its own.
+     */
+    private val entries: SnapshotStateList<DownloadEntry> = mutableStateListOf()
+
+    /** The downloads of the account and profile the app shows now, newest first. */
+    val activeEntries: List<DownloadEntry> get() = entries.filter(::owns)
+
+    /**
+     * Whether [entry] belongs to the account and profile the app shows now. A download from before
+     * profiles ([DownloadEntry.profileId] null) or accounts ([DownloadEntry.accountId] null) is the
+     * primary profile's: no other profile sees it, a kid's least of all.
+     */
+    fun owns(entry: DownloadEntry): Boolean {
+        val account = Accounts.active ?: return false
+        if ((entry.accountId ?: account.id) != account.id) return false
+        val shown = account.profileId
+        val primary = account.profiles.firstOrNull { it.isPrimary }?.id
+        return when (entry.profileId) {
+            // An account whose profiles aren't known yet can't show it's on the primary one.
+            null -> shown == null || shown == primary
+            shown -> true
+            // No profile picked here leaves the server on the primary one.
+            else -> shown == null && entry.profileId == primary
+        }
+    }
 
     /**
      * Reads the index and hands WorkManager any transfer that wasn't finished. Idempotent: the app
@@ -209,8 +250,14 @@ object DownloadStore {
     fun start(context: Context, request: DownloadRequest) {
         init(context)
         val item = request.item
-        if (entries.any { it.itemId == item.id && it.state != FAILED }) return
+        // Stamped with who asks, so only that account's profile sees it.
+        val account = Accounts.active ?: return
+        val mine = activeEntries.filter { it.itemId == item.id }
+        if (mine.any { it.state != FAILED }) return
         val dir = folder ?: return
+        // A failed try of the same item goes, files and all, for the new one.
+        mine.forEach { drop(context, it) }
+        val id = UUID.randomUUID().toString()
         val entry = DownloadEntry(
             itemId = item.id,
             titleId = item.title.id,
@@ -218,12 +265,13 @@ object DownloadStore {
             subtitle = subtitleFor(item),
             art = item.episode?.still ?: item.title.images.backdrop ?: item.title.images.poster,
             serverId = null,
-            path = File(dir, "${item.id}.${if (request.kind == "original") item.container ?: "mkv" else "mp4"}").absolutePath,
+            path = File(dir, "$id.${if (request.kind == "original") item.container ?: "mkv" else "mp4"}").absolutePath,
             bytes = 0,
             estimatedBytes = request.estimatedBytes,
             durationSeconds = item.durationSeconds,
             state = QUEUED,
-            accountId = Accounts.activeId,
+            accountId = account.id,
+            profileId = account.profileId,
             kind = request.kind,
             spec = request.spec,
             quality = request.quality,
@@ -233,19 +281,19 @@ object DownloadStore {
             episodeNumber = item.episodeNumber,
             episodeName = item.episode?.name ?: item.label?.title,
             titleArt = item.title.images.backdrop ?: item.title.images.poster,
+            id = id,
         )
-        entries.removeAll { it.itemId == item.id }
         entries.add(0, entry)
         save()
         enqueue(context, entry, ExistingWorkPolicy.REPLACE)
     }
 
     /** Tries a failed download again, from where it stopped. */
-    fun retry(context: Context, itemId: String) {
+    fun retry(context: Context, key: String) {
         init(context)
-        val entry = entries.firstOrNull { it.itemId == itemId } ?: return
+        val entry = entries.firstOrNull { it.key == key } ?: return
         if (entry.state != FAILED) return
-        mutate(itemId) { it.copy(state = QUEUED, error = null) }
+        mutate(key) { it.copy(state = QUEUED, error = null) }
         save()
         enqueue(context, entry, ExistingWorkPolicy.REPLACE)
     }
@@ -256,23 +304,29 @@ object DownloadStore {
      */
     val leaving: SnapshotStateList<String> = mutableStateListOf()
 
-    /** Hides [itemIds] until [restore] brings them back or [remove] deletes them. */
-    fun hide(itemIds: Collection<String>) {
-        leaving.addAll(itemIds.filterNot { it in leaving })
+    /** Hides the downloads [keys] names until [restore] brings them back or [remove] deletes them. */
+    fun hide(keys: Collection<String>) {
+        leaving.addAll(keys.filterNot { it in leaving })
     }
 
-    fun restore(itemIds: Collection<String>) {
-        leaving.removeAll(itemIds.toSet())
+    fun restore(keys: Collection<String>) {
+        leaving.removeAll(keys.toSet())
     }
 
     /** Stops the transfer, deletes the file, tells the server to forget its copy, and drops the entry. */
-    fun remove(context: Context, itemId: String) {
-        leaving.remove(itemId)
+    fun remove(context: Context, key: String) {
+        leaving.remove(key)
         init(context)
-        val entry = entries.firstOrNull { it.itemId == itemId } ?: return
-        entries.removeAll { it.itemId == itemId }
+        drop(context, entries.firstOrNull { it.key == key } ?: return)
+    }
+
+    /** The active profile's download of [itemId], if it has one. */
+    fun entryFor(itemId: String): DownloadEntry? = entries.firstOrNull { it.itemId == itemId && owns(it) }
+
+    private fun drop(context: Context, entry: DownloadEntry) {
+        entries.removeAll { it.key == entry.key }
         save()
-        WorkManager.getInstance(context).cancelUniqueWork(work(itemId))
+        WorkManager.getInstance(context).cancelUniqueWork(work(entry.key))
         scope.launch {
             File(entry.path).delete()
             File("${entry.path}.part").delete()
@@ -281,12 +335,36 @@ object DownloadStore {
         }
     }
 
-    fun entryFor(itemId: String): DownloadEntry? = entries.firstOrNull { it.itemId == itemId }
+    private fun work(key: String) = "download:$key"
 
-    private fun work(itemId: String) = "download:$itemId"
-
+    /** The account a download goes through, acting as the profile that started it. */
     private fun accountFor(entry: DownloadEntry): ServerAccount? =
-        Accounts.all.firstOrNull { it.id == entry.accountId } ?: Accounts.active.takeIf { entry.accountId == null }
+        (Accounts.all.firstOrNull { it.id == entry.accountId } ?: Accounts.active.takeIf { entry.accountId == null })
+            ?.let { account ->
+                if (account.pinnedProfileId != null) account
+                else {
+                    val target = entry.profileId ?: account.profiles.firstOrNull { it.isPrimary }?.id
+                    if (target != null) account.copy(activeProfileId = target) else account
+                }
+            }
+
+    /** Re-enqueues queued downloads owned by the active profile (e.g. after unlocking its PIN). */
+    fun resumeActive(context: Context) {
+        entries.filter { owns(it) && it.state == QUEUED }.forEach { enqueue(context, it, ExistingWorkPolicy.KEEP) }
+    }
+
+    /** Whether [account]'s target profile is currently locked (e.g. switched away from a PIN profile). */
+    private fun isLockedProfile(account: ServerAccount): Boolean {
+        val pid = account.profileId ?: return false
+        val hasPin = account.profiles.firstOrNull { it.id == pid }?.hasPin
+            ?: Account.profiles.firstOrNull { it.id == pid && Accounts.activeId == account.id }?.hasPin
+            ?: false
+        if (!hasPin) return false
+        return Api.needsPinLocally(account.id, pid) ||
+            account.id != Accounts.activeId ||
+            pid != Accounts.activeProfileId ||
+            Account.locked
+    }
 
     private fun enqueue(context: Context, entry: DownloadEntry, policy: ExistingWorkPolicy) {
         val constraints = Constraints.Builder()
@@ -294,18 +372,21 @@ object DownloadStore {
             .setRequiresStorageNotLow(true)
             .build()
         val request = OneTimeWorkRequestBuilder<DownloadWorker>()
-            .setInputData(workDataOf(DownloadWorker.ITEM to entry.itemId))
+            .setInputData(workDataOf(DownloadWorker.ITEM to entry.key))
             .setConstraints(constraints)
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
             .addTag("download")
             .build()
-        WorkManager.getInstance(context).enqueueUniqueWork(work(entry.itemId), policy, request)
+        WorkManager.getInstance(context).enqueueUniqueWork(work(entry.key), policy, request)
     }
 
     // ---- The transfer, run by DownloadWorker ----
 
     /** Thrown when the server won't give this download at all; trying again won't help. */
     private class Refused(message: String) : IOException(message)
+
+    /** Thrown when the download's profile is PIN-locked right now; keep queued until unlocked. */
+    private class Locked : IOException("Profile locked.")
 
     /** Thrown when the server's copy changed or went (404, 409, 416): start the download over. */
     private class Restart : IOException("The server's copy changed.")
@@ -318,44 +399,49 @@ object DownloadStore {
         OkHttpClient.Builder().connectTimeout(15, TimeUnit.SECONDS).readTimeout(60, TimeUnit.SECONDS).build()
     }
 
-    internal suspend fun transfer(worker: CoroutineWorker, itemId: String): androidx.work.ListenableWorker.Result {
-        val entry = entries.firstOrNull { it.itemId == itemId } ?: return androidx.work.ListenableWorker.Result.success()
+    internal suspend fun transfer(worker: CoroutineWorker, key: String): androidx.work.ListenableWorker.Result {
+        val entry = entries.firstOrNull { it.key == key } ?: return androidx.work.ListenableWorker.Result.success()
         if (entry.state == DONE) return androidx.work.ListenableWorker.Result.success()
         val account = accountFor(entry)
         if (account == null) {
-            fail(itemId, AppText.get(R.string.downloads_error_sign_in))
+            fail(key, AppText.get(R.string.downloads_error_sign_in))
             return androidx.work.ListenableWorker.Result.failure()
         }
-        replace(itemId) { it.copy(state = DOWNLOADING, error = null) }
+        replace(key) { it.copy(state = DOWNLOADING, error = null) }
         save()
-        val notifier = Notifier(worker, itemId)
+        val notifier = Notifier(worker, key)
         notifier.show(force = true)
         return try {
-            if (entry.kind == "original") fetchOriginal(account, itemId, notifier) else fetchSegments(account, itemId, notifier)
-            finish(account, itemId)
+            if (entry.kind == "original") fetchOriginal(account, key, notifier) else fetchSegments(account, key, notifier)
+            finish(account, key)
             androidx.work.ListenableWorker.Result.success()
         } catch (stopped: CancellationException) {
             // Removed, or the network it may use went away: WorkManager runs it again when it can.
             withContext(NonCancellable) {
-                replace(itemId) { if (it.state == DOWNLOADING) it.copy(state = QUEUED) else it }
+                replace(key) { if (it.state == DOWNLOADING) it.copy(state = QUEUED) else it }
                 save()
                 // Removed with a piece in hand: its write came after the delete and made the file again.
-                val removed = withContext(Dispatchers.Main) { entries.none { it.itemId == itemId } }
+                val removed = withContext(Dispatchers.Main) { entries.none { it.key == key } }
                 if (removed) withContext(Dispatchers.IO) {
                     File(entry.path).delete()
                     File("${entry.path}.part").delete()
                 }
             }
             throw stopped
+        } catch (_: Locked) {
+            // The profile that started this download is locked right now: leave it queued until unlocked.
+            replace(key) { it.copy(state = QUEUED, error = null) }
+            save()
+            androidx.work.ListenableWorker.Result.success()
         } catch (refused: Refused) {
-            fail(itemId, refused.message ?: AppText.get(R.string.downloads_error_cant_make))
+            fail(key, refused.message ?: AppText.get(R.string.downloads_error_cant_make))
             androidx.work.ListenableWorker.Result.failure()
         } catch (failure: IOException) {
             if (worker.runAttemptCount + 1 >= MAX_ATTEMPTS) {
-                fail(itemId, AppText.get(R.string.downloads_error_connection))
+                fail(key, AppText.get(R.string.downloads_error_connection))
                 androidx.work.ListenableWorker.Result.failure()
             } else {
-                replace(itemId) { it.copy(state = QUEUED) }
+                replace(key) { it.copy(state = QUEUED) }
                 save()
                 androidx.work.ListenableWorker.Result.retry()
             }
@@ -363,11 +449,11 @@ object DownloadStore {
     }
 
     /** The file as it is: `/api/media/{id}/stream`, resumed with a byte range. */
-    private suspend fun fetchOriginal(account: ServerAccount, itemId: String, notifier: Notifier) {
-        val entry = entries.first { it.itemId == itemId }
+    private suspend fun fetchOriginal(account: ServerAccount, key: String, notifier: Notifier) {
+        val entry = entries.first { it.key == key }
         val part = File("${entry.path}.part")
         val have = if (part.exists()) part.length() else 0L
-        val request = Request.Builder().url("${account.url}/api/media/$itemId/stream").header("Authorization", "Bearer ${account.token}")
+        val request = Request.Builder().url("${account.url}/api/media/${entry.itemId}/stream").signedAs(account)
         if (have > 0) request.header("Range", "bytes=$have-")
         execute(request.build()).use { response ->
             when (response.code) {
@@ -375,12 +461,12 @@ object DownloadStore {
                     val append = response.code == 206
                     val start = if (append) have else 0L
                     val length = response.body.contentLength()
-                    if (length > 0) replace(itemId) { it.copy(estimatedBytes = start + length) }
-                    copy(response.body.byteStream(), part, append, start, itemId, notifier)
+                    if (length > 0) replace(key) { it.copy(estimatedBytes = start + length) }
+                    copy(response.body.byteStream(), part, append, start, key, notifier)
                 }
                 // Asked past the end: what's here is the whole file.
                 416 -> if (have <= 0) throw IOException("The server sent nothing.")
-                401, 403 -> throw Refused(AppText.get(R.string.downloads_error_not_allowed))
+                401, 403 -> if (isLockedProfile(account)) throw Locked() else throw Refused(AppText.get(R.string.downloads_error_not_allowed))
                 404 -> throw Refused(AppText.get(R.string.downloads_error_gone))
                 else -> throw IOException("HTTP ${response.code}")
             }
@@ -392,17 +478,17 @@ object DownloadStore {
      * segment in order, appending. Each written segment is synced and recorded before the next is
      * asked for, since the server deletes the ones behind the newest asked for.
      */
-    private suspend fun fetchSegments(account: ServerAccount, itemId: String, notifier: Notifier) {
+    private suspend fun fetchSegments(account: ServerAccount, key: String, notifier: Notifier) {
         var restarts = 0
         while (true) {
-            var entry = entries.firstOrNull { it.itemId == itemId } ?: return
+            var entry = entries.firstOrNull { it.key == key } ?: return
             val part = File("${entry.path}.part")
             try {
                 if (entry.serverId == null) {
                     val spec = entry.spec ?: throw Refused(AppText.get(R.string.downloads_error_no_spec))
-                    val started = postJson<DownloadStarted>(account, "/api/v1/media/$itemId/downloads", buildJsonObject { put("spec", spec) })
+                    val started = postJson<DownloadStarted>(account, "/api/v1/media/${entry.itemId}/downloads", buildJsonObject { put("spec", spec) })
                     part.delete()
-                    replace(itemId) {
+                    replace(key) {
                         it.copy(
                             serverId = started.id,
                             segment = -1,
@@ -413,7 +499,7 @@ object DownloadStore {
                         )
                     }
                     save()
-                    entry = entries.first { it.itemId == itemId }
+                    entry = entries.first { it.key == key }
                 }
                 val serverId = entry.serverId ?: return
                 // Anything past the last recorded segment is half a segment from before: drop it.
@@ -421,14 +507,14 @@ object DownloadStore {
                 if (entry.segment < 0) {
                     val bytes = fetchPiece(account, "/api/downloads/$serverId/init.mp4", notifier) ?: throw IOException("No init segment.")
                     writePiece(part, bytes, append = false)
-                    replace(itemId) { it.copy(segment = 0, bytes = bytes.size.toLong()) }
+                    replace(key) { it.copy(segment = 0, bytes = bytes.size.toLong()) }
                     save()
                 }
                 while (true) {
-                    val current = entries.firstOrNull { it.itemId == itemId } ?: return
+                    val current = entries.firstOrNull { it.key == key } ?: return
                     val response = fetchSegment(account, "/api/downloads/$serverId/${current.segment}.m4s", notifier) ?: return
                     writePiece(part, response.bytes, append = true)
-                    replace(itemId) { it.copy(segment = it.segment + 1, bytes = it.bytes + response.bytes.size) }
+                    replace(key) { it.copy(segment = it.segment + 1, bytes = it.bytes + response.bytes.size) }
                     save()
                     notifier.show()
                     if (response.last) return
@@ -436,7 +522,7 @@ object DownloadStore {
             } catch (gone: Restart) {
                 restarts++
                 if (restarts > MAX_RESTARTS) throw Refused(AppText.get(R.string.downloads_error_keeps_changing))
-                replace(itemId) { it.copy(serverId = null, segment = -1, bytes = 0) }
+                replace(key) { it.copy(serverId = null, segment = -1, bytes = 0) }
                 save()
             }
         }
@@ -448,7 +534,7 @@ object DownloadStore {
     private suspend fun fetchSegment(account: ServerAccount, path: String, notifier: Notifier): Segment? {
         while (true) {
             currentCoroutineContext().ensureActive()
-            val request = Request.Builder().url(account.url + path).header("Authorization", "Bearer ${account.token}").build()
+            val request = Request.Builder().url(account.url + path).signedAs(account).build()
             var wait = 0L
             val segment = execute(request).use { response ->
                 when (response.code) {
@@ -459,7 +545,7 @@ object DownloadStore {
                         wait = retryAfter(response)
                         null
                     }
-                    else -> refuse(response)
+                    else -> refuse(account, response)
                 }
             }
             if (segment != null) return segment
@@ -471,9 +557,9 @@ object DownloadStore {
     private suspend fun fetchPiece(account: ServerAccount, path: String, notifier: Notifier): ByteArray? =
         fetchSegment(account, path, notifier)?.bytes
 
-    private fun refuse(response: Response): Nothing = when (response.code) {
+    private fun refuse(account: ServerAccount, response: Response): Nothing = when (response.code) {
         404, 409, 416 -> throw Restart()
-        401, 403 -> throw Refused(AppText.get(R.string.downloads_error_not_allowed))
+        401, 403 -> if (isLockedProfile(account)) throw Locked() else throw Refused(AppText.get(R.string.downloads_error_not_allowed))
         else -> throw IOException("HTTP ${response.code}")
     }
 
@@ -501,14 +587,18 @@ object DownloadStore {
     private suspend inline fun <reified T> postJson(account: ServerAccount, path: String, body: JsonObject): T {
         val request = Request.Builder()
             .url(account.url + path)
-            .header("Authorization", "Bearer ${account.token}")
+            .signedAs(account)
             .post(body.toString().toRequestBody("application/json".toMediaType()))
             .build()
         return execute(request).use { response ->
             val text = response.body.string()
             when {
                 response.isSuccessful -> Server.json.decodeFromString<T>(text)
-                response.code == 401 || response.code == 403 -> throw Refused(AppText.get(R.string.downloads_error_not_allowed))
+                response.code == 401 || response.code == 403 -> {
+                    val message = runCatching { Server.json.decodeFromString<ApiError>(text).message }.getOrNull()
+                    if (message == PROFILE_LOCKED || isLockedProfile(account)) throw Locked()
+                    throw Refused(AppText.get(R.string.downloads_error_not_allowed))
+                }
                 response.code in 400..499 -> throw Refused(
                     runCatching { Server.json.decodeFromString<ApiError>(text).message }.getOrNull()?.let(ServerText::translate)
                         ?: AppText.get(R.string.downloads_error_server_cant_make),
@@ -519,7 +609,7 @@ object DownloadStore {
     }
 
     /** Moves [stream] into [part], reporting as it goes. */
-    private suspend fun copy(stream: InputStream, part: File, append: Boolean, start: Long, itemId: String, notifier: Notifier) {
+    private suspend fun copy(stream: InputStream, part: File, append: Boolean, start: Long, key: String, notifier: Notifier) {
         var written = start
         var lastReport = 0L
         var lastSave = System.currentTimeMillis()
@@ -535,7 +625,7 @@ object DownloadStore {
                     val now = System.currentTimeMillis()
                     if (now - lastReport >= PROGRESS_MS) {
                         lastReport = now
-                        replace(itemId) { it.copy(bytes = written) }
+                        replace(key) { it.copy(bytes = written) }
                         notifier.show()
                     }
                     // So the list is right after a restart; resuming goes by the part's own size.
@@ -548,26 +638,26 @@ object DownloadStore {
                 out.fd.sync()
             }
         }
-        replace(itemId) { it.copy(bytes = written) }
+        replace(key) { it.copy(bytes = written) }
         save()
     }
 
-    private suspend fun finish(account: ServerAccount, itemId: String) {
-        val entry = entries.firstOrNull { it.itemId == itemId } ?: return
+    private suspend fun finish(account: ServerAccount, key: String) {
+        val entry = entries.firstOrNull { it.key == key } ?: return
         val part = File("${entry.path}.part")
         val target = File(entry.path)
         if (!part.renameTo(target)) {
             target.delete()
             if (!part.renameTo(target)) throw IOException("The phone couldn't keep the file.")
         }
-        replace(itemId) { it.copy(state = DONE, bytes = target.length(), estimatedBytes = target.length(), error = null) }
+        replace(key) { it.copy(state = DONE, bytes = target.length(), estimatedBytes = target.length(), error = null) }
         save()
         // The server keeps nothing once it's here.
         entry.serverId?.let { forget(account, it) }
     }
 
-    private suspend fun fail(itemId: String, message: String) {
-        replace(itemId) { it.copy(state = FAILED, error = message) }
+    private suspend fun fail(key: String, message: String) {
+        replace(key) { it.copy(state = FAILED, error = message) }
         save()
     }
 
@@ -576,7 +666,7 @@ object DownloadStore {
         runCatching {
             val request = Request.Builder()
                 .url("${account.url}/api/v1/downloads/$downloadId")
-                .header("Authorization", "Bearer ${account.token}")
+                .signedAs(account)
                 .delete()
                 .build()
             http.newCall(request).execute().close()
@@ -586,14 +676,14 @@ object DownloadStore {
     // ---- The notification ----
 
     /** The foreground notification for one transfer, refreshed at most once a second. */
-    private class Notifier(private val worker: CoroutineWorker, private val itemId: String) {
+    private class Notifier(private val worker: CoroutineWorker, private val key: String) {
         private var last = 0L
 
         suspend fun show(force: Boolean = false, waiting: Boolean = false) {
             val now = System.currentTimeMillis()
             if (!force && now - last < NOTIFY_MS) return
             last = now
-            runCatching { worker.setForeground(foregroundInfo(worker.applicationContext, itemId, waiting)) }
+            runCatching { worker.setForeground(foregroundInfo(worker.applicationContext, key, waiting)) }
         }
 
         suspend fun waiting() = show(force = true, waiting = true)
@@ -602,7 +692,7 @@ object DownloadStore {
     @Volatile
     private var channelMoved = false
 
-    internal fun foregroundInfo(context: Context, itemId: String?, waiting: Boolean = false): ForegroundInfo {
+    internal fun foregroundInfo(context: Context, key: String?, waiting: Boolean = false): ForegroundInfo {
         val manager = context.getSystemService(NotificationManager::class.java)
         // An app can't raise a channel's importance once it exists, so the low one goes for a new one.
         if (!channelMoved) {
@@ -617,7 +707,7 @@ object DownloadStore {
                 setShowBadge(false)
             },
         )
-        val entry = itemId?.let { id -> entries.firstOrNull { it.itemId == id } }
+        val entry = key?.let { id -> entries.firstOrNull { it.key == id } }
         val open = PendingIntent.getActivity(
             context,
             0,
@@ -647,7 +737,7 @@ object DownloadStore {
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
             .setContentIntent(open)
             .build()
-        val id = (itemId ?: "downloads").hashCode()
+        val id = (key ?: "downloads").hashCode()
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             ForegroundInfo(id, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
         } else {
@@ -689,14 +779,14 @@ object DownloadStore {
     }
 
     /** Changes one entry in place. Main thread only: jobs go through [replace]. */
-    private fun mutate(itemId: String, change: (DownloadEntry) -> DownloadEntry) {
-        val index = entries.indexOfFirst { it.itemId == itemId }
+    private fun mutate(key: String, change: (DownloadEntry) -> DownloadEntry) {
+        val index = entries.indexOfFirst { it.key == key }
         if (index >= 0) entries[index] = change(entries[index])
     }
 
     /** Changes one entry on the main thread, so Compose sees it. */
-    private suspend fun replace(itemId: String, change: (DownloadEntry) -> DownloadEntry) {
-        withContext(Dispatchers.Main) { mutate(itemId, change) }
+    private suspend fun replace(key: String, change: (DownloadEntry) -> DownloadEntry) {
+        withContext(Dispatchers.Main) { mutate(key, change) }
     }
 
     /** "S3 E3 · Low Tide" for an episode; a film has no subtitle, since its name says it all. */
@@ -716,15 +806,16 @@ object DownloadStore {
 /** Runs one download in the foreground; [DownloadStore.transfer] does the work. */
 class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
-        val itemId = inputData.getString(ITEM) ?: return Result.failure()
+        val key = inputData.getString(ITEM) ?: return Result.failure()
         withContext(Dispatchers.Main) { DownloadStore.init(applicationContext) }
-        return DownloadStore.transfer(this, itemId)
+        return DownloadStore.transfer(this, key)
     }
 
     override suspend fun getForegroundInfo(): ForegroundInfo =
         DownloadStore.foregroundInfo(applicationContext, inputData.getString(ITEM))
 
     companion object {
+        /** The entry's [DownloadEntry.key]. Still named "item": a job queued before keys holds the item id, which is its key. */
         const val ITEM = "item"
     }
 }

@@ -119,7 +119,7 @@ private fun BoxScope.EpisodeContent(item: MediaItem, onBack: () -> Unit, onPlay:
                 detail = if (resuming) item.minutesLeft?.let(::timeLeft) else null,
                 marks = marks,
                 download = download,
-                onDownload = { on -> if (on) downloadSheet = true else DownloadStore.remove(context, item.id) },
+                onDownload = { on -> if (on) downloadSheet = true else DownloadStore.entryFor(item.id)?.let { DownloadStore.remove(context, it.key) } },
                 onPlay = { onPlay(item.id) },
             )
             item.probe?.let {

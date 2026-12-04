@@ -128,6 +128,18 @@ test("claimAccess resolves dotted policy claims and respects userinfo failure sa
   assert.equal(await claimAccess(claims, "", false), undefined)
 })
 
+test("claimAccess carries maxProfiles and refuses one past the limit", async () => {
+  const claims = {
+    ok: { libraries: "all", maxProfiles: 4 },
+    tooMany: { libraries: "all", maxProfiles: 21 },
+  }
+  assert.deepEqual(await claimAccess(claims, "ok", false), {
+    libraries: { all: true, ids: [] },
+    maxProfiles: 4,
+  })
+  assert.equal(await claimAccess(claims, "tooMany", false), undefined)
+})
+
 test("resolveOidcRole maps configured adminGroups case-insensitively and preserves roleClaim compatibility", () => {
   // Pure group-based admin mapping (no roleClaim sent by IdP, e.g. /setup).
   assert.equal(

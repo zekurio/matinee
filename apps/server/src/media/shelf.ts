@@ -85,7 +85,6 @@ export async function shelf(
   limit: number,
   viewer: Viewer,
 ): Promise<ShelfEntry[]> {
-  const userId = viewer.id
   const titles = viewer.access.parental
     ? await db
         .select({ row: title, n: count(mediaItem.id) })
@@ -120,11 +119,11 @@ export async function shelf(
   const [items, seasons] = await Promise.all([
     publicItems(
       [...firsts, ...[...batches.values()].map((batch) => batch.item)],
-      userId,
+      viewer,
     ),
     seasonsByTitle(
       [...batches].flatMap(([id, batch]) => (batch.oneSeason ? [id] : [])),
-      userId,
+      viewer,
     ),
   ])
   const byId = new Map(items.map((item) => [item.id, item]))

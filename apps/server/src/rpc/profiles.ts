@@ -24,6 +24,7 @@ import {
   visibleItems,
   visibleTitles,
 } from "../access/visible"
+import { primaryProfileOf } from "../auth/profiles"
 import { profileUser } from "../auth/session"
 import { db } from "../db"
 import { ShownError } from "../errors"
@@ -46,6 +47,16 @@ async function findUser(username: string): Promise<UserRow> {
   return row
 }
 
+/**
+ * The viewing profile a user page shows: the viewer's own when it is
+ * their account, else the account's primary profile. Other profiles of
+ * an account stay private to it.
+ */
+async function shownProfileId(row: UserRow, viewer: Viewer): Promise<string> {
+  if (row.id === viewer.id) return viewer.profile.id
+  return (await primaryProfileOf(row.id)).id
+}
+
 /** A favorite with when it was marked, for putting kinds in one order. */
 type Marked<T> = { at: Date; value: T }
 
@@ -66,7 +77,7 @@ async function favoriteTitles(
     .where(
       and(
         visibleTitles(viewer),
-        eq(favorite.userId, ownerId),
+        eq(favorite.profileId, ownerId),
         kind ? eq(title.kind, kind) : undefined,
       ),
     )
@@ -74,7 +85,7 @@ async function favoriteTitles(
     .limit(limit)
   const summaries = await toSummaries(
     rows.map((entry) => entry.row),
-    viewer.id,
+    viewer,
   )
   return summaries.map((value, i) => ({
     at: rows[i]?.at ?? new Date(0),
@@ -102,7 +113,7 @@ async function favoriteSeasons(
     .where(
       and(
         visibleTitles(viewer),
-        eq(favoriteSeason.userId, ownerId),
+        eq(favoriteSeason.profileId, ownerId),
         eq(title.kind, "show"),
       ),
     )
@@ -112,11 +123,11 @@ async function favoriteSeasons(
   const [summaries, seasons] = await Promise.all([
     toSummaries(
       shows.map(([, row]) => row),
-      viewer.id,
+      viewer,
     ),
     seasonsByTitle(
       shows.map(([id]) => id),
-      viewer.id,
+      viewer,
     ),
   ])
   const byId = new Map(summaries.map((summary) => [summary.id, summary]))
@@ -147,7 +158,7 @@ async function favoriteEpisodes(
     .where(
       and(
         visibleItems(viewer),
-        eq(favoriteItem.userId, ownerId),
+        eq(favoriteItem.profileId, ownerId),
         sql`${title.kind} is distinct from 'movie'`,
       ),
     )
@@ -155,7 +166,7 @@ async function favoriteEpisodes(
     .limit(limit)
   const items = await publicItems(
     rows.map((entry) => entry.row),
-    viewer.id,
+    viewer,
   )
   return items.map((value, i) => ({ at: rows[i]?.at ?? new Date(0), value }))
 }
@@ -223,18 +234,18 @@ export const favorites = {
         .delete(favorite)
         .where(
           and(
-            eq(favorite.userId, context.user.id),
+            eq(favorite.profileId, context.user.profile.id),
             eq(favorite.titleId, input.titleId),
           ),
         )
-      queueRecommendations(context.user.id)
+      queueRecommendations(context.user.profile.id)
       return
     }
     await db
       .insert(favorite)
-      .values({ userId: context.user.id, titleId: row.id })
+      .values({ profileId: context.user.profile.id, titleId: row.id })
       .onConflictDoNothing()
-    queueRecommendations(context.user.id)
+    queueRecommendations(context.user.profile.id)
   }),
 
   setSeason: authed.favorites.setSeason.handler(async ({ context, input }) => {
@@ -247,12 +258,12 @@ export const favorites = {
         .delete(favoriteSeason)
         .where(
           and(
-            eq(favoriteSeason.userId, context.user.id),
+            eq(favoriteSeason.profileId, context.user.profile.id),
             eq(favoriteSeason.titleId, row.id),
             eq(favoriteSeason.seasonNumber, input.season),
           ),
         )
-      queueRecommendations(context.user.id)
+      queueRecommendations(context.user.profile.id)
       return
     }
     if (row.kind !== "show") throw badRequest("Only a show has seasons.")
@@ -273,12 +284,12 @@ export const favorites = {
     await db
       .insert(favoriteSeason)
       .values({
-        userId: context.user.id,
+        profileId: context.user.profile.id,
         titleId: row.id,
         seasonNumber: input.season,
       })
       .onConflictDoNothing()
-    queueRecommendations(context.user.id)
+    queueRecommendations(context.user.profile.id)
   }),
 
   setItem: authed.favorites.setItem.handler(async ({ context, input }) => {
@@ -291,18 +302,18 @@ export const favorites = {
         .delete(favoriteItem)
         .where(
           and(
-            eq(favoriteItem.userId, context.user.id),
+            eq(favoriteItem.profileId, context.user.profile.id),
             eq(favoriteItem.mediaItemId, input.itemId),
           ),
         )
-      queueRecommendations(context.user.id)
+      queueRecommendations(context.user.profile.id)
       return
     }
     await db
       .insert(favoriteItem)
-      .values({ userId: context.user.id, mediaItemId: row.id })
+      .values({ profileId: context.user.profile.id, mediaItemId: row.id })
       .onConflictDoNothing()
-    queueRecommendations(context.user.id)
+    queueRecommendations(context.user.profile.id)
   }),
 }
 
@@ -313,11 +324,12 @@ export const profiles = {
     const showFavorites = self || row.shareFavorites
     const showStats =
       self || row.shareStats || can(context.user, "serverStats.read")
+    const owner = await shownProfileId(row, context.user)
     const [shownFavorites, recent] = await Promise.all([
       showFavorites
-        ? latestFavorites(row.id, context.user, PROFILE_FAVORITES)
+        ? latestFavorites(owner, context.user, PROFILE_FAVORITES)
         : null,
-      showStats ? recentlyWatched(row.id, context.user) : null,
+      showStats ? recentlyWatched(owner, context.user) : null,
     ])
     return {
       user: profileUser(row),
@@ -335,7 +347,11 @@ export const profiles = {
       row.shareStats ||
       can(context.user, "serverStats.read")
     if (!allowed) return null
-    return watchStats(input, row.id, context.user)
+    return watchStats(
+      input,
+      await shownProfileId(row, context.user),
+      context.user,
+    )
   }),
 
   recent: authed.profiles.recent.handler(async ({ context, input }) => {
@@ -345,13 +361,21 @@ export const profiles = {
       row.shareStats ||
       can(context.user, "serverStats.read")
     if (!allowed) return null
-    return recentlyWatched(row.id, context.user, input.limit)
+    return recentlyWatched(
+      await shownProfileId(row, context.user),
+      context.user,
+      input.limit,
+    )
   }),
 
   favorites: authed.profiles.favorites.handler(async ({ context, input }) => {
     const row = await findUser(input.username)
     if (row.id !== context.user.id && !row.shareFavorites) return null
-    return favoritesByKind(row.id, context.user, input.limit)
+    return favoritesByKind(
+      await shownProfileId(row, context.user),
+      context.user,
+      input.limit,
+    )
   }),
 
   exportHistory: authed.profiles.exportHistory.handler(({ context, input }) =>

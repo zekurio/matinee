@@ -1,5 +1,6 @@
 import {
   type AdminUser,
+  heldPermissions,
   type Permission,
   permissionsOf,
 } from "@matinee/contracts"
@@ -9,6 +10,8 @@ import {
   invite,
   oidcAccount,
   passkey,
+  profile,
+  type ProfileRow,
   session,
   user,
   type UserRow,
@@ -28,7 +31,7 @@ import {
   readAccess,
   setMemberships,
 } from "../access/groups"
-import { overridePermissions } from "../access/policy"
+import { clampAccess, overridePermissions } from "../access/policy"
 import { can, type Viewer } from "../access/viewer"
 import { revokeUserApiTokens } from "../auth/api-tokens"
 import { deleteAvatarFile } from "../auth/avatars"
@@ -37,6 +40,7 @@ import { syncUserOidcAccount } from "../auth/oidc-refresh"
 import { passkeysEnabled } from "../auth/passkey-settings"
 import { passwordsEnabled } from "../auth/password-settings"
 import { hashPassword } from "../auth/passwords"
+import { limitsOf } from "../auth/profiles"
 import { createRecoveryLink } from "../auth/recovery"
 import {
   deleteUserSessions,
@@ -57,6 +61,7 @@ import {
 import { db } from "../db"
 import { log } from "../log"
 import { authed, badRequest, forbidden, notFound, requireOwn } from "./base"
+import { adminProfiles } from "./viewing-profiles"
 
 const USER_GONE = "That user no longer exists. Reload the list."
 
@@ -67,46 +72,63 @@ async function toAdminUsers(
 ): Promise<AdminUser[]> {
   if (rows.length === 0) return []
   const ids = rows.map((row) => row.id)
-  const [passkeys, accounts, sessions, tokens, access] = await Promise.all([
-    db
-      .select({ userId: passkey.userId, n: count() })
-      .from(passkey)
-      .where(inArray(passkey.userId, ids))
-      .groupBy(passkey.userId),
-    db
-      .select({ userId: oidcAccount.userId, syncedAt: oidcAccount.syncedAt })
-      .from(oidcAccount)
-      .where(inArray(oidcAccount.userId, ids)),
-    db
-      .select({
-        userId: session.userId,
-        lastSeenAt: max(session.lastSeenAt),
-        live: sql<number>`count(*) filter (where ${session.expiresAt} > now())`.mapWith(
-          Number,
-        ),
-      })
-      .from(session)
-      .where(inArray(session.userId, ids))
-      .groupBy(session.userId),
-    db
-      .select({ userId: apiToken.userId, n: count() })
-      .from(apiToken)
-      .where(inArray(apiToken.userId, ids))
-      .groupBy(apiToken.userId),
-    describeAccess(rows),
-  ])
+  const [passkeys, accounts, sessions, tokens, access, primaries] =
+    await Promise.all([
+      db
+        .select({ userId: passkey.userId, n: count() })
+        .from(passkey)
+        .where(inArray(passkey.userId, ids))
+        .groupBy(passkey.userId),
+      db
+        .select({ userId: oidcAccount.userId, syncedAt: oidcAccount.syncedAt })
+        .from(oidcAccount)
+        .where(inArray(oidcAccount.userId, ids)),
+      db
+        .select({
+          userId: session.userId,
+          lastSeenAt: max(session.lastSeenAt),
+          live: sql<number>`count(*) filter (where ${session.expiresAt} > now())`.mapWith(
+            Number,
+          ),
+        })
+        .from(session)
+        .where(inArray(session.userId, ids))
+        .groupBy(session.userId),
+      db
+        .select({ userId: apiToken.userId, n: count() })
+        .from(apiToken)
+        .where(inArray(apiToken.userId, ids))
+        .groupBy(apiToken.userId),
+      describeAccess(rows),
+      db
+        .select()
+        .from(profile)
+        .where(and(inArray(profile.userId, ids), eq(profile.isPrimary, true))),
+    ])
+  const primary = new Map<string, ProfileRow>(
+    primaries.map((row) => [row.userId, row]),
+  )
   const passkeyCount = new Map(passkeys.map((row) => [row.userId, row.n]))
   const linked = new Map(accounts.map((row) => [row.userId, row]))
   const activity = new Map(sessions.map((row) => [row.userId, row]))
   const tokenCount = new Map(tokens.map((row) => [row.userId, row.n]))
   return rows.flatMap((row) => {
     const described = access.get(row.id)
-    if (!described) return []
+    const own = primary.get(row.id)
+    if (!described || !own) return []
     return [
       {
         ...publicUser(
           row,
-          row.role === "admin" ? ["all"] : permissionsOf(described.effective),
+          heldPermissions(
+            row.role === "admin" ? ["all"] : permissionsOf(described.effective),
+          ),
+          {
+            profile: own,
+            unlocked: false,
+            scope: "full",
+            pinnedProfileId: null,
+          },
         ),
         createdAt: row.createdAt,
         disabledAt: row.disabledAt,
@@ -150,11 +172,16 @@ async function lockAsHolder(
   // Through the transaction: see `readAccess`.
   const state = await readAccess(tx)
   if (!row) throw forbidden(permission)
+  const fresh = accessIn(state, row)
   const actor: Viewer = {
+    ...caller,
     ...row,
-    credential: caller.credential,
-    clientName: caller.clientName,
-    access: accessIn(state, row),
+    accountAccess: fresh,
+    access: clampAccess(
+      fresh,
+      limitsOf(caller.profile),
+      caller.profile.isPrimary,
+    ),
   }
   if (!can(actor, permission)) throw forbidden(permission)
   return { actor, state }
@@ -220,6 +247,8 @@ function lastAdminMessage(
 }
 
 export const adminUsers = {
+  profiles: adminProfiles,
+
   list: authed.admin.users.list.handler(async ({ context }) =>
     toAdminUsers(
       await db.select().from(user).orderBy(asc(user.createdAt)),
@@ -469,13 +498,21 @@ export const adminUsers = {
       ) {
         throw badRequest(lastAdminMessage(target, context.user.id, "delete"))
       }
+      // Its profiles go with it; their pictures are files of their own.
+      const pictures = await tx
+        .select({ avatarId: profile.avatarId })
+        .from(profile)
+        .where(and(eq(profile.userId, target.id), eq(profile.isPrimary, false)))
       await tx.delete(user).where(eq(user.id, target.id))
-      return target
+      return { ...target, pictures }
     })
     // Its memberships went with it.
     forgetGroups()
     log.info(`${context.user.username} deleted ${removed.username}`)
     await deleteAvatarFile(removed.avatarId)
+    for (const picture of removed.pictures) {
+      await deleteAvatarFile(picture.avatarId)
+    }
     if (removed.id === context.user.id) await signOut(context.hono)
   }),
 

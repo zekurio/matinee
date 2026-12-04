@@ -6,7 +6,7 @@ import {
   UserRole,
 } from "@matinee/contracts"
 import { t } from "@matinee/contracts/schema"
-import { playbackSession, user } from "@matinee/db"
+import { playbackSession, profile, user } from "@matinee/db"
 import { type SQL, sql } from "drizzle-orm"
 
 import { avatarUrl } from "../auth/avatar-url"
@@ -105,6 +105,8 @@ function leaderboardQuery(
 ): SQL {
   const s = playbackSession
   const play = isPlayFor(playMinSeconds)
+  // An account ranks by its primary profile; the others stay private.
+  const primary = sql`${s.profileId} in (select ${profile.id} from ${profile} where ${profile.isPrimary})`
   // A play without a day belongs to no bounded window, only all time, and to no streak.
   const bounds = timeWindow(s.startedAt, window, zone)
   const firstDay = rangeFirstDay(window, zone)
@@ -121,7 +123,7 @@ function leaderboardQuery(
         count(distinct ${s.titleId}) filter (where ${s.completed} and ${s.titleKind} = 'movie') as movies,
         count(distinct ${s.mediaItemId}) filter (where ${s.completed} and ${s.titleKind} = 'show') as episodes
       from ${s}
-      where ${s.userId} in (select id from participants)
+      where ${s.userId} in (select id from participants) and ${primary}
         ${bounds ? sql`and ${bounds} and ${dated}` : sql.empty()}
       group by ${s.userId}
     ),
@@ -129,7 +131,8 @@ function leaderboardQuery(
       select distinct ${s.userId} as user_id,
         (${s.startedAt} at time zone ${zone})::date as day
       from ${s}
-      where ${s.userId} in (select id from participants) and ${play}
+      where ${s.userId} in (select id from participants) and ${primary}
+        and ${play}
         and ${dated}
     ),
     -- Consecutive days share day - row_number, which names their run.

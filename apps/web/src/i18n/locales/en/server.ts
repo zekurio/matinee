@@ -140,7 +140,11 @@ export default defineMessages("server", {
   "server.rpc.tokenPermission":
     "This API token doesn't have the {permission} permission.",
   "server.rpc.wholeAccount":
-    "Adding a way to sign in takes a session, or an API token with all permissions.",
+    "This takes a session, or an API token with all permissions.",
+  "server.rpc.mainProfile": "This takes a full sign-in as the main profile.",
+  "server.rpc.deviceScope": "This device can't do that. Use a full sign-in.",
+  "server.rpc.profileScope":
+    "This profile can't do that. Switch to the main profile.",
   // {permissions} like "group.update, invite.create".
   "server.rpc.ownPermissions":
     "You can only grant or take away permissions you have yourself. You don't have {permissions}.",
@@ -592,4 +596,19 @@ export default defineMessages("server", {
   "server.live.stoppedByAdmin": "Playback was stopped by an administrator.",
   "server.oidc.invalidInspectClaims":
     "Claims must be a JSON object with valid JSON values.",
+
+  // Viewing profiles.
+  "server.profile.locked": "Enter this profile's PIN to switch to it.",
+  "server.profile.pinned": "This device stays on its own profile.",
+  "server.profile.notFound": "That profile doesn't exist on this account.",
+  "server.profile.wrongPin": "That PIN isn't right.",
+  "server.profile.pinLocked":
+    "Too many wrong PINs. Wait a while and try again.",
+  "server.profile.tokenNoPin":
+    "An API token acts as its profile without a PIN.",
+  "server.profile.tooMany":
+    "This account already has as many profiles as it may.",
+  "server.profile.primaryLimits":
+    "The main profile follows the account's access, so it takes no limits.",
+  "server.profile.primaryRemove": "The main profile can't be removed.",
 })

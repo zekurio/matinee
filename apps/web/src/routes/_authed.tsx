@@ -1,7 +1,32 @@
+import type { User } from "@matinee/contracts"
+import type { QueryClient } from "@tanstack/solid-query"
 import { createFileRoute, Outlet, redirect } from "@tanstack/solid-router"
 
+import { ProfileGate } from "@/components/profile-picker"
 import { identifyBrowser } from "@/lib/client-name"
 import { orpc } from "@/lib/rpc"
+import { viewingProfilesOptions } from "@/lib/viewing-profiles"
+import {
+  adoptProfile,
+  isProfileChosen,
+  markProfileChosen,
+} from "@/stores/profile"
+
+/**
+ * Settles which profile the tab acts as before anything renders: the one
+ * the server answered as, and for a tab that hasn't picked one yet, the
+ * list "Who's watching?" shows, so it doesn't flash the page first. An
+ * account with one profile has nothing to pick.
+ */
+async function settleProfile(queryClient: QueryClient, user: User) {
+  adoptProfile(user)
+  const locked = !user.activeProfile.unlocked
+  if (!locked && (user.pinnedProfileId !== null || isProfileChosen())) return
+  const list = await queryClient
+    .ensureQueryData(viewingProfilesOptions())
+    .catch(() => null)
+  if (!locked && list && list.profiles.length <= 1) markProfileChosen()
+}
 
 /**
  * Everything below needs a signed-in user. An admin who hasn't finished
@@ -12,7 +37,10 @@ export const Route = createFileRoute("/_authed")({
     const { user } = await context.queryClient.ensureQueryData(
       orpc.auth.session.queryOptions(),
     )
-    if (user) identifyBrowser(user)
+    if (user) {
+      await settleProfile(context.queryClient, user)
+      identifyBrowser(user)
+    }
     // Only an admin can have setup left, so nobody else waits for config.
     if (user && user.role !== "admin") return { user }
     const config = await context.queryClient.ensureQueryData(
@@ -25,5 +53,14 @@ export const Route = createFileRoute("/_authed")({
     if (config.setup?.accountRequired) throw redirect({ to: "/setup" })
     throw redirect({ to: "/login", search: { redirect: location.href } })
   },
-  component: Outlet,
+  component: Authed,
 })
+
+function Authed() {
+  const context = Route.useRouteContext()
+  return (
+    <ProfileGate user={context().user}>
+      <Outlet />
+    </ProfileGate>
+  )
+}

@@ -188,7 +188,7 @@ async function loadCollection(viewer: Viewer, id: string): Promise<Collection> {
   const [summaries, art, series] = await Promise.all([
     toSummaries(
       memberRows.map((entry) => entry.title),
-      viewer.id,
+      viewer,
     ),
     placeholders([row.posterId, row.backdropId, ...previewIds]),
     loadSeriesEntries(viewer, row.tmdbCollectionId, memberRows),

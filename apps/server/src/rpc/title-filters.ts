@@ -212,7 +212,7 @@ export async function filterOptions(
   scope: TitleScope,
 ): Promise<TitleFilterOptions> {
   const where = scopeWhere(viewer, scope)
-  const { started, finished } = watchFlags(viewer.id)
+  const { started, finished } = watchFlags(viewer.profile.id)
   const titleCount = count()
   // ACCESS: Every query here is narrowed by scopeWhere, which applies visibleTitles.
   const [genres, studios, tags, rated, languages, [totals]] = await Promise.all(

@@ -25,9 +25,30 @@ export function requestLimit(
 }
 
 /**
- * Whether the one person who asked may still take an approved request
+ * One follower per account, the one that asked first: two profiles of an
+ * account that follow a request are one person asking, for the quota, for
+ * "Undo", and for who asked.
+ */
+export function oneByAccount<T extends { userId: string; createdAt: Date }>(
+  followers: readonly T[],
+): T[] {
+  const first = new Map<string, T>()
+  for (const follower of followers) {
+    const seen = first.get(follower.userId)
+    if (!seen || follower.createdAt < seen.createdAt) {
+      first.set(follower.userId, follower)
+    }
+  }
+  return [...first.values()].sort(
+    (a, b) => a.createdAt.getTime() - b.createdAt.getTime(),
+  )
+}
+
+/**
+ * Whether the one account that asked may still take an approved request
  * back: nothing has been sent for it. This is what makes "Undo" work for
- * someone whose asks need no approval.
+ * someone whose asks need no approval. `askers` counts accounts, not
+ * their profiles.
  */
 export function undoable(
   row: {

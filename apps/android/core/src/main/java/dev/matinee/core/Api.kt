@@ -14,10 +14,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import coil3.compose.AsyncImage
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -28,30 +31,54 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.encodeToJsonElement
 import kotlinx.serialization.json.put
+import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.IOException
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
+
+/** The header that names the viewing profile a request acts as (`PROFILE_HEADER` in paths.ts). */
+const val PROFILE_HEADER = "matinee-profile"
+
+/** The server's message when the profile a request acts as waits for its PIN (`PROFILE_LOCKED`). */
+const val PROFILE_LOCKED = "Enter this profile's PIN to switch to it."
 
 /** The server the app shows, and the token it signs in with: the active [ServerAccount]. */
 object Server {
     val baseUrl: String get() = Accounts.active?.url?.trimEnd('/').orEmpty()
     private val token: String get() = Accounts.active?.token.orEmpty()
 
+    /** The viewing profile every request to the active server acts as; null leaves it to the server. */
+    val activeProfileId: String? get() = Accounts.activeProfileId
+
+    /**
+     * Signs a request that doesn't sign itself. The active server gets its token and the
+     * active profile, so the API, artwork through Coil, and streams and trickplay through
+     * Media3 all act as the same profile. Another saved server gets only its own token, for
+     * the avatars on the profile picker; anything else goes as it is.
+     */
     val http: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
         .addInterceptor { chain ->
             val request = chain.request()
-            // Only the active server gets the token; artwork and anything else go without it.
-            val signed = if (request.url.host == baseUrl.toHttpHost() && token.isNotEmpty() && request.header("Authorization") == null) {
-                request.newBuilder().header("Authorization", "Bearer $token").build()
-            } else {
-                request
+            if (request.header("Authorization") != null) return@addInterceptor chain.proceed(request)
+            val active = Accounts.active
+            val signedBy = when {
+                active != null && sameOrigin(request.url, active.url) -> active
+                else -> Accounts.all.firstOrNull { sameOrigin(request.url, it.url) }
             }
-            chain.proceed(signed)
+            if (signedBy == null || signedBy.token.isEmpty()) return@addInterceptor chain.proceed(request)
+            val builder = request.newBuilder().header("Authorization", "Bearer ${signedBy.token}")
+            val profile = signedBy.profileId
+            if (signedBy.id == active?.id && profile != null && request.header(PROFILE_HEADER) == null) {
+                builder.header(PROFILE_HEADER, profile)
+            }
+            chain.proceed(builder.build())
         }
         .build()
 
@@ -61,8 +88,12 @@ object Server {
         coerceInputValues = true
     }
 
-    /** The headers a player sends with a stream, since it doesn't go through [http]'s interceptor. */
-    val authHeaders: Map<String, String> get() = if (token.isEmpty()) emptyMap() else mapOf("Authorization" to "Bearer $token")
+    /** The headers a player sends with a stream, for one that doesn't go through [http]'s interceptor. */
+    val authHeaders: Map<String, String>
+        get() = buildMap {
+            if (token.isNotEmpty()) put("Authorization", "Bearer $token")
+            activeProfileId?.let { put(PROFILE_HEADER, it) }
+        }
 
     fun url(path: String): String = if (path.startsWith("http")) path else baseUrl + path
 
@@ -74,20 +105,52 @@ object Server {
         json.decodeFromString(call(path, body.toString()))
 
     /** A REST call under /api/v1. Errors carry the server's message, which is written for people. */
-    suspend fun call(path: String, body: String?, method: String = "POST"): String = withContext(Dispatchers.IO) {
-        val builder = Request.Builder().url("$baseUrl/api/v1$path")
-        if (body != null) builder.method(method, body.toRequestBody("application/json".toMediaType()))
-        http.newCall(builder.build()).execute().use { response ->
-            val text = response.body.string()
-            if (!response.isSuccessful) {
-                val message = runCatching { json.decodeFromString<ApiError>(text).text }.getOrNull()
-                throw ServerError(message?.let(ServerText::translate) ?: "HTTP ${response.code}", readable = message != null)
-            }
-            text
-        }
-    }
+    suspend fun call(path: String, body: String?, method: String = "POST"): String =
+        send(Request.Builder().url("$baseUrl/api/v1$path"), body, method, watchLock = true)
 
-    private fun String.toHttpHost(): String = removePrefix("https://").removePrefix("http://").substringBefore('/').substringBefore(':')
+    /**
+     * A REST call to [account]'s server as that account, whether it shows or not, and as
+     * no profile in particular: the session's pinned one, else the primary one. The
+     * profile calls that work while a profile waits for its PIN go this way.
+     */
+    suspend fun callFor(account: ServerAccount, path: String, body: String?, method: String = "POST"): String =
+        send(
+            Request.Builder().url(account.url.trimEnd('/') + "/api/v1" + path).header("Authorization", "Bearer ${account.token}"),
+            body,
+            method,
+            watchLock = false,
+        )
+
+    private suspend fun send(builder: Request.Builder, body: String?, method: String, watchLock: Boolean): String =
+        withContext(Dispatchers.IO) {
+            if (body != null) builder.method(method, body.toRequestBody("application/json".toMediaType()))
+            http.newCall(builder.build()).execute().use { response ->
+                val text = response.body.string()
+                if (!response.isSuccessful) {
+                    val error = runCatching { json.decodeFromString<ApiError>(text) }.getOrNull()
+                    // The profile's PIN ran out while the app was open: the app asks for it again.
+                    if (watchLock && response.code == 403 && error?.message == PROFILE_LOCKED) Account.pinRequired = true
+                    val message = error?.text
+                    throw ServerError(message?.let(ServerText::translate) ?: "HTTP ${response.code}", readable = message != null)
+                }
+                text
+            }
+        }
+
+    /** Whether [url] goes to the server at [base]: the same scheme, host, and port. */
+    private fun sameOrigin(url: HttpUrl, base: String): Boolean {
+        val server = base.toHttpUrlOrNull() ?: return false
+        return url.scheme == server.scheme && url.host == server.host && url.port == server.port
+    }
+}
+
+/**
+ * Signs a request as [account] and the profile it acts as, for one sent outside the
+ * active server's own calls, like a download that goes on after a switch.
+ */
+fun Request.Builder.signedAs(account: ServerAccount): Request.Builder = apply {
+    header("Authorization", "Bearer ${account.token}")
+    account.profileId?.let { header(PROFILE_HEADER, it) }
 }
 
 @Serializable
@@ -356,15 +419,74 @@ private data class LibrarySearch(val titles: List<TitleSummary> = emptyList())
 
 @Serializable
 data class Me(
+    val id: String? = null,
     val username: String,
     val displayName: String? = null,
+    /** The active profile's picture. */
     val avatarUrl: String? = null,
     val role: String? = null,
     val playback: PlaybackPrefs = PlaybackPrefs(),
     val library: LibraryPrefs = LibraryPrefs(),
+    /** The profile this request acts as; a server from before profiles sends none. */
+    val activeProfile: ViewerProfile? = null,
+    /** [SessionScope.FULL] or [SessionScope.DEVICE]; a server from before profiles sends none. */
+    val sessionScope: String? = null,
+    /** The profile the session is pinned to, which it can't switch away from. */
+    val pinnedProfileId: String? = null,
 ) {
-    val initial: String get() = (displayName ?: username).take(1).uppercase()
+    /** Who's watching: the active profile's name, else the account's. */
+    val shownName: String get() = activeProfile?.name?.takeIf { it.isNotBlank() } ?: displayName ?: username
+
+    val initial: String get() = shownName.take(1).uppercase()
 }
+
+// ---- Viewing profiles: one per person in a household, under one account ----
+
+/** How a session may act (`SESSION_SCOPES`): everything, or only watch as its profile. */
+object SessionScope {
+    const val FULL = "full"
+    const val DEVICE = "device"
+}
+
+/** What a profile narrows of its account's access; only the fields the apps show. */
+@Serializable
+data class ProfileLimits(
+    val downloads: Boolean? = null,
+    val transcode: Boolean? = null,
+    val requests: String? = null,
+    val parties: Boolean? = null,
+)
+
+/** A viewing profile, as the account it belongs to sees it. */
+@Serializable
+data class ViewerProfile(
+    val id: String,
+    val name: String,
+    /** The account's own profile: it can't be removed or limited. */
+    val isPrimary: Boolean = false,
+    val avatarUrl: String? = null,
+    /** Switching to it takes its PIN. */
+    val hasPin: Boolean = false,
+    /** Whether this session may act as it now: it has no PIN, or the PIN was entered here a while ago. */
+    val unlocked: Boolean = true,
+    val limits: ProfileLimits? = null,
+) {
+    val initial: String get() = name.take(1).uppercase()
+}
+
+/** `account.profiles.list`: the account's profiles, the primary one first. A pinned session sees its own alone. */
+@Serializable
+data class ProfileList(
+    val profiles: List<ViewerProfile> = emptyList(),
+    /** The profile the request acted as. */
+    val activeProfileId: String? = null,
+    /** The profile the session is pinned to; it can't switch to another. */
+    val pinnedProfileId: String? = null,
+    /** How many profiles the account may add besides its primary one. */
+    val maxProfiles: Int = 0,
+    /** Whether this session may add, change, and remove profiles. */
+    val canManage: Boolean = false,
+)
 
 /** How shows list for the account, on every device; the server applies it. */
 @Serializable
@@ -427,20 +549,73 @@ data class VideoPreset(val height: Int, val bitrate: Long) {
         }
 }
 
-/** The signed-in account, fetched once and shared by every screen that shows the avatar. */
+/**
+ * The signed-in account, fetched once and shared by every screen that shows the avatar,
+ * with its viewing profiles and how this session may act.
+ */
 object Account {
     var me by mutableStateOf<Me?>(null)
+
+    /** The active account's profiles, once asked; a pinned session sees its own alone. */
+    var profiles by mutableStateOf<List<ViewerProfile>>(emptyList())
+        private set
+
+    /** Whether this session may add, change, and remove profiles. */
+    var canManageProfiles by mutableStateOf(false)
+        private set
+
+    /** Set when a request was refused for the profile's PIN, which may run out while the app is open. */
+    var pinRequired by mutableStateOf(false)
+
     private var asked = false
+
+    /** The profile the app acts as, as the server last said. */
+    val activeProfile: ViewerProfile? get() = me?.activeProfile
+
+    val pinnedProfileId: String? get() = me?.pinnedProfileId ?: Accounts.active?.pinnedProfileId
+
+    val sessionScope: String get() = me?.sessionScope ?: Accounts.active?.sessionScope ?: SessionScope.FULL
+
+    /** Pinned to one profile: no switching, no picker. */
+    val isPinned: Boolean get() = pinnedProfileId != null
+
+    /** The active profile waits for its PIN before anything else loads. */
+    val locked: Boolean get() = pinRequired || me?.activeProfile?.unlocked == false
 
     suspend fun ensure() {
         if (asked) return
         asked = true
-        me = runCatching { Api.me() }.getOrNull()
+        val account = Accounts.active ?: return
+        val answer = attempt { Api.me() }.getOrNull()
+        me = answer
+        if (answer != null) Accounts.remember(account.id, answer)
+        refreshProfiles()
+    }
+
+    /** Asks the active server for its profiles again, and keeps their tiles for the picker. */
+    suspend fun refreshProfiles(): ProfileList? {
+        val account = Accounts.active ?: return null
+        val list = attempt { Api.profiles(account) }.getOrNull() ?: return null
+        if (Accounts.activeId != account.id) return list
+        profiles = list.profiles
+        canManageProfiles = list.canManage
+        Accounts.updateProfiles(account.id, list)
+        return list
+    }
+
+    /** Freshens the picker's tiles for every saved account, so profiles added elsewhere show up. */
+    suspend fun refreshSaved() {
+        Accounts.all.toList().forEach { account ->
+            attempt { Api.profiles(account) }.getOrNull()?.let { Accounts.updateProfiles(account.id, it) }
+        }
     }
 
     /** Another server, another person: ask again next time. */
     fun forget() {
         me = null
+        profiles = emptyList()
+        canManageProfiles = false
+        pinRequired = false
         asked = false
     }
 }
@@ -652,8 +827,78 @@ object Api {
 
     suspend fun playbackOptions(): PlaybackOptions = Server.get("/playback/options")
 
-    suspend fun signOut() {
-        Server.call("/auth/sign-out", "{}")
+    /** Ends [account]'s session on its own server, whichever account shows. */
+    suspend fun signOut(account: ServerAccount) {
+        Server.callFor(account, "/auth/sign-out", "{}")
+    }
+
+    /** [account]'s profiles. Works while a profile waits for its PIN, so the app can ask for it. */
+    suspend fun profiles(account: ServerAccount): ProfileList =
+        Server.json.decodeFromString(Server.callFor(account, "/account/profiles", null))
+
+    /** The active account's profiles. */
+    suspend fun profiles(): ProfileList = profiles(Accounts.active ?: throw IOException("No account"))
+
+    /**
+     * Profiles this process left while a PIN guards them whose lock call hasn't confirmed yet,
+     * keyed as `accountId:profileId`. Even if the background lock failed offline, returning to
+     * that profile still asks for its PIN locally.
+     */
+    private val pendingLocks: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
+    private fun lockKey(accountId: String, profileId: String) = "$accountId:$profileId"
+
+    /** Whether switching back to [profileId] on [accountId] must ask for its PIN locally. */
+    fun needsPinLocally(accountId: String, profileId: String): Boolean =
+        pendingLocks.contains(lockKey(accountId, profileId))
+
+    /** Lets [account]'s session act as profile [id] for a while. A wrong [pin] answers with the server's words. */
+    suspend fun unlockProfile(id: String, pin: String, account: ServerAccount? = Accounts.active): ViewerProfile {
+        val on = account ?: throw IOException("No account")
+        val unlocked: ViewerProfile = Server.json.decodeFromString(
+            Server.callFor(on, "/account/profiles/$id/unlock", buildJsonObject { put("pin", pin) }.toString()),
+        )
+        pendingLocks.remove(lockKey(on.id, id))
+        return unlocked
+    }
+
+    /** Locks profile [id] on this session again, or every profile it unlocked with [id] left out. */
+    suspend fun lockProfile(id: String? = null, account: ServerAccount? = Accounts.active) {
+        val on = account ?: throw IOException("No account")
+        Server.callFor(on, "/account/profiles/lock", buildJsonObject { if (id != null) put("id", id) }.toString())
+        if (id != null) {
+            pendingLocks.remove(lockKey(on.id, id))
+        } else {
+            val prefix = "${on.id}:"
+            pendingLocks.removeAll { it.startsWith(prefix) }
+        }
+    }
+
+    /** Outlives the screen that switched, which the switch tears down. */
+    private val background = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    /**
+     * Locks the profile showing again as the app leaves it for [profileId] of account [accountId]
+     * (null: the profile that account last showed), so its PIN guards it from now on rather than when
+     * this session's unlock runs out. Only a profile with a PIN, and never when the switch stays on
+     * it. Call it before [Accounts.switchTo], while the app still knows what it shows. Records a
+     * local pending lock immediately so an offline failure still prompts for the PIN on return.
+     */
+    fun lockOnLeaving(accountId: String, profileId: String?) {
+        val account = Accounts.active ?: return
+        val shown = Account.activeProfile
+        val leaving = shown?.id ?: account.profileId ?: return
+        if (accountId == account.id && (profileId == null || profileId == leaving)) return
+        val hasPin = shown?.takeIf { it.id == leaving }?.hasPin
+            ?: Account.profiles.firstOrNull { it.id == leaving }?.hasPin
+            ?: account.profiles.firstOrNull { it.id == leaving }?.hasPin
+            ?: false
+        if (!hasPin) return
+        val key = lockKey(account.id, leaving)
+        pendingLocks.add(key)
+        background.launch {
+            if (attempt { lockProfile(leaving, account) }.isSuccess) pendingLocks.remove(key)
+        }
     }
 
     suspend fun setPlaybackPrefs(prefs: PlaybackPrefs): Me =

@@ -3,6 +3,7 @@ import {
   createMatineeLastCall,
   ORPCError,
 } from "@matinee/client"
+import { PROFILE_HEADER } from "@matinee/contracts/paths"
 import { t } from "@matinee/contracts/schema"
 import { createTanstackQueryUtils } from "@orpc/tanstack-query"
 import {
@@ -14,6 +15,7 @@ import {
 
 import { knownMessage, tr, translateKnown } from "@/i18n"
 import { ShownError } from "@/lib/shown-error"
+import { activeProfileId } from "@/stores/profile"
 
 declare global {
   interface Window {
@@ -27,7 +29,13 @@ declare global {
 
 async function preloadedFetch(request: Request): Promise<Response> {
   const preload = window.__matineePreload
-  if (preload && request.method === "POST") {
+  // `index.html` asks without naming a profile, so a tab that names one
+  // can't take its answer.
+  if (
+    preload &&
+    request.method === "POST" &&
+    !request.headers.has(PROFILE_HEADER)
+  ) {
     const path = new URL(request.url).pathname
     // Only a request to a path that has an answer waiting reads its body.
     const waiting = Object.keys(preload).some((key) =>
@@ -46,7 +54,10 @@ async function preloadedFetch(request: Request): Promise<Response> {
   return fetch(request)
 }
 
-export const client = createMatineeClient({ fetch: preloadedFetch })
+export const client = createMatineeClient({
+  fetch: preloadedFetch,
+  profile: activeProfileId,
+})
 
 /**
  * The same client, with requests the browser finishes after the page
@@ -56,6 +67,7 @@ export const client = createMatineeClient({ fetch: preloadedFetch })
  * request carries at most 64 KB.
  */
 export const keepaliveClient = createMatineeClient({
+  profile: activeProfileId,
   fetch: async (request) =>
     fetch(request.url, {
       method: request.method,
@@ -68,7 +80,7 @@ export const keepaliveClient = createMatineeClient({
 })
 
 /** A call made as the page closes, which the browser finishes after it. */
-export const lastCall = createMatineeLastCall()
+export const lastCall = createMatineeLastCall({ profile: activeProfileId })
 export const orpc = createTanstackQueryUtils(client)
 
 /** Called when the server says the session is gone. Set by the router. */

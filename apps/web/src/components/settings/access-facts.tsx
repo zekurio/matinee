@@ -20,6 +20,7 @@ import {
   MonitorPlay,
   ShieldAlert,
   ShieldCheck,
+  UsersRound,
 } from "lucide"
 import { For, Show } from "solid-js"
 
@@ -56,6 +57,13 @@ export function streamLimitLabel(limit: number | null): string {
   return limit === null
     ? tr("access.streams.none")
     : tr("access.streams.count", { count: limit })
+}
+
+/** "Main profile only", or "Up to 3 more profiles". */
+export function profileLimitLabel(limit: number): string {
+  return limit === 0
+    ? tr("access.profiles.none")
+    : tr("access.profiles.count", { count: limit })
 }
 
 /** Concise summary of active parental restrictions, or null when unrestricted. */
@@ -315,6 +323,12 @@ export function PolicyFacts(props: {
         icon: Inbox,
         label: requestsFactLabel(props.policy),
         muted: props.policy.requests === "off",
+      },
+      {
+        id: "profiles",
+        icon: UsersRound,
+        label: profileLimitLabel(props.policy.maxProfiles),
+        muted: props.policy.maxProfiles === 0,
       },
     )
     if (props.policy.apiTokens) {

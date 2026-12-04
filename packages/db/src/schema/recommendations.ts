@@ -17,7 +17,7 @@ import {
 
 import { createdAt, inValues } from "./columns"
 import { title } from "./library"
-import { user } from "./users"
+import { profile } from "./users"
 
 /*
  * Recommendations. Every row keys a title by its kind and TMDB id, not
@@ -95,9 +95,9 @@ export const titleFeatures = pgTable(
 export const userTitleSignal = pgTable(
   "user_title_signal",
   {
-    userId: uuid()
+    profileId: uuid()
       .notNull()
-      .references(() => user.id, { onDelete: "cascade" }),
+      .references(() => profile.id, { onDelete: "cascade" }),
     kind: text().$type<TitleKind>().notNull(),
     tmdbId: text().notNull(),
     /** The library title the latest play was of, if it's still there. */
@@ -117,13 +117,13 @@ export const userTitleSignal = pgTable(
     updatedAt: createdAt(),
   },
   (t) => [
-    primaryKey({ columns: [t.userId, t.kind, t.tmdbId] }),
+    primaryKey({ columns: [t.profileId, t.kind, t.tmdbId] }),
     index("user_title_signal_title_idx")
       .on(t.titleId)
       .where(sql`${t.titleId} is not null`),
     // Scoring reads the other users' titles they like.
     index("user_title_signal_positive_idx")
-      .on(t.userId)
+      .on(t.profileId)
       .where(sql`${t.score} > 0`),
     check("user_title_signal_kind_check", inValues(t.kind, TITLE_KINDS)),
     check(
@@ -151,9 +151,9 @@ export type StoredReason =
 export const recommendation = pgTable(
   "recommendation",
   {
-    userId: uuid()
+    profileId: uuid()
       .notNull()
-      .references(() => user.id, { onDelete: "cascade" }),
+      .references(() => profile.id, { onDelete: "cascade" }),
     kind: text().$type<TitleKind>().notNull(),
     tmdbId: text().notNull(),
     /** A library title the user could see when it was worked out. */
@@ -170,8 +170,8 @@ export const recommendation = pgTable(
     computedAt: createdAt(),
   },
   (t) => [
-    primaryKey({ columns: [t.userId, t.kind, t.tmdbId] }),
-    index("recommendation_score_idx").on(t.userId, t.score),
+    primaryKey({ columns: [t.profileId, t.kind, t.tmdbId] }),
+    index("recommendation_score_idx").on(t.profileId, t.score),
     index("recommendation_title_idx")
       .on(t.titleId)
       .where(sql`${t.titleId} is not null`),
@@ -183,24 +183,24 @@ export const recommendation = pgTable(
 export const recommendationDismissal = pgTable(
   "recommendation_dismissal",
   {
-    userId: uuid()
+    profileId: uuid()
       .notNull()
-      .references(() => user.id, { onDelete: "cascade" }),
+      .references(() => profile.id, { onDelete: "cascade" }),
     kind: text().$type<TitleKind>().notNull(),
     tmdbId: text().notNull(),
     createdAt: createdAt(),
   },
   (t) => [
-    primaryKey({ columns: [t.userId, t.kind, t.tmdbId] }),
+    primaryKey({ columns: [t.profileId, t.kind, t.tmdbId] }),
     check("recommendation_dismissal_kind_check", inValues(t.kind, TITLE_KINDS)),
   ],
 )
 
 /** When each user's recommendations were last worked out, and from what. */
 export const recommendationRun = pgTable("recommendation_run", {
-  userId: uuid()
+  profileId: uuid()
     .primaryKey()
-    .references(() => user.id, { onDelete: "cascade" }),
+    .references(() => profile.id, { onDelete: "cascade" }),
   /** The newest watch the run saw, to tell when there's more since. */
   signalsAt: timestamp({ withTimezone: true }),
   algorithm: text().notNull(),
@@ -220,9 +220,9 @@ export const recommendationImpression = pgTable(
   "recommendation_impression",
   {
     id: uuid().primaryKey().defaultRandom(),
-    userId: uuid()
+    profileId: uuid()
       .notNull()
-      .references(() => user.id, { onDelete: "cascade" }),
+      .references(() => profile.id, { onDelete: "cascade" }),
     kind: text().$type<TitleKind>().notNull(),
     tmdbId: text().notNull(),
     surface: text().$type<RecommendationSurface>().notNull(),
@@ -237,7 +237,7 @@ export const recommendationImpression = pgTable(
   },
   (t) => [
     uniqueIndex("recommendation_impression_daily_idx").on(
-      t.userId,
+      t.profileId,
       t.kind,
       t.tmdbId,
       t.surface,

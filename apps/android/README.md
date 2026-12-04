@@ -85,9 +85,13 @@ In `core/src/main/java/dev/matinee/core`:
 
 - `Api.kt`: the signed-in client (`Server`), REST calls under `/api/v1`,
   and their models, written by hand for now, not generated from the
-  contract. Also the answer cache, and `ArtImage` for artwork.
+  contract. Also the answer cache, and `ArtImage` for artwork. Every request
+  to the active server, artwork and streams included, sends the active
+  profile as `Matinee-Profile`.
 - `Accounts.kt`: the servers this device is signed in to, with tokens
-  sealed by the Android Keystore.
+  sealed by the Android Keystore, the viewing profile each one acts as, and
+  their profiles kept as tiles, so "Who's watching?" draws at once on a cold
+  launch.
 - `AuthClient.kt`: talking to a server before signing in: checking an
   address, password and code sign-in, and keeping the sign-in.
 - `Discovery.kt`: finding servers on the LAN, as
@@ -121,6 +125,9 @@ One file per screen or concern in the phone app, in
   quality, and episodes, a lock, fill, picture in picture, and gestures:
   double tap to skip, hold for 2×, drag for brightness and volume, pinch
   to fill.
+- `Profiles.kt`: switching between the account's profiles in a sheet, and
+  asking for a profile's PIN, in place of the app when the profile showing
+  waits for it.
 - `Downloads.kt`, `DownloadStore.kt`: downloads through
   `downloads.resolve`, played offline from the file, which `Playback.kt`
   hands the player.
@@ -138,8 +145,14 @@ One file per screen or concern in the TV app, in
   collection grids, unified library/catalog search, and Discover rails.
 - `Title.kt`, `CatalogTitle.kt`, `Person.kt`: full-bleed backdrop detail
   pages for movies, shows, catalog requests, and cast/crew filmographies.
-- `Profile.kt`, `Settings.kt`: 30-day activity summary and a two-pane
-  settings screen for servers, languages, playback, library, and about.
+- `ProfilePicker.kt`: "Who's watching?", every profile of every account
+  on the TV in one row, with a D-pad PIN pad for a profile that takes one.
+  It opens on a cold launch when there's more than one profile to pick
+  (Settings can turn that off), from Switch profile, and in place of the
+  app when the profile showing waits for its PIN.
+- `Profile.kt`, `Settings.kt`: 30-day activity summary, with Switch
+  profile and Lock in its header, and a two-pane settings screen for
+  servers, accounts and profiles, languages, playback, library, and about.
 - `Player.kt`: D-pad cinema player on `core`'s `PlaybackController` with
   trickplay scrubbing, intro/credits skip, Next Up countdown, side drawers
   for tracks and episodes, speed/quality/aspect-ratio controls, and Stats

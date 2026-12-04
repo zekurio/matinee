@@ -1,4 +1,4 @@
-import type { User } from "@matinee/contracts"
+import type { User, ViewerProfile } from "@matinee/contracts"
 import { cn } from "@matinee/ui/lib/utils"
 import { Show } from "solid-js"
 
@@ -33,5 +33,22 @@ export function UserAvatar(props: {
         </span>
       </AvatarFallback>
     </Avatar>
+  )
+}
+
+/** A viewing profile's picture, or the first letter of its name. */
+export function ProfileAvatar(props: {
+  profile: Pick<ViewerProfile, "avatarUrl" | "name">
+  class?: string
+}) {
+  return (
+    <UserAvatar
+      user={{
+        avatarUrl: props.profile.avatarUrl,
+        displayName: props.profile.name,
+        username: props.profile.name,
+      }}
+      class={props.class}
+    />
   )
 }

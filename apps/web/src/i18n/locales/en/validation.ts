@@ -154,4 +154,9 @@ export default defineMessages("validation", {
   "validation.minValue": "Use {limit} or more.",
   "validation.maxValue": "Use {limit} or less.",
   "validation.staleRequest": "Reload the page and try again.",
+
+  // profiles.ts and access.ts: viewing profiles.
+  "validation.viewerProfileName": "Give the profile a name.",
+  "validation.viewerProfilePin": "Enter 4 to 8 digits.",
+  "validation.maxProfiles": "Use at most 20 profiles.",
 })

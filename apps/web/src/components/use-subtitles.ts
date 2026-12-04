@@ -270,6 +270,7 @@ export function useSubtitles(store: PlayerStore, options: SubtitleOptions) {
       return current?.kind === "ass" ? current.text : undefined
     },
     store.getState().itemId,
+    store.getState().sessionId,
     () => `${view.source.url}:${shownId()}`,
     cueOffset,
     assFailed,

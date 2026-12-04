@@ -25,6 +25,7 @@ import { consumeInvite, INVITE_GONE } from "./invites"
 import { sameIssuer } from "./oidc-settings"
 import { passkeysEnabled } from "./passkey-settings"
 import { passwordsEnabled } from "./password-settings"
+import { syncPrimaryProfile } from "./profiles"
 import {
   availableUsername,
   insertUser,
@@ -185,6 +186,7 @@ export async function syncProfile(
         .update(user)
         .set({ displayName: nextDisplayName, updatedAt: new Date() })
         .where(eq(user.id, userId))
+      await syncPrimaryProfile(userId, tx)
     }
     if (nextLabel !== null && account.label !== nextLabel) {
       await tx

@@ -119,7 +119,7 @@ export const search = {
     )
     const shown = titles.slice(0, input.limit)
     return {
-      titles: await toSummaries(shown, context.user.id),
+      titles: await toSummaries(shown, context.user),
       // In the order of each library's first title, its best match.
       libraries: [...new Set(shown.map((row) => row.libraryId))],
       users: users.slice(0, input.limit).map(profileUser),

@@ -2,10 +2,8 @@ import { stat } from "node:fs/promises"
 
 import {
   mediaPlaybackPath,
-  DEFAULT_PLAYBACK_PREFERENCES,
   PLAYBACK_UNPLAYABLE,
   PLAYBACK_RESTRICTED,
-  PlaybackPreferences,
   type PlaybackRestrictedData,
   type PlaybackRestriction,
 } from "@matinee/contracts"
@@ -23,15 +21,17 @@ import { isResumableProgress, playbackRules } from "../media/playback-rules"
 import { decidePlayback, snapPlayback } from "../media/playback-start"
 import { currentProbe } from "../media/probe"
 import { playerSegments } from "../media/segments"
+import { claimSessionProfile } from "../media/session-profiles"
 import { listSubtitles } from "../media/subtitles"
-import { rememberedTracks } from "../media/track-picks"
+import { preferencesOf, rememberedTracks } from "../media/track-picks"
 import { connectionOf } from "../network/connection"
 import { networkRules } from "../network/settings"
 import {
   isSessionTerminated,
-  otherLiveSessions,
   recordSessionTelemetry,
+  streamLimitsOf,
   streamsBusy,
+  streamsFull,
   terminatedReason,
 } from "../stats/live"
 import { encodableStreamAudioCodecs } from "../transcode/audio"
@@ -121,11 +121,18 @@ export const startPlayback = authed.playback.start.handler(
       input.sessionId,
       connectionOf(context.hono, await networkRules()),
     )
-    const limit = context.user.access.maxStreams
-    if (limit !== null) {
-      const playing = await otherLiveSessions(context.user.id, input.sessionId)
-      if (playing >= limit) throw streamsBusy({ playing })
-    }
+    const busy = await streamsFull(
+      { userId: context.user.id, profileId: context.user.profile.id },
+      input.sessionId,
+      streamLimitsOf(context.user),
+    )
+    if (busy) throw streamsBusy(busy)
+    // The streams this answer points at act as this profile.
+    claimSessionProfile(
+      input.sessionId,
+      context.user.id,
+      context.user.profile.id,
+    )
     const info = await stat(item.path).catch(() => null)
     const probe = info?.isFile() ? await currentProbe(item, info) : null
     if (!probe)
@@ -146,7 +153,7 @@ export const startPlayback = authed.playback.start.handler(
           .from(watchProgress)
           .where(
             and(
-              eq(watchProgress.userId, context.user.id),
+              eq(watchProgress.profileId, context.user.profile.id),
               eq(watchProgress.mediaItemId, item.id),
             ),
           ),
@@ -168,9 +175,7 @@ export const startPlayback = authed.playback.start.handler(
       audio,
       subtitles: subtitles.tracks,
       picks,
-      preferences:
-        PlaybackPreferences.safeParse(context.user.playbackPreferences).data ??
-        DEFAULT_PLAYBACK_PREFERENCES,
+      preferences: preferencesOf(context.user),
       originalLanguage: row?.originalLanguage ?? null,
       resume,
       audioCodecs: encodableStreamAudioCodecs(transcoding.capabilities),
@@ -220,7 +225,7 @@ export const startPlayback = authed.playback.start.handler(
       )
       const neighbours = await publicItems(
         [previous, next].filter((file) => file !== undefined),
-        context.user.id,
+        context.user,
       )
       plan.previous =
         neighbours.find((file) => file.id === previous?.id) ?? null
@@ -234,10 +239,7 @@ export const startPlayback = authed.playback.start.handler(
     )
     plan.segments = offered.segments
     plan.upNextAt = offered.upNextAt
-    const [publicItem] = await publicItems(
-      [{ ...item, probe }],
-      context.user.id,
-    )
+    const [publicItem] = await publicItems([{ ...item, probe }], context.user)
     if (!publicItem) throw notFound("This title isn't in any library.")
     return { ...plan, item: publicItem }
   },

@@ -8,10 +8,11 @@ import {
   title,
   user,
 } from "@matinee/db"
-import { and, eq, gt, inArray, ne, or, sql } from "drizzle-orm"
+import { and, eq, gt, inArray, min, ne, or, sql } from "drizzle-orm"
 
 import type { Viewer } from "../access/viewer"
 import { inLibraries, visibleItems, visibleTitles } from "../access/visible"
+import type { Tx } from "../auth/users"
 import { db } from "../db"
 import { defaultDestination, destinations } from "./destinations"
 import { loadRouting } from "./fulfilment/connections"
@@ -24,7 +25,33 @@ import {
 import { findTrackedForViewer, hasTracked } from "./fulfilment/tracked"
 import type { TitleFacts } from "./fulfilment/types"
 import { getProgress } from "./progress"
-import { requestAction, requestLimit, undoable } from "./rules"
+import { oneByAccount, requestAction, requestLimit, undoable } from "./rules"
+
+/**
+ * When the account asked for each request it follows that isn't declined,
+ * in the last `days`: once a request, however many of its profiles follow
+ * it, so a second profile asking for the same title costs nothing more.
+ */
+export async function accountAsks(
+  accountId: string,
+  days: number,
+  executor: Tx | typeof db = db,
+): Promise<Date[]> {
+  const since = new Date(Date.now() - days * 86400000)
+  const rows = await executor
+    .select({ at: min(requestFollower.createdAt) })
+    .from(requestFollower)
+    .innerJoin(request, eq(request.id, requestFollower.requestId))
+    .where(
+      and(
+        eq(requestFollower.userId, accountId),
+        ne(request.status, "declined"),
+      ),
+    )
+    .groupBy(requestFollower.requestId)
+    .having(gt(min(requestFollower.createdAt), since))
+  return rows.flatMap((row) => (row.at ? [row.at] : []))
+}
 
 type TrackedScope = {
   monitored: boolean
@@ -129,6 +156,7 @@ export async function availability(
         .select({
           requestId: requestFollower.requestId,
           userId: requestFollower.userId,
+          profileId: requestFollower.profileId,
           createdAt: requestFollower.createdAt,
           name: user.displayName,
           username: user.username,
@@ -145,25 +173,9 @@ export async function availability(
     : []
   // Only the rolling window affects quota. Do not load a viewer's full history.
   const usage = viewer.access.requestLimit
-    ? await db
-        .select({ at: requestFollower.createdAt })
-        .from(requestFollower)
-        .innerJoin(request, eq(request.id, requestFollower.requestId))
-        .where(
-          and(
-            eq(requestFollower.userId, viewer.id),
-            ne(request.status, "declined"),
-            gt(
-              requestFollower.createdAt,
-              new Date(Date.now() - viewer.access.requestLimit.days * 86400000),
-            ),
-          ),
-        )
+    ? await accountAsks(viewer.id, viewer.access.requestLimit.days)
     : []
-  const limit = requestLimit(
-    viewer.access.requestLimit,
-    usage.map((row) => row.at),
-  )
+  const limit = requestLimit(viewer.access.requestLimit, usage)
   const trackedActive = hasTracked()
   return inputs.map((input) => {
     const externalIds = ExternalIds.parse({
@@ -375,7 +387,10 @@ function availabilityForScope(
   } = { dbWait: false, dbReleaseDate: null, trackedScope: null },
 ): Availability {
   const { row, people, destination, limit } = context
-  const self = people.find((person) => person.userId === viewer.id)
+  const self = people.find((person) => person.profileId === viewer.profile.id)
+  // Another of the account's profiles may have asked: the account asks once.
+  const askers = oneByAccount(people)
+  const accountAsked = askers.some((person) => person.userId === viewer.id)
   const progress = row ? getProgress(row.id, season) : undefined
   const status = covered ? (row?.status ?? null) : null
   const declined = row?.status === "declined"
@@ -389,13 +404,14 @@ function availabilityForScope(
     : requestAction(viewer, {
         destination: destination,
         existingTitle:
-          !!self && (row?.status === "asked" || row?.status === "approved"),
+          accountAsked &&
+          (row?.status === "asked" || row?.status === "approved"),
         approvedTitle: row?.status === "approved",
         declined,
         limit,
         status,
         asked: !!self,
-        undoable: !!row && undoable(row, people.length),
+        undoable: !!row && undoable(row, askers.length),
         // An incomplete season still plays, but can ask for its missing episodes.
         here: !!here && !incomplete,
       })
@@ -404,7 +420,7 @@ function availabilityForScope(
   // they asked for it too.
   const others =
     row && (row.status !== "declined" || self)
-      ? people.filter((f) => f.userId !== viewer.id)
+      ? askers.filter((f) => f.userId !== viewer.id)
       : []
   const effectiveReleaseDate =
     isoDay(progress?.releaseDate) ??

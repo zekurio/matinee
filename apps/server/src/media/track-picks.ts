@@ -7,8 +7,8 @@ import {
 import {
   type MediaItemRow,
   mediaItem,
+  type ProfileRow,
   trackPick,
-  type UserRow,
 } from "@matinee/db"
 import { and, eq, or } from "drizzle-orm"
 
@@ -27,10 +27,15 @@ import { listSubtitles } from "./subtitles"
  * file of the same title. The preferences' languages decide the rest.
  */
 
-/** The preferences of a user, or the defaults when they never set any. */
-function preferencesOf(user: UserRow): PlaybackPreferences {
+/** Who picks: the viewing profile whose picks and preferences count. */
+export type Picker = {
+  profile: Pick<ProfileRow, "id" | "playbackPreferences">
+}
+
+/** The profile's playback preferences, or the defaults when it never set any. */
+export function preferencesOf(picker: Picker): PlaybackPreferences {
   return (
-    PlaybackPreferences.safeParse(user.playbackPreferences).data ??
+    PlaybackPreferences.safeParse(picker.profile.playbackPreferences).data ??
     DEFAULT_PLAYBACK_PREFERENCES
   )
 }
@@ -83,7 +88,7 @@ async function matchSubtitle(
 
 /** The tracks `item` starts with from `user`'s picks. See `TrackPicks`. */
 export async function rememberedTracks(
-  user: UserRow,
+  user: Picker,
   item: MediaItemRow,
 ): Promise<TrackPicks> {
   const preferences = preferencesOf(user)
@@ -98,7 +103,7 @@ export async function rememberedTracks(
     .innerJoin(mediaItem, eq(mediaItem.id, trackPick.mediaItemId))
     .where(
       and(
-        eq(trackPick.userId, user.id),
+        eq(trackPick.profileId, user.profile.id),
         item.titleId
           ? or(
               eq(trackPick.mediaItemId, item.id),
@@ -145,7 +150,7 @@ export async function rememberedTracks(
  * preferences remember. Left out means not picked.
  */
 export async function savePick(
-  user: UserRow,
+  user: Picker,
   item: MediaItemRow,
   pick: { audio?: number; subtitle?: SubtitlePick },
 ): Promise<void> {
@@ -163,9 +168,9 @@ export async function savePick(
   const set = { ...audio, ...subtitle }
   await db
     .insert(trackPick)
-    .values({ userId: user.id, mediaItemId: item.id, ...set })
+    .values({ profileId: user.profile.id, mediaItemId: item.id, ...set })
     .onConflictDoUpdate({
-      target: [trackPick.userId, trackPick.mediaItemId],
+      target: [trackPick.profileId, trackPick.mediaItemId],
       set,
     })
 }

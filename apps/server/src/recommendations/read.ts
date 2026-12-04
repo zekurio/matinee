@@ -77,7 +77,7 @@ export function notDismissed(viewer: Viewer) {
       .from(recommendationDismissal)
       .where(
         and(
-          eq(recommendationDismissal.userId, viewer.id),
+          eq(recommendationDismissal.profileId, viewer.profile.id),
           eq(recommendationDismissal.kind, recommendation.kind),
           eq(recommendationDismissal.tmdbId, recommendation.tmdbId),
         ),
@@ -124,7 +124,7 @@ async function groups(viewer: Viewer, rows: RecommendationRow[]) {
     ? await db
         .select()
         .from(userTitleSignal)
-        .where(eq(userTitleSignal.userId, viewer.id))
+        .where(eq(userTitleSignal.profileId, viewer.profile.id))
     : []
   const last = new Map(
     watched.map((w) => [
@@ -158,7 +158,7 @@ export function impressions(
     .insert(recommendationImpression)
     .values(
       rows.map((row, position) => ({
-        userId: viewer.id,
+        profileId: viewer.profile.id,
         kind: row.kind,
         tmdbId: row.tmdbId,
         surface,
@@ -196,7 +196,7 @@ export async function home(
     .innerJoin(title, eq(title.id, recommendation.titleId))
     .where(
       and(
-        eq(recommendation.userId, viewer.id),
+        eq(recommendation.profileId, viewer.profile.id),
         visibleTitles(viewer),
         notDismissed(viewer),
       ),
@@ -204,7 +204,7 @@ export async function home(
     .orderBy(desc(recommendation.score))
   const summaries = await toSummaries(
     rows.map((r) => r.title),
-    viewer.id,
+    viewer,
   )
   const byId = new Map(rows.map((row, i) => [row.title.id, summaries[i]]))
   const rails = (
@@ -242,7 +242,7 @@ export async function home(
   const [run] = await db
     .select()
     .from(recommendationRun)
-    .where(eq(recommendationRun.userId, viewer.id))
+    .where(eq(recommendationRun.profileId, viewer.profile.id))
   return { rails, computedAt: run?.computedAt ?? null }
 }
 /** The viewer's recommendations to ask for, of `kinds`, best first. */
@@ -254,7 +254,7 @@ async function discoverRows(viewer: Viewer, kinds: TitleKind[]) {
     .from(recommendation)
     .where(
       and(
-        eq(recommendation.userId, viewer.id),
+        eq(recommendation.profileId, viewer.profile.id),
         isNull(recommendation.titleId),
         notDismissed(viewer),
       ),

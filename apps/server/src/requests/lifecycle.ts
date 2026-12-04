@@ -21,7 +21,6 @@ import {
   asc,
   eq,
   ne,
-  gt,
   desc,
   inArray,
   isNotNull,
@@ -48,7 +47,7 @@ import {
 } from "../media/artwork"
 import { emitWebhookEvent } from "../notifications/webhooks"
 import { events } from "../realtime/events"
-import { availability, ExternalIds } from "./availability"
+import { accountAsks, availability, ExternalIds } from "./availability"
 import { withCachedDetails } from "./cached-details"
 import { destinations, followerAccess, seenByAll } from "./destinations"
 import { titleFacts } from "./facts"
@@ -62,7 +61,7 @@ import { isoDay, isWaitingForRelease } from "./fulfilment/release"
 import { sources } from "./fulfilment/sources"
 import type { FulfilmentSource } from "./fulfilment/types"
 import { clearProgress, getDiagnostics } from "./progress"
-import { requestAction, requestLimit, undoable } from "./rules"
+import { oneByAccount, requestAction, requestLimit, undoable } from "./rules"
 
 type Row = typeof request.$inferSelect
 type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0]
@@ -95,24 +94,7 @@ async function quota(tx: Transaction, viewer: Viewer) {
     .for("update")
   const limit = viewer.access.requestLimit
   if (!limit) return null
-  const asks = await tx
-    .select({ at: requestFollower.createdAt })
-    .from(requestFollower)
-    .innerJoin(request, eq(request.id, requestFollower.requestId))
-    .where(
-      and(
-        eq(requestFollower.userId, viewer.id),
-        ne(request.status, "declined"),
-        gt(
-          requestFollower.createdAt,
-          new Date(Date.now() - limit.days * 86400000),
-        ),
-      ),
-    )
-  return requestLimit(
-    limit,
-    asks.map((row) => row.at),
-  )
+  return requestLimit(limit, await accountAsks(viewer.id, limit.days, tx))
 }
 
 async function mergeScope(
@@ -223,7 +205,9 @@ export async function ask(
       )
       .for("update")
     if (!row) unavailable()
-    const [self] = await tx
+    // The account's follows: another of its profiles asking already spent
+    // the account's quota on this title.
+    const own = await tx
       .select()
       .from(requestFollower)
       .where(
@@ -232,6 +216,7 @@ export async function ask(
           eq(requestFollower.userId, viewer.id),
         ),
       )
+    const self = own.find((entry) => entry.profileId === viewer.profile.id)
     const action = requestAction(viewer, {
       destination: true,
       declined: row.status === "declined",
@@ -239,7 +224,7 @@ export async function ask(
       status: null,
       asked: !!self,
       here: false,
-      existingTitle: !!self,
+      existingTitle: own.length > 0,
       approvedTitle: row.status === "approved",
     })
     if (action.disabledReason === "declined")
@@ -276,9 +261,11 @@ export async function ask(
       })
       .where(eq(request.id, row.id))
     if (!self)
-      await tx
-        .insert(requestFollower)
-        .values({ requestId: row.id, userId: viewer.id })
+      await tx.insert(requestFollower).values({
+        requestId: row.id,
+        userId: viewer.id,
+        profileId: viewer.profile.id,
+      })
     return {
       id: row.id,
       created: Boolean(inserted),
@@ -354,7 +341,7 @@ export async function cancel(viewer: Viewer, id: string) {
     const row = await visibleRequest(viewer, id, tx)
     const identity = and(
       eq(requestFollower.requestId, id),
-      eq(requestFollower.userId, viewer.id),
+      eq(requestFollower.profileId, viewer.profile.id),
     )
     const [self] = await tx.select().from(requestFollower).where(identity)
     if (
@@ -366,8 +353,9 @@ export async function cancel(viewer: Viewer, id: string) {
     }
     if (!self) unavailable()
     if (row.status !== "asked") {
+      // Accounts, not profiles: two profiles of one account are one asker.
       const askers = await tx
-        .select({ id: requestFollower.userId })
+        .selectDistinct({ id: requestFollower.userId })
         .from(requestFollower)
         .where(eq(requestFollower.requestId, id))
       if (!undoable(row, askers.length)) unavailable()
@@ -739,11 +727,11 @@ function mineAfter(cursor: string | undefined, open: SQL) {
     : or(and(open, older), sql`not ${open}`)
 }
 
-/** The requests the viewer asked for or follows, among the libraries they see. */
+/** The requests the viewer's profile asked for or follows, among the libraries they see. */
 function followedBy(viewer: Viewer) {
   return and(
     inLibraries(viewer, request.libraryId),
-    eq(requestFollower.userId, viewer.id),
+    eq(requestFollower.profileId, viewer.profile.id),
   )
 }
 
@@ -876,15 +864,18 @@ export async function queue(
               reportsProgress: !!source?.progress,
             }
           : null,
-        followers: followers
-          .filter((f) => f.follower.requestId === row.id)
-          .map((f) => ({
-            id: f.follower.userId,
-            name: f.name ?? f.username,
-            username: f.username,
-            avatarUrl: avatarUrl(f),
-            createdAt: f.follower.createdAt,
-          })),
+        // One a person: another profile of an account that asked adds nobody.
+        followers: oneByAccount(
+          followers
+            .filter((f) => f.follower.requestId === row.id)
+            .map((f) => ({ ...f, ...f.follower })),
+        ).map((f) => ({
+          id: f.follower.userId,
+          name: f.name ?? f.username,
+          username: f.username,
+          avatarUrl: avatarUrl(f),
+          createdAt: f.follower.createdAt,
+        })),
         // Its own library first if nothing fills that any more, so the
         // chooser still says where it is.
         destinations:
