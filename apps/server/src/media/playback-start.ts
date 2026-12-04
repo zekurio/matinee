@@ -564,20 +564,24 @@ export function snapPlayback(
   keyframes: Keyframes,
 ): PlaybackDecision {
   const at = plan.position
-  const position =
+  const offset =
     input.snap === "nearest" &&
     keyframes.after !== null &&
     keyframes.after - at < at - keyframes.before
       ? keyframes.after
       : keyframes.before
+  // With `before`, keep the requested target inside the stream so players
+  // that seek within buffered fMP4 land on `at` instead of jumping back to
+  // the preceding keyframe.
+  const start = input.snap === "before" ? Math.max(0, at - offset) : 0
   return {
     ...plan,
-    position,
-    offset: position,
-    start: 0,
+    position: offset + start,
+    offset,
+    start,
     url: mediaPlaybackPath(input.itemId, {
       audio: plan.audio?.index ?? 0,
-      start: position,
+      start: offset,
       quality: plan.quality,
       audioCodecs: input.device.streamAudio,
       audioChannels: input.device.maxAudioChannels,

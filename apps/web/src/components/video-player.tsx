@@ -73,10 +73,11 @@ import { usePlayback } from "./use-playback"
 import { usePlayerKeys } from "./use-player-keys"
 import { usePresence } from "./use-presence"
 import {
-  type ProgressReport,
-  usePlayedTime,
   useProgressReport,
+  usePlayedTime,
+  type ProgressReport,
 } from "./use-progress-report"
+import { useStream } from "./use-stream"
 import { useSubtitles } from "./use-subtitles"
 
 const IDLE_MS = 2500
@@ -261,10 +262,43 @@ function Player(props: VideoPlayerProps & { store: PlayerStore }) {
     lengthOf,
   )
 
+  const syncBuffered = (el: HTMLVideoElement | undefined) => {
+    if (!el) return
+    const offset = store.getState().source.offset
+    const anchor = Math.max(el.currentTime, playback.seekTarget() ?? 0)
+    for (let i = 0; i < el.buffered.length; i++) {
+      if (
+        el.buffered.start(i) <= anchor + 0.5 &&
+        anchor <= el.buffered.end(i)
+      ) {
+        actions.setBuffered(offset + el.buffered.end(i))
+        return
+      }
+    }
+    if (el.buffered.length > 0) {
+      actions.setBuffered(offset + el.buffered.end(el.buffered.length - 1))
+    }
+  }
+
   useHls(getVideo, playback.hls, (code) => {
     playedTime.stop()
     actions.setWaiting(false)
     playback.onError(code)
+  })
+  useStream({
+    video: getVideo,
+    source: playback.stream,
+    target: playback.seekTarget,
+    onAttach: playback.onStreamAttach,
+    onBuffered: (eof) => {
+      playback.onBuffered(eof)
+      syncBuffered(getVideo())
+    },
+    onError: (code) => {
+      playedTime.stop()
+      actions.setWaiting(false)
+      playback.onError(code)
+    },
   })
   useIdle(store, IDLE_MS)
   const hidden = createMemo(() => selectHidden(view))
@@ -329,7 +363,9 @@ function Player(props: VideoPlayerProps & { store: PlayerStore }) {
   const skip = (by: number) => {
     // From where a seek on its way is headed, so presses while the new
     // stream loads add up instead of starting from the old picture.
-    const target = Math.max(0, playback.now() + by)
+    const total = lengthOf()
+    const raw = Math.max(0, playback.now() + by)
+    const target = total > 0 ? Math.min(total, raw) : raw
     actions.setTime(target)
     seek(target)
     // The buttons, the keys, and the media keys all say how far it went.
@@ -600,13 +636,7 @@ function Player(props: VideoPlayerProps & { store: PlayerStore }) {
         onSuspend={() => playback.onBuffered()}
         onProgress={(event) => {
           playback.onBuffered()
-          const el = event.currentTarget
-          const offset = store.getState().source.offset
-          for (let i = 0; i < el.buffered.length; i++) {
-            if (el.buffered.start(i) <= el.currentTime) {
-              actions.setBuffered(offset + el.buffered.end(i))
-            }
-          }
+          syncBuffered(event.currentTarget)
         }}
         onVolumeChange={(event) => {
           const { volume, muted } = event.currentTarget

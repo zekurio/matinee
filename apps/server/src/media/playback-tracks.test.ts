@@ -10,7 +10,7 @@ import {
   type VideoStream,
 } from "@matinee/contracts"
 
-import { decidePlayback, type StartFacts } from "./playback-start"
+import { decidePlayback, snapPlayback, type StartFacts } from "./playback-start"
 import {
   matchSeriesAudioTrack,
   matchSeriesSubtitleTrack,
@@ -507,4 +507,24 @@ test("decidePlayback serves remuxes as progressive streams rather than synthetic
   assert.equal(decision.hls, false)
   assert.ok(decision.url.includes("/play?"))
   assert.ok(!decision.url.includes("/hls/"))
+
+  const before = snapPlayback(
+    { ...decision, position: 124.5 },
+    { ...input, position: 124.5, snap: "before" },
+    { before: 120, after: 125 },
+  )
+  assert.equal(before.offset, 120)
+  assert.equal(before.start, 4.5)
+  assert.equal(before.position, 124.5)
+  assert.ok(before.url.includes("start=120"))
+
+  const nearest = snapPlayback(
+    { ...decision, position: 124.5 },
+    { ...input, position: 124.5, snap: "nearest" },
+    { before: 120, after: 125 },
+  )
+  assert.equal(nearest.offset, 125)
+  assert.equal(nearest.start, 0)
+  assert.equal(nearest.position, 125)
+  assert.ok(nearest.url.includes("start=125"))
 })
