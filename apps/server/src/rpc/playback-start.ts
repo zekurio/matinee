@@ -15,6 +15,7 @@ import { and, eq } from "drizzle-orm"
 
 import { itemFor } from "../access/visible"
 import { db } from "../db"
+import { env } from "../env"
 import { episodeNeighbours, publicItems, showFiles } from "../media/items"
 import { keyframeIndex } from "../media/keyframe-index"
 import { keyframesNear, listAudio, mayStreamOriginal } from "../media/playback"
@@ -189,7 +190,12 @@ export const startPlayback = authed.playback.start.handler(
       probe.video &&
       (probe.format.durationSeconds ?? 0) > 0
     ) {
-      const keyframes = await keyframeIndex(item, info, probe)
+      const keyframes = await keyframeIndex(
+        item,
+        info,
+        probe,
+        env.MATINEE_FFPROBE_PATH,
+      )
       if (keyframes) {
         const upgraded = decidePlayback(input, { ...facts, hlsRemux: true })
         if (upgraded && !("restricted" in upgraded)) plan = upgraded

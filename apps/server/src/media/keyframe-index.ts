@@ -5,7 +5,6 @@ import type { MediaProbe } from "@matinee/contracts"
 import { t } from "@matinee/contracts/schema"
 import type { MediaItemRow } from "@matinee/db"
 
-import { env } from "../env"
 import { boxes, child, children } from "./bmff"
 import { runProcess } from "./process"
 
@@ -602,13 +601,14 @@ async function verifyMkvCues(
   path: string,
   probe: MediaProbe,
   cues: readonly number[],
+  ffprobePath: string,
 ): Promise<boolean> {
   if (!probe.video) return false
   const lines: string[] = []
   try {
     await runProcess({
       name: "ffprobe",
-      command: env.MATINEE_FFPROBE_PATH,
+      command: ffprobePath,
       args: [
         "-v",
         "error",
@@ -671,6 +671,7 @@ export async function keyframeIndex(
   item: Pick<MediaItemRow, "path">,
   info: Pick<Stats, "size" | "mtimeMs">,
   probe: MediaProbe,
+  ffprobePath: string,
 ): Promise<readonly number[] | null> {
   const duration = probe.format.durationSeconds
   if (!probe.video || !duration || duration <= 0) return null
@@ -685,7 +686,7 @@ export async function keyframeIndex(
       keyframes = await readMp4Keyframes(item.path, duration)
     } else if (formats.includes("matroska") || formats.includes("webm")) {
       const cues = await readMkvCues(item.path, duration)
-      if (cues && (await verifyMkvCues(item.path, probe, cues))) {
+      if (cues && (await verifyMkvCues(item.path, probe, cues, ffprobePath))) {
         keyframes = cues
       }
     }

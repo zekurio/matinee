@@ -234,7 +234,12 @@ export async function encodeSpec(
   const pauseKeys = capabilities.features.pauseKeys
 
   if (isRemux) {
-    const keyframes = await keyframeIndex(item, info, probe)
+    const keyframes = await keyframeIndex(
+      item,
+      info,
+      probe,
+      env.MATINEE_FFPROBE_PATH,
+    )
     if (!keyframes) return null
     const segments = segmentTimings(keyframes, duration)
     if (segments.length === 0) return null
