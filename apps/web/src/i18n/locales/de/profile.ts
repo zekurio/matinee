@@ -1,4 +1,4 @@
-import { plural, type TranslationOf } from "../../catalog"
+import type { TranslationOf } from "../../catalog"
 import type source from "../en/profile"
 
 export default {
@@ -51,37 +51,9 @@ export default {
   "profile.adminViewHint":
     "Für dich sichtbar, da dein Konto Serverstatistiken lesen darf.",
 
-  "profile.history.title": "Wiedergabeverlauf",
-  "profile.history.viewAll": "Gesamter Verlauf",
-  "profile.history.loadFailed":
-    "Der Wiedergabeverlauf konnte nicht geladen werden",
-  "profile.history.empty": "Noch kein Wiedergabeverlauf",
-  "profile.history.count": plural({
-    one: "{formatted} Wiedergabe",
-    other: "{formatted} Wiedergaben",
-  }),
-  "profile.history.includeMarked": "Manuell markierte einschließen",
   "profile.history.unknownDate": "Datum unbekannt",
-  "profile.history.unknownDateOption": "Unbekanntes Datum",
   "profile.history.deletedItem": "Entfernter Eintrag",
   "profile.history.completed": "Beendet",
-  "profile.history.marked": "Markiert",
-  "profile.history.editDate": "Datum bearbeiten",
-  "profile.history.editDateTitle": "Wiedergabedatum bearbeiten",
-  "profile.history.saveDate": "Datum speichern",
-  "profile.history.updated": "Wiedergabedatum aktualisiert",
-  "profile.history.updateFailed":
-    "Das Wiedergabedatum konnte nicht aktualisiert werden",
-  "profile.history.delete": "Aus Verlauf löschen",
-  "profile.history.deleteTitle": "Verlaufseintrag löschen?",
-  "profile.history.deleteDescription":
-    "Entfernt diese Wiedergabe aus deinem Verlauf und deinen Statistiken.",
-  "profile.history.deleteNamedDescription":
-    "Entfernt diese Wiedergabe von {name} aus deinem Verlauf und deinen Statistiken.",
-  "profile.history.deleteConfirm": "Löschen",
-  "profile.history.deleted": "Aus dem Wiedergabeverlauf entfernt",
-  "profile.history.deleteFailed":
-    "Der Verlaufseintrag konnte nicht gelöscht werden",
   "profile.history.previous": "Zurück",
   "profile.history.next": "Weiter",
   "profile.history.pageOf": "Seite {page} von {total}",

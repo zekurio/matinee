@@ -688,15 +688,6 @@ export const WatchHistoryEntry = t.object({
 })
 export type WatchHistoryEntry = t.infer<typeof WatchHistoryEntry>
 
-/** A page of chronological watch history entries, newest first. */
-export const WatchHistoryPage = t.object({
-  entries: t.array(WatchHistoryEntry),
-  total: t.number().int(),
-  limit: t.number().int(),
-  offset: t.number().int(),
-})
-export type WatchHistoryPage = t.infer<typeof WatchHistoryPage>
-
 /** One playback session in the server-wide admin playback activity log. */
 export const PlaybackActivityEntry = WatchHistoryEntry.extend({
   user: ProfileUser,
@@ -711,14 +702,6 @@ export const PlaybackActivityPage = t.object({
   offset: t.number().int(),
 })
 export type PlaybackActivityPage = t.infer<typeof PlaybackActivityPage>
-
-/** Edit a session's watched timestamp or timestamp precision. */
-export const UpdateHistoryEntryInput = t.object({
-  id: t.uuid(),
-  startedAt: t.date().optional(),
-  precision: PlayPrecision.optional(),
-})
-export type UpdateHistoryEntryInput = t.infer<typeof UpdateHistoryEntryInput>
 
 /**
  * Server-wide thresholds for marking files watched, saving resume points,

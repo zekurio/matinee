@@ -1,14 +1,13 @@
 import type { ProfileUser, WatchHistoryEntry } from "@matinee/contracts"
 import { cn } from "@matinee/ui/lib/utils"
 import { Link } from "@tanstack/solid-router"
-import { CalendarDays, Check, Film, Pencil, Trash2 } from "lucide"
+import { CalendarDays, Check, Film } from "lucide"
 import { For, Show } from "solid-js"
 
 import { ItemLink, textLink, Thumb } from "@/components/media-item"
 import { Picture, tone } from "@/components/picture"
 import { UserAvatar } from "@/components/user-avatar"
 import { tr } from "@/i18n"
-import { Button } from "@/kit/button"
 import { Icon } from "@/kit/icon"
 import { Skeleton } from "@/kit/skeleton"
 import {
@@ -39,26 +38,11 @@ export function formatHistoryDuration(seconds: number): string {
   return seconds < 60 ? formatSpan(seconds) : formatWatchTime(seconds)
 }
 
-export function historyEntryName(entry: WatchHistoryEntry): string {
-  if (entry.item) {
-    const label = itemLabel(entry.item)
-    const code = episodeCode(entry.item)
-    return code ? `${label.showName} · ${code} · ${label.title}` : label.title
-  }
-  return entry.title?.name ?? tr("profile.history.deletedItem")
-}
-
-/**
- * One playback session row shared between a user's watch history page and
- * the server-wide admin playback activity log.
- */
+/** One playback session row in the server-wide admin playback activity log. */
 export function HistoryRow(props: {
   entry: WatchHistoryEntry
   /** Shown on server-wide activity rows so admins see who played the item. */
   user?: ProfileUser
-  canEdit?: boolean
-  onEdit?: () => void
-  onDelete?: () => void
 }) {
   const item = () => props.entry.item
   const title = () => props.entry.title
@@ -224,44 +208,8 @@ export function HistoryRow(props: {
               {tr("profile.history.completed")}
             </span>
           </Show>
-          <Show when={props.entry.marked}>
-            <span class="bg-foreground/[0.08] text-muted-foreground rounded px-1.5 py-0.5">
-              {tr("profile.history.marked")}
-            </span>
-          </Show>
         </div>
       </div>
-
-      <Show when={props.canEdit && (props.onEdit || props.onDelete)}>
-        <div class="flex shrink-0 items-center gap-1">
-          <Show when={props.onEdit}>
-            {(edit) => (
-              <Button
-                variant="ghost"
-                size="icon"
-                aria-label={tr("profile.history.editDate")}
-                title={tr("profile.history.editDate")}
-                onClick={edit()}
-              >
-                <Icon icon={Pencil} class="size-4" />
-              </Button>
-            )}
-          </Show>
-          <Show when={props.onDelete}>
-            {(remove) => (
-              <Button
-                variant="ghost"
-                size="icon"
-                aria-label={tr("profile.history.delete")}
-                title={tr("profile.history.delete")}
-                onClick={remove()}
-              >
-                <Icon icon={Trash2} class="size-4" />
-              </Button>
-            )}
-          </Show>
-        </div>
-      </Show>
     </li>
   )
 }
