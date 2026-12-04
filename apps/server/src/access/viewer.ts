@@ -1,11 +1,8 @@
 import {
-  grantsPermissions,
-  heldPermissions,
   type Permission,
   PROFILE_COOKIE,
   PROFILE_HEADER,
   type SessionScope,
-  sortPermissions,
   type User,
 } from "@matinee/contracts"
 import type { ProfileRow, UserRow } from "@matinee/db"
@@ -20,7 +17,6 @@ import {
 } from "../auth/profiles"
 import {
   type Acting,
-  type Credential,
   publicUser,
   readCaller,
   readSession,
@@ -34,7 +30,15 @@ import { networkRules } from "../network/settings"
 import { partyShare } from "../party/state"
 import { accessOf } from "./groups"
 import { loadTmdbCertifications } from "./parental-tmdb"
-import { type Access, allowsPermission, clampAccess } from "./policy"
+import {
+  type Access,
+  actsForWholeAccount,
+  allowsPermission,
+  clampAccess,
+  heldBy,
+} from "./policy"
+
+export { actsForWholeAccount, heldBy }
 
 /**
  * The signed-in user with what they may open, acting as one of the
@@ -103,41 +107,6 @@ export async function viewerOf(
  */
 export function can(viewer: Viewer, permission: Permission): boolean {
   return allowsPermission(viewer.access, viewer.credential, permission)
-}
-
-/**
- * Whether the request acts for the whole account: a full session as its
- * primary profile, or an API token with `all`. Only such a request adds a
- * way to sign in, approves a device, or manages profiles.
- */
-export function actsForWholeAccount(
-  viewer: Pick<Viewer, "credential"> & {
-    profile: Pick<ProfileRow, "isPrimary">
-  },
-): boolean {
-  const { credential } = viewer
-  if (credential.kind === "apiToken") {
-    return credential.permissions.includes("all")
-  }
-  return credential.scope === "full" && viewer.profile.isPrimary
-}
-
-/**
- * Everything the request may do, as `User.permissions` names it: what
- * its profile holds, less what it holds back, and for a device session
- * only what such a session may.
- */
-export function heldBy(
-  access: Pick<Access, "permissions" | "withheld">,
-  credential: Credential,
-): Permission[] {
-  const held = heldPermissions(access.permissions).filter(
-    (permission) => !access.withheld.includes(permission),
-  )
-  if (credential.kind !== "session" || !credential.permissions) return held
-  const scoped = credential.permissions
-  if (held.includes("all")) return sortPermissions(scoped)
-  return held.filter((permission) => grantsPermissions(scoped, [permission]))
 }
 
 function actingOf(viewer: Viewer): Acting {

@@ -9,8 +9,13 @@ import {
 } from "@matinee/contracts"
 
 import type { Credential } from "../auth/session"
-import { clampAccess, EVERYTHING, toAccess } from "./policy"
-import { actsForWholeAccount, heldBy } from "./viewer"
+import {
+  actsForWholeAccount,
+  clampAccess,
+  EVERYTHING,
+  heldBy,
+  toAccess,
+} from "./policy"
 
 const member: AccessPolicy = {
   libraries: { all: true, ids: [] },

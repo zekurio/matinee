@@ -9,7 +9,7 @@ import {
   PIN_LOCK_MS,
   PIN_MAX_FAILURES,
   pinWait,
-} from "./profiles"
+} from "./profile-rules"
 
 const now = new Date("2026-12-01T12:00:00Z")
 

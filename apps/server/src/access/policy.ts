@@ -5,6 +5,7 @@ import {
   DEVICE_PERMISSIONS,
   type AccessPolicy,
   grantsPermissions,
+  heldPermissions,
   holdsPermission,
   type ManagedAccess,
   type ManagedArea,
@@ -18,6 +19,8 @@ import {
   type ProfileLimits,
   REQUEST_MODES,
   type RequestMode,
+  type SessionScope,
+  sortPermissions,
 } from "@matinee/contracts"
 
 import {
@@ -445,4 +448,40 @@ export function allowsPermission(
     credential.permissions === undefined ||
     grantsPermissions(credential.permissions, [permission])
   )
+}
+
+/**
+ * Whether the request acts for the whole account: a full session as its
+ * primary profile, or an API token with `all`. Only such a request adds a
+ * way to sign in, approves a device, or manages profiles.
+ */
+export function actsForWholeAccount(viewer: {
+  credential:
+    | { kind: "session"; scope: SessionScope }
+    | { kind: "apiToken"; permissions: readonly Permission[] }
+  profile: { isPrimary: boolean }
+}): boolean {
+  const { credential } = viewer
+  if (credential.kind === "apiToken") {
+    return credential.permissions.includes("all")
+  }
+  return credential.scope === "full" && viewer.profile.isPrimary
+}
+
+/**
+ * Everything the request may do, as `User.permissions` names it: what
+ * its profile holds, less what it holds back, and for a device session
+ * only what such a session may.
+ */
+export function heldBy(
+  access: Pick<Access, "permissions" | "withheld">,
+  credential: CredentialScope,
+): Permission[] {
+  const held = heldPermissions(access.permissions).filter(
+    (permission) => !access.withheld.includes(permission),
+  )
+  if (credential.kind !== "session" || !credential.permissions) return held
+  const scoped = credential.permissions
+  if (held.includes("all")) return sortPermissions(scoped)
+  return held.filter((permission) => grantsPermissions(scoped, [permission]))
 }

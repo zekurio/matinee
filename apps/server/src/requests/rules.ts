@@ -1,6 +1,7 @@
 import type { Availability, RequestLimit } from "@matinee/contracts"
 
-import { can, type Viewer } from "../access/viewer"
+import { allowsPermission } from "../access/policy"
+import type { Viewer } from "../access/viewer"
 
 const DAY = 86400000
 
@@ -102,7 +103,7 @@ export function requestAction(
   }
   const disabledReason = !input.destination
     ? "noDestination"
-    : !can(viewer, "request.create")
+    : !allowsPermission(viewer.access, viewer.credential, "request.create")
       ? "off"
       : input.limit?.left === 0 && !input.existingTitle
         ? "limit"
@@ -110,7 +111,11 @@ export function requestAction(
   return {
     action: disabledReason
       ? null
-      : can(viewer, "request.autoApprove") || input.approvedTitle
+      : allowsPermission(
+            viewer.access,
+            viewer.credential,
+            "request.autoApprove",
+          ) || input.approvedTitle
         ? "add"
         : "ask",
     disabledReason,
