@@ -35,6 +35,15 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import dev.matinee.core.Api
+import dev.matinee.core.AppLocale
+import dev.matinee.core.Cache
+import dev.matinee.core.MediaItem
+import dev.matinee.core.cached
+import dev.matinee.core.formatMinutes
+import dev.matinee.core.peopleMessage
+import dev.matinee.core.seasonEpisode
+import dev.matinee.core.timeLeft
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
@@ -80,8 +89,10 @@ private fun BoxScope.EpisodeContent(item: MediaItem, onBack: () -> Unit, onPlay:
     if (downloadSheet) DownloadSheet(item, onDismiss = { downloadSheet = false })
 
     val name = item.episode?.name ?: item.label?.title ?: stringResource(R.string.title_untitled)
-    val code = if (item.seasonNumber != null && item.episodeNumber != null) {
-        seasonEpisode(item.seasonNumber, item.episodeNumber)
+    val season = item.seasonNumber
+    val episode = item.episodeNumber
+    val code = if (season != null && episode != null) {
+        seasonEpisode(season, episode)
     } else {
         item.label?.code
     }

@@ -74,6 +74,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
+import dev.matinee.core.AppText
+import dev.matinee.core.Artwork
+import dev.matinee.core.R as CoreR
+import dev.matinee.core.oneDecimal
+import dev.matinee.core.seasonName
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -475,7 +480,7 @@ private fun FailedRow(entry: DownloadEntry, onRetry: () -> Unit, onRemove: () ->
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
             TextButton(onClick = onRemove) { Text(stringResource(R.string.downloads_remove)) }
-            TextButton(onClick = onRetry) { Text(stringResource(R.string.common_try_again)) }
+            TextButton(onClick = onRetry) { Text(stringResource(CoreR.string.common_try_again)) }
         }
     }
 }
@@ -597,7 +602,7 @@ private fun RowMenu(onOpenTitle: () -> Unit, onDelete: () -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
         IconButton(onClick = { open = true }) {
-            Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.common_more))
+            Icon(Icons.Filled.MoreVert, contentDescription = stringResource(CoreR.string.common_more))
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             DropdownMenuItem(

@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Copy the web app's translations of the server's English messages into
-// res/raw-<lang>/server_messages.json, so ServerText.kt can show them in the
-// app's language the way the web app does. Run
+// core/src/main/res/raw-<lang>/server_messages.json, so ServerText in
+// AppText.kt can show them in the app's language the way the web app does,
+// in every app that builds on :core. Run
 // `pnpm strings:android` after changing the web catalog's server or
 // validation areas; `pnpm codegen:check` verifies the files.
 
@@ -17,7 +18,7 @@ const { check } = parseCodegenArgs(process.argv.slice(2), {
     "Sync the web app's server-message translations into apps/android's raw resources.",
 })
 
-const res = "apps/android/app/src/main/res"
+const res = "apps/android/core/src/main/res"
 const areas = ["server", "validation"]
 
 /**

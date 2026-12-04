@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Settings tab. -->
+<resources>
+    <string name="settings_title">Einstellungen</string>
+    <string name="settings_servers_accounts">Server &amp; Konten</string>
+    <string name="settings_languages_subtitles">Sprachen &amp; Untertitel</string>
+    <string name="settings_playback">Wiedergabe</string>
+    <string name="settings_library">Mediathek</string>
+    <string name="settings_about">Über</string>
+    <string name="settings_add_server">Server hinzufügen</string>
+    <string name="settings_showing_now">Wird gerade angezeigt</string>
+    <string name="settings_sign_out">Abmelden</string>
+    <string name="settings_sign_out_confirm_title">Von %1$s abmelden?</string>
+    <string name="settings_save_failed">Das konnte nicht gespeichert werden. Versuch es noch einmal.</string>
+    <string name="settings_audio_language">Audiosprache</string>
+    <string name="settings_subtitle_language">Untertitelsprache</string>
+    <string name="settings_subtitles">Untertitel</string>
+    <string name="settings_original_language">Originalsprache</string>
+    <string name="settings_file_default">Standard der Datei</string>
+    <string name="settings_device_language">Gerätesprache</string>
+    <string name="settings_subtitles_default">Wie in der Datei</string>
+    <string name="settings_subtitles_default_detail">Die Spur, die die Datei als Standard markiert, oder eine erzwungene</string>
+    <string name="settings_subtitles_always">Immer</string>
+    <string name="settings_subtitles_foreign">Bei fremdsprachigem Audio</string>
+    <string name="settings_subtitles_foreign_detail">Vollständige Untertitel, wenn das Audio nicht in deiner Sprache ist</string>
+    <string name="settings_subtitles_forced">Nur erzwungene</string>
+    <string name="settings_subtitles_forced_detail">Nur Schilder und fremdsprachige Dialoge</string>
+    <string name="settings_subtitles_off">Aus</string>
+    <string name="settings_remember_tracks">Spurauswahl merken</string>
+    <string name="settings_skip_back">Zurückspringen</string>
+    <string name="settings_skip_forward">Vorspringen</string>
+    <string name="settings_seconds_value">%1$d Sekunden</string>
+    <string name="settings_autoplay_next">Nächste Folge automatisch</string>
+    <string name="settings_streaming_quality">Streaming-Qualität</string>
+    <string name="settings_quality_original">Original</string>
+    <string name="settings_show_stats">Statistiken für Nerds</string>
+    <string name="settings_show_specials">Specials anzeigen</string>
+    <string name="settings_server">Server</string>
+    <string name="settings_version">Version</string>
+    <string name="settings_app_version">Matinee TV %1$s</string>
+    <string name="settings_licenses">Lizenzen</string>
+</resources>

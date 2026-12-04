@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Finding a server and signing in to it. :core's strings_signin.xml has the errors AuthClient
+  raises (wrong password, unreachable, ...). -->
+<resources>
+    <string name="signin_welcome">Welcome to Matinee</string>
+    <string name="signin_title">Sign in to Matinee</string>
+    <string name="signin_searching">Searching your network…</string>
+    <string name="signin_discovered">Discovered servers</string>
+    <string name="signin_none_found">No servers answered on this network.</string>
+    <string name="signin_search_again">Search again</string>
+    <string name="signin_enter_address">Server address</string>
+    <string name="signin_address_placeholder">matinee.example.com</string>
+    <string name="signin_address_invalid">That doesn\'t look like a server address.</string>
+    <string name="signin_connect">Connect</string>
+    <string name="signin_connecting">Connecting…</string>
+    <string name="signin_change_server">Change server</string>
+    <string name="signin_add_server">Add server</string>
+    <string name="signin_scan_phone">Scan to sign in</string>
+    <string name="signin_code_waiting">Waiting for approval…</string>
+    <string name="signin_code_failed">Couldn\'t load QR code. Try again.</string>
+    <string name="signin_signing_in_to">Signing in to %1$s</string>
+</resources>

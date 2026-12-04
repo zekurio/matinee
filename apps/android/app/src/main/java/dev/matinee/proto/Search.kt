@@ -82,11 +82,21 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import dev.matinee.core.Api
+import dev.matinee.core.Artwork
+import dev.matinee.core.Cache
+import dev.matinee.core.CatalogPick
+import dev.matinee.core.ExploreSummary
+import dev.matinee.core.R as CoreR
+import dev.matinee.core.TitleSummary
+import dev.matinee.core.attempt
+import dev.matinee.core.exploreSearch
+import dev.matinee.core.formatMinutes
+import dev.matinee.core.peopleMessage
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
-import kotlinx.serialization.Serializable
 
 /*
  * One search for the whole app. Home, Media, and Explore all open this
@@ -100,12 +110,6 @@ enum class SearchScope(@androidx.annotation.StringRes val label: Int) {
     Library(R.string.search_scope_library),
     Catalog(R.string.search_scope_catalog),
 }
-
-@Serializable
-private data class LibrarySearch(val titles: List<TitleSummary> = emptyList())
-
-private suspend fun searchLibrary(text: String): List<TitleSummary> =
-    Server.get<LibrarySearch>("/search?limit=40&query=" + android.net.Uri.encode(text)).titles
 
 private const val SEARCH_FRESH_MS = 10 * 60_000L
 
@@ -157,7 +161,7 @@ fun SearchScreen(
             delay(250)
             coroutineScope {
                 if (library == null) launch {
-                    library = attempt { searchLibrary(text) }.onSuccess { Cache.put(libraryKey, it) }
+                    library = attempt { Api.searchLibrary(text) }.onSuccess { Cache.put(libraryKey, it) }
                 }
                 if (catalog == null) launch {
                     catalog = attempt { exploreSearch(text) }.onSuccess { Cache.put(catalogKey, it) }
@@ -364,7 +368,7 @@ private fun SearchField(
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack, modifier = Modifier.padding(start = 4.dp)) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.common_back))
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(CoreR.string.common_back))
             }
             Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
                 if (state.text.isEmpty()) {
@@ -493,7 +497,7 @@ private fun LibraryRow(title: TitleSummary, onClick: () -> Unit) {
         poster = title.images.poster,
         name = title.name,
         meta = listOfNotNull(
-            stringResource(if (title.isShow) R.string.common_series else R.string.common_movie),
+            stringResource(if (title.isShow) CoreR.string.common_series else CoreR.string.common_movie),
             title.year?.toString(),
             title.runtimeMinutes?.takeIf { !title.isShow }?.let(::formatMinutes),
         ).joinToString(" · "),
@@ -507,7 +511,7 @@ private fun CatalogRow(found: ExploreSummary, onClick: () -> Unit, onRequest: ()
     ResultRow(
         poster = found.poster,
         name = found.name,
-        meta = listOfNotNull(stringResource(if (found.ref.kind == "show") R.string.common_series else R.string.common_movie), found.year?.toString()).joinToString(" · "),
+        meta = listOfNotNull(stringResource(if (found.ref.kind == "show") CoreR.string.common_series else CoreR.string.common_movie), found.year?.toString()).joinToString(" · "),
         onClick = onClick,
     ) {
         when {
@@ -601,7 +605,7 @@ private fun InlineFailure(message: String, onRetry: () -> Unit) {
     ) {
         Row(Modifier.padding(start = 16.dp, end = 8.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(message, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-            TextButton(onClick = onRetry) { Text(stringResource(R.string.common_try_again)) }
+            TextButton(onClick = onRetry) { Text(stringResource(CoreR.string.common_try_again)) }
         }
     }
 }

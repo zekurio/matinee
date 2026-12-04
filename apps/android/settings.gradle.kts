@@ -4,4 +4,4 @@ dependencyResolutionManagement {
     repositories { google(); mavenCentral() }
 }
 rootProject.name = "matinee-android"
-include(":app")
+include(":core", ":app", ":tv")

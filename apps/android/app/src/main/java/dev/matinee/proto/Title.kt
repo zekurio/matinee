@@ -68,6 +68,28 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.IconToggleButton
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.runtime.rememberCoroutineScope
+import dev.matinee.core.Api
+import dev.matinee.core.AppText
+import dev.matinee.core.Artwork
+import dev.matinee.core.Brand
+import dev.matinee.core.Cache
+import dev.matinee.core.Credit
+import dev.matinee.core.Display
+import dev.matinee.core.MediaItem
+import dev.matinee.core.Probe
+import dev.matinee.core.R as CoreR
+import dev.matinee.core.Season
+import dev.matinee.core.TitleDetail
+import dev.matinee.core.attempt
+import dev.matinee.core.cached
+import dev.matinee.core.dynamicRanges
+import dev.matinee.core.episodeCode
+import dev.matinee.core.formatMinutes
+import dev.matinee.core.isoLanguageName
+import dev.matinee.core.oneDecimal
+import dev.matinee.core.peopleMessage
+import dev.matinee.core.seasonName
+import dev.matinee.core.timeLeft
 import kotlinx.coroutines.launch
 import androidx.compose.animation.core.Animatable
 import androidx.compose.runtime.LaunchedEffect
@@ -121,7 +143,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import java.util.Locale
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.SpanStyle
@@ -175,7 +196,7 @@ private fun BoxScope.TitleContent(detail: TitleDetail, onBack: () -> Unit, onPla
     val seasons = remember(detail) {
         buildList {
             detail.seasons.forEach { add(SeasonChoice(it, seasonName(it.name, it.number))) }
-            detail.specials?.let { add(SeasonChoice(it, AppText.get(R.string.title_specials))) }
+            detail.specials?.let { add(SeasonChoice(it, AppText.get(CoreR.string.title_specials))) }
         }
     }
     val initialSeason = remember(seasons) {
@@ -321,9 +342,9 @@ private fun TitleHeader(
             modifier = Modifier.onGloballyPositioned { onActionsMoved(it.positionInWindow().y + it.size.height) },
         )
 
-        if (next?.probe != null) {
+        next?.probe?.let { probe ->
             Spacer(Modifier.height(16.dp))
-            TrackSummary(next.probe)
+            TrackSummary(probe)
         }
 
         detail.overview?.let {
@@ -473,7 +494,7 @@ internal fun TitleHero(
                 Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                GlassButton(onClick = onBack, icon = Icons.AutoMirrored.Filled.ArrowBack, description = androidx.compose.ui.res.stringResource(R.string.common_back))
+                GlassButton(onClick = onBack, icon = Icons.AutoMirrored.Filled.ArrowBack, description = androidx.compose.ui.res.stringResource(CoreR.string.common_back))
                 Spacer(Modifier.weight(1f))
             }
 
@@ -502,11 +523,7 @@ private fun playLabel(detail: TitleDetail): String {
     val next = detail.next ?: return AppText.get(R.string.title_play)
     val resumed = next.fraction != null
     if (!detail.isShow) return AppText.get(if (resumed) R.string.title_resume else R.string.title_play)
-    val code = if (next.seasonNumber != null && next.episodeNumber != null) {
-        seasonEpisode(next.seasonNumber, next.episodeNumber)
-    } else {
-        next.label?.code.orEmpty()
-    }
+    val code = episodeCode(next) ?: next.label?.code.orEmpty()
     return when {
         code.isEmpty() -> AppText.get(if (resumed) R.string.title_resume else R.string.title_play)
         else -> AppText.get(if (resumed) R.string.title_resume_episode else R.string.title_play_episode, code)
@@ -530,8 +547,8 @@ private fun MetaRow(detail: TitleDetail) {
     val length = if (detail.isShow) {
         detail.extent?.let {
             when (it.unit) {
-                "seasons" -> AppText.plural(R.plurals.title_season_count, it.count, it.count)
-                "episodes" -> AppText.plural(R.plurals.title_episode_count, it.count, it.count)
+                "seasons" -> AppText.plural(CoreR.plurals.title_season_count, it.count, it.count)
+                "episodes" -> AppText.plural(CoreR.plurals.title_episode_count, it.count, it.count)
                 else -> "${it.count} ${it.unit}"
             }
         } ?: detail.runtimeMinutes?.let(::formatMinutes)
@@ -578,44 +595,6 @@ internal fun MetaLine(parts: List<String>, contentRating: String?, rating: Doubl
 }
 
 
-/** ISO 639-2/T codes ("deu") to the two-letter ones Locale names, built once. */
-private val iso3Languages: Map<String, String> by lazy {
-    Locale.getISOLanguages().associateBy { runCatching { Locale.forLanguageTag(it).isO3Language }.getOrDefault("") }
-}
-
-/** The bibliographic 639-2 codes some files carry, mapped to the terminology ones. */
-private val bibliographicLanguages = mapOf(
-    "ger" to "deu", "fre" to "fra", "chi" to "zho", "dut" to "nld", "cze" to "ces", "gre" to "ell",
-    "per" to "fas", "rum" to "ron", "slo" to "slk", "ice" to "isl", "arm" to "hye", "baq" to "eus",
-    "bur" to "mya", "geo" to "kat", "mac" to "mkd", "mao" to "mri", "may" to "msa", "tib" to "bod",
-    "wel" to "cym", "alb" to "sqi",
-)
-
-/** "eng" or "ger" as a word in the app's language; the code itself when nothing knows it. */
-private fun languageName(code: String?): String? {
-    val raw = code?.trim()?.lowercase()?.takeIf { it.isNotEmpty() && it != "und" && it != "zxx" } ?: return null
-    val two = if (raw.length == 2) raw else iso3Languages[bibliographicLanguages[raw] ?: raw]
-    val name = two?.let { Locale.forLanguageTag(it).getDisplayLanguage(AppLocale) }
-    return name?.takeIf { it.isNotBlank() && !it.equals(two, ignoreCase = true) } ?: raw
-}
-
-/**
- * The picture's HDR formats, best first: Dolby Vision and what plays without it
- * ("HDR10"), or the one format, or none for SDR.
- */
-// TODO(contract): the server should send this list, as it does `dynamicRange`,
-// so the web app names the fallback too.
-internal fun dynamicRanges(video: VideoStream): List<String> {
-    val main = video.dynamicRange ?: return emptyList()
-    if (video.hdr != "dolby-vision") return listOf(main)
-    val base = when (video.dolbyVision?.blCompatibilityId) {
-        1, 6 -> if (video.hdr10Plus) "HDR10+" else "HDR10"
-        4 -> "HLG"
-        else -> null
-    }
-    return listOfNotNull(main, base)
-}
-
 /**
  * What the file plays as, as one table. Video: the frame size and every HDR
  * format. Audio: the languages, the default first, then how the default
@@ -643,13 +622,13 @@ internal fun TrackSummary(probe: Probe) {
     }
     val sound = listOfNotNull(audio?.layout, objectAudio).joinToString(" ").ifEmpty { null }
     val audioNames = (listOfNotNull(audio) + probe.audio.filter { it !== audio })
-        .map { languageName(it.language) ?: unknown }
+        .map { isoLanguageName(it.language) ?: unknown }
         .distinct()
     val subtitleNames = probe.subtitles.filter { !it.forced }.ifEmpty { probe.subtitles }
         .sortedByDescending { it.default }
         .map { track ->
             listOfNotNull(
-                languageName(track.language) ?: unknown,
+                isoLanguageName(track.language) ?: unknown,
                 sdh.takeIf { track.hearingImpaired },
                 forced.takeIf { track.forced },
             ).joinToString(" ")
@@ -798,7 +777,7 @@ private fun EpisodeRow(
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(
-                text = if (episode.episodeNumber != null) androidx.compose.ui.res.stringResource(R.string.title_episode_numbered, episode.episodeNumber, name) else name,
+                text = episode.episodeNumber?.let { androidx.compose.ui.res.stringResource(R.string.title_episode_numbered, it, name) } ?: name,
                 style = MaterialTheme.typography.titleSmall,
             )
             // The runtime; how far in shows once, as the bar on the still.
@@ -837,7 +816,7 @@ private fun EpisodeError(message: String, onRetry: () -> Unit) {
             color = MaterialTheme.colorScheme.error,
             modifier = Modifier.weight(1f),
         )
-        TextButton(onClick = onRetry) { Text(androidx.compose.ui.res.stringResource(R.string.common_try_again)) }
+        TextButton(onClick = onRetry) { Text(androidx.compose.ui.res.stringResource(CoreR.string.common_try_again)) }
     }
 }
 
@@ -935,7 +914,7 @@ private fun rememberTitleMarks(detail: TitleDetail): Marks {
             scope,
             detail.watched,
             detail.favorite,
-            sendWatched = { Api.setWatched(id, it) },
+            sendWatched = { Api.setTitleWatched(id, it) },
             sendFavorite = { Api.setFavorite(id, it) },
             forget = {
                 Cache.drop("title:$id")
@@ -1127,7 +1106,7 @@ internal fun TitleError(message: String, onBack: () -> Unit, onRetry: () -> Unit
             verticalAlignment = Alignment.CenterVertically,
         ) {
             IconButton(onClick = onBack) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = androidx.compose.ui.res.stringResource(R.string.common_back))
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = androidx.compose.ui.res.stringResource(CoreR.string.common_back))
             }
         }
         Column(
@@ -1142,7 +1121,7 @@ internal fun TitleError(message: String, onBack: () -> Unit, onRetry: () -> Unit
                 textAlign = TextAlign.Center,
             )
             Spacer(Modifier.height(12.dp))
-            Button(onClick = onRetry) { Text(androidx.compose.ui.res.stringResource(R.string.common_try_again)) }
+            Button(onClick = onRetry) { Text(androidx.compose.ui.res.stringResource(CoreR.string.common_try_again)) }
         }
     }
 }

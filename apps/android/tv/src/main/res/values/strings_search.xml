@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Search tab. -->
+<resources>
+    <string name="search_title">Search</string>
+    <string name="search_scope_all">All</string>
+    <string name="search_scope_library">Library</string>
+    <string name="search_scope_catalog">Catalog</string>
+    <string name="search_placeholder_all">Search…</string>
+    <string name="search_placeholder_library">Search library…</string>
+    <string name="search_placeholder_catalog">Search catalog…</string>
+    <string name="search_heading_library">Library</string>
+    <string name="search_heading_catalog">To request</string>
+    <string name="search_in_library">In library</string>
+    <string name="search_recent">Recent</string>
+    <string name="search_clear_recent">Clear</string>
+    <string name="search_no_matches">No results for “%1$s”</string>
+    <string name="search_library_failed">Couldn\'t search your library.</string>
+    <string name="search_catalog_failed">Couldn\'t reach the catalog.</string>
+</resources>

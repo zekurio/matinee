@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Explore tab, a catalog title, and requesting one. -->
+<resources>
+    <string name="explore_title">Explore</string>
+    <string name="explore_your_requests">Your requests</string>
+    <string name="explore_rail_for_you">For you</string>
+    <string name="explore_because_watched_overline">Because you watched</string>
+    <string name="explore_because_watched_named">Because you watched %1$s</string>
+    <string name="explore_rail_popular_movies">Popular movies</string>
+    <string name="explore_rail_popular_shows">Popular shows</string>
+    <string name="explore_rail_coming_soon">Coming soon</string>
+    <string name="explore_in_library">In library</string>
+    <string name="explore_partly_in_library">Partly in library</string>
+    <string name="explore_requested">Requested</string>
+    <string name="explore_downloading">Downloading</string>
+    <string name="explore_processing">Processing</string>
+    <string name="explore_processing_percent">Processing %1$d%%</string>
+    <string name="explore_still_looking">Still looking</string>
+    <string name="explore_soon">Soon</string>
+    <string name="explore_not_available">Not available</string>
+    <string name="explore_out_on">Out %1$s</string>
+    <string name="explore_not_out_yet">Not out yet</string>
+    <string name="explore_request">Request</string>
+    <string name="explore_request_named">Request %1$s</string>
+    <string name="explore_request_sent">Requested %1$s</string>
+    <string name="explore_request_seasons">Which seasons?</string>
+    <string name="explore_all_seasons">All seasons</string>
+    <string name="explore_season_already_requested">Already requested</string>
+    <string name="explore_season_in_library">In library</string>
+    <plurals name="explore_seasons_selected">
+        <item quantity="one">%1$d season selected</item>
+        <item quantity="other">%1$d seasons selected</item>
+    </plurals>
+    <string name="explore_sending">Sending…</string>
+    <string name="explore_send_failed">Couldn\'t send the request.</string>
+    <string name="explore_cancel_request">Cancel request</string>
+    <string name="explore_cancelling">Cancelling…</string>
+    <string name="explore_cancel_failed">Couldn\'t cancel the request.</string>
+    <string name="explore_request_cancelled">Request cancelled</string>
+    <string name="explore_undo">Undo</string>
+    <string name="explore_open_in_library">Open in library</string>
+    <string name="explore_line_requested_self">Requested</string>
+    <string name="explore_line_requested_other">Already requested</string>
+    <string name="explore_row_failed">This row didn\'t load.</string>
+    <string name="explore_title_failed">Couldn\'t load this title.</string>
+    <string name="explore_unreachable">Couldn\'t reach the server.</string>
+    <string name="explore_nothing_to_suggest">Nothing here yet</string>
+    <string name="explore_off_title">Explore is off</string>
+    <string name="explore_open_search">Open Search</string>
+</resources>

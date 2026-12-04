@@ -1,9 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  The app's words. Words more than one screen uses live here, prefixed
-  common_; each screen keeps its own in strings_<area>.xml with its area as
-  the prefix (title_, settings_, ...). values-de/ holds the German, which
-  follows the web app's wording.
+  The words every client module shares. Words more than one screen uses live
+  here, prefixed common_; the strings_<area>.xml beside it hold the few of an
+  area's words that :core's own code says. Each app keeps the rest of its
+  screens' words in its own strings_<area>.xml, with the area as the prefix
+  (title_, settings_, ...). values-de/ holds the German, which follows the
+  web app's wording.
 -->
 <resources>
     <!-- The language these strings are in, for dates and numbers (AppLocale). -->

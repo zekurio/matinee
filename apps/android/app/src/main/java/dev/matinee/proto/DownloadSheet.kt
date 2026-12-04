@@ -1,5 +1,6 @@
 package dev.matinee.proto
 
+import android.content.Context
 import android.Manifest
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -45,6 +46,19 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import dev.matinee.core.Api
+import dev.matinee.core.AppText
+import dev.matinee.core.Device
+import dev.matinee.core.MediaItem
+import dev.matinee.core.Server
+import dev.matinee.core.ServerText
+import dev.matinee.core.VideoPreset
+import dev.matinee.core.attempt
+import dev.matinee.core.dynamicRanges
+import dev.matinee.core.formatBytes
+import dev.matinee.core.load
+import dev.matinee.core.peopleMessage
+import dev.matinee.core.seasonEpisode
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -83,12 +97,12 @@ private data class ResolvedVideo(val mode: String = "copy", val height: Int? = n
 private data class ResolvedChoices(val presets: List<VideoPreset> = emptyList())
 
 /** Asks the server what it would make of [itemId] at [preset]; null lets it pick for this phone. */
-private suspend fun resolve(itemId: String, preset: VideoPreset?): Resolution =
+private suspend fun resolve(context: Context, itemId: String, preset: VideoPreset?): Resolution =
     Server.post<List<Resolution>>(
         "/downloads/resolve",
         buildJsonObject {
             putJsonArray("ids") { add(itemId) }
-            put("device", Device.json())
+            put("device", Device.json(context))
             putJsonObject("wishes") {
                 // Segments are what let a stopped download carry on; they come as MP4.
                 put("container", "mp4")
@@ -155,7 +169,7 @@ fun DownloadSheet(item: MediaItem, onDismiss: () -> Unit) {
     var picked by remember(chosen.id) { mutableStateOf<String?>(null) }
 
     LaunchedEffect(chosen.id) {
-        val first = attempt { resolve(chosen.id, null) }
+        val first = attempt { resolve(context, chosen.id, null) }
         val base = first.getOrNull()
         if (base == null) {
             problem = peopleMessage(first.exceptionOrNull(), AppText.get(R.string.downloads_resolve_failed))
@@ -205,7 +219,7 @@ fun DownloadSheet(item: MediaItem, onDismiss: () -> Unit) {
 
         // Each preset's size is the server's own estimate, so ask for each.
         val sized = coroutineScope {
-            presets.filter { it != pickPreset }.map { preset -> async { preset to attempt { resolve(chosen.id, preset) }.getOrNull() } }.awaitAll()
+            presets.filter { it != pickPreset }.map { preset -> async { preset to attempt { resolve(context, chosen.id, preset) }.getOrNull() } }.awaitAll()
         }.toMap()
         options = listOfNotNull(device) + presets.mapNotNull { preset ->
             if (preset == pickPreset) return@mapNotNull QualityOption(preset.id, preset.label, best, base.plan?.estimatedBytes, "device", base.spec)

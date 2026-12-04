@@ -42,15 +42,17 @@ test("versionCode packs major.minor.patch and rejects invalid versions", () => {
   assert.throws(() => versionCode("v1.0.0"))
 })
 
-test("versionCode matches the Android app's Gradle formula", () => {
-  const gradle = readFileSync(
-    join(root, "apps/android/app/build.gradle.kts"),
-    "utf8",
-  )
-  assert.match(
-    gradle,
-    /major\.toInt\(\) \* 10000 \+ minor\.toInt\(\) \* 100 \+ patch\.toInt\(\)/,
-  )
+test("versionCode matches the Android apps' Gradle formula", () => {
+  for (const path of [
+    "apps/android/app/build.gradle.kts",
+    "apps/android/tv/build.gradle.kts",
+  ]) {
+    const gradle = readFileSync(join(root, path), "utf8")
+    assert.match(
+      gradle,
+      /major\.toInt\(\) \* 10000 \+ minor\.toInt\(\) \* 100 \+ patch\.toInt\(\)/,
+    )
+  }
 })
 
 test("readVersion reads a valid version from the root package.json", () => {
