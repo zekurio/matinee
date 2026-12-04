@@ -16,6 +16,7 @@ import type { TranscodingSettings } from "@matinee/contracts"
 
 import type { SessionOwner } from "../stats/sessions"
 import type { EncodeSpec } from "./hls-encode"
+import { seekStartIndex, segmentIndexAt } from "./keyframe-index"
 
 /*
  * Shared HLS encodes, the way Jellyfin keeps its transcodes: ffmpeg writes
@@ -105,8 +106,10 @@ export type HlsPoolDeps = {
 type Run = {
   /** Unique per spawned run, so cleanup never deletes a newer run's files. */
   id: number
-  /** The first segment it writes. */
+  /** The first segment it writes (may precede `target` to skip a <0.25s GOP). */
   start: number
+  /** The first missing segment this run was spawned to produce. */
+  target: number
   /** The last segment it finished, `start - 1` before the first. */
   head: number
   child: HlsProcess
@@ -211,7 +214,7 @@ function producer(job: Job, segment: number): Run | null {
     if (!live(run) || run.start > segment) continue
     if (segment - (run.head + 1) > gap) continue
     let blocked = false
-    for (let k = run.head + 1; k < segment; k++) {
+    for (let k = Math.max(run.head + 1, run.target); k < segment; k++) {
       if (job.done.has(k)) {
         blocked = true
         break
@@ -314,15 +317,16 @@ export function playlist(job: Job, query: string): string {
   const lines = [
     "#EXTM3U",
     "#EXT-X-VERSION:7",
-    `#EXT-X-TARGETDURATION:${Math.ceil(seconds)}`,
+    `#EXT-X-TARGETDURATION:${spec.targetDuration}`,
     "#EXT-X-MEDIA-SEQUENCE:0",
     "#EXT-X-PLAYLIST-TYPE:VOD",
     "#EXT-X-INDEPENDENT-SEGMENTS",
     `#EXT-X-MAP:URI="${spec.key}/init.mp4${suffix}"`,
   ]
   for (let k = 0; k < count; k++) {
-    const length =
-      k === count - 1 && job.end === null
+    const length = spec.segments
+      ? (spec.segments[k]?.duration ?? seconds)
+      : k === count - 1 && job.end === null
         ? Math.max(0.001, spec.durationSeconds - k * seconds)
         : seconds
     lines.push(`#EXTINF:${length.toFixed(6)},`, `${spec.key}/${k}.m4s${suffix}`)
@@ -438,9 +442,12 @@ export function createHlsPool(deps: HlsPoolDeps) {
     if (Date.now() - job.failedAt < failureBackoffMs) return null
     if (start > lastSegment(job)) return null
     const id = nextRunId++
+    const actualStart = job.spec.segments
+      ? seekStartIndex(job.spec.segments, start)
+      : start
     let args: string[]
     try {
-      args = job.spec.args(start, job.dir, id)
+      args = job.spec.args(actualStart, job.dir, id)
     } catch (cause) {
       deps.warn("Couldn't build a video encode", cause)
       return null
@@ -450,8 +457,9 @@ export function createHlsPool(deps: HlsPoolDeps) {
     const child = spawnRun(deps.ffmpegPath(), args, job.spec.pauseKeys)
     const run: Run = {
       id,
-      start,
-      head: start - 1,
+      start: actualStart,
+      target: start,
+      head: actualStart - 1,
       child,
       exited: false,
       stopping: false,
@@ -559,8 +567,8 @@ export function createHlsPool(deps: HlsPoolDeps) {
     const throttle = settings.enableThrottling && job.spec.pauseKeys
     for (const run of job.runs) {
       if (!live(run)) continue
-      // It caught up with segments another run wrote.
-      if (job.done.has(run.head + 1)) {
+      // It caught up with segments another run wrote (after reaching its target).
+      if (run.head + 1 >= run.target && job.done.has(run.head + 1)) {
         stop(job, run)
         continue
       }
@@ -679,10 +687,10 @@ export function createHlsPool(deps: HlsPoolDeps) {
 
   /** A player opened the playlist and starts at `seconds`. */
   function startWatching(job: Job, seconds: number, watcher: Watcher): void {
-    const segment = Math.min(
-      lastSegment(job),
-      Math.floor(seconds / job.spec.segmentSeconds),
-    )
+    const raw = job.spec.segments
+      ? segmentIndexAt(job.spec.segments, seconds)
+      : Math.floor(seconds / job.spec.segmentSeconds)
+    const segment = Math.min(lastSegment(job), Math.max(0, raw))
     const viewer = viewerOf(job, watcher.key, watcher.owner, segment)
     want(job, viewer, segment)
   }

@@ -50,12 +50,6 @@ export function useSourceRefs(store: PlayerStore) {
     // True until `loadedmetadata` fires for the source currently in the store,
     // so late events from a replaced `<video src>` never consume `seekOnLoad`.
     awaitingLoad: box(true),
-    // Which `useStream` attempt is attached to `<video>`, so stale events from
-    // a replaced MediaSource never match the next attempt.
-    attachedStream: box<number | null>(null),
-    // Whether the active MSE stream reached EOF, so `begin` does not wait for
-    // frames past the end of the file.
-    streamEof: box(false),
     // Counts the requests for a source. Only the latest one's answer loads.
     generation: box(0),
     // Aborts an in-flight `playback.start` or `playback.seek` when a newer
@@ -191,11 +185,9 @@ export function sourceStarters(core: PlaybackCore) {
   /** Load `next`, in place of what plays. */
   const load = (next: PlaybackSource, plan?: PlaybackStart) => {
     const state = store.getState()
-    // The same address doesn't reload by itself on a direct `<video src>`.
-    // Stream and HLS sources reload through their hooks keyed on `attempt`.
-    const reloads = next.method === "direct" && state.source.url === next.url
+    // The same address doesn't reload by itself.
+    const reloads = !next.hls && state.source.url === next.url
     awaitingLoad.current = true
-    refs.streamEof.current = false
     seekOnLoad.current = next.start > 0 ? next.start : null
     startsAt.current = next.offset + next.start
     if (state.pending === null) state.setPending(next.offset + next.start)

@@ -1,4 +1,4 @@
-import type { PlaybackMethod, PlaybackQuality } from "@matinee/contracts"
+import type { PlaybackQuality } from "@matinee/contracts"
 import { onSettled } from "solid-js"
 
 import { canSeekTo, hasPlayed } from "@/components/playback-source"
@@ -67,9 +67,8 @@ export function usePlayback(options: PlaybackOptions) {
   watchStall(options)
 
   return {
-    // Playlists go to useHls and progressive fMP4 streams go to useStream;
-    // only direct files bind `<video src>` here.
-    src: () => (view.source.method === "direct" ? view.source.url : undefined),
+    // The playlist goes to hls.js or the browser; the video gets no src.
+    src: () => (view.source.hls ? undefined : view.source.url),
     hls: () =>
       view.source.hls
         ? {
@@ -78,14 +77,6 @@ export function usePlayback(options: PlaybackOptions) {
             attempt: view.source.attempt,
           }
         : null,
-    stream: () =>
-      view.source.method !== "direct" && !view.source.hls
-        ? { url: view.source.url, attempt: view.source.attempt }
-        : null,
-    seekTarget: () => refs.seekOnLoad.current,
-    onStreamAttach: (attempt: number | null) => {
-      refs.attachedStream.current = attempt
-    },
     plan: () => view.plan,
     offset: () => view.source.offset,
     tracks: () => view.plan.audioTracks,
@@ -243,35 +234,18 @@ function sourceSwitch(
 
 function matchesSource(
   el: HTMLVideoElement,
-  source: {
-    method: PlaybackMethod
-    hls: boolean
-    url: string
-    attempt: number
-  },
-  attachedStream: number | null,
+  source: { hls: boolean; url: string },
 ): boolean {
   const attr = el.getAttribute("src")
   if (source.hls) {
     return attr === null || attr.startsWith("blob:") || attr === source.url
   }
-  if (source.method !== "direct") {
-    return attachedStream === source.attempt
-  }
   return attr !== null && attr === source.url
 }
 
 function loadEvents({ video, store, refs }: PlaybackCore) {
-  const {
-    awaitingLoad,
-    attachedStream,
-    streamEof,
-    seekOnLoad,
-    startsAt,
-    playOnLoad,
-    holding,
-    played,
-  } = refs
+  const { awaitingLoad, seekOnLoad, startsAt, playOnLoad, holding, played } =
+    refs
 
   /**
    * Plays the source that loaded from its start. A copied stream begins on
@@ -280,33 +254,24 @@ function loadEvents({ video, store, refs }: PlaybackCore) {
    * then the seek bar stays where the viewer asked. Once the stream has
    * all it will send, it goes as far as it can.
    */
-  const begin = (eof = false) => {
-    if (eof) streamEof.current = true
+  const begin = () => {
     const el = video()
     // Nothing on its way, or it hasn't loaded yet.
     if (!el || startsAt.current === null || awaitingLoad.current) return
     if (el.readyState < HTMLMediaElement.HAVE_METADATA) return
     const { source } = store.getState()
-    if (!matchesSource(el, source, attachedStream.current)) return
+    if (!matchesSource(el, source)) return
     const target = seekOnLoad.current
     if (target !== null) {
       const copied = source.method === "remux" && !source.hls
-      const mse = copied && el.getAttribute("src") !== source.url
-      const done = mse
-        ? streamEof.current
-        : el.networkState === HTMLMediaElement.NETWORK_IDLE
-      const firstStart = el.buffered.length > 0 ? el.buffered.start(0) : null
-      const atStart =
-        firstStart !== null && target < firstStart && firstStart - target < 0.5
-      if (copied && !done && !atStart && !canSeekTo(el, target)) return
-      const land = atStart ? firstStart : target
-      if (!source.hls || Math.abs(el.currentTime - land) > 0.5) {
-        el.currentTime = land
+      const done = el.networkState === HTMLMediaElement.NETWORK_IDLE
+      if (copied && !done && !canSeekTo(el, target)) return
+      if (!source.hls || Math.abs(el.currentTime - target) > 0.5) {
+        el.currentTime = target
       }
       seekOnLoad.current = null
     }
     startsAt.current = null
-    store.getState().setTime(source.offset + el.currentTime)
     store.getState().setPending(null)
     if (playOnLoad.current) {
       el.play().catch(() => {
@@ -318,11 +283,7 @@ function loadEvents({ video, store, refs }: PlaybackCore) {
   /** For the video's `loadedmetadata`. */
   const onLoaded = () => {
     const el = video()
-    if (
-      !el ||
-      !matchesSource(el, store.getState().source, attachedStream.current)
-    )
-      return
+    if (!el || !matchesSource(el, store.getState().source)) return
     // A new source drops the hold's pause event if it hadn't fired yet.
     holding.current = false
     awaitingLoad.current = false

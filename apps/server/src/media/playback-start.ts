@@ -94,6 +94,8 @@ export type StartFacts = {
   resume: number
   audioCodecs: readonly string[]
   videoCodecs: readonly string[]
+  /** True when the file has a complete container keyframe index for HLS remuxing. */
+  hlsRemux?: boolean
 }
 
 export type PlaybackDecision = Omit<PlaybackStart, "item">
@@ -352,10 +354,16 @@ function playbackMethod(
   if (method !== "direct" && !audio) return null
   if (method === "transcode" && (!encodeVideo.length || (burn && !device.hls)))
     return null
-  // Only transcodes force keyframes onto the fixed HLS segment grid; copied
-  // video cuts on variable source keyframes, which drifts out of step with a
-  // synthetic VOD playlist across seeks.
-  const hls = method === "transcode" && device.hls
+  // Serve remuxes over fMP4 HLS whenever the device speaks HLS and the file
+  // has a verified keyframe index, so the playlist's #EXTINF durations match
+  // the real GOP cuts and seeking is frame-accurate across browsers and Safari.
+  const canHlsRemux =
+    (facts.hlsRemux ?? false) &&
+    facts.probe.video !== null &&
+    (facts.probe.format.durationSeconds ?? 0) > 0
+  const hls =
+    device.hls &&
+    (method === "transcode" || (method === "remux" && canHlsRemux))
   return { method, quality, reasons, encodeVideo, hls }
 }
 
