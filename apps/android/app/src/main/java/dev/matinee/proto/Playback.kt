@@ -308,8 +308,22 @@ class PlaybackController(context: Context, firstItemId: String, private val loca
 
     fun choose(next: TrackChoice) {
         if (local != null) return
+        start?.let { rememberPicks(it, next) }
         choice = next
         load(position = filePosition)
+    }
+
+    /** Keeps what the viewer changed, as the web player does, so the next episode starts with it. */
+    private fun rememberPicks(current: PlaybackStart, next: TrackChoice) {
+        val audio = next.audio?.takeIf { it != current.audio?.index }
+        val subtitleChanged = next.subtitleId != current.subtitle?.id || (next.subtitlesOff && current.subtitle != null)
+        if (audio == null && !subtitleChanged) return
+        val body = buildJsonObject {
+            audio?.let { put("audio", it) }
+            if (subtitleChanged) putJsonObject("subtitle") { put("trackId", next.subtitleId) }
+        }
+        val id = current.item.id
+        scope.launch { runCatching { Server.call("/media/$id/tracks", body.toString(), method = "PUT") } }
     }
 
     fun playNext() {
@@ -340,10 +354,10 @@ class PlaybackController(context: Context, firstItemId: String, private val loca
                 put("sessionId", sessionId)
                 put("device", Device.json())
                 choice.audio?.let { put("audio", it) }
-                if (choice.subtitlesOff) put("subtitlesOn", false)
-                choice.subtitleId?.let { id ->
-                    put("subtitlesOn", true)
-                    putJsonObject("subtitle") { put("trackId", id) }
+                // An explicit pick, never `subtitlesOn`: the server lets that one win and picks by language.
+                when {
+                    choice.subtitleId != null -> putJsonObject("subtitle") { put("trackId", choice.subtitleId) }
+                    choice.subtitlesOff -> putJsonObject("subtitle") { put("trackId", JsonNull) }
                 }
                 // A pick in the player wins; else the quality Settings has for this network.
                 (choice.quality ?: DevicePrefs.streamingQuality())?.let { put("quality", it) }
@@ -414,23 +428,23 @@ class PlaybackController(context: Context, firstItemId: String, private val loca
 
     fun skip(by: Double) = seekTo(filePosition + by)
 
-    /** Plays the server's audio and subtitle picks: stream indexes match Media3's format ids, one up. */
+    /**
+     * Plays the server's audio and subtitle picks. A stream index is one below the track number
+     * Media3 uses as the format id, which a sidecar subtitle prefixes with its source, as `0:2`.
+     */
     private fun applyTracks(tracks: Tracks) {
         val s = start ?: return
-        val next = player.trackSelectionParameters.buildUpon()
+        val next = player.trackSelectionParameters.buildUpon().clearOverridesOfType(C.TRACK_TYPE_AUDIO)
+        // A stream or an encode carries only the server's audio track, so there's nothing to pick.
         if (s.method == "direct") {
-            s.audio?.index?.let { index ->
-                findTrack(tracks, C.TRACK_TYPE_AUDIO) { it.id == "${index + 1}" }?.let {
-                    next.clearOverridesOfType(C.TRACK_TYPE_AUDIO).setOverrideForType(it)
-                }
-            }
+            s.audio?.index?.let { index -> findAudio(tracks, s, index) }?.let { next.setOverrideForType(it) }
         }
         val sub = s.subtitle
         val text = when {
             sub == null -> null
             s.subtitleMode == "player" && sub.id.startsWith("stream-") -> {
                 val index = sub.id.removePrefix("stream-").toIntOrNull()
-                findTrack(tracks, C.TRACK_TYPE_TEXT) { it.id == "${index?.plus(1)}" }
+                index?.let { findTrack(tracks, C.TRACK_TYPE_TEXT) { it.trackNumber() == "${index + 1}" } }
             }
             s.subtitleMode == "client" -> findTrack(tracks, C.TRACK_TYPE_TEXT) { it.id?.endsWith(SIDECAR) == true }
             else -> null
@@ -450,6 +464,20 @@ class PlaybackController(context: Context, firstItemId: String, private val loca
         }
         return null
     }
+
+    /**
+     * The audio track at stream [index]: by track number, else by its place among the audio
+     * tracks, for a file whose track numbers don't follow its stream order.
+     */
+    private fun findAudio(tracks: Tracks, s: PlaybackStart, index: Int): TrackSelectionOverride? {
+        findTrack(tracks, C.TRACK_TYPE_AUDIO) { it.trackNumber() == "${index + 1}" }?.let { return it }
+        val groups = tracks.groups.filter { it.type == C.TRACK_TYPE_AUDIO }
+        val place = s.audioTracks.map { it.index }.sorted().indexOf(index)
+        if (place < 0 || groups.size != s.audioTracks.size || groups[place].length != 1) return null
+        return TrackSelectionOverride(groups[place].mediaTrackGroup, 0)
+    }
+
+    private fun androidx.media3.common.Format.trackNumber() = id?.substringAfterLast(':')
 
     /** media.trickplay is a stream of statuses; the first `ready` one has the tiles. */
     private fun loadTrickplay(id: String) {
