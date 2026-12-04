@@ -1,4 +1,4 @@
-package dev.matinee.proto
+package dev.matinee.core
 
 import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
@@ -18,8 +18,8 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
 /**
- * One server this phone is signed in to: where it is, who you are there, and
- * the token the app sends. [id] is this phone's own name for the pair, so the
+ * One server this device is signed in to: where it is, who you are there, and
+ * the token the app sends. [id] is this device's own name for the pair, so the
  * same server can be added twice under two accounts.
  */
 @Serializable
@@ -36,7 +36,7 @@ data class ServerAccount(
 }
 
 /**
- * The servers this phone is signed in to, and which one the app shows. Kept in
+ * The servers this device is signed in to, and which one the app shows. Kept in
  * the app's private preferences. Switching changes [active], and the app
  * rebuilds itself around the new one.
  */
@@ -53,7 +53,12 @@ object Accounts {
 
     val active: ServerAccount? get() = all.firstOrNull { it.id == activeId }
 
-    fun init(app: Context) {
+    /**
+     * Loads the saved accounts. [defaultUrl] and [defaultToken] are the app's
+     * build settings (local.properties): with both, a fresh install starts
+     * signed in to that server.
+     */
+    fun init(app: Context, defaultUrl: String = "", defaultToken: String = "") {
         context = app.applicationContext
         // A token that can't be opened (the key went with a restore to another phone) is a sign-in to redo.
         val saved = prefs.getString(KEY_LIST, null)?.let {
@@ -61,9 +66,8 @@ object Accounts {
         }.orEmpty().mapNotNull { stored -> Sealer.open(stored.token)?.let { stored.copy(token = it) } }
         all.clear()
         all.addAll(saved)
-        // A build with a server and token in local.properties starts signed in to it.
-        if (all.isEmpty() && BuildConfig.MATINEE_TOKEN.isNotEmpty() && BuildConfig.MATINEE_URL.isNotEmpty()) {
-            all.add(ServerAccount(id = newId(), url = BuildConfig.MATINEE_URL.trimEnd('/'), token = BuildConfig.MATINEE_TOKEN))
+        if (all.isEmpty() && defaultToken.isNotEmpty() && defaultUrl.isNotEmpty()) {
+            all.add(ServerAccount(id = newId(), url = defaultUrl.trimEnd('/'), token = defaultToken))
             save()
         }
         activeId = prefs.getString(KEY_ACTIVE, null)?.takeIf { id -> all.any { it.id == id } } ?: all.firstOrNull()?.id
@@ -107,7 +111,7 @@ object Accounts {
         save()
     }
 
-    /** Forgets [id] on this phone, and moves to another account if it was the one shown. */
+    /** Forgets [id] on this device, and moves to another account if it was the one shown. */
     fun remove(id: String) {
         all.removeAll { it.id == id }
         if (activeId == id) {
@@ -130,7 +134,7 @@ object Accounts {
  * Seals tokens with a key that never leaves the Android Keystore (AES-GCM), so
  * the preferences file alone doesn't sign anyone in.
  */
-private object Sealer {
+object Sealer {
     private const val ALIAS = "matinee.tokens"
     private const val TAG_BITS = 128
 

@@ -9,7 +9,6 @@ import android.content.ContextWrapper
 import android.media.AudioManager
 import android.os.Build
 import android.provider.Settings as AndroidSettings
-import android.graphics.Typeface
 import android.util.TypedValue
 import android.view.accessibility.CaptioningManager
 import android.util.Rational
@@ -73,7 +72,6 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.layout.systemGestures
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.outlined.FitScreen
 import androidx.compose.material.icons.outlined.Fullscreen
@@ -168,7 +166,6 @@ import androidx.media3.common.Player
 import androidx.media3.common.VideoSize
 import androidx.media3.common.text.CueGroup
 import androidx.media3.common.util.UnstableApi
-import androidx.media3.ui.CaptionStyleCompat
 import androidx.media3.ui.SubtitleView
 import androidx.media3.ui.compose.ContentFrame
 import coil3.SingletonImageLoader
@@ -176,6 +173,29 @@ import coil3.request.ImageRequest
 import coil3.request.SuccessResult
 import coil3.request.allowHardware
 import coil3.toBitmap
+import dev.matinee.core.Account
+import dev.matinee.core.Api
+import dev.matinee.core.AppLocale
+import dev.matinee.core.AppText
+import dev.matinee.core.Display
+import dev.matinee.core.MediaItem
+import dev.matinee.core.PlaybackController
+import dev.matinee.core.PlaybackStart
+import dev.matinee.core.R as CoreR
+import dev.matinee.core.TitleDetail
+import dev.matinee.core.TrackChoice
+import dev.matinee.core.TrickplayImages
+import dev.matinee.core.attempt
+import dev.matinee.core.deltaText
+import dev.matinee.core.episodeCode
+import dev.matinee.core.formatMinutes
+import dev.matinee.core.formatTime
+import dev.matinee.core.load
+import dev.matinee.core.peopleMessage
+import dev.matinee.core.seasonName
+import dev.matinee.core.speedLabel
+import dev.matinee.core.subtitleStyle
+import dev.matinee.core.timeLeft
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.PI
@@ -195,20 +215,6 @@ import androidx.compose.ui.unit.LayoutDirection
 private val SPEED_PRESETS = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f)
 private const val MIN_SPEED = .25f
 private const val MAX_SPEED = 2f
-
-/** "1×", "1.25×", "0.5×": the speed with no trailing zeros. */
-private fun speedLabel(speed: Float): String {
-    val hundredths = (speed * 100).roundToInt()
-    val whole = hundredths / 100
-    val fraction = hundredths % 100
-    val point = java.text.DecimalFormatSymbols.getInstance(AppLocale).decimalSeparator
-    val decimal = when {
-        fraction == 0 -> ""
-        fraction % 10 == 0 -> "$point${fraction / 10}"
-        else -> "$point${fraction.toString().padStart(2, '0')}"
-    }
-    return "$whole$decimal×"
-}
 
 /** The part of the video's height a swipe crosses to go from nothing to full. */
 private const val SwipeFullRange = .66f
@@ -246,19 +252,6 @@ private fun levelOfBrightness(brightness: Float): Float {
     return level.coerceIn(0f, 1f)
 }
 
-private fun formatTime(totalSeconds: Int): String {
-    val safe = totalSeconds.coerceAtLeast(0)
-    val h = safe / 3600
-    val m = (safe % 3600) / 60
-    val s = (safe % 60).toString().padStart(2, '0')
-    return if (h > 0) "$h:${m.toString().padStart(2, '0')}:$s" else "$m:$s"
-}
-
-private fun deltaText(seconds: Int): String = (if (seconds < 0) "-" else "+") + formatTime(abs(seconds))
-
-private fun chapterAt(start: PlaybackStart, seconds: Double): String? =
-    start.chapters.lastOrNull { seconds >= it.startSeconds }?.title
-
 /** The picture's shape for the PiP window, at most 2.39:1 either way, 16:9 until the first frame. */
 private fun pipRatio(size: VideoSize): Rational {
     if (size.width <= 0 || size.height <= 0) return Rational(16, 9)
@@ -288,7 +281,14 @@ private sealed interface Sheet {
 @Composable
 fun PlayerScreen(itemId: String, onBack: () -> Unit, local: DownloadEntry? = null) {
     val context = LocalContext.current
-    val controller = remember(itemId) { PlaybackController(context.applicationContext, itemId, local) }
+    val controller = remember(itemId) {
+        PlaybackController(
+            context.applicationContext,
+            itemId,
+            streamingQuality = DevicePrefs::streamingQuality,
+            localSource = local?.let(::DownloadSource),
+        )
+    }
     DisposableEffect(controller) { onDispose { controller.release() } }
     val view = LocalView.current
     DisposableEffect(Unit) {
@@ -374,7 +374,7 @@ fun PlayerScreen(itemId: String, onBack: () -> Unit, local: DownloadEntry? = nul
                     }
                 }
                 IconButton(onClick = onBack, modifier = Modifier.padding(start = 24.dp, top = 16.dp)) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.common_back), tint = Color.White)
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(CoreR.string.common_back), tint = Color.White)
                 }
             }
         }
@@ -449,35 +449,6 @@ private val TopChromeHeight = 72.dp
 
 /** While the controls show, a cue's last line sits just over the times row. */
 private val SubtitleLiftedInset = BottomChromeHeight + 8.dp
-
-/** White text with a dark outline instead of a black box, so a line reads on any frame and covers less of it. */
-@AndroidOptIn(UnstableApi::class)
-private val SubtitleStyle = CaptionStyleCompat(
-    android.graphics.Color.WHITE,
-    android.graphics.Color.TRANSPARENT,
-    android.graphics.Color.TRANSPARENT,
-    CaptionStyleCompat.EDGE_TYPE_OUTLINE,
-    android.graphics.Color.BLACK,
-    Typeface.create(Typeface.DEFAULT, 500, false),
-)
-
-/**
- * Turning captions on in Android's settings leaves every colour "unspecified" until someone picks
- * one, and Media3 reads unspecified as its black box. Only what was set overrides Matinee's style.
- */
-@AndroidOptIn(UnstableApi::class)
-private fun subtitleStyle(captioning: CaptioningManager?): CaptionStyleCompat {
-    val user = captioning?.takeIf { it.isEnabled }?.userStyle ?: return SubtitleStyle
-    val base = SubtitleStyle
-    return CaptionStyleCompat(
-        if (user.hasForegroundColor()) user.foregroundColor else base.foregroundColor,
-        if (user.hasBackgroundColor()) user.backgroundColor else base.backgroundColor,
-        if (user.hasWindowColor()) user.windowColor else base.windowColor,
-        if (user.hasEdgeType()) user.edgeType else base.edgeType,
-        if (user.hasEdgeColor()) user.edgeColor else base.edgeColor,
-        user.typeface ?: base.typeface,
-    )
-}
 
 /** So the copy and the icons read on a bright scene: a quiet veil, and scrims at both ends. */
 @Composable
@@ -1036,7 +1007,7 @@ private fun ControlsLayer(
     onNext: (() -> Unit)?,
 ) {
     val item = start.item
-    val code = if (item.seasonNumber != null && item.episodeNumber != null) seasonEpisode(item.seasonNumber, item.episodeNumber) else null
+    val code = episodeCode(item)
     val episode = item.episode?.name?.takeIf { it.isNotBlank() } ?: item.label?.title?.takeIf { it.isNotBlank() }
     // An episode leads with its own name, the code and show under it;
     // a movie with its name, the year under it. A download only kept its line ("S1 E1 · name"),
@@ -1057,7 +1028,7 @@ private fun ControlsLayer(
                 .padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            MenuButton(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.common_back), onBack)
+            MenuButton(Icons.AutoMirrored.Filled.ArrowBack, stringResource(CoreR.string.common_back), onBack)
             Spacer(Modifier.width(8.dp))
             Column(Modifier.weight(1f)) {
                 Text(
@@ -1116,7 +1087,7 @@ private fun ControlsLayer(
             val numbers = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum")
             Text(formatTime(position.roundToInt()), style = numbers, color = Color.White, maxLines = 1)
             Text(
-                chapterAt(start, position).orEmpty(),
+                start.chapterAt(position).orEmpty(),
                 style = MaterialTheme.typography.bodyMedium,
                 color = Color.White.copy(alpha = .75f),
                 textAlign = TextAlign.Center,
@@ -1782,7 +1753,7 @@ private fun ScrubOverlay(
                     modifier = Modifier.padding(bottom = 4.dp),
                 )
             }
-            chapterAt(start, seconds.toDouble())?.let {
+            start.chapterAt(seconds.toDouble())?.let {
                 Text(it, style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = .75f), maxLines = 1)
             }
         }
@@ -1839,7 +1810,7 @@ private fun SideSheet(title: String, onClose: () -> Unit, content: @Composable C
         // The title takes what the close button leaves and wraps, hyphenated, when it runs long.
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(title, style = MaterialTheme.typography.titleLarge.forNames(), modifier = Modifier.weight(1f))
-            IconButton(onClick = onClose) { Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.common_close)) }
+            IconButton(onClick = onClose) { Icon(Icons.Filled.Close, contentDescription = stringResource(CoreR.string.common_close)) }
         }
         content()
     }
@@ -2054,7 +2025,7 @@ private fun EpisodesSheet(start: PlaybackStart, onPlay: (String) -> Unit, onClos
                     color = scheme.onSurfaceVariant,
                 )
                 Spacer(Modifier.height(12.dp))
-                Button(onClick = { attempt++ }) { Text(stringResource(R.string.common_try_again)) }
+                Button(onClick = { attempt++ }) { Text(stringResource(CoreR.string.common_try_again)) }
             }
             else -> {
                 val detail = result.getOrNull()
@@ -2120,7 +2091,7 @@ private fun ColumnScope.EpisodesBody(
                 color = scheme.onSurfaceVariant,
             )
             Spacer(Modifier.height(12.dp))
-            Button(onClick = { episodeAttempt++ }) { Text(stringResource(R.string.common_try_again)) }
+            Button(onClick = { episodeAttempt++ }) { Text(stringResource(CoreR.string.common_try_again)) }
         }
         else -> {
             val list = state.getOrNull().orEmpty()

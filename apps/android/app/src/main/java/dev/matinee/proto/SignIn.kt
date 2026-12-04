@@ -3,7 +3,6 @@ package dev.matinee.proto
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.os.Build
 import android.util.Base64
 import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.animation.AnimatedVisibility
@@ -91,130 +90,28 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
+import dev.matinee.core.AppSession
+import dev.matinee.core.AppSessionResult
+import dev.matinee.core.AppText
+import dev.matinee.core.AuthClient
+import dev.matinee.core.AuthConfig
+import dev.matinee.core.BackdropSettings
+import dev.matinee.core.BackdropTile
+import dev.matinee.core.DeviceCode
+import dev.matinee.core.DevicePoll
+import dev.matinee.core.MatineeMark
+import dev.matinee.core.R as CoreR
+import dev.matinee.core.Server
+import dev.matinee.core.ServerCheck
+import dev.matinee.core.attempt
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
-import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
-import okhttp3.MediaType.Companion.toMediaType
-import okhttp3.OkHttpClient
-import okhttp3.Request
-import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.IOException
 import java.security.MessageDigest
 import java.security.SecureRandom
-import java.util.concurrent.TimeUnit
-
-// ---- What the server says before you're signed in ----
-
-/** `/auth/config`: answering it at all is what makes an address a Matinee server. */
-@Serializable
-private data class AuthConfig(
-    val setup: SetupState? = null,
-    val passwords: Boolean = false,
-    val passkeys: Boolean = false,
-    val oidc: OidcInfo? = null,
-    val loginBackdrop: BackdropSettings = BackdropSettings(),
-)
-
-@Serializable
-private data class SetupState(val accountRequired: Boolean = false)
-
-@Serializable
-private data class OidcInfo(val displayName: String? = null)
-
-/** The wall of artwork behind the login form, as the admin set it up in Branding. */
-@Serializable
-private data class BackdropSettings(val enabled: Boolean = false, val blur: Int = 12, val fade: Int = 70)
-
-@Serializable
-private data class BackdropTiles(val tiles: List<BackdropTile> = emptyList())
-
-@Serializable
-private data class BackdropTile(val artwork: Artwork, val kind: String = "poster")
-
-/** What both ways of signing in through the server end with: a token for this phone, and whose it is. */
-@Serializable
-private data class AppSession(val token: String, val user: Me)
-
-@Serializable
-private data class DeviceCode(
-    val deviceCode: String,
-    val userCode: String,
-    val verificationUri: String,
-    val verificationUriComplete: String? = null,
-    val interval: Int = 5,
-)
-
-@Serializable
-private data class DeviceToken(val status: String, val token: String? = null, val user: Me? = null)
-
-/** For servers that aren't the active one yet: no token unless one is passed, and no cookies kept. */
-private val signInHttp = OkHttpClient.Builder()
-    .connectTimeout(15, TimeUnit.SECONDS)
-    .readTimeout(30, TimeUnit.SECONDS)
-    .build()
-
-private class Answer(val code: Int, val text: String, val cookies: List<String>)
-
-private suspend fun callAt(base: String, path: String, body: String? = null, token: String? = null, method: String? = null): Answer =
-    withContext(Dispatchers.IO) {
-        val builder = Request.Builder().url(base + path)
-        // A JSON body even when empty: the server refuses a form-like POST without a session.
-        val verb = method ?: if (body != null) "POST" else "GET"
-        if (verb != "GET") builder.method(verb, (body ?: "{}").toRequestBody("application/json".toMediaType()))
-        if (token != null) builder.header("Authorization", "Bearer $token")
-        signInHttp.newCall(builder.build()).execute().use { Answer(it.code, it.body.string(), it.headers("Set-Cookie")) }
-    }
-
-private fun readableError(answer: Answer, fallback: String): String =
-    runCatching { Server.json.decodeFromString<ApiError>(answer.text).message }.getOrNull()?.let(ServerText::translate) ?: fallback
-
-/** "media.example.com" or "http://10.0.0.5:8787" as a base URL, or null when it can't be one. */
-internal fun serverAddress(input: String): String? {
-    val text = input.trim().trimEnd('/')
-    if (text.isEmpty() || text.contains(' ') || !text.contains('.') && !text.contains(':')) return null
-    val url = (if (text.startsWith("http://") || text.startsWith("https://")) text else "https://$text").toHttpUrlOrNull()
-        ?: return null
-    val defaultPort = if (url.scheme == "https") 443 else 80
-    return buildString {
-        append(url.scheme).append("://").append(url.host)
-        if (url.port != defaultPort) append(':').append(url.port)
-    }
-}
-
-private fun String.withoutScheme(): String = removePrefix("https://").removePrefix("http://")
-
-/** What the server's session list calls this phone. */
-private fun deviceName(context: Context): String =
-    runCatching { android.provider.Settings.Global.getString(context.contentResolver, "device_name") }.getOrNull()
-        ?.takeIf { it.isNotBlank() } ?: Build.MODEL
-
-class AppSessionResult(val token: String, val user: Me)
-
-/**
- * Username and password, sent the way the web app sends them. The server answers with its
- * session cookie, and the session's token works as a bearer token too, so that's what's kept.
- */
-private suspend fun passwordSignIn(base: String, username: String, password: String): AppSessionResult {
-    val answer = callAt(
-        base,
-        "/api/v1/auth/password/sign-in",
-        buildJsonObject {
-            put("username", username.trim())
-            put("password", password)
-        }.toString(),
-    )
-    if (answer.code !in 200..299) throw IOException(readableError(answer, AppText.get(R.string.signin_wrong_password)))
-    val token = answer.cookies.firstNotNullOfOrNull { cookie ->
-        cookie.substringBefore(';').takeIf { it.startsWith("matinee_session=") }?.substringAfter('=')
-    } ?: throw IOException(AppText.get(R.string.signin_no_session))
-    return AppSessionResult(token, Server.json.decodeFromString<Me>(answer.text))
-}
 
 // ---- Signing in through the browser: the page approves this phone, then hands back a code ----
 
@@ -251,7 +148,7 @@ object BrowserSignIn {
             .appendQueryParameter("code_challenge", challenge)
             .appendQueryParameter("code_challenge_method", "S256")
             .appendQueryParameter("platform", "android")
-            .appendQueryParameter("device_name", deviceName(context))
+            .appendQueryParameter("device_name", AuthClient.deviceName(context))
             .build()
             .toString()
         val page = if (singleSignOn) {
@@ -271,7 +168,7 @@ object BrowserSignIn {
         if (uri.getQueryParameter("state") != waiting.state) throw IOException(AppText.get(R.string.signin_wrong_phone))
         uri.getQueryParameter("error")?.let { throw IOException(AppText.get(R.string.signin_cancelled)) }
         val code = uri.getQueryParameter("code") ?: throw IOException(AppText.get(R.string.signin_no_code))
-        val answer = callAt(
+        val answer = AuthClient.callAt(
             waiting.base,
             "/api/v1/auth/app/token",
             buildJsonObject {
@@ -279,7 +176,7 @@ object BrowserSignIn {
                 put("codeVerifier", waiting.verifier)
             }.toString(),
         )
-        if (answer.code !in 200..299) throw IOException(readableError(answer, AppText.get(R.string.signin_not_accepted)))
+        if (answer.code !in 200..299) throw IOException(AuthClient.readableError(answer, AppText.get(R.string.signin_not_accepted)))
         pending = null
         val session = Server.json.decodeFromString<AppSession>(answer.text)
         return waiting.base to AppSessionResult(session.token, session.user)
@@ -289,55 +186,6 @@ object BrowserSignIn {
         val raw = ByteArray(bytes).also { SecureRandom().nextBytes(it) }
         return Base64.encodeToString(raw, Base64.URL_SAFE or Base64.NO_PADDING or Base64.NO_WRAP)
     }
-}
-
-/**
- * Saves the new sign-in, names this phone in the server's session list, and switches to it.
- * True when the app now shows another account.
- */
-private suspend fun keepSignIn(context: Context, base: String, result: AppSessionResult): Boolean {
-    runCatching {
-        callAt(
-            base,
-            "/api/v1/account/sessions/current/client",
-            buildJsonObject { put("name", deviceName(context)) }.toString(),
-            token = result.token,
-            method = "PUT",
-        )
-    }
-    return Accounts.add(
-        ServerAccount(
-            id = Accounts.newId(),
-            url = base,
-            token = result.token,
-            userName = result.user.username,
-            displayName = result.user.displayName,
-        ),
-    )
-}
-
-// ---- The screen ----
-
-/** Where the address in the field stands. */
-private sealed interface ServerCheck {
-    data object Idle : ServerCheck
-    data object Checking : ServerCheck
-    class Ready(val base: String, val config: AuthConfig) : ServerCheck
-    class Problem(val message: String) : ServerCheck
-}
-
-private suspend fun checkServer(base: String): ServerCheck = try {
-    val answer = callAt(base, "/api/v1/auth/config")
-    val config = if (answer.code == 200) runCatching { Server.json.decodeFromString<AuthConfig>(answer.text) }.getOrNull() else null
-    when {
-        config == null -> ServerCheck.Problem(AppText.get(R.string.signin_no_server_at, base.withoutScheme()))
-        config.setup?.accountRequired == true -> ServerCheck.Problem(AppText.get(R.string.signin_not_set_up))
-        else -> ServerCheck.Ready(base, config)
-    }
-} catch (cancelled: CancellationException) {
-    throw cancelled
-} catch (failure: Exception) {
-    ServerCheck.Problem(AppText.get(R.string.signin_unreachable, base.withoutScheme()))
 }
 
 /**
@@ -367,7 +215,7 @@ fun AddServerScreen(onBack: (() -> Unit)?) {
     // The address is checked once typing pauses, so the form fits the server as soon as it can.
     LaunchedEffect(address) {
         problem = null
-        val candidate = serverAddress(address)
+        val candidate = AuthClient.serverAddress(address)
         if (candidate == null) {
             check = ServerCheck.Idle
             return@LaunchedEffect
@@ -375,21 +223,19 @@ fun AddServerScreen(onBack: (() -> Unit)?) {
         if ((check as? ServerCheck.Ready)?.base == candidate) return@LaunchedEffect
         check = ServerCheck.Checking
         delay(700)
-        check = checkServer(candidate)
+        check = AuthClient.checkServer(candidate)
     }
     val ready = check as? ServerCheck.Ready
     LaunchedEffect(ready?.base) {
         tiles = emptyList()
         val server = ready ?: return@LaunchedEffect
         if (!server.config.loginBackdrop.enabled) return@LaunchedEffect
-        tiles = runCatching {
-            Server.json.decodeFromString<BackdropTiles>(callAt(server.base, "/api/v1/auth/login-backdrop").text).tiles
-        }.getOrDefault(emptyList())
+        tiles = AuthClient.loginBackdrop(server.base)
     }
 
     suspend fun finishWith(base: String, result: AppSessionResult) {
         // Another account fades the whole app over to it; the same one again only closes this page.
-        if (!keepSignIn(context, base, result)) onBack?.invoke()
+        if (!AuthClient.keepSignIn(context, base, result)) onBack?.invoke()
     }
 
     // The browser came back: trade its code for a token.
@@ -419,7 +265,7 @@ fun AddServerScreen(onBack: (() -> Unit)?) {
             busy = true
             problem = null
             try {
-                finishWith(server.base, passwordSignIn(server.base, username, password))
+                finishWith(server.base, AuthClient.passwordSignIn(server.base, username, password))
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
@@ -437,7 +283,7 @@ fun AddServerScreen(onBack: (() -> Unit)?) {
             Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding().verticalScroll(rememberScrollState()),
         ) {
             Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (onBack != null) IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.common_back)) }
+                if (onBack != null) IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(CoreR.string.common_back)) }
             }
             Spacer(Modifier.height(if (tiles.isEmpty()) 24.dp else 120.dp))
             Column(Modifier.padding(horizontal = 24.dp)) {
@@ -564,7 +410,7 @@ fun AddServerScreen(onBack: (() -> Unit)?) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
                     LoadingIndicator(Modifier.size(56.dp))
                     Text(
-                        stringResource(R.string.signin_signing_in_to, ready?.base?.withoutScheme() ?: stringResource(R.string.signin_your_server)),
+                        stringResource(R.string.signin_signing_in_to, ready?.base?.let(AuthClient::withoutScheme) ?: stringResource(R.string.signin_your_server)),
                         style = MaterialTheme.typography.titleMedium,
                         color = scheme.onSurfaceVariant,
                     )
@@ -697,32 +543,19 @@ private fun CodeSheet(base: String, onDismiss: () -> Unit, onSignedIn: (AppSessi
         problem = null
         try {
             while (true) {
-                val started = callAt(
-                    base,
-                    "/api/v1/auth/device",
-                    buildJsonObject {
-                        put("name", deviceName(context))
-                        put("platform", "android")
-                    }.toString(),
-                )
-                if (started.code !in 200..299) throw IOException(readableError(started, AppText.get(R.string.signin_code_unavailable)))
-                val current = Server.json.decodeFromString<DeviceCode>(started.text)
+                val current = AuthClient.startDeviceCode(base, context, platform = "android")
                 code = current
                 var wait = current.interval.coerceAtLeast(1)
                 while (true) {
                     delay(wait * 1_000L)
-                    val polled = callAt(base, "/api/v1/auth/device/token", buildJsonObject { put("deviceCode", current.deviceCode) }.toString())
-                    when {
+                    when (val polled = AuthClient.pollDeviceCode(base, current.deviceCode)) {
                         // This code ran out: start a new one.
-                        polled.code == 404 -> break
-                        polled.code == 429 -> wait += 1
-                        polled.code !in 200..299 -> throw IOException(readableError(polled, AppText.get(R.string.signin_stopped_answering)))
-                        else -> {
-                            val answer = Server.json.decodeFromString<DeviceToken>(polled.text)
-                            if (answer.status == "approved" && answer.token != null && answer.user != null) {
-                                onSignedIn(AppSessionResult(answer.token, answer.user))
-                                return@LaunchedEffect
-                            }
+                        DevicePoll.Expired -> break
+                        DevicePoll.SlowDown -> wait += 1
+                        DevicePoll.Waiting -> Unit
+                        is DevicePoll.Approved -> {
+                            onSignedIn(polled.result)
+                            return@LaunchedEffect
                         }
                     }
                 }
@@ -740,7 +573,7 @@ private fun CodeSheet(base: String, onDismiss: () -> Unit, onSignedIn: (AppSessi
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
         val shown = code
-        val page = shown?.verificationUri?.withoutScheme()
+        val page = shown?.verificationUri?.let(AuthClient::withoutScheme)
         Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 32.dp)) {
             Text(stringResource(R.string.signin_code_title), style = MaterialTheme.typography.headlineSmall)
             Spacer(Modifier.height(8.dp))

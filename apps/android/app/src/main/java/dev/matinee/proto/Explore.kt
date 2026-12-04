@@ -2,9 +2,6 @@ package dev.matinee.proto
 
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.heightIn
-import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonPrimitive
-import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -93,14 +90,35 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import dev.matinee.core.AppLocale
+import dev.matinee.core.AppText
+import dev.matinee.core.Artwork
+import dev.matinee.core.CatalogPick
+import dev.matinee.core.ExploreAvailability
+import dev.matinee.core.ExploreDetail
+import dev.matinee.core.ExploreDetailSeason
+import dev.matinee.core.ExploreRail
+import dev.matinee.core.ExploreRails
+import dev.matinee.core.ExploreRequest
+import dev.matinee.core.ExploreRequestPage
+import dev.matinee.core.ExploreTitle
+import dev.matinee.core.R as CoreR
+import dev.matinee.core.attempt
+import dev.matinee.core.cached
+import dev.matinee.core.catalogChanged
+import dev.matinee.core.catalogDetailKey
+import dev.matinee.core.exploreAsk
+import dev.matinee.core.exploreCancel
+import dev.matinee.core.exploreDetail
+import dev.matinee.core.exploreRails
+import dev.matinee.core.exploreRequests
+import dev.matinee.core.exploreRow
+import dev.matinee.core.peopleMessage
+import dev.matinee.core.timeLeft
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
-import kotlinx.serialization.Serializable
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.encodeToJsonElement
-import kotlinx.serialization.json.put
 import androidx.compose.material.icons.outlined.ReportProblem
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.ui.draw.shadow
@@ -119,204 +137,12 @@ import kotlin.math.roundToInt
  * them, and sends the one action the server offers.
  */
 
-// ---- What /discover, /requests and /catalog answer. Only what this screen uses. ----
-
-@Serializable
-internal data class ExploreRails(
-    val enabled: Boolean = false,
-    val requests: String? = null,
-    val rails: List<ExploreRail> = emptyList(),
-)
-
-@Serializable
-internal data class ExploreRail(
-    val id: String,
-    val seed: ExploreSeed? = null,
-)
-
-@Serializable
-internal data class ExploreSeed(val ref: ExploreRef, val name: String)
-
-@Serializable
-data class ExploreRef(val kind: String, val provider: String, val providerId: String)
-
-@Serializable
-private data class ExploreRow(val items: List<ExploreTitle> = emptyList(), val stale: Boolean = false)
-
-@Serializable
-private data class ExploreTitle(
-    val ref: ExploreRef,
-    val name: String,
-    val year: Int? = null,
-    val poster: Artwork? = null,
-    val availability: ExploreAvailability = ExploreAvailability(),
-    val title: TitleSummary? = null,
-    val score: Double? = null,
-    val releaseDate: String? = null,
-)
-
-@Serializable
-internal data class ExploreAvailability(
-    val state: String = "none",
-    val action: String? = null,
-    val progress: Double? = null,
-    val etaSeconds: Long? = null,
-    val releaseDate: String? = null,
-    val stillLooking: Boolean = false,
-    val reason: ExploreReason? = null,
-    val askedBySelf: Boolean = false,
-    val requestId: String? = null,
-    val limit: ExploreLimit? = null,
-    val libraryTitleId: String? = null,
-    val disabledReason: String? = null,
-    /** A season's only: how many of its episodes have aired. */
-    val episodesAired: Int = 0,
-) {
-    /** Whether the server lets this viewer ask for it, or add it straight away. */
-    val askable: Boolean get() = action == "ask" || action == "add"
-}
-
-@Serializable
-internal data class ExploreReason(val kind: String = "declined", val note: String? = null)
-
-@Serializable
-internal data class ExploreLimit(val left: Int = 0, val resetsAt: String? = null)
-
-@Serializable
-private data class ExploreRequestPage(val items: List<ExploreRequest> = emptyList())
-
-@Serializable
-private data class ExploreRequest(
-    val id: String,
-    val title: ExploreSummary,
-    val backdrop: Artwork? = null,
-    val availability: ExploreAvailability = ExploreAvailability(),
-    val scope: ExploreScope? = null,
-    val season: ExploreSeason? = null,
-    val state: String = "waiting",
-    val createdAt: String? = null,
-    val arrivedAt: String? = null,
-)
-
-@Serializable
-private data class ExploreScope(val seasons: List<Int> = emptyList())
-
-@Serializable
-private data class ExploreSeason(
-    val number: Int = 0,
-    val episodesHere: Int = 0,
-    val episodesAired: Int = 0,
-    val progress: Double? = null,
-    val etaSeconds: Long? = null,
-    val releaseDate: String? = null,
-    val stillLooking: Boolean = false,
-    val reason: ExploreReason? = null,
-)
-
-@Serializable
-internal data class ExploreSummary(
-    val ref: ExploreRef,
-    val name: String,
-    val year: Int? = null,
-    val poster: Artwork? = null,
-    val availability: ExploreAvailability = ExploreAvailability(),
-)
-
-/** A catalog title picked from a row, with what the row already knew, so its sheet opens with it. */
-data class CatalogPick(val ref: ExploreRef, val name: String, val year: Int?, val poster: Artwork?)
-
-@Serializable
-internal data class ExplorePage(val items: List<ExploreSummary> = emptyList(), val nextPage: Int? = null)
-
-@Serializable
-internal data class ExploreDetail(
-    val ref: ExploreRef,
-    val name: String,
-    val year: Int? = null,
-    val poster: Artwork? = null,
-    val backdrop: Artwork? = null,
-    val availability: ExploreAvailability = ExploreAvailability(),
-    val overview: String? = null,
-    val runtimeMinutes: Int? = null,
-    val rating: Double? = null,
-    val contentRating: String? = null,
-    val credits: List<Credit> = emptyList(),
-    val seasons: List<ExploreDetailSeason> = emptyList(),
-)
-
-@Serializable
-internal data class ExploreDetailSeason(
-    val number: Int,
-    val episodeCount: Int? = null,
-    val airDate: String? = null,
-    val availability: ExploreAvailability = ExploreAvailability(),
-    /** The server's pick for a new request. */
-    val selected: Boolean = false,
-)
-
-@Serializable
-private data class ExploreAsked(val id: String)
-
-// ---- Calls. The server's words for errors are for people, so they're shown as they are. ----
-
-private suspend fun exploreRequests(): ExploreRequestPage =
-    Server.post("/requests/mine", buildJsonObject { put("limit", 20) })
-
-private suspend fun exploreRow(rail: ExploreRail): List<ExploreTitle> =
-    Server.post<ExploreRow>(
-        "/discover/row",
-        buildJsonObject {
-            put("id", rail.id)
-            rail.seed?.let { put("seed", Server.json.encodeToJsonElement(it)) }
-        },
-    ).items
-
-internal fun catalogDetailKey(ref: ExploreRef): String = "catalog:${ref.provider}:${ref.providerId}"
-
-/**
- * After a request changes: every answer that shows where a catalog title
- * stands is out of date. They're expired rather than dropped, so a screen
- * keeps showing them until the new ones come.
- */
-internal fun catalogChanged() {
-    Cache.expire("catalog:")
-    Cache.expire("catalog-search:")
-    Cache.expire("requests:")
-    Cache.expire("discover:row:")
-    Cache.expire("collection:")
-}
-
-internal suspend fun exploreDetail(ref: ExploreRef): ExploreDetail =
-    Server.post(
-        "/catalog/details",
-        buildJsonObject { put("ref", Server.json.encodeToJsonElement(ref)) },
-    )
-
-internal suspend fun exploreSearch(text: String): List<ExploreSummary> =
-    Server.get<ExplorePage>("/catalog/search?query=" + Uri.encode(text)).items
-
-/** Asks for [ref], and a show's [seasons] of it, into the library the server picks; the new request's id. */
-private suspend fun exploreAsk(ref: ExploreRef, seasons: List<Int>?): String =
-    Server.post<ExploreAsked>(
-        "/requests/ask",
-        buildJsonObject {
-            put("ref", Server.json.encodeToJsonElement(ref))
-            seasons?.let { numbers ->
-                put("scope", buildJsonObject { put("seasons", JsonArray(numbers.map { JsonPrimitive(it) })) })
-            }
-        },
-    ).id
-
-internal suspend fun exploreCancel(requestId: String) {
-    Server.call("/requests/cancel", buildJsonObject { put("id", requestId) }.toString())
-}
-
 // ---- The screen ----
 
 /** Whether the server has Discover on for you, from the same answer the Explore tab uses. */
 @Composable
 fun catalogEnabled(): Boolean {
-    val rails by cached("discover:rails") { Server.get<ExploreRails>("/discover/rails") }
+    val rails by cached("discover:rails") { exploreRails() }
     return rails?.getOrNull()?.enabled == true
 }
 
@@ -332,7 +158,7 @@ fun ExploreScreen(
     var refresh by remember { mutableIntStateOf(0) }
     var sheet by remember { mutableStateOf<CatalogPick?>(null) }
 
-    val rails by cached("discover:rails", refresh = attempt) { Server.get<ExploreRails>("/discover/rails") }
+    val rails by cached("discover:rails", refresh = attempt) { exploreRails() }
     val catalogue = rails?.getOrNull()
 
     // The requests have their own fetch, so they still show when a row is slow.
@@ -877,7 +703,7 @@ internal fun RequestSheet(
     val snackbar = LocalAppSnackbar.current
     val sendFailed = stringResource(R.string.explore_send_failed)
     val cancelFailed = stringResource(R.string.explore_cancel_failed)
-    val kind = stringResource(if (ref.kind == "show") R.string.common_series else R.string.common_movie)
+    val kind = stringResource(if (ref.kind == "show") CoreR.string.common_series else CoreR.string.common_movie)
 
     val changed = {
         catalogChanged()
@@ -1149,7 +975,7 @@ private fun RequestSheetBody(
 }
 
 internal fun seasonLabel(number: Int): String =
-    if (number == 0) AppText.get(R.string.title_specials) else AppText.get(R.string.explore_season, number)
+    if (number == 0) AppText.get(CoreR.string.title_specials) else AppText.get(R.string.explore_season, number)
 
 /** "12 episodes", "Airing · 3 of 12", or when it comes out, as the web's season rows say. */
 internal fun seasonDetail(season: ExploreDetailSeason): String {
@@ -1158,7 +984,7 @@ internal fun seasonDetail(season: ExploreDetailSeason): String {
     return when {
         aired == 0 && count > 0 -> exploreReleaseWord(season.airDate)
         count > aired && aired > 0 -> AppText.get(R.string.explore_season_airing, aired, count)
-        else -> AppText.plural(R.plurals.title_episode_count, count, count)
+        else -> AppText.plural(CoreR.plurals.title_episode_count, count, count)
     }
 }
 
@@ -1244,7 +1070,7 @@ private fun ExploreInlineError(message: String, onRetry: () -> Unit) {
             color = MaterialTheme.colorScheme.error,
             modifier = Modifier.weight(1f),
         )
-        TextButton(onClick = onRetry) { Text(stringResource(R.string.common_try_again)) }
+        TextButton(onClick = onRetry) { Text(stringResource(CoreR.string.common_try_again)) }
     }
 }
 
@@ -1262,7 +1088,7 @@ private fun ExploreProblem(message: String?, onRetry: () -> Unit) {
             textAlign = TextAlign.Center,
         )
         Spacer(Modifier.height(16.dp))
-        Button(onClick = onRetry) { Text(stringResource(R.string.common_try_again)) }
+        Button(onClick = onRetry) { Text(stringResource(CoreR.string.common_try_again)) }
     }
 }
 
@@ -1279,7 +1105,7 @@ private fun ExploreSheetProblem(message: String, onRetry: () -> Unit) {
             textAlign = TextAlign.Center,
         )
         Spacer(Modifier.height(12.dp))
-        Button(onClick = onRetry) { Text(stringResource(R.string.common_try_again)) }
+        Button(onClick = onRetry) { Text(stringResource(CoreR.string.common_try_again)) }
     }
 }
 
@@ -1362,11 +1188,11 @@ private fun exploreRequestSubtitle(request: ExploreRequest): String {
     val seasons = request.scope?.seasons.orEmpty()
     val number = request.season?.number
     return when {
-        request.title.ref.kind != "show" -> AppText.get(R.string.common_movie)
+        request.title.ref.kind != "show" -> AppText.get(CoreR.string.common_movie)
         number != null -> AppText.get(R.string.explore_season, number)
         seasons.size == 1 -> AppText.get(R.string.explore_season, seasons.first())
         seasons.size > 1 -> AppText.get(R.string.explore_seasons_range, seasons.min(), seasons.max())
-        else -> AppText.get(R.string.common_series)
+        else -> AppText.get(CoreR.string.common_series)
     }
 }
 

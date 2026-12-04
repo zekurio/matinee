@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="player_failed">Wiedergabe fehlgeschlagen</string>
     <string name="player_skip_intro">Intro überspringen</string>
     <string name="player_skip_recap">Rückblick überspringen</string>
     <string name="player_next_episode">Nächste Folge</string>

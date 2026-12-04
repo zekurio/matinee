@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Media tab, a library's page, and a collection's page. -->
+<resources>
+    <string name="media_heading">Medien</string>
+    <string name="media_movies">Filme</string>
+    <string name="media_shows">Serien</string>
+    <string name="media_collections">Sammlungen</string>
+    <string name="media_all">Alle</string>
+    <string name="media_sort_by">Sortieren nach</string>
+    <string name="media_filter">Filtern</string>
+    <string name="media_sort_recent">Neueste</string>
+    <string name="media_sort_name">Name</string>
+    <string name="media_sort_year">Jahr</string>
+    <string name="media_sort_rating">Bewertung</string>
+    <string name="media_watched_any">Alle</string>
+    <string name="media_watched_unwatched">Ungesehen</string>
+    <string name="media_watched_in_progress">Angefangen</string>
+    <string name="media_watched_watched">Gesehen</string>
+    <string name="media_shuffle_hint">Zufälligen Titel öffnen</string>
+    <string name="media_collection_missing">Fehlt</string>
+    <string name="media_load_failed">Die Titel konnten nicht geladen werden.</string>
+    <string name="media_collections_failed">Sammlungen konnten nicht geladen werden.</string>
+    <string name="media_collection_failed">Diese Sammlung konnte nicht geladen werden.</string>
+    <string name="media_no_titles">Hier gibt es noch keine Titel</string>
+    <string name="media_no_collections">Noch keine Sammlungen</string>
+    <string name="media_collection_empty">Aus dieser Sammlung ist noch nichts in deiner Mediathek.</string>
+    <plurals name="media_title_count">
+        <item quantity="one">%1$d Titel</item>
+        <item quantity="other">%1$d Titel</item>
+    </plurals>
+    <plurals name="media_missing_count">
+        <item quantity="one">%1$d Titel fehlt in deiner Mediathek</item>
+        <item quantity="other">%1$d Titel fehlen in deiner Mediathek</item>
+    </plurals>
+</resources>

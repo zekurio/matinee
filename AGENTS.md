@@ -37,15 +37,20 @@ hosting, NixOS included, configuration, auth, and how the server behaves,
 - `brand/`: the logo, the wordmark, and the app icons, with the
   scripts that draw the wordmark and render their PNGs, the web app's
   favicon, and `apps/web/src/components/logo.gen.ts`. See `brand/README.md`.
-- `apps/android`: the native Android phone app, in Kotlin with Jetpack
-  Compose, Material 3 Expressive, and Media3, package `dev.matinee.proto`.
-  It's still a prototype and doesn't ship. People sign in from the app,
-  but a build still needs a server address in the gitignored
-  `apps/android/local.properties`, and a token there starts it signed in.
-  Build it with `nix develop .#android -c ./gradlew assembleDebug` from
-  that folder. `pnpm verify` and CI don't build it. Its server messages,
-  `res/raw*/server_messages.json`, regenerate through `pnpm codegen` and
-  verify through `pnpm codegen:check`. See `apps/android/README.md`.
+- `apps/android`: the native Android apps, split across three Gradle modules
+  on Kotlin, Jetpack Compose, and Media3: `:core` (`dev.matinee.core`) for
+  the shared client, accounts, discovery, playback, and branding; `:app`
+  (`dev.matinee.proto`) for phones on Material 3 Expressive; and `:tv`
+  (`dev.matinee.tv`, application id `dev.matinee.proto.tv`) for Android TV
+  on Material 3 for TV (`androidx.tv:tv-material`). Both are prototypes
+  and don't ship. People sign in from either app; `:app` still needs a
+  server address in the gitignored `apps/android/local.properties`, while
+  `:tv` discovers servers on the LAN or takes an address on screen. Build
+  them with `nix develop .#android -c ./gradlew :app:assembleDebug` or
+  `:tv:assembleDebug` from that folder. `pnpm verify` and CI don't build
+  them. Shared server messages in `core/src/main/res/raw*/server_messages.json`
+  regenerate through `pnpm codegen` and verify through `pnpm codegen:check`.
+  See `apps/android/README.md`.
 - `tools/`: repository tooling, scripts, and custom lint rules. See
   `tools/README.md` for the full command-to-script table:
   - `tools/lib.mjs`: shared zero-dependency Node helpers.
@@ -119,10 +124,11 @@ hosting, NixOS included, configuration, auth, and how the server behaves,
   that matches `origin/main`.
 - Keep minor and patch under 100. The Android version code is
   `major * 10000 + minor * 100 + patch`, 9 for 0.0.9 and 10203 for
-  1.2.3. `apps/android/app/build.gradle.kts` packs it that way and stops
+  1.2.3. Both `apps/android/app/build.gradle.kts` and
+  `apps/android/tv/build.gradle.kts` pack it that way and stop
   on a minor or patch of 100 or more. `versionCode` in
   `tools/release/lib.mjs` packs it the same way, and its test checks that
-  the Gradle file still does.
+  both Gradle files still do.
 - The tag runs `.github/workflows/release.yml`: it checks the tag against
   `package.json` and `main`, runs `pnpm verify` and `nix flake check`,
   pushes the server package to Cachix and pins it there, and publishes the
@@ -139,23 +145,24 @@ hosting, NixOS included, configuration, auth, and how the server behaves,
 
 ## Clients
 
-- There are two clients, and each owns its screens. The web app is for a
-  browser, at desktop and phone width. The native Android app is for
-  phones. A native iOS app is planned and doesn't exist yet. Neither
-  client is the other's reference, and a UI change to one doesn't have to
-  be ported to the other.
+- There are three clients in this repository, and each owns its screens:
+  the web app for a browser at desktop and phone width, the native Android
+  phone app (`apps/android/app`), and the native Android TV app
+  (`apps/android/tv`). A native iOS app is planned and doesn't exist yet.
+  No client is another's reference, and a UI change to one doesn't have to
+  be ported to the others.
 - What they must agree on comes from one place. What the server knows
-  comes through the contract (see Boundaries). The Android app's
-  translations of the server's messages are generated from the web app's
-  catalogs, and `pnpm verify` checks them.
-- When both clients would work the same thing out, like a chart's scale
+  comes through the contract (see Boundaries). The Android apps'
+  translations of the server's messages live in `:core` and are generated
+  from the web app's catalogs, and `pnpm verify` checks them.
+- When clients would work the same thing out, like a chart's scale
   or a label, move it to the server so they only draw it.
-- A feature both clients should have lands in both in the same branch, or
-  the PR description says which one it left out.
-- This repository has no TV client. The Samsung TV app, written in
-  Solid, lives in its own repository, `matinee-tizen`, with a copy of
-  the contract, and isn't kept in step. The server still
-  answers CORS for its `Origin: file://` and knows the `tizen` platform.
+- A feature shared clients should have lands together in the same branch,
+  or the PR description says which one it left out.
+- The Samsung TV app, written in Solid, lives in its own repository,
+  `matinee-tizen`, with a copy of the contract, and isn't kept in step.
+  The server still answers CORS for its `Origin: file://` and knows the
+  `tizen` platform alongside `androidtv`.
 
 ## Web app
 

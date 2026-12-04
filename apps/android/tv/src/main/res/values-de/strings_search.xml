@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Search tab. -->
+<resources>
+    <string name="search_title">Suchen</string>
+    <string name="search_scope_all">Alle</string>
+    <string name="search_scope_library">Mediathek</string>
+    <string name="search_scope_catalog">Katalog</string>
+    <string name="search_placeholder_all">Suchen…</string>
+    <string name="search_placeholder_library">Mediathek…</string>
+    <string name="search_placeholder_catalog">Katalog…</string>
+    <string name="search_heading_library">Mediathek</string>
+    <string name="search_heading_catalog">Zum Anfragen</string>
+    <string name="search_in_library">In der Mediathek</string>
+    <string name="search_recent">Letzte</string>
+    <string name="search_clear_recent">Löschen</string>
+    <string name="search_no_matches">Keine Treffer für „%1$s“</string>
+    <string name="search_library_failed">Deine Mediathek konnte nicht durchsucht werden.</string>
+    <string name="search_catalog_failed">Der Katalog war nicht erreichbar.</string>
+</resources>

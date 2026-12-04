@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Home tab. -->
+<resources>
+    <string name="home_continue_watching">Weiterschauen</string>
+    <string name="home_next_up">Als Nächstes</string>
+    <string name="home_new_in">Neu in %1$s</string>
+    <string name="home_view_all">Alle anzeigen</string>
+    <string name="home_play">Abspielen</string>
+    <string name="home_resume">Fortsetzen</string>
+    <string name="home_details">Details</string>
+    <string name="home_unreachable">Der Server war nicht erreichbar.</string>
+    <string name="home_empty_title">Noch keine Medien</string>
+    <plurals name="home_new_episodes">
+        <item quantity="one">%1$d neue Folge</item>
+        <item quantity="other">%1$d neue Folgen</item>
+    </plurals>
+</resources>

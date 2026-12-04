@@ -24,56 +24,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
-import kotlinx.serialization.Serializable
-
-/** A library, as much of it as Home needs to name its shelf. */
-@Serializable
-data class LibraryInfo(
-    val id: String,
-    val name: String,
-    val kind: String,
-    val titleCount: Int = 0,
-    val scanning: Boolean = false,
-)
-
-/** What a show got last: how many files, the first of them, and the season when they share one. */
-@Serializable
-data class ShelfAdditions(val count: Int, val item: MediaItem, val season: Season? = null)
-
-/** A title on a library's shelf, newest first. */
-@Serializable
-data class ShelfEntry(
-    val title: TitleSummary,
-    val item: MediaItem,
-    val count: Int = 1,
-    val addedAt: String? = null,
-    val added: ShelfAdditions? = null,
-)
-
-/** One library and its newest titles. */
-data class LibraryShelf(val library: LibraryInfo, val entries: List<ShelfEntry>)
-
-object Shelves {
-    private suspend fun libraries(): List<LibraryInfo> = Server.get("/libraries")
-
-    private suspend fun shelf(libraryId: String): List<ShelfEntry> = Server.get("/libraries/$libraryId/shelf?limit=20")
-
-    /**
-     * Every library's shelf, in the server's order, fetched side by side. A
-     * shelf that fails to load, or has nothing on it yet, is left out rather
-     * than taking Home down with it.
-     */
-    suspend fun all(): List<LibraryShelf> = coroutineScope {
-        libraries()
-            .map { library -> async { runCatching { LibraryShelf(library, shelf(library.id)) }.getOrNull() } }
-            .awaitAll()
-            .filterNotNull()
-            .filter { it.entries.isNotEmpty() }
-    }
-}
+import dev.matinee.core.AppText
+import dev.matinee.core.Artwork
+import dev.matinee.core.LibraryInfo
+import dev.matinee.core.LibraryShelf
+import dev.matinee.core.R as CoreR
+import dev.matinee.core.ShelfEntry
+import dev.matinee.core.episodeCode
+import dev.matinee.core.seasonName
 
 /**
  * Home's row for one library: "New in Anime", its newest titles as posters.
@@ -129,7 +87,7 @@ private fun shelfCard(entry: ShelfEntry): ShelfCard {
     return ShelfCard(poster, listOfNotNull(season?.let { "$fresh · $it" }, fresh))
 }
 
-private fun episodeCount(count: Int): String = AppText.plural(R.plurals.title_episode_count, count, count)
+private fun episodeCount(count: Int): String = AppText.plural(CoreR.plurals.title_episode_count, count, count)
 
 /** A poster in a shelf, 2:3 like the Media grid's. */
 @Composable

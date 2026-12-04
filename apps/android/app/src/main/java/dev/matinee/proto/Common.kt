@@ -1,6 +1,5 @@
 package dev.matinee.proto
 
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -47,26 +46,35 @@ import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.matinee.core.Account
+import dev.matinee.core.Artwork
+import dev.matinee.core.Brand
+import dev.matinee.core.Display
+import dev.matinee.core.R as CoreR
+import dev.matinee.core.Server
 
 /** Shared pieces every screen uses, so the screens look like one app. */
 
-/** The Matinee mark: the sun going down behind its horizon bands. */
+/** :core's [dev.matinee.core.ArtImage], filled with this theme's surface while it loads. */
 @Composable
-fun MatineeMark(modifier: Modifier = Modifier.size(24.dp)) {
-    val path = PathParser().parsePathString(
-        "M2.22 15.1A10 10 0 1 1 21.78 15.1ZM2.53 16.2H21.47A10 10 0 0 1 20.77 17.8H3.23A10 10 0 0 1 2.53 16.2ZM4.15 19.2H19.85A10 10 0 0 1 18.38 20.7H5.62A10 10 0 0 1 4.15 19.2Z",
-    ).toPath()
-    Canvas(modifier) {
-        val s = size.minDimension / 24f
-        drawContext.transform.scale(s, s, androidx.compose.ui.geometry.Offset.Zero)
-        drawPath(path, Brush.verticalGradient(listOf(Brand.Sun, Brand.Dusk, Brand.Horizon), 3f, 20.7f))
-    }
-}
+fun ArtImage(
+    artwork: Artwork?,
+    modifier: Modifier = Modifier,
+    size: String = "small",
+    contentScale: androidx.compose.ui.layout.ContentScale = androidx.compose.ui.layout.ContentScale.Crop,
+    contentDescription: String? = null,
+) = dev.matinee.core.ArtImage(
+    artwork,
+    modifier,
+    size = size,
+    contentScale = contentScale,
+    contentDescription = contentDescription,
+    fallback = MaterialTheme.colorScheme.surfaceContainerHigh,
+)
 
 /** Your own avatar, always in the sunny shape so it never reads as a cast member. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -81,7 +89,7 @@ fun Avatar(initial: String = "A", size: Dp = 36.dp, imageUrl: String? = null) {
         if (imageUrl != null) {
             coil3.compose.AsyncImage(
                 model = Server.url(imageUrl),
-                contentDescription = androidx.compose.ui.res.stringResource(R.string.common_your_profile),
+                contentDescription = androidx.compose.ui.res.stringResource(CoreR.string.common_your_profile),
                 contentScale = androidx.compose.ui.layout.ContentScale.Crop,
                 modifier = Modifier.matchParentSize(),
             )
@@ -98,7 +106,7 @@ fun AccountAvatar(size: Dp = 40.dp) {
     androidx.compose.runtime.LaunchedEffect(Unit) { Account.ensure() }
     val me = Account.me
     val open = LocalOpenProfile.current
-    val openLabel = androidx.compose.ui.res.stringResource(R.string.common_open_profile)
+    val openLabel = androidx.compose.ui.res.stringResource(CoreR.string.common_open_profile)
     Box(
         Modifier.size(48.dp).clip(androidx.compose.foundation.shape.CircleShape)
             .then(if (open != null) Modifier.clickable(onClickLabel = openLabel, onClick = open) else Modifier),
@@ -144,7 +152,7 @@ fun SectionHeader(title: String, modifier: Modifier = Modifier, overline: String
                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
             )
         }
-        if (onMore != null) IconButton(onClick = onMore) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = androidx.compose.ui.res.stringResource(R.string.common_more)) }
+        if (onMore != null) IconButton(onClick = onMore) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = androidx.compose.ui.res.stringResource(CoreR.string.common_more)) }
     }
 }
 
@@ -193,56 +201,6 @@ fun PosterCaption(
 }
 
 /**
- * The app's words for code outside composition: WorkManager notifications,
- * labels built in objects, error fallbacks. It reads the application's
- * resources, which follow the app's language (Android 13's per-app setting,
- * else the phone's).
- */
-object AppText {
-    private lateinit var context: android.content.Context
-
-    fun init(context: android.content.Context) {
-        this.context = context.applicationContext
-    }
-
-    val resources: android.content.res.Resources get() = context.resources
-
-    fun get(@androidx.annotation.StringRes id: Int, vararg args: Any): String = context.getString(id, *args)
-
-    fun plural(@androidx.annotation.PluralsRes id: Int, count: Int, vararg args: Any): String =
-        resources.getQuantityString(id, count, *args)
-}
-
-/**
- * The language the app's words are in, for dates, numbers, and language
- * names. That's the phone's (or the per-app setting's) locale, region and
- * all, when the app has its words; else the language the strings fell back
- * to, so a French phone gets English dates next to English words.
- */
-val AppLocale: java.util.Locale
-    get() {
-        val words = AppText.get(R.string.locale_tag)
-        val default = java.util.Locale.getDefault()
-        return if (default.language == words) default else java.util.Locale.forLanguageTag(words)
-    }
-
-/** One way to write a length everywhere: "45m", "2h", "2h 35m" ("45 Min.", "2 Std. 35 Min." in German). */
-fun formatMinutes(minutes: Int): String {
-    val hours = minutes / 60
-    val rest = minutes % 60
-    return when {
-        hours == 0 -> AppText.get(R.string.common_minutes, rest)
-        rest == 0 -> AppText.get(R.string.common_hours, hours)
-        else -> AppText.get(R.string.common_hours_minutes, hours, rest)
-    }
-}
-
-fun timeLeft(minutes: Int): String = AppText.get(R.string.common_time_left, formatMinutes(minutes))
-
-/** An episode's short code: "S3 E10" ("S3 F10" in German). */
-fun seasonEpisode(season: Int, episode: Int): String = AppText.get(R.string.common_episode_code, season, episode)
-
-/**
  * The first of [choices] that fits on one line, so copy too long for its
  * room drops its least important part ("6 new episodes · Season 1" becomes
  * "6 new episodes") instead of ending in "…". When none fits, the last
@@ -264,15 +222,6 @@ fun FittingText(choices: List<String>, style: TextStyle, color: Color, modifier:
 }
 
 /**
- * A season's name: the provider's own, like "Part 2", or the app's words
- * for "Season 3" when the provider only numbered it (it names them in
- * English, as the other clients assume).
- */
-fun seasonName(name: String?, number: Int): String =
-    name?.takeUnless { it.isBlank() || Regex("""Season\s+$number""", RegexOption.IGNORE_CASE).matches(it.trim()) }
-        ?: AppText.get(R.string.common_season, number)
-
-/**
  * A page's top row: back, then its name with a line under it, and the page's
  * own buttons at the end. With [onTitleClick] the name leads somewhere and
  * says so with a chevron.
@@ -292,7 +241,7 @@ fun BackBar(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         IconButton(onClick = onBack) {
-            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = androidx.compose.ui.res.stringResource(R.string.common_back))
+            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = androidx.compose.ui.res.stringResource(CoreR.string.common_back))
         }
         Column(
             Modifier.weight(1f)
@@ -330,9 +279,6 @@ fun BackBar(
         actions()
     }
 }
-
-/** A decimal with one place in the app's language: "7.5", "7,5". */
-fun oneDecimal(value: Double): String = String.format(AppLocale, "%.1f", value)
 
 /** Watch progress: flat, with the expressive gap and stop dot. Wavy is only for things in motion. */
 @Composable
@@ -384,8 +330,8 @@ fun Overview(text: String, key: String, lines: Int = 3) {
     val scheme = MaterialTheme.colorScheme
     var expanded by rememberSaveable(key) { mutableStateOf(false) }
     var overflows by remember(key) { mutableStateOf(false) }
-    val showLess = androidx.compose.ui.res.stringResource(R.string.common_show_less)
-    val showAll = androidx.compose.ui.res.stringResource(R.string.common_show_overview)
+    val showLess = androidx.compose.ui.res.stringResource(CoreR.string.common_show_less)
+    val showAll = androidx.compose.ui.res.stringResource(CoreR.string.common_show_overview)
     Column(
         Modifier.fillMaxWidth()
             .animateContentSize(MaterialTheme.motionScheme.defaultSpatialSpec())
@@ -404,7 +350,7 @@ fun Overview(text: String, key: String, lines: Int = 3) {
         )
         if (overflows || expanded) {
             Text(
-                androidx.compose.ui.res.stringResource(if (expanded) R.string.common_less else R.string.common_more),
+                androidx.compose.ui.res.stringResource(if (expanded) CoreR.string.common_less else CoreR.string.common_more),
                 style = MaterialTheme.typography.labelLarge,
                 color = scheme.primary,
                 modifier = Modifier.padding(top = 4.dp),

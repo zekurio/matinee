@@ -82,12 +82,23 @@ import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import dev.matinee.core.Account
+import dev.matinee.core.Accounts
+import dev.matinee.core.Api
+import dev.matinee.core.AppText
+import dev.matinee.core.Cache
+import dev.matinee.core.Display
+import dev.matinee.core.LibraryPrefs
+import dev.matinee.core.PlaybackPrefs
+import dev.matinee.core.QualityPreset
+import dev.matinee.core.R as CoreR
+import dev.matinee.core.ServerAccount
+import dev.matinee.core.attempt
+import dev.matinee.core.cached
+import dev.matinee.core.formatBytes
+import dev.matinee.core.languageName
+import dev.matinee.core.peopleMessage
 import kotlinx.coroutines.launch
-import kotlinx.serialization.Serializable
-import kotlinx.serialization.json.JsonNull
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.put
 import java.util.Locale
 
 /*
@@ -96,60 +107,6 @@ import java.util.Locale
  * quality, caption style, downloads) stays here. The choices come from the
  * server's playback options, never a list of the app's own.
  */
-
-/** The audio, subtitle, and skip choices the account syncs, as `/account/playback` takes them. */
-@Serializable
-data class PlaybackPrefs(
-    val audioLanguage: String? = null,
-    val subtitleMode: String = "default",
-    val subtitleLanguage: String? = null,
-    val rememberSubtitles: Boolean = true,
-    val rememberAudio: Boolean = true,
-    val skipBackSeconds: Int = 10,
-    val skipForwardSeconds: Int = 10,
-) {
-    /** Every field, nulls included, since the server wants them all. */
-    fun toJson(): JsonObject = buildJsonObject {
-        if (audioLanguage == null) put("audioLanguage", JsonNull) else put("audioLanguage", audioLanguage)
-        put("subtitleMode", subtitleMode)
-        if (subtitleLanguage == null) put("subtitleLanguage", JsonNull) else put("subtitleLanguage", subtitleLanguage)
-        put("rememberSubtitles", rememberSubtitles)
-        put("rememberAudio", rememberAudio)
-        put("skipBackSeconds", skipBackSeconds)
-        put("skipForwardSeconds", skipForwardSeconds)
-    }
-}
-
-/** What the server lets this account pick from. */
-@Serializable
-data class PlaybackOptions(
-    val qualities: List<QualityPreset> = emptyList(),
-    val downloads: Boolean = false,
-    /** What a download can be made at; empty when this account can't have one made. */
-    val downloadVideoPresets: List<VideoPreset> = emptyList(),
-    val skipSteps: List<Int> = listOf(5, 10, 15, 20, 30, 45, 60),
-    val audioLanguages: List<String> = emptyList(),
-    val subtitleLanguages: List<String> = emptyList(),
-)
-
-/** A height and a bitrate a download can be made at, from the server's list. */
-@Serializable
-data class VideoPreset(val height: Int, val bitrate: Long) {
-    val id: String get() = "${height}p-$bitrate"
-
-    /** "4K · 20 Mbps", "720p · 2.5 Mbps", "360p · 800 kbps". */
-    val label: String
-        get() {
-            val size = if (height >= 2160) "4K" else "${height}p"
-            val rate = if (bitrate >= 1_000_000) {
-                val mbps = bitrate / 1_000_000.0
-                (if (mbps % 1.0 == 0.0) "${mbps.toInt()}" else oneDecimal(mbps)) + " Mbps"
-            } else {
-                "${bitrate / 1000} kbps"
-            }
-            return "$size · $rate"
-        }
-}
 
 /** This phone's own choices, kept in its preferences file. */
 object DevicePrefs {
@@ -235,10 +192,6 @@ object DevicePrefs {
     }
 }
 
-/** A language tag in the app's language: "ja" reads "Japanese", or "Japanisch" in German. */
-fun languageName(tag: String): String =
-    Locale.forLanguageTag(tag).getDisplayName(AppLocale).replaceFirstChar { it.titlecase(AppLocale) }
-
 private fun qualityName(id: String, qualities: List<QualityPreset>): String {
     if (id == "original") return AppText.get(R.string.settings_original)
     val preset = qualities.firstOrNull { it.id == id } ?: return id
@@ -270,7 +223,7 @@ fun SettingsScreen(onBack: () -> Unit, onAddServer: () -> Unit) {
     val scope = rememberCoroutineScope()
     LaunchedEffect(Unit) { Account.ensure() }
     val me = Account.me
-    val options = cached("playback:options") { Server.get<PlaybackOptions>("/playback/options") }.value?.getOrNull()
+    val options = cached("playback:options") { Api.playbackOptions() }.value?.getOrNull()
     var picker by remember { mutableStateOf<Picker?>(null) }
     var failure by remember { mutableStateOf<String?>(null) }
     var confirmClear by remember { mutableStateOf(false) }
@@ -320,7 +273,7 @@ fun SettingsScreen(onBack: () -> Unit, onAddServer: () -> Unit) {
             LargeFlexibleTopAppBar(
                 title = { Text(stringResource(R.string.settings_title)) },
                 navigationIcon = {
-                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.common_back)) }
+                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(CoreR.string.common_back)) }
                 },
                 scrollBehavior = scrollBehavior,
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -627,7 +580,7 @@ fun SettingsScreen(onBack: () -> Unit, onAddServer: () -> Unit) {
                     confirmClear = false
                 }) { Text(stringResource(R.string.settings_remove_all)) }
             },
-            dismissButton = { TextButton(onClick = { confirmClear = false }) { Text(stringResource(R.string.common_cancel)) } },
+            dismissButton = { TextButton(onClick = { confirmClear = false }) { Text(stringResource(CoreR.string.common_cancel)) } },
         )
     }
 
@@ -651,12 +604,12 @@ fun SettingsScreen(onBack: () -> Unit, onAddServer: () -> Unit) {
                     val leaving = active ?: return@TextButton
                     scope.launch {
                         // Ends this phone's session on the server; a server that can't be reached is forgotten anyway.
-                        attempt { Server.call("/auth/sign-out", "{}") }
+                        attempt { Api.signOut() }
                         Accounts.remove(leaving.id)
                     }
                 }) { Text(stringResource(R.string.settings_sign_out)) }
             },
-            dismissButton = { TextButton(onClick = { confirmSignOut = false }) { Text(stringResource(R.string.common_cancel)) } },
+            dismissButton = { TextButton(onClick = { confirmSignOut = false }) { Text(stringResource(CoreR.string.common_cancel)) } },
         )
     }
 
@@ -673,15 +626,9 @@ fun SettingsScreen(onBack: () -> Unit, onAddServer: () -> Unit) {
                     style = MaterialTheme.typography.bodyMedium,
                 )
             },
-            confirmButton = { TextButton(onClick = { showLicenses = false }) { Text(stringResource(R.string.common_done)) } },
+            confirmButton = { TextButton(onClick = { showLicenses = false }) { Text(stringResource(CoreR.string.common_done)) } },
         )
     }
-}
-
-fun formatBytes(bytes: Long): String = when {
-    bytes >= 1L shl 30 -> String.format(AppLocale, "%.1f GB", bytes / (1L shl 30).toDouble())
-    bytes >= 1L shl 20 -> String.format(AppLocale, "%.0f MB", bytes / (1L shl 20).toDouble())
-    else -> String.format(AppLocale, "%.0f KB", bytes / 1024.0)
 }
 
 /**

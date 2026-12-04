@@ -3,19 +3,10 @@
     <string name="title_load_failed">Dieser Titel konnte nicht geladen werden</string>
     <string name="title_episodes_failed">Die Folgen konnten nicht geladen werden.</string>
     <string name="title_episode_load_failed">Diese Folge konnte nicht geladen werden</string>
-    <string name="title_specials">Specials</string>
     <string name="title_play">Abspielen</string>
     <string name="title_resume">Fortsetzen</string>
     <string name="title_play_episode">%1$s abspielen</string>
     <string name="title_resume_episode">%1$s fortsetzen</string>
-    <plurals name="title_season_count">
-        <item quantity="one">%1$d Staffel</item>
-        <item quantity="other">%1$d Staffeln</item>
-    </plurals>
-    <plurals name="title_episode_count">
-        <item quantity="one">%1$d Folge</item>
-        <item quantity="other">%1$d Folgen</item>
-    </plurals>
     <string name="title_language_unknown">Unbekannt</string>
     <string name="title_track_sdh">SDH</string>
     <string name="title_track_forced">erzwungen</string>
