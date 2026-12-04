@@ -100,8 +100,9 @@ export function mediaPlaybackPath(
 }
 
 /**
- * An encode of the file as an HLS playlist of fMP4 segments, on the file's
- * own timeline, so the player seeks within it. Players that ask for the same
+ * A remux (`original`, when the container has a complete keyframe index) or
+ * encode of the file as an HLS playlist of fMP4 segments, on the file's own
+ * timeline, so the player seeks within it. Players that ask for the same
  * file, audio track, and quality, and take the same codecs, share one cache
  * directory, and a segment once written is served from disk again. `start` is
  * where the player begins, so the server starts there. `audioCodecs`,
@@ -111,7 +112,8 @@ export function mediaPlaybackPath(
  *
  * `subtitle` burns a subtitle track (picture-based PGS/VobSub/DVB or text
  * ASS/SSA/SRT/WebVTT) into the video: the id of a track from
- * `media.subtitles`. 404 when the file has no such track.
+ * `media.subtitles`. 404 when the file has no such track; requires a
+ * non-`original` quality.
  */
 export function mediaHlsPath(
   id: string,

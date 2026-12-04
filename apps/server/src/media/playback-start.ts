@@ -94,6 +94,8 @@ export type StartFacts = {
   resume: number
   audioCodecs: readonly string[]
   videoCodecs: readonly string[]
+  /** True when the file has a complete container keyframe index for HLS remuxing. */
+  hlsRemux?: boolean
 }
 
 export type PlaybackDecision = Omit<PlaybackStart, "item">
@@ -352,10 +354,16 @@ function playbackMethod(
   if (method !== "direct" && !audio) return null
   if (method === "transcode" && (!encodeVideo.length || (burn && !device.hls)))
     return null
-  // Only transcodes force keyframes onto the fixed HLS segment grid; copied
-  // video cuts on variable source keyframes, which drifts out of step with a
-  // synthetic VOD playlist across seeks.
-  const hls = method === "transcode" && device.hls
+  // Serve remuxes over fMP4 HLS whenever the device speaks HLS and the file
+  // has a verified keyframe index, so the playlist's #EXTINF durations match
+  // the real GOP cuts and seeking is frame-accurate across browsers and Safari.
+  const canHlsRemux =
+    (facts.hlsRemux ?? false) &&
+    facts.probe.video !== null &&
+    (facts.probe.format.durationSeconds ?? 0) > 0
+  const hls =
+    device.hls &&
+    (method === "transcode" || (method === "remux" && canHlsRemux))
   return { method, quality, reasons, encodeVideo, hls }
 }
 
@@ -564,20 +572,24 @@ export function snapPlayback(
   keyframes: Keyframes,
 ): PlaybackDecision {
   const at = plan.position
-  const position =
+  const offset =
     input.snap === "nearest" &&
     keyframes.after !== null &&
     keyframes.after - at < at - keyframes.before
       ? keyframes.after
       : keyframes.before
+  // With `before`, keep the requested target inside the stream so players
+  // that seek within buffered fMP4 land on `at` instead of jumping back to
+  // the preceding keyframe.
+  const start = input.snap === "before" ? Math.max(0, at - offset) : 0
   return {
     ...plan,
-    position,
-    offset: position,
-    start: 0,
+    position: offset + start,
+    offset,
+    start,
     url: mediaPlaybackPath(input.itemId, {
       audio: plan.audio?.index ?? 0,
-      start: position,
+      start: offset,
       quality: plan.quality,
       audioCodecs: input.device.streamAudio,
       audioChannels: input.device.maxAudioChannels,

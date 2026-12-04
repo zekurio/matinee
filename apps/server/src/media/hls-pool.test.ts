@@ -6,7 +6,7 @@ import { join } from "node:path"
 import test from "node:test"
 
 import type { EncodeSpec } from "./hls-encode"
-import { createHlsPool, type HlsProcess } from "./hls-pool"
+import { createHlsPool, playlist, type HlsProcess } from "./hls-pool"
 
 type FakeRun = {
   runId: number
@@ -74,9 +74,12 @@ function makeFakeRun(
 function makeSpec(key: string, segmentCount = 40): EncodeSpec {
   return {
     key,
+    mode: "transcode",
     itemId: "00000000-0000-4000-8000-000000000001",
     relativePath: "Movies/Example.mkv",
     segmentSeconds: 3,
+    targetDuration: 3,
+    segments: null,
     segmentCount,
     durationSeconds: segmentCount * 3,
     plan: {
@@ -326,6 +329,49 @@ test("seeking into an already-completed tail stops the replaced run immediately"
     assert.equal(path, join(job.dir, "4.m4s"))
     assert.equal(run1.killed, true)
     await p1
+  } finally {
+    await h.cleanup()
+  }
+})
+
+test("remux playlist emits exact keyframe durations and steps back across <0.25s GOPs", async () => {
+  const h = await createTestHarness()
+  try {
+    const segments = [
+      { start: 0, duration: 5 },
+      { start: 5, duration: 5 },
+      { start: 10, duration: 0.125 },
+      { start: 10.125, duration: 4.875 },
+      { start: 15, duration: 5 },
+    ]
+    const spec: EncodeSpec = {
+      ...makeSpec("f".repeat(32), segments.length),
+      mode: "remux",
+      segmentSeconds: 4,
+      targetDuration: 5,
+      segments,
+      durationSeconds: 20,
+    }
+    const job = await h.pool.openJob(spec)
+    const m3u8 = playlist(job, "audio=1&quality=original")
+    assert.ok(m3u8.includes("#EXT-X-TARGETDURATION:5"))
+    assert.ok(m3u8.includes("#EXTINF:0.125000,"))
+    assert.ok(m3u8.includes("#EXTINF:4.875000,"))
+
+    // Segment 1 is already cached; requesting segment 2 (0.125s GOP) steps
+    // ffmpeg back to segment 1 without enforce() killing it before writing 2.
+    await writeFile(join(job.dir, "1.m4s"), "seg-1")
+    job.done.add(1)
+    const watcher = { key: "session-1", owner: null }
+    const ac = new AbortController()
+    const promise = h.pool.segmentPath(job, 2, watcher, ac.signal)
+    assert.equal(h.spawned.length, 1)
+    const run = h.spawned[0]!
+    assert.equal(run.start, 1)
+    await run.writeSegment(1)
+    await run.writeSegment(2)
+    assert.equal(await promise, join(job.dir, "2.m4s"))
+    assert.equal(run.killed, false)
   } finally {
     await h.cleanup()
   }

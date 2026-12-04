@@ -374,14 +374,17 @@ function fileBody(path: string): ReadableStream<Uint8Array> {
   return Readable.toWeb(createReadStream(path)) as ReadableStream<Uint8Array>
 }
 
-/** An encode as HLS; see `mediaHlsPath`. */
+/** A remux or encode as HLS; see `mediaHlsPath`. */
 streamRoutes.get("/:id/hls/main.m3u8", async (c) => {
   const viewer = await readViewer(c, "media.play")
   if (!viewer) return c.body(null, 401)
   const id = c.req.param("id")
   if (!/^[0-9a-f-]{36}$/i.test(id)) return c.body(null, 404)
   const query = HlsQuery.safeParse(c.req.query())
-  if (!query.success || query.data.quality === "original") {
+  if (
+    !query.success ||
+    (query.data.quality === "original" && query.data.subtitle !== undefined)
+  ) {
     return c.body(null, 400)
   }
 
@@ -394,7 +397,11 @@ streamRoutes.get("/:id/hls/main.m3u8", async (c) => {
   }
   const item = await itemFor(viewer, id)
   if (!item) return c.body(null, 404)
-  if (!encodeAllowed(viewer.access, query.data.quality))
+  if (
+    query.data.quality === "original"
+      ? !(await mayStreamOriginal(viewer.access, item))
+      : !encodeAllowed(viewer.access, query.data.quality)
+  )
     return c.body(null, 403)
   const request = await hlsRequest(item, query.data)
   if (request === "missing") return c.body(null, 404)
@@ -432,7 +439,10 @@ streamRoutes.get("/:id/hls/:key/:name", async (c) => {
     return c.body(null, 404)
   }
   const query = HlsQuery.safeParse(c.req.query())
-  if (!query.success || query.data.quality === "original") {
+  if (
+    !query.success ||
+    (query.data.quality === "original" && query.data.subtitle !== undefined)
+  ) {
     return c.body(null, 400)
   }
   if (query.data.session && isSessionTerminated(query.data.session))
@@ -440,7 +450,11 @@ streamRoutes.get("/:id/hls/:key/:name", async (c) => {
 
   const item = await itemFor(viewer, id)
   if (!item) return c.body(null, 404)
-  if (!encodeAllowed(viewer.access, query.data.quality))
+  if (
+    query.data.quality === "original"
+      ? !(await mayStreamOriginal(viewer.access, item))
+      : !encodeAllowed(viewer.access, query.data.quality)
+  )
     return c.body(null, 403)
   const signal = c.req.raw.signal
   if (signal.aborted) return c.body(null, 204)
@@ -455,8 +469,12 @@ streamRoutes.get("/:id/hls/:key/:name", async (c) => {
     job = await openJob(spec)
   }
   if (job.spec.itemId !== item.id) return c.body(null, 404)
-  // A cached key names the actual encode, not the quality in a hand-written query.
-  if (!encodeAllowed(viewer.access, job.spec.plan.quality))
+  // A cached key names the actual remux/encode, not the quality in a hand-written query.
+  if (
+    job.spec.plan.quality === "original"
+      ? !(await mayStreamOriginal(viewer.access, item))
+      : !encodeAllowed(viewer.access, job.spec.plan.quality)
+  )
     return c.body(null, 403)
   if (signal.aborted) return c.body(null, 204)
 

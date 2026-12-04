@@ -15,7 +15,9 @@ import { and, eq } from "drizzle-orm"
 
 import { itemFor } from "../access/visible"
 import { db } from "../db"
+import { env } from "../env"
 import { episodeNeighbours, publicItems, showFiles } from "../media/items"
+import { keyframeIndex } from "../media/keyframe-index"
 import { keyframesNear, listAudio, mayStreamOriginal } from "../media/playback"
 import { isResumableProgress, playbackRules } from "../media/playback-rules"
 import { decidePlayback, snapPlayback } from "../media/playback-start"
@@ -157,7 +159,7 @@ export const startPlayback = authed.playback.start.handler(
       progress && isResumableProgress(progress, durationSeconds, rules)
         ? progress.positionSeconds
         : 0
-    let plan = decidePlayback(input, {
+    const facts = {
       probe,
       sizeBytes: info?.size ?? item.sizeBytes,
       durationSeconds: item.durationSeconds,
@@ -176,9 +178,29 @@ export const startPlayback = authed.playback.start.handler(
         transcoding.settings,
         transcoding.capabilities,
       ),
-    })
+    }
+    let plan = decidePlayback(input, facts)
     if (!plan) throw unplayable()
     if ("restricted" in plan) throw restricted(plan.restricted)
+    if (
+      plan.method === "remux" &&
+      !plan.hls &&
+      input.device.hls &&
+      info &&
+      probe.video &&
+      (probe.format.durationSeconds ?? 0) > 0
+    ) {
+      const keyframes = await keyframeIndex(
+        item,
+        info,
+        probe,
+        env.MATINEE_FFPROBE_PATH,
+      )
+      if (keyframes) {
+        const upgraded = decidePlayback(input, { ...facts, hlsRemux: true })
+        if (upgraded && !("restricted" in upgraded)) plan = upgraded
+      }
+    }
     if (
       plan.method === "remux" &&
       !plan.hls &&

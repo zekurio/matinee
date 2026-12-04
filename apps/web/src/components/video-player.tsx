@@ -329,7 +329,9 @@ function Player(props: VideoPlayerProps & { store: PlayerStore }) {
   const skip = (by: number) => {
     // From where a seek on its way is headed, so presses while the new
     // stream loads add up instead of starting from the old picture.
-    const target = Math.max(0, playback.now() + by)
+    const total = lengthOf()
+    const raw = Math.max(0, playback.now() + by)
+    const target = total > 0 ? Math.min(total, raw) : raw
     actions.setTime(target)
     seek(target)
     // The buttons, the keys, and the media keys all say how far it went.
@@ -595,6 +597,17 @@ function Player(props: VideoPlayerProps & { store: PlayerStore }) {
           playedTime.update()
           playback.onTimeUpdate()
           actions.setTime(position())
+          // MSE-backed HLS doesn't fire `progress`, so keep buffered fresh here too.
+          const offset = store.getState().source.offset
+          for (let i = 0; i < el.buffered.length; i++) {
+            if (
+              el.buffered.start(i) <= el.currentTime + 0.5 &&
+              el.currentTime <= el.buffered.end(i)
+            ) {
+              actions.setBuffered(offset + el.buffered.end(i))
+              break
+            }
+          }
         }}
         onDurationChange={() => actions.setDuration(lengthOf())}
         onSuspend={() => playback.onBuffered()}

@@ -10,7 +10,7 @@ import {
   type VideoStream,
 } from "@matinee/contracts"
 
-import { decidePlayback, type StartFacts } from "./playback-start"
+import { decidePlayback, snapPlayback, type StartFacts } from "./playback-start"
 import {
   matchSeriesAudioTrack,
   matchSeriesSubtitleTrack,
@@ -407,7 +407,7 @@ test("decidePlayback burns in a text/ASS subtitle when burnSubtitles is requeste
   assert.ok(decision.reasons.includes("subtitle"))
 })
 
-test("decidePlayback serves remuxes as progressive streams rather than synthetic HLS", () => {
+test("decidePlayback serves indexed remuxes over HLS and unindexed ones over /play", () => {
   const video: VideoStream = {
     index: 0,
     codec: "h264",
@@ -501,10 +501,37 @@ test("decidePlayback serves remuxes as progressive streams rather than synthetic
     failed: [],
   }
 
-  const decision = decidePlayback(input, facts)
-  assert.ok(decision && !("restricted" in decision))
-  assert.equal(decision.method, "remux")
-  assert.equal(decision.hls, false)
-  assert.ok(decision.url.includes("/play?"))
-  assert.ok(!decision.url.includes("/hls/"))
+  const indexed = decidePlayback(input, { ...facts, hlsRemux: true })
+  assert.ok(indexed && !("restricted" in indexed))
+  assert.equal(indexed.method, "remux")
+  assert.equal(indexed.hls, true)
+  assert.ok(indexed.url.includes("/hls/main.m3u8?"))
+  assert.ok(indexed.url.includes("quality=original"))
+
+  const fallback = decidePlayback(input, facts)
+  assert.ok(fallback && !("restricted" in fallback))
+  assert.equal(fallback.method, "remux")
+  assert.equal(fallback.hls, false)
+  assert.ok(fallback.url.includes("/play?"))
+  assert.ok(!fallback.url.includes("/hls/"))
+
+  const before = snapPlayback(
+    { ...fallback, position: 124.5 },
+    { ...input, position: 124.5, snap: "before" },
+    { before: 120, after: 125 },
+  )
+  assert.equal(before.offset, 120)
+  assert.equal(before.start, 4.5)
+  assert.equal(before.position, 124.5)
+  assert.ok(before.url.includes("start=120"))
+
+  const nearest = snapPlayback(
+    { ...fallback, position: 124.5 },
+    { ...input, position: 124.5, snap: "nearest" },
+    { before: 120, after: 125 },
+  )
+  assert.equal(nearest.offset, 125)
+  assert.equal(nearest.start, 0)
+  assert.equal(nearest.position, 125)
+  assert.ok(nearest.url.includes("start=125"))
 })
