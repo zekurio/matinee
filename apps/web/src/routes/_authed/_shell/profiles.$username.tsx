@@ -11,7 +11,6 @@ import {
   CalendarDays,
   ChevronRight,
   Heart,
-  History,
   Link as LinkIcon,
   Lock,
   Pencil,
@@ -203,10 +202,7 @@ function ProfileContent(props: { username: string }) {
       <Match when={profile.isSuccess && profile.data}>
         {(data) => (
           <div class="flex flex-col gap-10">
-            <ProfileHeader
-              profile={data()}
-              canSeeHistory={statsShown(data(), adminStats())}
-            />
+            <ProfileHeader profile={data()} />
             <Show
               when={
                 data().self ||
@@ -227,31 +223,7 @@ function ProfileContent(props: { username: string }) {
               </Show>
               <Show when={data().recent?.length ? data().recent : undefined}>
                 {(recent) => (
-                  <Rail
-                    title={tr("profile.recent")}
-                    heading={
-                      <Link
-                        to="/profiles/$username/recent"
-                        params={{ username: data().user.username }}
-                        class="focus-visible:ring-ring group/heading inline-flex max-w-full items-center gap-1 rounded-sm outline-none focus-visible:ring-2"
-                      >
-                        <span class="truncate">{tr("profile.recent")}</span>
-                        <Icon
-                          icon={ChevronRight}
-                          class="text-muted-foreground group-hover/heading:text-foreground size-5 shrink-0 transition-colors"
-                        />
-                      </Link>
-                    }
-                    action={
-                      <Link
-                        to="/profiles/$username/recent"
-                        params={{ username: data().user.username }}
-                        class="text-muted-foreground hover:text-foreground text-sm underline-offset-2 hover:underline"
-                      >
-                        {tr("profile.history.viewAll")}
-                      </Link>
-                    }
-                  >
+                  <Rail title={tr("profile.recent")}>
                     <For each={recent()} keyed={(entry) => entry.item.id}>
                       {(entry) => (
                         <RailItem>
@@ -330,7 +302,7 @@ function ProfileSkeleton() {
 }
 
 /** The picture, the name, and a way to share the page or change it. */
-function ProfileHeader(props: { profile: Profile; canSeeHistory: boolean }) {
+function ProfileHeader(props: { profile: Profile }) {
   const openSettings = useOpenSettings()
   const user = () => props.profile.user
   return (
@@ -361,16 +333,6 @@ function ProfileHeader(props: { profile: Profile; canSeeHistory: boolean }) {
         </div>
         {/* A row of its own on phones, so the name keeps the width. */}
         <div class="flex flex-wrap items-center gap-2 max-sm:w-full">
-          <Show when={props.canSeeHistory}>
-            <Link
-              to="/profiles/$username/recent"
-              params={{ username: user().username }}
-              class={buttonVariants({ variant: "secondary" })}
-            >
-              <Icon icon={History} />
-              {tr("profile.history.title")}
-            </Link>
-          </Show>
           <Show when={props.profile.self}>
             <Button variant="secondary" onClick={() => openSettings("account")}>
               <Icon icon={Pencil} />

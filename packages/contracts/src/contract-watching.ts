@@ -1,6 +1,6 @@
 import { eventIterator, oc } from "@orpc/contract"
 
-import { del, get, patch, post, put } from "./contract-routes"
+import { get, post, put } from "./contract-routes"
 import {
   MediaSegmentsResponse,
   PlaybackSeek,
@@ -31,10 +31,7 @@ import {
   SessionStream,
   StatsInput,
   StopStreamInput,
-  UpdateHistoryEntryInput,
   WatchedEntry,
-  WatchHistoryEntry,
-  WatchHistoryPage,
   WatchStats,
 } from "./stats"
 import { SubtitlePick, TrackPicks } from "./streams"
@@ -335,35 +332,6 @@ export const profilesContract = oc.tag("Profiles").router({
       }),
     )
     .output(Favorites.nullable()),
-  /**
-   * Paginated chronological watch history of individual playback sessions,
-   * newest first. Null when the owner doesn't share statistics and the
-   * caller isn't an admin with `serverStats.read`.
-   */
-  history: get("/profiles/{username}/history", "profile.read")
-    .input(
-      t.object({
-        username: ProfileName,
-        limit: t.number().int().min(1).max(100).$default(40),
-        offset: t.number().int().min(0).$default(0),
-        includeMarked: t.boolean().$default(true),
-      }),
-    )
-    .output(WatchHistoryPage.nullable()),
-  /**
-   * Update the timestamp or precision of one of the signed-in user's own
-   * watch history entries.
-   */
-  updateHistoryEntry: patch("/account/history/{id}", "watchState.update")
-    .input(UpdateHistoryEntryInput)
-    .output(WatchHistoryEntry),
-  /**
-   * Delete one of the signed-in user's own watch history entries (real or
-   * manually marked) from history and statistics.
-   */
-  deleteHistoryEntry: del("/account/history/{id}", "watchState.update")
-    .input(t.object({ id: t.uuid() }))
-    .output(t.void()),
   /**
    * Export the signed-in user's watch history as JSON or CSV with external
    * IDs (TMDB, TVDB, IMDb) and play counts.

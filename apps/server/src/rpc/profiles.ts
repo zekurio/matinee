@@ -30,11 +30,6 @@ import { ShownError } from "../errors"
 import { publicItems, toSummaries } from "../media/items"
 import { seasonsByTitle } from "../media/seasons"
 import { queueRecommendations } from "../recommendations/compute"
-import {
-  deleteHistoryEntry,
-  updateHistoryEntry,
-  watchHistory,
-} from "../stats/history"
 import { exportWatchHistory, importWatchHistory } from "../stats/portability"
 import { recentlyWatched, watchStats } from "../stats/queries"
 import { authed, badRequest, notFound } from "./base"
@@ -358,44 +353,6 @@ export const profiles = {
     if (row.id !== context.user.id && !row.shareFavorites) return null
     return favoritesByKind(row.id, context.user, input.limit)
   }),
-
-  history: authed.profiles.history.handler(async ({ context, input }) => {
-    const row = await findUser(input.username)
-    const allowed =
-      row.id === context.user.id ||
-      row.shareStats ||
-      can(context.user, "serverStats.read")
-    if (!allowed) return null
-    return watchHistory(row.id, context.user, {
-      limit: input.limit,
-      offset: input.offset,
-      includeMarked: input.includeMarked,
-    })
-  }),
-
-  updateHistoryEntry: authed.profiles.updateHistoryEntry.handler(
-    async ({ context, input }) => {
-      try {
-        const updated = await updateHistoryEntry(context.user, input)
-        if (!updated) {
-          throw notFound("This watch history entry no longer exists.")
-        }
-        return updated
-      } catch (cause) {
-        if (cause instanceof ShownError) throw badRequest(cause.message)
-        throw cause
-      }
-    },
-  ),
-
-  deleteHistoryEntry: authed.profiles.deleteHistoryEntry.handler(
-    async ({ context, input }) => {
-      const removed = await deleteHistoryEntry(context.user.id, input.id)
-      if (!removed) {
-        throw notFound("This watch history entry no longer exists.")
-      }
-    },
-  ),
 
   exportHistory: authed.profiles.exportHistory.handler(({ context, input }) =>
     exportWatchHistory(context.user, input.format),

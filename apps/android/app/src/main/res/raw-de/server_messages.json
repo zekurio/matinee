@@ -265,8 +265,6 @@
   "Segment end time must be after its start time.": "Das Ende eines Abschnitts muss nach dem Anfang liegen.",
   "Segment end time can't exceed the video's duration.": "Das Ende eines Abschnitts darf die Videolänge nicht überschreiten.",
   "Nobody on this server has that username.": "Niemand auf diesem Server hat diesen Benutzernamen.",
-  "This watch history entry no longer exists.": "Dieser Eintrag im Wiedergabeverlauf existiert nicht mehr.",
-  "Choose a date that isn't in the future.": "Wähle ein Datum, das nicht in der Zukunft liegt.",
   "Couldn't read that watch history export. Use Matinee JSON/CSV, Jellyfin JSON, or Trakt JSON.": "Dieser Wiedergabeverlauf konnte nicht gelesen werden. Verwende Matinee-JSON/CSV, Jellyfin-JSON oder Trakt-JSON.",
   "No movie or show in the libraries credits this person.": "Kein Film und keine Serie in den Mediatheken führt diese Person auf.",
   "Person not found.": "Person nicht gefunden.",
