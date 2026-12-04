@@ -5,10 +5,9 @@
     <string name="player_skip_intro">Skip intro</string>
     <string name="player_skip_recap">Skip recap</string>
     <string name="player_next_episode">Next episode</string>
+    <string name="player_previous_episode">Previous episode</string>
     <string name="player_tap_to_unlock">Tap to unlock</string>
-    <string name="player_cast">Cast</string>
     <string name="player_pip">Picture in picture</string>
-    <string name="player_change_quality">Change quality</string>
     <string name="player_skip_back">Back %1$d seconds</string>
     <string name="player_skip_forward">Forward %1$d seconds</string>
     <string name="player_speed_button">Speed (%1$s)</string>
@@ -39,5 +38,4 @@
     <string name="player_watched">Watched</string>
     <string name="player_playing">Playing</string>
     <string name="player_fit">Fit to screen</string>
-    <string name="player_ends_at">Ends at %1$s</string>
 </resources>

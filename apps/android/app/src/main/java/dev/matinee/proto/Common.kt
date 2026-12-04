@@ -344,6 +344,8 @@ fun WatchProgress(progress: Float, modifier: Modifier = Modifier, onArt: Boolean
         trackColor = if (onArt) Color.White.copy(alpha = .3f) else MaterialTheme.colorScheme.secondaryContainer,
         strokeCap = StrokeCap.Round,
         gapSize = 3.dp,
+        // No dot at the track's end: on a watch bar it reads as a second, unwatched-but-done segment.
+        drawStopIndicator = {},
     )
 }
 

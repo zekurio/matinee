@@ -36,9 +36,10 @@ nix develop .#android -c ./gradlew assembleDebug    # from apps/android
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
-It installs as `dev.matinee.proto`, "Matinee sketch". The version and
-version code come from the root `package.json`, as for every part of
-Matinee.
+A debug build installs as `dev.matinee.proto.dev`, "Matinee Dev", and a
+release build as `dev.matinee.proto`, "Matinee", so a phone can keep
+both. The version and version code come from the root `package.json`, as
+for every part of Matinee.
 
 A debug build is slow to scroll and play, since Android doesn't optimize
 a debuggable app. To use the app day to day, build a release:

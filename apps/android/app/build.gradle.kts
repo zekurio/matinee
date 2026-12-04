@@ -72,6 +72,7 @@ android {
         versionName = matineeVersion
         buildConfigField("String", "MATINEE_URL", "\"$matineeUrl\"")
         buildConfigField("String", "MATINEE_TOKEN", "\"$matineeToken\"")
+        manifestPlaceholders["appLabel"] = "Matinee"
     }
     signingConfigs {
         releaseSigning?.let { signing ->
@@ -84,6 +85,11 @@ android {
         }
     }
     buildTypes {
+        // Its own app beside a release, so one phone can keep both.
+        debug {
+            applicationIdSuffix = ".dev"
+            manifestPlaceholders["appLabel"] = "Matinee Dev"
+        }
         // Not debuggable, so it runs as fast as a shipped app would. Signed
         // with the release key when matinee.signing names it, and with the
         // debug key otherwise, so any phone can install it for dogfooding.

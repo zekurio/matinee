@@ -6,9 +6,7 @@ import android.app.Activity
 import android.app.PictureInPictureParams
 import android.content.Context
 import android.content.ContextWrapper
-import android.content.Intent
 import android.media.AudioManager
-import android.media.MediaRouter2
 import android.os.Build
 import android.provider.Settings as AndroidSettings
 import android.graphics.Typeface
@@ -72,10 +70,6 @@ import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.BoxScope
-import androidx.compose.material.icons.filled.MoreHoriz
-import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.layout.systemGestures
@@ -94,8 +88,8 @@ import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.SkipNext
+import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.outlined.AspectRatio
-import androidx.compose.material.icons.outlined.Cast
 import androidx.compose.material.icons.outlined.ClosedCaption
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.PictureInPictureAlt
@@ -188,6 +182,14 @@ import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import androidx.compose.animation.core.Animatable
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.PathOperation
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 
 /** The speeds the sheet offers as one-press presets. The slider goes finer, by 0.05. */
 private val SPEED_PRESETS = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f)
@@ -277,7 +279,6 @@ private fun pipParams(ratio: Rational, autoEnter: Boolean): PictureInPicturePara
 /** Which side sheet is up. [Tracks] opens on its tab: 0 subtitles, 1 audio, 2 quality. */
 private sealed interface Sheet {
     data class Tracks(val tab: Int) : Sheet
-    data object Quality : Sheet
     data object Speed : Sheet
     data object Episodes : Sheet
 }
@@ -422,10 +423,20 @@ private fun Subtitles(player: Player, lifted: Boolean) {
     }
 }
 
-/** The seek bar, the full width at the bottom with nothing under it. */
+/** The labelled actions along the bottom edge: speed, lock, episodes, audio and subtitles. */
+private val ActionRowHeight = 40.dp
+private val ActionRowBottom = 4.dp
+
+/** The seek bar, the full width, over the action row. */
 private val SeekBarHeight = 40.dp
-private val SeekBarBottom = 8.dp
+private val SeekBarBottom = ActionRowBottom + ActionRowHeight
 private val SeekBarSide = 20.dp
+
+/** Where a skip button sits over the bottom edge while the chrome is hidden. */
+private val HiddenSkipBottom = 24.dp
+
+/** Each control in the middle row gets this much width, so their centres sit evenly apart. */
+private val ControlSlot = 112.dp
 
 /** The times row sits on the seek bar. */
 private val TimesRowBottom = SeekBarBottom + SeekBarHeight - 6.dp
@@ -780,17 +791,7 @@ private fun PlayerChrome(
                 duration = duration.toDouble(),
                 speed = speed,
                 onBack = onBack,
-                onCast = if (offline) null else {
-                    {
-                        openCast(context)
-                        touched++
-                    }
-                },
                 onPip = { enterPip() },
-                // A download plays the file it saved; there's nothing else to ask the server for.
-                onQuality = if (offline) null else {
-                    { openSheet(Sheet.Quality) }
-                },
                 onTogglePlay = {
                     controller.player.playWhenReady = !controller.player.playWhenReady
                     touched++
@@ -812,6 +813,14 @@ private fun PlayerChrome(
                     null
                 },
                 onAudioSubtitles = { openSheet(Sheet.Tracks(0)) },
+                onPrevious = if (start.previous != null) {
+                    {
+                        controller.playPrevious()
+                        touched++
+                    }
+                } else {
+                    null
+                },
                 onNext = if (start.next != null) {
                     {
                         controller.playNext()
@@ -875,7 +884,7 @@ private fun PlayerChrome(
         // Just over the times row while the controls show, at the bottom edge while they don't,
         // and in line with the seek bar's end either way.
         val skipBottom by animateDpAsState(
-            if (controlsVisible) BottomChromeHeight + 8.dp else SeekBarBottom + 16.dp,
+            if (controlsVisible) BottomChromeHeight + 8.dp else HiddenSkipBottom,
             animationSpec = motion.defaultSpatialSpec(),
             label = "skip",
         )
@@ -977,14 +986,8 @@ private fun PlayerChrome(
                     serverSubtitle = controller.serverSubtitle,
                     serverAudio = controller.serverAudio,
                     initialTab = open.tab,
-                    onChoose = { choice ->
-                        controller.choose(choice)
-                        sheet = null
-                    },
-                    onClose = { sheet = null },
-                )
-                Sheet.Quality -> QualitySheet(
-                    start = start,
+                    // A download plays the file it saved; there's no other quality to ask the server for.
+                    withQuality = !offline,
                     onChoose = { choice ->
                         controller.choose(choice)
                         sheet = null
@@ -1022,15 +1025,14 @@ private fun ControlsLayer(
     duration: Double,
     speed: Float,
     onBack: () -> Unit,
-    onCast: (() -> Unit)?,
     onPip: () -> Unit,
-    onQuality: (() -> Unit)?,
     onTogglePlay: () -> Unit,
     onSkip: (Double) -> Unit,
     onSpeed: () -> Unit,
     onLock: () -> Unit,
     onEpisodes: (() -> Unit)?,
     onAudioSubtitles: () -> Unit,
+    onPrevious: (() -> Unit)?,
     onNext: (() -> Unit)?,
 ) {
     val item = start.item
@@ -1047,77 +1049,64 @@ private fun ControlsLayer(
         else -> item.title.year?.toString()
     }
 
-    // The top bar's buttons. What doesn't fit goes behind a last "…".
-    val menus = listOfNotNull(
-        MenuAction(Icons.Outlined.PictureInPictureAlt, stringResource(R.string.player_pip), onClick = onPip),
-        onCast?.let { MenuAction(Icons.Outlined.Cast, stringResource(R.string.player_cast), onClick = it) },
-        onEpisodes?.let { MenuAction(Icons.Outlined.VideoLibrary, stringResource(R.string.player_episodes), onClick = it) },
-        MenuAction(Icons.Outlined.ClosedCaption, stringResource(R.string.player_audio_subtitles), onClick = onAudioSubtitles),
-        MenuAction(Icons.Outlined.Speed, stringResource(R.string.player_speed_button, speedLabel(speed)), active = abs(speed - 1f) > .001f, onClick = onSpeed),
-        onQuality?.let { MenuAction(Icons.Outlined.Settings, stringResource(R.string.player_change_quality), onClick = it) },
-        MenuAction(Icons.Outlined.Lock, stringResource(R.string.player_lock), onClick = onLock),
-    )
-
     Box(Modifier.fillMaxSize()) {
-        BoxWithConstraints(
+        // The top: back, what's playing, and picture in picture. Everything else sits along the bottom.
+        Row(
             Modifier.align(Alignment.TopCenter).fillMaxWidth()
                 .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
                 .padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            // As many buttons as leave the title some room; the rest behind "…".
-            val room = maxWidth - MenuButtonSize - 16.dp - TitleRoom
-            val fits = (room / MenuButtonSize).toInt().coerceAtLeast(1)
-            val shown = if (menus.size <= fits) menus else menus.take(fits - 1)
-            val rest = if (menus.size <= fits) emptyList() else menus.drop(fits - 1)
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                MenuButton(MenuAction(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.common_back), onClick = onBack))
-                Spacer(Modifier.width(8.dp))
-                Column(Modifier.weight(1f)) {
+            MenuButton(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.common_back), onBack)
+            Spacer(Modifier.width(8.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    title,
+                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold, letterSpacing = (-.5).sp),
+                    color = Color.White,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (subtitle != null) {
                     Text(
-                        title,
-                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold, letterSpacing = (-.5).sp),
-                        color = Color.White,
+                        subtitle,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = Color.White.copy(alpha = .75f),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    if (subtitle != null) {
-                        Text(
-                            subtitle,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = Color.White.copy(alpha = .75f),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
                 }
-                Spacer(Modifier.width(8.dp))
-                shown.forEach { MenuButton(it) }
-                if (rest.isNotEmpty()) MoreMenu(rest)
             }
+            Spacer(Modifier.width(8.dp))
+            MenuButton(Icons.Outlined.PictureInPictureAlt, stringResource(R.string.player_pip), onPip)
         }
 
-        // The middle: skip back, play or pause, skip ahead, and the next episode outside them,
-        // all bare over the dimmed picture.
+        // The middle: skip back, play or pause, skip ahead, and in a show the episodes either
+        // side, all bare over the dimmed picture. Each takes the same width, so their centres
+        // are even and play stays in the middle; the first or last episode dims the side it lacks.
         Row(
             Modifier.align(Alignment.Center).padding(top = TopChromeHeight, bottom = BottomChromeHeight),
-            horizontalArrangement = Arrangement.spacedBy(32.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            // The next episode's place mirrored on the left, so play stays in the middle.
-            if (onNext != null) Spacer(Modifier.size(64.dp))
+            val episodes = onPrevious != null || onNext != null
+            if (episodes) ControlSlot {
+                EpisodeStepButton(Icons.Filled.SkipPrevious, stringResource(R.string.player_previous_episode), onPrevious)
+            }
             val back = skipSeconds(back = true)
-            SkipButton(back = true, seconds = back, description = stringResource(R.string.player_skip_back, back)) { onSkip(-back.toDouble()) }
-            PlayPauseButton(playing = playing, buffering = buffering, onToggle = onTogglePlay)
+            ControlSlot {
+                SkipButton(back = true, seconds = back, description = stringResource(R.string.player_skip_back, back)) { onSkip(-back.toDouble()) }
+            }
+            ControlSlot { PlayPauseButton(playing = playing, buffering = buffering, onToggle = onTogglePlay) }
             val ahead = skipSeconds(back = false)
-            SkipButton(back = false, seconds = ahead, description = stringResource(R.string.player_skip_forward, ahead)) { onSkip(ahead.toDouble()) }
-            if (onNext != null) {
-                BareButton(stringResource(R.string.player_next_episode), size = 64.dp, onClick = onNext) {
-                    ShadowedIcon(Icons.Filled.SkipNext, 30.dp)
-                }
+            ControlSlot {
+                SkipButton(back = false, seconds = ahead, description = stringResource(R.string.player_skip_forward, ahead)) { onSkip(ahead.toDouble()) }
+            }
+            if (episodes) ControlSlot {
+                EpisodeStepButton(Icons.Filled.SkipNext, stringResource(R.string.player_next_episode), onNext)
             }
         }
 
-        // Over the seek bar: the time played, when it ends, and the full length.
+        // Over the seek bar: the time played, the chapter if the file has them, and the full length.
         Row(
             Modifier.align(Alignment.BottomCenter).fillMaxWidth()
                 .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
@@ -1126,9 +1115,8 @@ private fun ControlsLayer(
         ) {
             val numbers = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum")
             Text(formatTime(position.roundToInt()), style = numbers, color = Color.White, maxLines = 1)
-            val chapter = chapterAt(start, position)
             Text(
-                chapter ?: endsAt(duration - position, speed),
+                chapterAt(start, position).orEmpty(),
                 style = MaterialTheme.typography.bodyMedium,
                 color = Color.White.copy(alpha = .75f),
                 textAlign = TextAlign.Center,
@@ -1138,66 +1126,69 @@ private fun ControlsLayer(
             )
             Text(formatTime(duration.roundToInt()), style = numbers, color = Color.White, maxLines = 1)
         }
+
+        // Under the seek bar, named so they need no guessing: speed, lock, episodes, audio and subtitles.
+        Row(
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
+                .padding(start = SeekBarSide, end = SeekBarSide, bottom = ActionRowBottom)
+                .height(ActionRowHeight),
+            horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            ActionButton(Icons.Outlined.Speed, stringResource(R.string.player_speed_button, speedLabel(speed)), onSpeed)
+            ActionButton(Icons.Outlined.Lock, stringResource(R.string.player_lock), onLock)
+            onEpisodes?.let { ActionButton(Icons.Outlined.VideoLibrary, stringResource(R.string.player_episodes), it) }
+            ActionButton(Icons.Outlined.ClosedCaption, stringResource(R.string.player_audio_subtitles), onAudioSubtitles)
+        }
     }
 }
-
-/** "Ends at 23:14" in the phone's own clock, for what's left at the speed it plays. */
-@Composable
-private fun endsAt(remainingSeconds: Double, speed: Float): String {
-    val context = LocalContext.current
-    val left = (remainingSeconds / speed.coerceAtLeast(.1f)).coerceAtLeast(0.0)
-    val at = java.util.Date(System.currentTimeMillis() + (left * 1000).toLong())
-    return stringResource(R.string.player_ends_at, android.text.format.DateFormat.getTimeFormat(context).format(at))
-}
-
-/** One of the top bar's buttons. [active] draws the accent line under it, as speed does when it isn't 1×. */
-private class MenuAction(val icon: ImageVector, val label: String, val active: Boolean = false, val onClick: () -> Unit)
 
 private val MenuButtonSize = 52.dp
 
-/** The least of the title that stays beside the top bar's buttons. */
-private val TitleRoom = 64.dp
-
+/** One of the top bar's buttons: back, or picture in picture. */
 @Composable
-private fun MenuButton(action: MenuAction) {
-    BareButton(action.label, size = MenuButtonSize, onClick = action.onClick) {
-        Icon(action.icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(26.dp))
-        if (action.active) {
-            Box(
-                Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp).size(20.dp, 2.dp)
-                    .background(MaterialTheme.colorScheme.primary, CircleShape),
-            )
-        }
+private fun MenuButton(icon: ImageVector, label: String, onClick: () -> Unit) {
+    BareButton(label, size = MenuButtonSize, onClick = onClick) {
+        Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(26.dp))
     }
 }
 
-/** The top bar's last place when the buttons don't all fit: "…", which opens the rest as a menu. */
+/** One of the labelled actions under the seek bar: its icon and its name, white, with a pill-shaped ripple. */
 @Composable
-private fun MoreMenu(actions: List<MenuAction>) {
-    var open by remember { mutableStateOf(false) }
-    Box {
-        MenuButton(MenuAction(Icons.Filled.MoreHoriz, stringResource(R.string.common_more), onClick = { open = true }))
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            actions.forEach { action ->
-                DropdownMenuItem(
-                    text = { Text(action.label) },
-                    leadingIcon = { Icon(action.icon, contentDescription = null) },
-                    onClick = {
-                        open = false
-                        action.onClick()
-                    },
-                )
-            }
-        }
+private fun ActionButton(icon: ImageVector, label: String, onClick: () -> Unit) {
+    Row(
+        Modifier.height(ActionRowHeight).clip(CircleShape)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
+        Spacer(Modifier.width(8.dp))
+        Text(label, style = MaterialTheme.typography.labelLarge, color = Color.White, maxLines = 1)
+    }
+}
+
+/** One place in the middle row, as wide as every other, with its control in the middle. */
+@Composable
+private fun ControlSlot(content: @Composable BoxScope.() -> Unit) {
+    Box(Modifier.width(ControlSlot), contentAlignment = Alignment.Center, content = content)
+}
+
+/** The previous or next episode; dimmed and inert at the show's first or last. */
+@Composable
+private fun EpisodeStepButton(icon: ImageVector, label: String, onClick: (() -> Unit)?) {
+    BareButton(label, size = 64.dp, enabled = onClick != null, onClick = { onClick?.invoke() }) {
+        ShadowedIcon(icon, 30.dp, Modifier.graphicsLayer { alpha = if (onClick != null) 1f else .38f })
     }
 }
 
 /** A round button with nothing behind it but a ripple, named by [label] for TalkBack. */
 @Composable
-private fun BareButton(label: String, size: Dp, onClick: () -> Unit, content: @Composable BoxScope.() -> Unit) {
+private fun BareButton(label: String, size: Dp, onClick: () -> Unit, enabled: Boolean = true, content: @Composable BoxScope.() -> Unit) {
     Box(
         Modifier.size(size).clip(CircleShape)
-            .clickable(onClickLabel = null, role = Role.Button, onClick = onClick)
+            .clickable(enabled = enabled, onClickLabel = null, role = Role.Button, onClick = onClick)
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
         content = content,
@@ -1483,26 +1474,68 @@ private suspend fun AwaitPointerEventScope.awaitUp(id: PointerId, timeoutMillis:
 @Composable
 private fun SkipSideFeedback(feedback: SkipFeedback) {
     val left = feedback.left
+    val side = if (left) Alignment.CenterStart else Alignment.CenterEnd
+    // Each tap sends a wave across the three chevrons, outward from the middle of the picture.
+    val wave = remember { Animatable(0f) }
+    LaunchedEffect(feedback) {
+        wave.snapTo(0f)
+        wave.animateTo(1f, tween(durationMillis = 650, easing = LinearEasing))
+    }
     Box(Modifier.fillMaxSize()) {
         Box(
-            Modifier.align(if (left) Alignment.CenterStart else Alignment.CenterEnd)
-                .offset(x = if (left) (-56).dp else 56.dp)
-                .size(208.dp)
-                .background(Color.White.copy(alpha = .1f), CircleShape),
+            Modifier.align(side).fillMaxHeight().fillMaxWidth(SkipWashWidth)
+                .clip(SideWashShape(left))
+                .background(Color.White.copy(alpha = .12f)),
         )
         Column(
-            Modifier.align(if (left) Alignment.CenterStart else Alignment.CenterEnd).padding(horizontal = 36.dp),
+            Modifier.align(side).fillMaxWidth(SkipWashWidth),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Icon(
-                Icons.Filled.Replay,
-                contentDescription = null,
-                modifier = Modifier.size(56.dp).graphicsLayer { scaleX = if (left) 1f else -1f },
-                tint = Color.White,
+            Row(horizontalArrangement = Arrangement.spacedBy((-6).dp)) {
+                repeat(3) { index ->
+                    // The chevron nearest the middle lights first.
+                    val order = if (left) 2 - index else index
+                    Icon(
+                        Icons.Filled.PlayArrow,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(28.dp).graphicsLayer {
+                            scaleX = if (left) -1f else 1f
+                            val t = wave.value * 3f - order
+                            alpha = .35f + .65f * (1f - abs(t - .5f) * 2f).coerceIn(0f, 1f)
+                        },
+                    )
+                }
+            }
+            Spacer(Modifier.height(6.dp))
+            Text(
+                stringResource(R.string.player_skip_seconds, feedback.seconds),
+                style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
+                color = Color.White,
             )
-            Spacer(Modifier.height(4.dp))
-            Text(stringResource(R.string.player_skip_seconds, feedback.seconds), style = MaterialTheme.typography.titleMedium, color = Color.White)
         }
+    }
+}
+
+/** How much of the picture's width the double-tap wash covers, from its side. */
+private const val SkipWashWidth = .36f
+
+/**
+ * The double-tap wash: its side of the picture, its inner edge the curve of a tall
+ * ellipse that reaches past the top and bottom, so it bows gently instead of
+ * ending in a circle.
+ */
+private class SideWashShape(private val left: Boolean) : Shape {
+    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
+        val reach = size.height * .3f
+        val oval = if (left) {
+            Rect(-size.width, -reach, size.width, size.height + reach)
+        } else {
+            Rect(0f, -reach, size.width * 2f, size.height + reach)
+        }
+        val lens = Path().apply { addOval(oval) }
+        val bounds = Path().apply { addRect(Rect(0f, 0f, size.width, size.height)) }
+        return Outline.Generic(Path.combine(PathOperation.Intersect, lens, bounds))
     }
 }
 
@@ -1615,17 +1648,6 @@ private fun Context.activityOrNull(): Activity? {
 }
 
 /** The system's own output switcher when it has one, else the cast settings screen. Never throws. */
-private fun openCast(context: Context) {
-    val shown = if (Build.VERSION.SDK_INT >= 34) {
-        runCatching { MediaRouter2.getInstance(context).showSystemOutputSwitcher() }.getOrDefault(false)
-    } else {
-        false
-    }
-    if (shown) return
-    runCatching {
-        context.startActivity(Intent(AndroidSettings.ACTION_CAST_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-    }
-}
 
 /**
  * The seek bar. The played part waves while the video plays, like the system's own media controls,
@@ -1831,12 +1853,16 @@ private fun TrackSheet(
     serverSubtitle: String?,
     serverAudio: Int?,
     initialTab: Int,
+    withQuality: Boolean,
     onChoose: (TrackChoice) -> Unit,
     onClose: () -> Unit,
 ) {
-    val scheme = MaterialTheme.colorScheme
     var tab by remember(initialTab) { mutableIntStateOf(initialTab) }
-    val tabs = listOf(stringResource(R.string.player_subtitles), stringResource(R.string.player_audio))
+    val tabs = listOfNotNull(
+        stringResource(R.string.player_subtitles),
+        stringResource(R.string.player_audio),
+        if (withQuality) stringResource(R.string.player_quality) else null,
+    )
     val current = TrackChoice(
         audio = start.audio?.index,
         subtitleId = start.subtitle?.id,
@@ -1855,9 +1881,10 @@ private fun TrackSheet(
                     current.copy(subtitleId = t.id, subtitlesOff = false),
                 )
             }
-        else -> start.audioTracks.map { t ->
+        1 -> start.audioTracks.map { t ->
             SheetRow(t.label, t.language, start.audio?.index == t.index, serverAudio == t.index, current.copy(audio = t.index))
         }
+        else -> qualityRows(start, current)
     }
 
     SideSheet(stringResource(R.string.player_audio_subtitles), onClose) {
@@ -1884,13 +1911,7 @@ private fun TrackSheet(
 
 /** The file as it is, or one of the encodes the server offers for a slow connection. */
 @Composable
-private fun QualitySheet(start: PlaybackStart, onChoose: (TrackChoice) -> Unit, onClose: () -> Unit) {
-    val current = TrackChoice(
-        audio = start.audio?.index,
-        subtitleId = start.subtitle?.id,
-        subtitlesOff = start.subtitle == null,
-        quality = start.quality,
-    )
+private fun qualityRows(start: PlaybackStart, current: TrackChoice): List<SheetRow> {
     val video = start.item.probe?.video
     val fileAsIs = stringResource(R.string.player_file_as_is)
     val original = listOfNotNull(
@@ -1898,14 +1919,10 @@ private fun QualitySheet(start: PlaybackStart, onChoose: (TrackChoice) -> Unit, 
         video?.dynamicRange?.takeIf { it != "SDR" },
         video?.format,
     ).joinToString(" · ").ifEmpty { fileAsIs }
-    val rows = listOf(SheetRow(stringResource(R.string.player_original), original, start.quality == "original", false, current.copy(quality = "original"))) +
+    return listOf(SheetRow(stringResource(R.string.player_original), original, start.quality == "original", false, current.copy(quality = "original"))) +
         start.qualities.map { q ->
             SheetRow("${q.height}p", "%.0f Mbps".format(q.bitrate / 1_000_000.0), start.quality == q.id, false, current.copy(quality = q.id))
         }
-    SideSheet(stringResource(R.string.player_quality), onClose) {
-        Spacer(Modifier.height(8.dp))
-        ChoiceRows(rows, onChoose)
-    }
 }
 
 /** One radio row per choice; picking the one that's on does nothing. */

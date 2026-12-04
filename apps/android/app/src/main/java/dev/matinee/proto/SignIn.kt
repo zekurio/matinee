@@ -224,7 +224,8 @@ private suspend fun passwordSignIn(base: String, username: String, password: Str
  * phone and sends the browser to [REDIRECT] with a one-time code; [MainActivity] passes it here.
  */
 object BrowserSignIn {
-    const val REDIRECT = "matinee://proto/auth"
+    /** Under this build's application id, so a debug and a release build each get their own answer. */
+    const val REDIRECT = "matinee://${BuildConfig.APPLICATION_ID}/auth"
 
     private class Pending(val base: String, val verifier: String, val state: String)
 
@@ -233,7 +234,7 @@ object BrowserSignIn {
     /** The link the browser came back with, until the sign-in screen takes it. */
     var callback by mutableStateOf<Uri?>(null)
 
-    fun accepts(uri: Uri): Boolean = uri.scheme == "matinee" && uri.host == "proto"
+    fun accepts(uri: Uri): Boolean = uri.scheme == "matinee" && uri.host == BuildConfig.APPLICATION_ID
 
     /** Opens the server's sign-in page; with [singleSignOn], straight at its provider. */
     fun start(context: Context, base: String, singleSignOn: Boolean = false) {

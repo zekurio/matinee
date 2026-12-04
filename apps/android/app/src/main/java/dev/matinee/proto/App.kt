@@ -71,6 +71,7 @@ enum class Tab(@androidx.annotation.StringRes val label: Int, val icon: ImageVec
 
 sealed interface Route {
     data class TitlePage(val id: String) : Route
+    data class EpisodePage(val itemId: String) : Route
     data class CatalogTitle(val pick: CatalogPick) : Route
     data class Player(val itemId: String, val local: DownloadEntry? = null) : Route
     data object Profile : Route
@@ -229,7 +230,13 @@ fun App() {
                     }
                 }
             } }
-            is Route.TitlePage -> TitleScreen(id = route.id, onBack = pop, onPlay = { itemId: String -> push(Route.Player(itemId)) })
+            is Route.TitlePage -> TitleScreen(
+                id = route.id,
+                onBack = pop,
+                onPlay = { itemId: String -> push(Route.Player(itemId)) },
+                onOpenEpisode = { itemId: String -> push(Route.EpisodePage(itemId)) },
+            )
+            is Route.EpisodePage -> EpisodeScreen(id = route.itemId, onBack = pop, onPlay = { itemId: String -> push(Route.Player(itemId)) })
             is Route.CatalogTitle -> CatalogTitleScreen(pick = route.pick, onBack = pop, onOpenTitle = { push(Route.TitlePage(it)) })
             is Route.Player -> Landscape {
                 PlayerScreen(itemId = route.itemId, onBack = pop, local = route.local)

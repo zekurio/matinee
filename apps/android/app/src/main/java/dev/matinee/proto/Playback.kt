@@ -86,6 +86,8 @@ data class PlaybackStart(
     val subtitleTracks: List<SubtitleTrack> = emptyList(),
     val quality: String = "original",
     val qualities: List<QualityPreset> = emptyList(),
+    /** The file before this one in its show, for the previous-episode button. */
+    val previous: MediaItem? = null,
     val next: MediaItem? = null,
     val segments: List<Segment> = emptyList(),
     val chapters: List<Chapter> = emptyList(),
@@ -313,6 +315,11 @@ class PlaybackController(context: Context, firstItemId: String, private val loca
     fun playNext() {
         val next = start?.next ?: return
         playItem(next.id)
+    }
+
+    fun playPrevious() {
+        val previous = start?.previous ?: return
+        playItem(previous.id)
     }
 
     /** Plays any item of this title from the start, the way [playNext] does the one after this. */

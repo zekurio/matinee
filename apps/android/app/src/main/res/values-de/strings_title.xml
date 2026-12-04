@@ -2,6 +2,7 @@
 <resources>
     <string name="title_load_failed">Dieser Titel konnte nicht geladen werden</string>
     <string name="title_episodes_failed">Die Folgen konnten nicht geladen werden.</string>
+    <string name="title_episode_load_failed">Diese Folge konnte nicht geladen werden</string>
     <string name="title_specials">Specials</string>
     <string name="title_play">Abspielen</string>
     <string name="title_resume">Fortsetzen</string>
@@ -24,8 +25,6 @@
     <string name="title_track_audio">Audio</string>
     <string name="title_track_subtitles">Untertitel</string>
     <string name="title_episodes">Folgen</string>
-    <string name="title_watched_of">%1$d von %2$d gesehen</string>
-    <string name="title_season_watched">%1$s · %2$d von %3$d gesehen</string>
     <string name="title_untitled">Ohne Titel</string>
     <string name="title_episode_numbered">%1$d. %2$s</string>
     <string name="title_cast">Besetzung</string>

@@ -13,7 +13,6 @@
     <string name="settings_showing_now">Showing now</string>
 
     <string name="settings_languages">Languages</string>
-    <string name="settings_languages_detail">Saved to your account, so every device plays the same</string>
     <string name="settings_file_default">File default</string>
     <string name="settings_file_default_detail">The track the file marks default</string>
     <string name="settings_original_language">Original language</string>
@@ -47,12 +46,10 @@
     <string name="settings_caption_style_detail">Size, color, and background in Android settings</string>
 
     <string name="settings_library">Library</string>
-    <string name="settings_saved_to_account">Saved to your account</string>
     <string name="settings_show_specials">Show specials</string>
     <string name="settings_show_specials_detail">Season 0 shows up in seasons, Next up, and requests</string>
 
     <string name="settings_appearance">Appearance</string>
-    <string name="settings_device_only">On this device only</string>
     <string name="settings_wallpaper_colors">Wallpaper colors</string>
     <string name="settings_wallpaper_colors_detail">Color the app from your wallpaper instead of Matinee\'s blue</string>
 
