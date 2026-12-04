@@ -38,6 +38,8 @@ import {
   limitOf,
   limitValue,
   NO_LIMIT,
+  profileLabel,
+  profileOptions,
   QuotaInputs,
   requestsLabel,
   streamLabel,
@@ -87,6 +89,7 @@ type GroupValues = {
   apiTokens: boolean
   manages: ManagedAccess
   parental: ParentalPolicy | null
+  maxProfiles: string
 }
 
 /**
@@ -114,6 +117,7 @@ function valuesOf(
     parental: group?.policy.parental
       ? cloneParentalPolicy(group.policy.parental)
       : null,
+    maxProfiles: String(group?.policy.maxProfiles ?? 0),
   }
 }
 
@@ -130,6 +134,7 @@ function policyOf(value: GroupValues): AccessPolicy {
     apiTokens: value.apiTokens,
     manages: value.manages,
     parental: normalizeParentalPolicy(value.parental),
+    maxProfiles: Number(value.maxProfiles),
   }
 }
 
@@ -334,6 +339,15 @@ function GroupForm(props: { group?: AccessGroup; onDone: () => void }) {
                   title={tr("access.downloads")}
                   disabled={!mayGrant("downloads")}
                   hint={tr("access.downloads.hint")}
+                />
+                <SelectField
+                  form={form}
+                  name="maxProfiles"
+                  title={tr("access.profiles")}
+                  layout="side"
+                  options={profileOptions(values().maxProfiles)}
+                  labelOf={profileLabel}
+                  hint={tr("access.profiles.hint")}
                 />
               </SettingRows>
             </FormSection>

@@ -51,7 +51,10 @@ function parentalConditions(
     fallbackShowRatings,
     blockedTagsLower,
     allowedTagsLower,
+    matchesNothing,
   } = parental
+
+  if (matchesNothing) return sql`false`
 
   if (blockedTagsLower.length > 0) {
     parts.push(

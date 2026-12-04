@@ -1,27 +1,14 @@
-import { Permission } from "./permissions"
+import { AvatarSource, AvatarUrl } from "./avatar"
+import { Permission, SessionScope } from "./permissions"
 import { LibraryPreferences, PlaybackPreferences } from "./preferences"
+import { ViewerProfile } from "./profiles"
 import { t } from "./schema"
+
+export { AVATAR_SOURCES, AvatarSource, AvatarUrl } from "./avatar"
 
 export const USER_ROLES = ["admin", "user"] as const
 export const UserRole = t.enum(USER_ROLES)
 export type UserRole = t.infer<typeof UserRole>
-
-/**
- * Where a user's picture comes from: `provider` follows the `picture` claim
- * of their linked OIDC account at each sign-in, `upload` is one they chose,
- * and `none` keeps the initial even when the provider sends a picture.
- */
-export const AVATAR_SOURCES = ["provider", "upload", "none"] as const
-export const AvatarSource = t.enum(AVATAR_SOURCES)
-export type AvatarSource = t.infer<typeof AvatarSource>
-
-/**
- * Where to load a user's picture; null shows the initial instead. A path,
- * as `avatarPath()` gives, is an upload this server keeps, and takes the
- * session like the other routes in paths.ts. A full URL is the sign-in
- * provider's own picture: load it as it is, without the session.
- */
-export const AvatarUrl = t.string().nullable()
 
 /**
  * What a user's profile shows to everyone else on the server. The owner
@@ -46,18 +33,30 @@ export const User = t.object({
    * override leave. Ask `grantsPermissions`, since `all` covers the rest.
    */
   permissions: t.array(Permission),
+  /** The active profile's picture, so a client that ignores profiles still shows it. */
   avatarUrl: AvatarUrl,
   avatarSource: AvatarSource,
   /**
-   * The audio and subtitle choices this account syncs to its devices; null
-   * before the first change, which plays as `DEFAULT_PLAYBACK_PREFERENCES`.
+   * The active profile's audio and subtitle choices, synced to its
+   * devices; null before the first change, which plays as
+   * `DEFAULT_PLAYBACK_PREFERENCES`.
    */
   playback: PlaybackPreferences.nullable(),
-  /** How shows list for this account, on every device. */
+  /** How shows list for the active profile, on every device. */
   library: LibraryPreferences,
   sharing: ProfileSharing,
   /** Whether the account has a local password set. */
   hasPassword: t.boolean(),
+  /**
+   * The viewing profile this request acts as: the one `PROFILE_HEADER`
+   * names, the one the session is pinned to, or the primary one. With
+   * `unlocked` false, the client asks for its PIN before anything else.
+   */
+  activeProfile: ViewerProfile,
+  /** How the session may act; see `SESSION_SCOPES`. `full` for an API token. */
+  sessionScope: SessionScope,
+  /** The profile the session is pinned to, which it can't switch away from. */
+  pinnedProfileId: t.uuid().nullable(),
 })
 export type User = t.infer<typeof User>
 

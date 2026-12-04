@@ -12,6 +12,7 @@ import { type Context, Hono } from "hono"
 import { deleteCookie, getCookie, setCookie } from "hono/cookie"
 import * as client from "openid-client"
 
+import { readWholeAccountViewer, WHOLE_ACCOUNT_ONLY } from "../access/viewer"
 import { db } from "../db"
 import { env } from "../env"
 import { log } from "../log"
@@ -225,9 +226,17 @@ async function handleStart(
     // With single sign-on set up, setup needs no token: the provider's
     // role claim or admin groups say who may become the admin.
     const setup = mode === "sign-in" && (await setupRequired())
-    const current = mode === "link" ? await readSession(c) : null
+    // Linking adds a way into the account, so only a request acting for
+    // the whole account, unlocked, starts one.
+    const current =
+      mode === "link"
+        ? await readWholeAccountViewer(c, "oidcAccount.create")
+        : null
     if (mode === "link" && !current) {
       return errorRedirect(c, "/login", "Sign in before linking an account.")
+    }
+    if (current === "refused") {
+      return errorRedirect(c, LINK_PAGE, WHOLE_ACCOUNT_ONLY)
     }
     let inviteId: string | null = null
     if (mode === "sign-in" && !setup && input.invite) {
@@ -309,7 +318,8 @@ export const oidcRoutes = new Hono()
       const { roleClaim } = provider.settings
 
       if (mode === "link") {
-        const current = await readSession(c)
+        const current = await readWholeAccountViewer(c, "oidcAccount.create")
+        if (current === "refused") throw new OidcError(WHOLE_ACCOUNT_ONLY)
         if (!current || current.id !== payload.userId) {
           throw new OidcError("Sign in again before linking an account.")
         }

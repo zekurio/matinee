@@ -88,6 +88,7 @@ export default {
   "users.menu.delete": "Benutzer löschen",
   "users.lastAdmin": "Mach zuerst jemand anderen zum Admin.",
   "users.menu.access": "Zugriff bearbeiten",
+  "users.menu.profiles": "Profile",
   "users.adminAccess": "Admins öffnen jede Mediathek und haben keine Grenzen.",
   "users.groupFromProvider": "Bei der Anmeldung von {provider} gesetzt",
   "users.groupFromProviderShort": "(von {provider})",

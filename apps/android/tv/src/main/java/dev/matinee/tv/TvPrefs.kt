@@ -7,7 +7,7 @@ import androidx.compose.runtime.setValue
 
 /**
  * What this TV keeps for itself, outside the account: how it streams, the
- * player's habits, and what was searched on it. Each value is Compose state,
+ * player's habits, whether it asks who's watching, and what was searched on it. Each value is Compose state,
  * so a screen that reads one redraws when it changes, and setting one saves it.
  */
 object TvPrefs {
@@ -18,6 +18,7 @@ object TvPrefs {
     private const val KEY_AUTOPLAY = "playback.autoPlayNext"
     private const val KEY_STATS = "playback.stats"
     private const val KEY_RECENT = "search.recent"
+    private const val KEY_ASK_PROFILE = "profiles.askOnLaunch"
 
     private lateinit var context: Context
     private val prefs by lazy { context.getSharedPreferences("matinee_tv", Context.MODE_PRIVATE) }
@@ -25,12 +26,14 @@ object TvPrefs {
     private var quality by mutableStateOf(ORIGINAL)
     private var autoPlay by mutableStateOf(true)
     private var stats by mutableStateOf(false)
+    private var askProfile by mutableStateOf(true)
 
     fun init(app: Context) {
         context = app.applicationContext
         quality = prefs.getString(KEY_QUALITY, ORIGINAL) ?: ORIGINAL
         autoPlay = prefs.getBoolean(KEY_AUTOPLAY, true)
         stats = prefs.getBoolean(KEY_STATS, false)
+        askProfile = prefs.getBoolean(KEY_ASK_PROFILE, true)
         recentSearches = prefs.getString(KEY_RECENT, null)?.split('\n')?.filter { it.isNotBlank() }.orEmpty()
     }
 
@@ -56,6 +59,14 @@ object TvPrefs {
         set(value) {
             stats = value
             prefs.edit().putBoolean(KEY_STATS, value).apply()
+        }
+
+    /** Whether "Who's watching?" opens when the app starts and there's more than one profile to pick. */
+    var askWhoIsWatching: Boolean
+        get() = askProfile
+        set(value) {
+            askProfile = value
+            prefs.edit().putBoolean(KEY_ASK_PROFILE, value).apply()
         }
 
     /** What was searched for on this TV, newest first, at most eight. */

@@ -17,6 +17,7 @@ import { db } from "../db"
 import { activeOidc, issuerKey } from "./oidc-settings"
 import { passkeysEnabled } from "./passkey-settings"
 import { passwordsEnabled } from "./password-settings"
+import { insertPrimaryProfile } from "./profiles"
 
 export type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0]
 
@@ -92,6 +93,7 @@ export async function findUserByUsernameHint(
   return row?.id ?? null
 }
 
+/** Create the account with its primary profile. */
 export async function insertUser(
   tx: Tx,
   values: {
@@ -105,6 +107,7 @@ export async function insertUser(
 ): Promise<UserRow> {
   const [row] = await tx.insert(user).values(values).returning()
   if (!row) throw new Error("Could not create the account.")
+  await insertPrimaryProfile(tx, row)
   return row
 }
 

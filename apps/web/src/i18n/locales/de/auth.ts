@@ -15,6 +15,15 @@ export default {
   "auth.signIn.password": "Anmelden",
   "auth.signIn.passkey": "Mit Passkey anmelden",
   "auth.signIn.or": "oder",
+  "auth.code.button": "Mit einem Code anmelden",
+  "auth.code.title": "Mit einem Code anmelden",
+  "auth.code.instructions":
+    "Öffne auf einem Handy oder Computer, der bei Matinee angemeldet ist, {page} und gib diesen Code ein.",
+  "auth.code.codeLabel": "Anmeldecode",
+  "auth.code.waiting": "Warte auf Freigabe …",
+  "auth.code.expired": "Dieser Code ist abgelaufen.",
+  "auth.code.again": "Neuen Code holen",
+  "auth.code.back": "Andere Anmeldemöglichkeiten",
   "auth.signIn.oidc": "Weiter mit {provider}",
   "auth.signIn.redirecting": "Weiterleitung zu {provider}…",
   "auth.signIn.errorHint":

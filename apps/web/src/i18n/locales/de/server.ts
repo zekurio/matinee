@@ -137,7 +137,13 @@ export default {
   "server.rpc.tokenPermission":
     "Dieses API-Token hat die Berechtigung {permission} nicht.",
   "server.rpc.wholeAccount":
-    "Eine Anmeldemöglichkeit hinzufügen geht nur mit einer Sitzung oder einem API-Token mit allen Berechtigungen.",
+    "Das geht nur mit einer Sitzung oder einem API-Token mit allen Berechtigungen.",
+  "server.rpc.mainProfile":
+    "Das geht nur mit einer vollständigen Anmeldung im Hauptprofil.",
+  "server.rpc.deviceScope":
+    "Das kann dieses Gerät nicht. Melde dich vollständig an.",
+  "server.rpc.profileScope":
+    "Das kann dieses Profil nicht. Wechsle zum Hauptprofil.",
   "server.rpc.ownPermissions":
     "Du kannst nur Berechtigungen vergeben oder entziehen, die du selbst hast. Dir fehlt {permissions}.",
   "server.rpc.passkeysOff": "Passkeys sind auf diesem Server ausgeschaltet.",
@@ -596,4 +602,19 @@ export default {
     "Die Wiedergabe wurde von einem Administrator gestoppt.",
   "server.oidc.invalidInspectClaims":
     "Claims müssen ein JSON-Objekt mit gültigen JSON-Werten sein.",
+
+  "server.profile.locked":
+    "Gib die PIN dieses Profils ein, um zu ihm zu wechseln.",
+  "server.profile.pinned": "Dieses Gerät bleibt bei seinem eigenen Profil.",
+  "server.profile.notFound": "Dieses Profil gibt es in diesem Konto nicht.",
+  "server.profile.wrongPin": "Diese PIN stimmt nicht.",
+  "server.profile.pinLocked":
+    "Zu viele falsche PINs. Warte eine Weile und versuche es erneut.",
+  "server.profile.tokenNoPin":
+    "Ein API-Token handelt ohne PIN als sein Profil.",
+  "server.profile.tooMany":
+    "Dieses Konto hat schon so viele Profile, wie es haben darf.",
+  "server.profile.primaryLimits":
+    "Das Hauptprofil folgt dem Zugriff des Kontos und hat deshalb keine Grenzen.",
+  "server.profile.primaryRemove": "Das Hauptprofil kann nicht entfernt werden.",
 } satisfies TranslationOf<typeof source>

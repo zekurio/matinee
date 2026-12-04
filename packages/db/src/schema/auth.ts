@@ -3,7 +3,9 @@ import {
   type DevicePlatform,
   type Permission,
   SESSION_CLIENTS,
+  SESSION_SCOPES,
   type SessionClient,
+  type SessionScope,
 } from "@matinee/contracts"
 import { sql } from "drizzle-orm"
 import {
@@ -13,6 +15,7 @@ import {
   integer,
   jsonb,
   pgTable,
+  primaryKey,
   text,
   timestamp,
   uniqueIndex,
@@ -20,7 +23,7 @@ import {
 } from "drizzle-orm/pg-core"
 
 import { createdAt, instant, inValues, nullableInValues } from "./columns"
-import { user } from "./users"
+import { profile, user } from "./users"
 
 /** One row per signed-in client. Only the token's SHA-256 is stored. */
 export const session = pgTable(
@@ -42,6 +45,12 @@ export const session = pgTable(
     deviceName: text(),
     /** What an app runs on. Null for browsers. */
     platform: text().$type<DevicePlatform>(),
+    /** How it may act; see `SESSION_SCOPES`. */
+    scope: text().$type<SessionScope>().notNull().default("full"),
+    /** The profile it stays on. Null lets it switch. */
+    pinnedProfileId: uuid().references(() => profile.id, {
+      onDelete: "cascade",
+    }),
     createdAt: createdAt(),
     lastSeenAt: createdAt(),
   },
@@ -49,11 +58,37 @@ export const session = pgTable(
     index("session_user_idx").on(t.userId),
     // Sweeping expired sessions.
     index("session_expires_idx").on(t.expiresAt),
+    index("session_pinned_profile_idx")
+      .on(t.pinnedProfileId)
+      .where(sql`${t.pinnedProfileId} is not null`),
     check("session_client_check", inValues(t.client, SESSION_CLIENTS)),
+    check("session_scope_check", inValues(t.scope, SESSION_SCOPES)),
     check(
       "session_platform_check",
       nullableInValues(t.platform, DEVICE_PLATFORMS),
     ),
+  ],
+)
+
+/**
+ * A profile whose PIN was entered on a session, which may act as it until
+ * `expiresAt`. Signing in unlocks the profile it signs in as.
+ */
+export const sessionProfileUnlock = pgTable(
+  "session_profile_unlock",
+  {
+    sessionId: uuid()
+      .notNull()
+      .references(() => session.id, { onDelete: "cascade" }),
+    profileId: uuid()
+      .notNull()
+      .references(() => profile.id, { onDelete: "cascade" }),
+    expiresAt: timestamp({ withTimezone: true }).notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.sessionId, t.profileId] }),
+    index("session_profile_unlock_profile_idx").on(t.profileId),
+    index("session_profile_unlock_expires_idx").on(t.expiresAt),
   ],
 )
 
@@ -80,11 +115,22 @@ export const apiToken = pgTable(
       .$type<Permission[]>()
       .notNull()
       .default(sql`'{}'::text[]`),
+    /**
+     * The profile it acts as. Null for the account's primary profile.
+     * Removing the profile revokes the token, rather than leave it acting
+     * as the primary profile, which may do more.
+     */
+    profileId: uuid().references(() => profile.id, { onDelete: "cascade" }),
     createdAt: createdAt(),
     /** Null until first used. Moved at most once a minute. */
     lastUsedAt: timestamp({ withTimezone: true }),
   },
-  (t) => [index("api_token_user_idx").on(t.userId)],
+  (t) => [
+    index("api_token_user_idx").on(t.userId),
+    index("api_token_profile_idx")
+      .on(t.profileId)
+      .where(sql`${t.profileId} is not null`),
+  ],
 )
 
 /** A single-use sign-up link. Only the token's SHA-256 is stored. */
@@ -200,6 +246,13 @@ export const deviceAuthorization = pgTable(
     platform: text().$type<DevicePlatform>().notNull(),
     /** Who approved it. Null while it waits. */
     userId: uuid().references(() => user.id, { onDelete: "cascade" }),
+    /** The profile it was approved as. Null for the primary one. */
+    profileId: uuid().references(() => profile.id, { onDelete: "cascade" }),
+    /** The session stays on `profileId`. */
+    pin: boolean().notNull().default(false),
+    scope: text().$type<SessionScope>().notNull().default("full"),
+    /** The address that asked for the code, for the person approving it. */
+    ip: text(),
     /** When the app last polled, which holds it to the interval. */
     lastPolledAt: timestamp({ withTimezone: true }),
     expiresAt: timestamp({ withTimezone: true }).notNull(),
@@ -210,9 +263,16 @@ export const deviceAuthorization = pgTable(
     index("device_authorization_user_idx")
       .on(t.userId)
       .where(sql`${t.userId} is not null`),
+    index("device_authorization_profile_idx")
+      .on(t.profileId)
+      .where(sql`${t.profileId} is not null`),
     check(
       "device_authorization_platform_check",
       inValues(t.platform, DEVICE_PLATFORMS),
+    ),
+    check(
+      "device_authorization_scope_check",
+      inValues(t.scope, SESSION_SCOPES),
     ),
   ],
 )

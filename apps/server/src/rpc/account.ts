@@ -4,11 +4,11 @@ import {
   type Permission,
   type User,
 } from "@matinee/contracts"
-import { oidcAccount, passkey, user, type UserRow } from "@matinee/db"
+import { oidcAccount, passkey, profile, user, type UserRow } from "@matinee/db"
 import { ORPCError } from "@orpc/server"
 import { and, desc, eq } from "drizzle-orm"
 
-import { userOf, type Viewer } from "../access/viewer"
+import { type Viewer, viewerUser } from "../access/viewer"
 import {
   createApiToken,
   getApiToken,
@@ -35,6 +35,7 @@ import {
 } from "../auth/passkeys"
 import { passwordsEnabled } from "../auth/password-settings"
 import { hashPassword, verifyPassword } from "../auth/passwords"
+import { findProfile, syncPrimaryProfile } from "../auth/profiles"
 import {
   cleanDeviceName,
   deleteSession,
@@ -57,6 +58,7 @@ import {
   requirePasswords,
   requireWholeAccount,
 } from "./base"
+import { accountProfiles } from "./viewing-profiles"
 
 const LAST_METHOD =
   "Add another sign-in method before removing your last way to sign in."
@@ -104,8 +106,19 @@ function requireAccountGrants(
   )
 }
 
+/**
+ * The account as the viewer's client gets it after a change to `row`,
+ * with the acting profile read again, since the primary one follows the
+ * account's name and picture.
+ */
+async function changedUser(viewer: Viewer, row: UserRow): Promise<User> {
+  const acting = await findProfile(viewer.id, viewer.profile.id)
+  return viewerUser(viewer, row, acting ?? viewer.profile)
+}
+
 /** The updated user, with avatar failures turned into a message to act on. */
 async function avatarChange(
+  viewer: Viewer,
   change: () => Promise<UserRow | null>,
 ): Promise<User> {
   const row = await change().catch((cause: unknown) => {
@@ -113,7 +126,7 @@ async function avatarChange(
     throw cause
   })
   if (!row) throw notFound("Account not found.")
-  return userOf(row)
+  return changedUser(viewer, row)
 }
 
 export const account = {
@@ -135,7 +148,10 @@ export const account = {
           .where(eq(user.id, context.user.id))
           .returning()
         if (!row) throw notFound("Account not found.")
-        return userOf(row)
+        if (input.displayName !== undefined) {
+          await syncPrimaryProfile(context.user.id)
+        }
+        return changedUser(context.user, row)
       },
     ),
   },
@@ -143,15 +159,17 @@ export const account = {
   avatar: {
     upload: authed.account.avatar.upload.handler(async ({ context, input }) => {
       const bytes = new Uint8Array(await input.file.arrayBuffer())
-      return avatarChange(() => uploadAvatar(context.user.id, bytes))
+      return avatarChange(context.user, () =>
+        uploadAvatar(context.user.id, bytes),
+      )
     }),
 
     useProvider: authed.account.avatar.useProvider.handler(({ context }) =>
-      avatarChange(() => followProviderAvatar(context.user.id)),
+      avatarChange(context.user, () => followProviderAvatar(context.user.id)),
     ),
 
     remove: authed.account.avatar.remove.handler(({ context }) =>
-      avatarChange(() => removeAvatar(context.user.id)),
+      avatarChange(context.user, () => removeAvatar(context.user.id)),
     ),
   },
 
@@ -166,13 +184,14 @@ export const account = {
           subtitleMode: selectionToSubtitleMode(selectionMode),
           subtitleSelectionMode: selectionMode,
         }
+        // The acting profile's: each person keeps their own.
         const [row] = await db
-          .update(user)
-          .set({ playbackPreferences: normalized })
-          .where(eq(user.id, context.user.id))
+          .update(profile)
+          .set({ playbackPreferences: normalized, updatedAt: new Date() })
+          .where(eq(profile.id, context.user.profile.id))
           .returning()
-        if (!row) throw notFound("Account not found.")
-        return userOf(row)
+        if (!row) throw notFound("That profile doesn't exist on this account.")
+        return viewerUser(context.user, context.user, row)
       },
     ),
   },
@@ -181,16 +200,18 @@ export const account = {
     setPreferences: authed.account.library.setPreferences.handler(
       async ({ context, input }) => {
         const [row] = await db
-          .update(user)
+          .update(profile)
           // Drizzle leaves out keys that are undefined.
           .set({ showSpecials: input.showSpecials, updatedAt: new Date() })
-          .where(eq(user.id, context.user.id))
+          .where(eq(profile.id, context.user.profile.id))
           .returning()
-        if (!row) throw notFound("Account not found.")
-        return userOf(row)
+        if (!row) throw notFound("That profile doesn't exist on this account.")
+        return viewerUser(context.user, context.user, row)
       },
     ),
   },
+
+  profiles: accountProfiles,
 
   passkeys: {
     list: authed.account.passkeys.list.handler(async ({ context }) => {
@@ -302,7 +323,7 @@ export const account = {
         await deleteUserSessions(context.user.id, sessionIdOf(context.user), tx)
         return row
       })
-      return userOf(updated)
+      return viewerUser(context.user, updated)
     }),
 
     remove: authed.account.password.remove.handler(async ({ context }) => {
@@ -321,7 +342,7 @@ export const account = {
         if (!row) throw notFound("Account not found.")
         return row
       })
-      return userOf(updated)
+      return viewerUser(context.user, updated)
     }),
   },
 

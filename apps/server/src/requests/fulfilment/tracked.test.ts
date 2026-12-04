@@ -48,18 +48,27 @@ function makeViewer(options: {
   tokenPermissions?: readonly Permission[]
 }): Viewer {
   const now = new Date("2026-11-01T00:00:00Z")
+  const access = {
+    libraries: options.libraries,
+    maxBitrate: null,
+    transcode: true,
+    requestLimit: null,
+    maxStreams: null,
+    permissions: options.permissions,
+    withheld: [],
+    maxProfiles: 0,
+    parental: null,
+  }
   return {
     id: "user-1",
     username: "alice",
     displayName: "Alice",
     role: "user",
-    playbackPreferences: null,
     accessOverride: null,
     accessOverrideSource: "manual",
     avatarId: null,
     avatarSource: "provider",
     avatarUrl: null,
-    showSpecials: true,
     shareFavorites: false,
     shareStats: false,
     passwordHash: null,
@@ -72,18 +81,36 @@ function makeViewer(options: {
           kind: "apiToken",
           id: "tok-1",
           permissions: options.tokenPermissions,
+          profileId: null,
         }
-      : { kind: "session", id: "sess-1" },
+      : {
+          kind: "session",
+          id: "sess-1",
+          scope: "full",
+          pinnedProfileId: null,
+        },
     clientName: null,
-    access: {
-      libraries: options.libraries,
-      maxBitrate: null,
-      transcode: true,
-      requestLimit: null,
-      maxStreams: null,
-      permissions: options.permissions,
-      parental: null,
+    access,
+    accountAccess: access,
+    profile: {
+      id: "profile-1",
+      userId: "user-1",
+      isPrimary: true,
+      name: "Alice",
+      avatarId: null,
+      avatarSource: "none",
+      avatarUrl: null,
+      pinHash: null,
+      pinFailures: 0,
+      pinLockedUntil: null,
+      playbackPreferences: null,
+      showSpecials: true,
+      limits: null,
+      createdAt: now,
+      updatedAt: now,
     },
+    profileUnlocked: true,
+    showSpecials: true,
   }
 }
 

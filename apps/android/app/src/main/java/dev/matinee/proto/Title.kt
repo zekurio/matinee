@@ -224,7 +224,7 @@ private fun BoxScope.TitleContent(detail: TitleDetail, onBack: () -> Unit, onPla
     var downloadSheet by remember { mutableStateOf<MediaItem?>(null) }
     downloadSheet?.let { item -> DownloadSheet(item, onDismiss = { downloadSheet = null }) }
     val onDownload: ((Boolean) -> Unit)? = next?.let { item ->
-        { on -> if (on) downloadSheet = item else DownloadStore.remove(context, item.id) }
+        { on -> if (on) downloadSheet = item else DownloadStore.entryFor(item.id)?.let { DownloadStore.remove(context, it.key) } }
     }
 
     LazyColumn(

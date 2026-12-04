@@ -17,7 +17,7 @@ import {
   OidcInspectResult,
 } from "./admin"
 import { Branding, LoginBackdropArtwork, LoginBackdropTiles } from "./branding"
-import { del, get, post, put } from "./contract-routes"
+import { del, get, patch, post, put } from "./contract-routes"
 import {
   ConcurrencyInput,
   JobQueueStatus,
@@ -28,6 +28,12 @@ import {
 } from "./jobs"
 import { AdminNetworkSettings, NetworkSettings } from "./network"
 import { LogsQueryInput, LogsResponse, StorageOverview } from "./ops"
+import {
+  AdminProfileCreateInput,
+  AdminProfileInput,
+  AdminProfileUpdateInput,
+  ViewerProfile,
+} from "./profiles"
 import { t } from "./schema"
 import {
   CreatedInvite,
@@ -253,6 +259,30 @@ export const adminContract = oc.tag("Admin").router({
     syncOidc: post("/admin/users/{id}/oidc/sync", "adminUser.update")
       .input(IdInput)
       .output(AdminUser),
+    /**
+     * The account's viewing profiles, as its owner manages them, for an
+     * admin who sets them up for someone or clears a PIN they forgot.
+     */
+    profiles: {
+      list: get("/admin/users/{id}/profiles", "adminUser.read")
+        .input(IdInput)
+        .output(t.array(ViewerProfile)),
+      create: post("/admin/users/{userId}/profiles", "adminUser.update")
+        .input(AdminProfileCreateInput)
+        .output(ViewerProfile),
+      update: patch("/admin/users/{userId}/profiles/{id}", "adminUser.update")
+        .input(AdminProfileUpdateInput)
+        .output(ViewerProfile),
+      remove: del("/admin/users/{userId}/profiles/{id}", "adminUser.update")
+        .input(AdminProfileInput)
+        .output(t.void()),
+      clearPin: del(
+        "/admin/users/{userId}/profiles/{id}/pin",
+        "adminUser.update",
+      )
+        .input(AdminProfileInput)
+        .output(ViewerProfile),
+    },
   },
   /**
    * Access groups: which libraries an account opens and how the server

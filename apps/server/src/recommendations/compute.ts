@@ -1,5 +1,6 @@
 import {
   user,
+  profile,
   recommendation,
   recommendationRun,
   recommendationDismissal,
@@ -50,19 +51,31 @@ export const recommendations = defineQueue({
   description: "Work out each person's recommendations from what they watched.",
   concurrency: 1,
   retryAfterMs: 60000,
-  key: (userId: string) => userId,
-  label: (userId: string) => userId,
+  key: (profileId: string) => profileId,
+  label: (profileId: string) => profileId,
   joinsRunning: () => false,
-  run: async (userId: string) => {
+  run: async (profileId: string) => {
     if (!(await hasTmdbApiKey())) return
-    const [account] = await db.select().from(user).where(eq(user.id, userId))
-    if (!account) return
-    const viewer = await viewerOf({
-      ...account,
-      // Nobody signed in: the task runs for the account on its own.
-      credential: { kind: "session", id: "" },
-      clientName: null,
-    })
+    const [found] = await db
+      .select({ profile, account: user })
+      .from(profile)
+      .innerJoin(user, eq(user.id, profile.userId))
+      .where(eq(profile.id, profileId))
+    if (!found) return
+    const viewer = await viewerOf(
+      {
+        ...found.account,
+        // Nobody signed in: the task runs for the profile on its own.
+        credential: {
+          kind: "session",
+          id: "",
+          scope: "full",
+          pinnedProfileId: null,
+        },
+        clientName: null,
+      },
+      found.profile,
+    )
     const { signals, signalsAt } = await rebuildSignals(viewer)
     const candidates = signals.some((s) => s.score > 0)
       ? await candidatesFor(viewer, signals)
@@ -71,12 +84,15 @@ export const recommendations = defineQueue({
     const dismissed = await db
       .select()
       .from(recommendationDismissal)
-      .where(eq(recommendationDismissal.userId, userId))
+      .where(eq(recommendationDismissal.profileId, profileId))
     const otherRows = await db
       .select()
       .from(userTitleSignal)
       .where(
-        and(ne(userTitleSignal.userId, userId), gt(userTitleSignal.score, 0)),
+        and(
+          ne(userTitleSignal.profileId, profileId),
+          gt(userTitleSignal.score, 0),
+        ),
       )
     const others = new Map<string, number>()
     for (const row of otherRows)
@@ -123,51 +139,57 @@ export const recommendations = defineQueue({
       list.map(({ seeds: _seeds, diversity: _diversity, ...row }, index) => ({
         ...row,
         score: KEPT - index + row.score / 1000,
-        userId,
+        profileId,
         algorithm: ALGORITHM,
       })),
     )
     const run = {
-      userId,
+      profileId,
       signalsAt,
       algorithm: ALGORITHM,
       computedAt: new Date(),
     }
     await db.transaction(async (tx) => {
-      await tx.delete(recommendation).where(eq(recommendation.userId, userId))
+      await tx
+        .delete(recommendation)
+        .where(eq(recommendation.profileId, profileId))
       if (values.length) await tx.insert(recommendation).values(values)
       await tx
         .insert(recommendationRun)
         .values(run)
-        .onConflictDoUpdate({ target: recommendationRun.userId, set: run })
+        .onConflictDoUpdate({ target: recommendationRun.profileId, set: run })
     })
   },
 })
 // Playback and watched marks publish this rather than import the queue,
 // which would make an import cycle through sessions and statistics.
-events.subscribe("recommendations", ({ userId }) =>
-  queueRecommendations(userId),
+events.subscribe("recommendations", ({ profileId }) =>
+  queueRecommendations(profileId),
 )
 
-/** Works the viewer's recommendations out again, soon but behind other work. */
-export function queueRecommendations(userId: string) {
-  if (isTmdbConfigured()) recommendations.push(userId, { priority: "low" })
+/** Works the profile's recommendations out again, soon but behind other work. */
+export function queueRecommendations(profileId: string) {
+  if (isTmdbConfigured()) recommendations.push(profileId, { priority: "low" })
 }
 /**
- * Queues everyone without recommendations yet, with a day-old list, or
- * who played something since their list was worked out.
+ * Queues every profile with a day-old list, or that played something
+ * since its list was worked out. A profile that never played anything
+ * gets a list once, with nothing to go on, and again when it plays.
  */
 export async function queueStaleRecommendations() {
   if (!(await hasTmdbApiKey())) return
   const rows = await db
-    .select({ id: user.id })
-    .from(user)
-    .leftJoin(recommendationRun, eq(recommendationRun.userId, user.id))
+    .select({ id: profile.id })
+    .from(profile)
+    .leftJoin(recommendationRun, eq(recommendationRun.profileId, profile.id))
     .where(
       or(
-        isNull(recommendationRun.userId),
-        lt(recommendationRun.computedAt, new Date(Date.now() - 86400000)),
-        sql`exists (select 1 from ${playbackSession} where ${playbackSession.userId} = ${user.id} and (${recommendationRun.signalsAt} is null or ${playbackSession.updatedAt} > ${recommendationRun.signalsAt}))`,
+        isNull(recommendationRun.profileId),
+        and(
+          lt(recommendationRun.computedAt, new Date(Date.now() - 86400000)),
+          sql`exists (select 1 from ${playbackSession} where ${playbackSession.profileId} = ${profile.id})`,
+        ),
+        sql`exists (select 1 from ${playbackSession} where ${playbackSession.profileId} = ${profile.id} and (${recommendationRun.signalsAt} is null or ${playbackSession.updatedAt} > ${recommendationRun.signalsAt}))`,
       ),
     )
   for (const row of rows) queueRecommendations(row.id)

@@ -1,11 +1,19 @@
 import { ORPCError } from "@matinee/client"
-import { formatUserCode, USER_CODE_LETTERS, UserCode } from "@matinee/contracts"
+import {
+  type DeviceRequest,
+  DEVICE_SCOPE_PLATFORMS,
+  formatUserCode,
+  USER_CODE_LETTERS,
+  UserCode,
+  type ViewerProfile,
+} from "@matinee/contracts"
 import type { JSX } from "@solidjs/web"
 import { useMutation, useQuery } from "@tanstack/solid-query"
 import { getRouteApi } from "@tanstack/solid-router"
 import { Check, RefreshCw } from "lucide"
 import {
   type Component,
+  createMemo,
   createSignal,
   Match,
   onSettled,
@@ -14,6 +22,8 @@ import {
 } from "solid-js"
 
 import { DeviceCard } from "@/components/device-card"
+import { SelectRow, SwitchRow } from "@/components/settings/setting-controls"
+import { SettingRows } from "@/components/settings/settings-panel"
 import { tr } from "@/i18n"
 import { trRich } from "@/i18n/solid"
 import { Button } from "@/kit/button"
@@ -25,6 +35,7 @@ import { deviceLabel } from "@/lib/devices"
 import { createForm } from "@/lib/form"
 import { SubmitButton, TextField } from "@/lib/form-fields"
 import { client, errorMessage, orpc } from "@/lib/rpc"
+import { actsForAccount, viewingProfilesOptions } from "@/lib/viewing-profiles"
 
 const authed = getRouteApi("/_authed")
 
@@ -117,6 +128,14 @@ export function DeviceCodeForm(props: {
   )
 }
 
+/** How the device signs in, as the person approving it picks. */
+type Approval = {
+  profileId: string | undefined
+  /** Keep the device on that profile, so it can't switch. */
+  pin: boolean
+  scope: "full" | "device"
+}
+
 /**
  * The device a code belongs to, for the person to check, and approving it.
  * `done` follows the approval, `again` a code that is gone.
@@ -128,8 +147,15 @@ export function DeviceApproval(props: {
   again: JSX.Element
 }) {
   const context = authed.useRouteContext()
+  const wholeAccount = () => actsForAccount(context().user)
+  const profiles = useQuery(() => ({
+    ...viewingProfilesOptions(),
+    enabled: wholeAccount(),
+  }))
+  const [chosen, setChosen] = createSignal<ViewerProfile | null>(null)
   const approve = useMutation(() => ({
-    mutationFn: () => client.auth.device.approve({ userCode: props.userCode }),
+    mutationFn: (approval: Approval) =>
+      client.auth.device.approve({ userCode: props.userCode, ...approval }),
     onError: (error) => toast.error(errorMessage(error)),
   }))
   const request = useQuery(() => ({
@@ -137,15 +163,34 @@ export function DeviceApproval(props: {
       input: { userCode: props.userCode },
     }),
     // Once approved, the code is used up; asking again would only say so.
-    enabled: !approve.isSuccess,
+    // Only the whole account approves one, so nobody else asks.
+    enabled: !approve.isSuccess && wholeAccount(),
     staleTime: 0,
   }))
-  const name = () => context().user.displayName ?? context().user.username
+  const several = () => profiles.isSuccess && profiles.data.profiles.length > 1
+  const name = () => {
+    const profile =
+      chosen() ??
+      (profiles.isSuccess
+        ? profiles.data.profiles.find((entry) => entry.isPrimary)
+        : undefined)
+    return several() && profile
+      ? profile.name
+      : (context().user.displayName ?? context().user.username)
+  }
   const gone = () =>
     request.error instanceof ORPCError && request.error.code === "NOT_FOUND"
 
   return (
     <Switch>
+      <Match when={!wholeAccount()}>
+        <props.Frame
+          title={tr("link.device.title")}
+          description={tr("link.device.mainOnly")}
+        >
+          {props.done}
+        </props.Frame>
+      </Match>
       <Match when={approve.isSuccess && request.data}>
         {(device) => (
           <props.Frame
@@ -193,40 +238,128 @@ export function DeviceApproval(props: {
           <props.Frame
             title={tr("link.device.title")}
             description={trRich("link.device.wants", {
-              name: <span class="text-foreground font-medium">{name()}</span>,
+              name: (
+                <span class="text-foreground font-medium">
+                  {context().user.displayName ?? context().user.username}
+                </span>
+              ),
             })}
           >
-            <div class="flex flex-col gap-4">
-              <DeviceCard
-                name={device().deviceName}
-                platform={device().platform}
-              />
-              <p class="text-sm">
-                {trRich("link.device.codeShown", {
-                  code: (
-                    <span class="font-mono font-medium tracking-wider">
-                      {device().userCode}
-                    </span>
-                  ),
-                })}
-              </p>
-              <Button
-                size="lg"
-                disabled={approve.isPending}
-                onClick={() => approve.mutate()}
-              >
-                <Show when={approve.isPending} fallback={<Icon icon={Check} />}>
-                  <Spinner />
-                </Show>
-                {tr("link.device.approve")}
-              </Button>
-              <p class="text-muted-foreground text-13px leading-5">
-                {tr("link.device.warning")}
-              </p>
-            </div>
+            <ApprovalForm
+              device={device()}
+              profiles={profiles.isSuccess ? profiles.data.profiles : []}
+              pending={approve.isPending}
+              onProfile={setChosen}
+              onApprove={(approval) => approve.mutate(approval)}
+            />
           </props.Frame>
         )}
       </Match>
     </Switch>
+  )
+}
+
+/**
+ * The device, the profile it signs in as, whether it stays on that
+ * profile, and whether it only plays. Another profile than the primary
+ * one always only plays, as the server has it.
+ */
+function ApprovalForm(props: {
+  device: DeviceRequest
+  profiles: readonly ViewerProfile[]
+  pending: boolean
+  onProfile: (profile: ViewerProfile | null) => void
+  onApprove: (approval: Approval) => void
+}) {
+  const [profileId, setProfileId] = createSignal<string | null>(null)
+  // Null follows what the profile and the device suggest.
+  const [pinChoice, setPinChoice] = createSignal<boolean | null>(null)
+  const [playbackChoice, setPlaybackChoice] = createSignal<boolean | null>(null)
+  const primary = () => props.profiles.find((profile) => profile.isPrimary)
+  const selected = createMemo(
+    () =>
+      props.profiles.find((profile) => profile.id === profileId()) ??
+      primary() ??
+      null,
+  )
+  const isPrimary = () => selected()?.isPrimary ?? true
+  const watchOnly = () => DEVICE_SCOPE_PLATFORMS.includes(props.device.platform)
+  const pin = () => pinChoice() ?? !isPrimary()
+  const playbackOnly = () => !isPrimary() || (playbackChoice() ?? watchOnly())
+  const ids = () => props.profiles.map((profile) => profile.id)
+  const nameOf = (id: string) =>
+    props.profiles.find((profile) => profile.id === id)?.name ?? ""
+
+  return (
+    <div class="flex flex-col gap-4">
+      <DeviceCard
+        name={props.device.deviceName}
+        platform={props.device.platform}
+        ip={props.device.ip}
+      />
+      <p class="text-sm">
+        {trRich("link.device.codeShown", {
+          code: (
+            <span class="font-mono font-medium tracking-wider">
+              {props.device.userCode}
+            </span>
+          ),
+        })}
+      </p>
+      <SettingRows>
+        <Show when={props.profiles.length > 1}>
+          <SelectRow
+            title={tr("link.device.profile")}
+            options={ids()}
+            value={selected()?.id ?? ""}
+            labelOf={nameOf}
+            onChange={(id) => {
+              setProfileId(id)
+              // A new profile brings its own suggestion.
+              setPinChoice(null)
+              props.onProfile(
+                props.profiles.find((profile) => profile.id === id) ?? null,
+              )
+            }}
+          />
+          <SwitchRow
+            title={tr("link.device.pin")}
+            hint={tr("link.device.pinHint")}
+            checked={pin()}
+            onChange={setPinChoice}
+          />
+        </Show>
+        <SwitchRow
+          title={tr("link.device.playbackOnly")}
+          hint={
+            isPrimary()
+              ? tr("link.device.playbackOnlyHint")
+              : tr("link.device.playbackOnlyForced")
+          }
+          checked={playbackOnly()}
+          disabled={!isPrimary()}
+          onChange={setPlaybackChoice}
+        />
+      </SettingRows>
+      <Button
+        size="lg"
+        disabled={props.pending}
+        onClick={() =>
+          props.onApprove({
+            profileId: selected()?.id,
+            pin: pin(),
+            scope: playbackOnly() ? "device" : "full",
+          })
+        }
+      >
+        <Show when={props.pending} fallback={<Icon icon={Check} />}>
+          <Spinner />
+        </Show>
+        {tr("link.device.approve")}
+      </Button>
+      <p class="text-muted-foreground text-13px leading-5">
+        {tr("link.device.warning")}
+      </p>
+    </div>
   )
 }

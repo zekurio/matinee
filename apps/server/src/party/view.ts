@@ -5,12 +5,12 @@ import type {
   PartyInvite,
   PartyMemberHealth,
 } from "@matinee/contracts"
-import { mediaItem, user } from "@matinee/db"
+import { mediaItem, profile, user } from "@matinee/db"
 import { and, eq, inArray } from "drizzle-orm"
 
 import type { Viewer } from "../access/viewer"
 import { visibleItems } from "../access/visible"
-import { profileUser } from "../auth/session"
+import { profileMember } from "../auth/session"
 import { db } from "../db"
 import { publicItems } from "../media/items"
 import { type PartyEntryState, type PartyState, statusOf } from "./state"
@@ -37,13 +37,21 @@ export async function partyView(
           .from(mediaItem)
           .where(and(visibleItems(viewer), inArray(mediaItem.id, itemIds)))
       : [],
-    db.select().from(user).where(inArray(user.id, party.members)),
+    party.members.length > 0
+      ? db
+          .select({ profile, user })
+          .from(profile)
+          .innerJoin(user, eq(user.id, profile.userId))
+          .where(inArray(profile.id, party.members))
+      : [],
   ])
   const items = new Map(
-    (await publicItems(rows, viewer.id)).map((item) => [item.id, item]),
+    (await publicItems(rows, viewer)).map((item) => [item.id, item]),
   )
-  const users = new Map(people.map((row) => [row.id, profileUser(row)]))
-  const owner = party.ownerId === viewer.id
+  const users = new Map(
+    people.map((row) => [row.profile.id, profileMember(row.profile, row.user)]),
+  )
+  const owner = party.ownerId === viewer.profile.id
 
   const entries = (list: PartyEntryState[]): PartyEntry[] =>
     list.flatMap((entry) => {
@@ -54,7 +62,7 @@ export async function partyView(
           id: entry.id,
           item,
           by: users.get(entry.by) ?? null,
-          removable: owner || entry.by === viewer.id,
+          removable: owner || entry.by === viewer.profile.id,
         },
       ]
     })
@@ -133,20 +141,24 @@ export function partyHealth(party: PartyState): PartyHealth {
 }
 
 /**
- * What an invite shows of a party. Null when its owner's account is
+ * What an invite shows of a party. Null when its owner's profile is
  * gone, which a sweep settles soon after.
  */
 export async function partyInvite(
   viewer: Viewer,
   party: PartyState,
 ): Promise<PartyInvite | null> {
-  const [owner] = await db.select().from(user).where(eq(user.id, party.ownerId))
+  const [owner] = await db
+    .select({ profile, user })
+    .from(profile)
+    .innerJoin(user, eq(user.id, profile.userId))
+    .where(eq(profile.id, party.ownerId))
   if (!owner) return null
   return {
     id: party.id,
     name: party.name,
-    owner: profileUser(owner),
+    owner: profileMember(owner.profile, owner.user),
     members: party.members.length,
-    joined: party.members.includes(viewer.id),
+    joined: party.members.includes(viewer.profile.id),
   }
 }

@@ -38,6 +38,7 @@ import androidx.compose.material.icons.outlined.ClosedCaption
 import androidx.compose.material.icons.outlined.Dns
 import androidx.compose.material.icons.outlined.FastForward
 import androidx.compose.material.icons.outlined.FastRewind
+import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.Gavel
 import androidx.compose.material.icons.outlined.HighQuality
 import androidx.compose.material.icons.outlined.History
@@ -47,6 +48,7 @@ import androidx.compose.material.icons.outlined.PlayCircle
 import androidx.compose.material.icons.outlined.QueryStats
 import androidx.compose.material.icons.outlined.SkipNext
 import androidx.compose.material.icons.outlined.Subtitles
+import androidx.compose.material.icons.outlined.SwitchAccount
 import androidx.compose.material.icons.outlined.Tv
 import androidx.compose.material.icons.outlined.VideoLibrary
 import androidx.compose.runtime.Composable
@@ -84,6 +86,7 @@ import dev.matinee.core.MatineePalette
 import dev.matinee.core.PlaybackPrefs
 import dev.matinee.core.QualityPreset
 import dev.matinee.core.ServerAccount
+import dev.matinee.core.SessionScope
 import dev.matinee.core.VideoPreset
 import dev.matinee.core.attempt
 import dev.matinee.core.cached
@@ -279,8 +282,9 @@ fun SettingsScreen(onAddServer: () -> Unit) {
                 onConfirm = {
                     signingOut = null
                     scope.launch {
-                        // Ends this TV's session on the server; a server that can't be reached is forgotten anyway.
-                        attempt { Api.signOut() }
+                        // Ends that account's session on its server, whichever shows; a server that can't be
+                        // reached is forgotten anyway.
+                        attempt { Api.signOut(leaving) }
                         Accounts.remove(leaving.id)
                     }
                 },
@@ -325,15 +329,38 @@ private fun LazyListScope.accountSettings(onAddServer: () -> Unit, onSignOut: (S
         TvSettingsRow(
             title = account.host,
             // The check marks the server showing now.
-            supporting = account.displayName ?: account.userName,
+            supporting = accountSummary(account, showing),
             icon = Icons.Outlined.Dns,
-            onClick = { if (!showing) Accounts.switchTo(account.id) },
+            onClick = {
+                if (!showing) {
+                    Api.lockOnLeaving(account.id, null)
+                    Accounts.switchTo(account.id)
+                }
+            },
             trailing = if (showing) {
                 { Icon(Icons.Filled.CheckCircle, contentDescription = stringResource(R.string.settings_showing_now), modifier = Modifier.size(24.dp)) }
             } else {
                 null
             },
         )
+    }
+    if (TvProfiles.canSwitch) {
+        item(key = "switch-profile") {
+            TvSettingsRow(
+                title = stringResource(CoreR.string.profiles_switch),
+                value = Account.activeProfile?.name,
+                icon = Icons.Outlined.SwitchAccount,
+                onClick = { TvProfiles.open() },
+            )
+        }
+        item(key = "ask-profile") {
+            TvSettingsToggle(
+                title = stringResource(CoreR.string.profiles_ask_on_launch),
+                icon = Icons.Outlined.Groups,
+                checked = TvPrefs.askWhoIsWatching,
+                onChange = { TvPrefs.askWhoIsWatching = it },
+            )
+        }
     }
     item(key = "add") {
         TvSettingsRow(title = stringResource(R.string.settings_add_server), icon = Icons.Outlined.Add, onClick = onAddServer)
@@ -348,6 +375,28 @@ private fun LazyListScope.accountSettings(onAddServer: () -> Unit, onSignOut: (S
             )
         }
     }
+}
+
+/**
+ * Who you are on [account] and how this TV's session acts there: "Playback
+ * only" for a device session, "Locked to Kids" for one pinned to a profile,
+ * and its profiles on a second line when there's more than one to pick.
+ */
+@Composable
+private fun accountSummary(account: ServerAccount, showing: Boolean): String? {
+    val pinned = account.pinnedProfileId?.let { id -> account.profiles.firstOrNull { it.id == id }?.name ?: Account.activeProfile?.takeIf { showing }?.name }
+    val watching = if (showing) Account.activeProfile?.takeUnless { it.isPrimary }?.name else null
+    val first = listOfNotNull(
+        account.displayName ?: account.userName,
+        when {
+            pinned != null -> stringResource(CoreR.string.profiles_locked_to, pinned)
+            watching != null -> stringResource(CoreR.string.profiles_watching_as, watching)
+            else -> null
+        },
+        if (account.sessionScope == SessionScope.DEVICE) stringResource(CoreR.string.profiles_playback_only) else null,
+    ).joinToString("  ·  ").ifEmpty { null }
+    val profiles = account.profiles.takeIf { it.size > 1 && account.pinnedProfileId == null }?.joinToString(", ") { it.name }
+    return listOfNotNull(first, profiles).joinToString("\n").ifEmpty { null }
 }
 
 private fun LazyListScope.languageSettings(

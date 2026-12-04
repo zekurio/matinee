@@ -95,22 +95,22 @@ import kotlinx.coroutines.launch
  * then. The app holds one, so the snackbar outlives the page it came from.
  */
 class DownloadUndo(private val context: Context, val host: SnackbarHostState, private val scope: CoroutineScope) {
-    fun remove(itemIds: List<String>) {
-        if (itemIds.isEmpty()) return
-        DownloadStore.hide(itemIds)
+    fun remove(keys: List<String>) {
+        if (keys.isEmpty()) return
+        DownloadStore.hide(keys)
         // A second delete settles the first at once rather than waiting behind it.
         host.currentSnackbarData?.dismiss()
         scope.launch {
             var undone = false
             try {
                 undone = host.showSnackbar(
-                    message = AppText.plural(R.plurals.downloads_deleted, itemIds.size, itemIds.size),
+                    message = AppText.plural(R.plurals.downloads_deleted, keys.size, keys.size),
                     actionLabel = AppText.get(R.string.downloads_undo),
                     duration = SnackbarDuration.Long,
                 ) == SnackbarResult.ActionPerformed
             } finally {
                 // Also when the app goes away mid-snackbar: what was deleted stays deleted.
-                if (undone) DownloadStore.restore(itemIds) else itemIds.forEach { DownloadStore.remove(context, it) }
+                if (undone) DownloadStore.restore(keys) else keys.forEach { DownloadStore.remove(context, it) }
             }
         }
     }
@@ -132,7 +132,7 @@ fun DownloadsScreen(
     remember(context) { DownloadStore.init(context) }
     val undo = LocalDownloadUndo.current
 
-    val all = DownloadStore.entries.filter { it.itemId !in DownloadStore.leaving }
+    val all = DownloadStore.activeEntries.filter { it.key !in DownloadStore.leaving }
     val active = all.filter { it.isArriving }
     val failed = all.filter { it.state == DownloadStore.FAILED }
     val titles = byTitle(all.filter { it.state == DownloadStore.DONE })
@@ -167,7 +167,7 @@ fun DownloadsScreen(
             titles.forEach { title ->
                 if (title.isShow) {
                     item(key = "show-${title.titleId}") {
-                        SwipeToRemove(onRemove = { undo.remove(title.entries.map { it.itemId }) }, Modifier.animateItem()) {
+                        SwipeToRemove(onRemove = { undo.remove(title.entries.map { it.key }) }, Modifier.animateItem()) {
                             ShowRow(title, onOpen = { onOpenShow(title.titleId, title.name) })
                         }
                     }
@@ -175,7 +175,7 @@ fun DownloadsScreen(
                     // A film downloaded in two versions keeps both rows, each saying which it is.
                     val versions = title.entries.size > 1
                     items(title.entries, key = { "film-${it.itemId}" }) { entry ->
-                        SwipeToRemove(onRemove = { undo.remove(listOf(entry.itemId)) }, Modifier.animateItem()) {
+                        SwipeToRemove(onRemove = { undo.remove(listOf(entry.key)) }, Modifier.animateItem()) {
                             DownloadRow(
                                 art = entry.art,
                                 title = entry.name,
@@ -183,7 +183,7 @@ fun DownloadsScreen(
                                 onClick = { onPlayLocal(entry) },
                                 onClickLabel = stringResource(R.string.downloads_play_offline),
                             ) {
-                                RowMenu(onOpenTitle = { onOpenTitle(entry.titleId) }, onDelete = { undo.remove(listOf(entry.itemId)) })
+                                RowMenu(onOpenTitle = { onOpenTitle(entry.titleId) }, onDelete = { undo.remove(listOf(entry.key)) })
                             }
                         }
                     }
@@ -210,7 +210,7 @@ fun DownloadedShowScreen(
     remember(context) { DownloadStore.init(context) }
     val undo = LocalDownloadUndo.current
 
-    val mine = DownloadStore.entries.filter { it.titleId == titleId && it.itemId !in DownloadStore.leaving }
+    val mine = DownloadStore.activeEntries.filter { it.titleId == titleId && it.key !in DownloadStore.leaving }
     val active = mine.filter { it.isArriving }
     val failed = mine.filter { it.state == DownloadStore.FAILED }
     val done = mine.filter { it.state == DownloadStore.DONE }.sortedWith(EpisodeOrder)
@@ -246,7 +246,7 @@ fun DownloadedShowScreen(
                 onTitleClick = { onOpenTitle(titleId) },
                 titleClickLabel = stringResource(R.string.downloads_open_title),
             ) {
-                IconButton(onClick = { undo.remove(mine.map { it.itemId }) }) {
+                IconButton(onClick = { undo.remove(mine.map { it.key }) }) {
                     Icon(Icons.Outlined.Delete, contentDescription = stringResource(R.string.downloads_delete_all))
                 }
             }
@@ -263,7 +263,7 @@ fun DownloadedShowScreen(
                     item(key = "season-$season") { SectionHeader(seasonName(null, season), Modifier.animateItem()) }
                 }
                 items(episodes, key = { "episode-${it.itemId}" }) { entry ->
-                    SwipeToRemove(onRemove = { undo.remove(listOf(entry.itemId)) }, Modifier.animateItem()) {
+                    SwipeToRemove(onRemove = { undo.remove(listOf(entry.key)) }, Modifier.animateItem()) {
                         DownloadRow(
                             art = entry.art,
                             title = entry.episodeTitle,
@@ -272,7 +272,7 @@ fun DownloadedShowScreen(
                             onClickLabel = stringResource(R.string.downloads_play_offline),
                         ) {
                             // Only one thing to do here, so it's a button rather than a menu of one.
-                            IconButton(onClick = { undo.remove(listOf(entry.itemId)) }) {
+                            IconButton(onClick = { undo.remove(listOf(entry.key)) }) {
                                 Icon(
                                     Icons.Outlined.Delete,
                                     contentDescription = stringResource(R.string.downloads_delete),
@@ -295,7 +295,7 @@ private fun LazyListScope.unfinished(active: List<DownloadEntry>, failed: List<D
             SectionHeader(stringResource(R.string.downloads_section_downloading), Modifier.animateItem())
         }
         items(active, key = { "active-${it.itemId}" }) { entry ->
-            ActiveRow(entry, onRemove = { undo.remove(listOf(entry.itemId)) }, Modifier.animateItem())
+            ActiveRow(entry, onRemove = { undo.remove(listOf(entry.key)) }, Modifier.animateItem())
         }
     }
     if (failed.isNotEmpty()) {
@@ -307,8 +307,8 @@ private fun LazyListScope.unfinished(active: List<DownloadEntry>, failed: List<D
             val context = LocalContext.current
             FailedRow(
                 entry = entry,
-                onRetry = { DownloadStore.retry(context, entry.itemId) },
-                onRemove = { undo.remove(listOf(entry.itemId)) },
+                onRetry = { DownloadStore.retry(context, entry.key) },
+                onRemove = { undo.remove(listOf(entry.key)) },
                 modifier = Modifier.animateItem(),
             )
         }

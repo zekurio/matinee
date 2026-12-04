@@ -29,6 +29,17 @@ export default defineMessages("link", {
   // {code} is the code, in a monospace font.
   "link.device.codeShown": "Code {code}",
   "link.device.approve": "Approve",
+  // When the session isn't the main profile on a full sign-in.
+  "link.device.mainOnly":
+    "Only the main profile, on a full sign-in, can approve a device. Switch to it to continue.",
+  "link.device.profile": "Sign in as",
+  "link.device.pin": "Stay on this profile",
+  "link.device.pinHint": "The device can't switch to another profile.",
+  "link.device.playbackOnly": "Playback only",
+  "link.device.playbackOnlyHint":
+    "It can watch, but can't change the account, its sign-ins, or the server.",
+  "link.device.playbackOnlyForced":
+    "Profiles other than the main one always sign in to watch only.",
   "link.device.warning":
     "Only approve a code from a device in front of you. Anyone who sends you a code gets into your account when you approve it.",
 
@@ -40,6 +51,9 @@ export default defineMessages("link", {
   // {name} is the user's name, in bold.
   "link.app.wants": "This app wants to use Matinee as {name}.",
   "link.app.signIn": "Sign in",
+  // When the session isn't the main profile on a full sign-in.
+  "link.app.mainOnly":
+    "Only the main profile, on a full sign-in, can sign in an app. Switch to it to continue.",
   "link.app.sent":
     "Going back to the app. You can close this page once it opens.",
   "link.app.caution":

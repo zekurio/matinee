@@ -18,6 +18,8 @@ class MatineeTvApp : Application(), SingletonImageLoader.Factory {
         AppText.init(this)
         Accounts.init(this, BuildConfig.MATINEE_URL, BuildConfig.MATINEE_TOKEN)
         TvPrefs.init(this)
+        // A cold launch: ask who's watching when there's someone to pick.
+        TvProfiles.decideLaunch()
     }
 
     override fun newImageLoader(context: PlatformContext): ImageLoader = createMatineeImageLoader(context)

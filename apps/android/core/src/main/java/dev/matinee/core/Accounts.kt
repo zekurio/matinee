@@ -18,9 +18,24 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
 /**
+ * A viewing profile as this device keeps it for the picker, so "Who's watching?" draws
+ * at once on a cold launch. [avatarUrl] is absolute: the picker shows several servers.
+ */
+@Serializable
+data class CachedProfile(
+    val id: String,
+    val name: String,
+    val avatarUrl: String? = null,
+    val isPrimary: Boolean = false,
+    val hasPin: Boolean = false,
+)
+
+/**
  * One server this device is signed in to: where it is, who you are there, and
  * the token the app sends. [id] is this device's own name for the pair, so the
- * same server can be added twice under two accounts.
+ * same server can be added twice under two accounts. Every field after the
+ * first six came with viewing profiles and has a default, so what an older
+ * version saved still reads.
  */
 @Serializable
 data class ServerAccount(
@@ -30,9 +45,50 @@ data class ServerAccount(
     val serverName: String? = null,
     val userName: String? = null,
     val displayName: String? = null,
+    /** The account's own picture, absolute, for the picker before its profiles are known. */
+    val avatarUrl: String? = null,
+    /** The profile this device last picked for the account; null leaves it to the server. */
+    val activeProfileId: String? = null,
+    /** The profile the session is pinned to, which it can't switch away from. */
+    val pinnedProfileId: String? = null,
+    /** [SessionScope.FULL] or [SessionScope.DEVICE]. */
+    val sessionScope: String = SessionScope.FULL,
+    /** The account's profiles as last seen, for the picker. */
+    val profiles: List<CachedProfile> = emptyList(),
 ) {
     /** The server's address without the scheme, as people read it. */
     val host: String get() = url.removePrefix("https://").removePrefix("http://").trimEnd('/')
+
+    /** The profile requests act as: the pinned one, else the one picked here. */
+    val profileId: String? get() = pinnedProfileId ?: activeProfileId
+
+    /** What the account is called when no profile says otherwise. */
+    val shownName: String get() = displayName ?: userName ?: host
+
+    /** [path] from this server as an absolute URL; a full URL stays as it is. */
+    fun absolute(path: String?): String? = path?.let { if (it.startsWith("http")) it else url.trimEnd('/') + it }
+}
+
+/**
+ * One tile on "Who's watching?": a profile of a saved account, or the account itself
+ * while its profiles aren't known yet ([profile] null).
+ */
+data class ProfileTile(val account: ServerAccount, val profile: CachedProfile?) {
+    val key: String get() = account.id + "/" + (profile?.id ?: "")
+
+    /** The profile to switch to; null for an account whose profiles aren't known yet. */
+    val profileId: String? get() = profile?.id ?: account.pinnedProfileId
+
+    val name: String get() = profile?.name ?: account.shownName
+
+    val avatarUrl: String? get() = if (profile != null) profile.avatarUrl else account.avatarUrl
+
+    val hasPin: Boolean get() = profile?.hasPin == true
+
+    /** Whether it's the account and profile the app shows now. */
+    val isActive: Boolean
+        get() = account.id == Accounts.activeId &&
+            (profile == null || profile.id == account.profileId || account.profileId == null && profile.isPrimary)
 }
 
 /**
@@ -52,6 +108,15 @@ object Accounts {
         private set
 
     val active: ServerAccount? get() = all.firstOrNull { it.id == activeId }
+
+    /** The viewing profile the app acts as on the active server; null leaves it to the server. */
+    val activeProfileId: String? get() = active?.profileId
+
+    /**
+     * What the app shows: the account and the profile. An app keys its content on it, so a
+     * switch of either rebuilds everything under it.
+     */
+    val activeKey: Pair<String, String?>? get() = active?.let { it.id to it.profileId }
 
     /**
      * Loads the saved accounts. [defaultUrl] and [defaultToken] are the app's
@@ -82,8 +147,18 @@ object Accounts {
      */
     fun add(account: ServerAccount): Boolean {
         val same = all.indexOfFirst { it.url == account.url && it.userName != null && it.userName == account.userName }
-        val kept = if (same >= 0) account.copy(id = all[same].id).also { all[same] = it } else account.also { all.add(it) }
+        val before = all.getOrNull(same)
+        val kept = if (before != null) {
+            account.copy(
+                id = before.id,
+                avatarUrl = account.avatarUrl ?: before.avatarUrl,
+                profiles = account.profiles.ifEmpty { before.profiles },
+            ).also { all[same] = it }
+        } else {
+            account.also { all.add(it) }
+        }
         if (kept.id == activeId) {
+            if (before != null && before.profileId != kept.profileId) dropShown()
             save()
             return false
         }
@@ -102,11 +177,56 @@ object Accounts {
         }
     }
 
-    fun switchTo(id: String) {
-        if (all.none { it.id == id }) return
-        // What was kept for the last server is wrong for this one.
-        Cache.drop("")
-        Account.forget()
+    /** Keeps what `auth.session` said about account [id]: whose it is and how its session acts. */
+    fun remember(id: String, me: Me) = update(id) { account ->
+        val shown = me.activeProfile
+        // A profile picked here that the server no longer acts as (removed, or now out of
+        // reach) is forgotten, so requests stop naming it.
+        val stale = account.activeProfileId != null && shown != null && shown.id != account.activeProfileId
+        if (stale) Cache.drop("")
+        account.copy(
+            userName = me.username,
+            displayName = me.displayName,
+            avatarUrl = if (shown == null || shown.isPrimary) account.absolute(me.avatarUrl) else account.avatarUrl,
+            sessionScope = me.sessionScope ?: account.sessionScope,
+            pinnedProfileId = if (me.sessionScope != null) me.pinnedProfileId else account.pinnedProfileId,
+            activeProfileId = if (stale) null else account.activeProfileId,
+        )
+    }
+
+    /** Keeps account [id]'s profiles, so the picker shows their names, pictures, and locks on the next launch. */
+    fun updateProfiles(id: String, list: ProfileList) = update(id) { account ->
+        val known = list.profiles.map { it.id }.toSet()
+        val gone = account.activeProfileId != null && list.profiles.isNotEmpty() && account.activeProfileId !in known
+        if (gone && id == activeId) dropShown()
+        val primary = list.profiles.firstOrNull { it.isPrimary }
+        account.copy(
+            profiles = list.profiles.map {
+                CachedProfile(id = it.id, name = it.name, avatarUrl = account.absolute(it.avatarUrl), isPrimary = it.isPrimary, hasPin = it.hasPin)
+            },
+            pinnedProfileId = list.pinnedProfileId,
+            activeProfileId = if (gone) null else account.activeProfileId,
+            avatarUrl = if (primary != null) account.absolute(primary.avatarUrl) else account.avatarUrl,
+        )
+    }
+
+    /**
+     * Every tile "Who's watching?" shows, account by account: each profile of an account,
+     * only its own for a pinned session, or the account alone while its profiles aren't known.
+     */
+    fun tiles(): List<ProfileTile> = all.flatMap { account ->
+        val pinned = account.pinnedProfileId
+        val profiles = if (pinned != null) account.profiles.filter { it.id == pinned } else account.profiles
+        if (profiles.isEmpty()) listOf(ProfileTile(account, null)) else profiles.map { ProfileTile(account, it) }
+    }
+
+    /** Shows account [id], as profile [profileId] when given, else the one it last showed. */
+    fun switchTo(id: String, profileId: String? = null) {
+        val index = all.indexOfFirst { it.id == id }
+        if (index < 0) return
+        // What was kept for the last server or profile is wrong for this one.
+        dropShown()
+        if (profileId != null && all[index].pinnedProfileId == null) all[index] = all[index].copy(activeProfileId = profileId)
         activeId = id
         save()
     }
@@ -115,11 +235,16 @@ object Accounts {
     fun remove(id: String) {
         all.removeAll { it.id == id }
         if (activeId == id) {
-            Cache.drop("")
-            Account.forget()
+            dropShown()
             activeId = all.firstOrNull()?.id
         }
         save()
+    }
+
+    /** What the app keeps for the account and profile showing, which another one mustn't see. */
+    private fun dropShown() {
+        Cache.drop("")
+        Account.forget()
     }
 
     private fun save() {

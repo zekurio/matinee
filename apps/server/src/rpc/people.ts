@@ -169,7 +169,7 @@ export const people = {
         ]),
         viewerStates(
           grouped.map((group) => group.row.id),
-          context.user.id,
+          context.user,
         ),
       ])
       const credits = grouped.map((group): PersonCredit => ({

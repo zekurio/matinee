@@ -23,19 +23,19 @@ import {
 import { createdAt, inValues, nullableInValues } from "./columns"
 import { title } from "./library"
 import { mediaItem } from "./media"
-import { user } from "./users"
+import { profile, user } from "./users"
 
 /** How much of a play's time is known; see `playbackSession.precision`. */
 export const PLAY_PRECISIONS = ["time", "day", "none"] as const
 export type PlayPrecision = (typeof PLAY_PRECISIONS)[number]
 
-/** Where each user is in each file. One row per user and file. */
+/** Where each profile is in each file. One row per profile and file. */
 export const watchProgress = pgTable(
   "watch_progress",
   {
-    userId: uuid()
+    profileId: uuid()
       .notNull()
-      .references(() => user.id, { onDelete: "cascade" }),
+      .references(() => profile.id, { onDelete: "cascade" }),
     mediaItemId: uuid()
       .notNull()
       .references(() => mediaItem.id, { onDelete: "cascade" }),
@@ -44,8 +44,8 @@ export const watchProgress = pgTable(
     updatedAt: createdAt(),
   },
   (t) => [
-    primaryKey({ columns: [t.userId, t.mediaItemId] }),
-    index("watch_progress_recent_idx").on(t.userId, t.updatedAt),
+    primaryKey({ columns: [t.profileId, t.mediaItemId] }),
+    index("watch_progress_recent_idx").on(t.profileId, t.updatedAt),
     index("watch_progress_item_idx").on(t.mediaItemId),
     check("watch_progress_position_check", sql`${t.positionSeconds} >= 0`),
   ],
@@ -60,9 +60,9 @@ export const watchProgress = pgTable(
 export const trackPick = pgTable(
   "track_pick",
   {
-    userId: uuid()
+    profileId: uuid()
       .notNull()
-      .references(() => user.id, { onDelete: "cascade" }),
+      .references(() => profile.id, { onDelete: "cascade" }),
     mediaItemId: uuid()
       .notNull()
       .references(() => mediaItem.id, { onDelete: "cascade" }),
@@ -74,7 +74,7 @@ export const trackPick = pgTable(
     subtitlePickedAt: timestamp({ withTimezone: true }),
   },
   (t) => [
-    primaryKey({ columns: [t.userId, t.mediaItemId] }),
+    primaryKey({ columns: [t.profileId, t.mediaItemId] }),
     index("track_pick_item_idx").on(t.mediaItemId),
     check(
       "track_pick_audio_index_check",
@@ -87,17 +87,17 @@ export const trackPick = pgTable(
 export const favorite = pgTable(
   "favorite",
   {
-    userId: uuid()
+    profileId: uuid()
       .notNull()
-      .references(() => user.id, { onDelete: "cascade" }),
+      .references(() => profile.id, { onDelete: "cascade" }),
     titleId: uuid()
       .notNull()
       .references(() => title.id, { onDelete: "cascade" }),
     createdAt: createdAt(),
   },
   (t) => [
-    primaryKey({ columns: [t.userId, t.titleId] }),
-    index("favorite_recent_idx").on(t.userId, t.createdAt),
+    primaryKey({ columns: [t.profileId, t.titleId] }),
+    index("favorite_recent_idx").on(t.profileId, t.createdAt),
     index("favorite_title_idx").on(t.titleId),
   ],
 )
@@ -110,9 +110,9 @@ export const favorite = pgTable(
 export const favoriteSeason = pgTable(
   "favorite_season",
   {
-    userId: uuid()
+    profileId: uuid()
       .notNull()
-      .references(() => user.id, { onDelete: "cascade" }),
+      .references(() => profile.id, { onDelete: "cascade" }),
     titleId: uuid()
       .notNull()
       .references(() => title.id, { onDelete: "cascade" }),
@@ -120,8 +120,8 @@ export const favoriteSeason = pgTable(
     createdAt: createdAt(),
   },
   (t) => [
-    primaryKey({ columns: [t.userId, t.titleId, t.seasonNumber] }),
-    index("favorite_season_recent_idx").on(t.userId, t.createdAt),
+    primaryKey({ columns: [t.profileId, t.titleId, t.seasonNumber] }),
+    index("favorite_season_recent_idx").on(t.profileId, t.createdAt),
     index("favorite_season_title_idx").on(t.titleId),
     check("favorite_season_number_check", sql`${t.seasonNumber} >= 0`),
   ],
@@ -134,17 +134,17 @@ export const favoriteSeason = pgTable(
 export const favoriteItem = pgTable(
   "favorite_item",
   {
-    userId: uuid()
+    profileId: uuid()
       .notNull()
-      .references(() => user.id, { onDelete: "cascade" }),
+      .references(() => profile.id, { onDelete: "cascade" }),
     mediaItemId: uuid()
       .notNull()
       .references(() => mediaItem.id, { onDelete: "cascade" }),
     createdAt: createdAt(),
   },
   (t) => [
-    primaryKey({ columns: [t.userId, t.mediaItemId] }),
-    index("favorite_item_recent_idx").on(t.userId, t.createdAt),
+    primaryKey({ columns: [t.profileId, t.mediaItemId] }),
+    index("favorite_item_recent_idx").on(t.profileId, t.createdAt),
     index("favorite_item_media_idx").on(t.mediaItemId),
   ],
 )
@@ -163,6 +163,10 @@ export const playbackSession = pgTable(
     userId: uuid()
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
+    /** The viewing profile that played it; `userId` is its account. */
+    profileId: uuid()
+      .notNull()
+      .references(() => profile.id, { onDelete: "cascade" }),
     mediaItemId: uuid().references(() => mediaItem.id, {
       onDelete: "set null",
     }),
@@ -235,6 +239,8 @@ export const playbackSession = pgTable(
     index("playback_session_started_idx").on(t.startedAt),
     index("playback_session_user_started_idx").on(t.userId, t.startedAt),
     index("playback_session_user_updated_idx").on(t.userId, t.updatedAt),
+    index("playback_session_profile_started_idx").on(t.profileId, t.startedAt),
+    index("playback_session_profile_updated_idx").on(t.profileId, t.updatedAt),
     // Deleting a file or title looks its sessions up by these.
     index("playback_session_item_idx")
       .on(t.mediaItemId)
@@ -248,6 +254,9 @@ export const playbackSession = pgTable(
       .where(sql`${t.endedAt} is null`),
     index("playback_session_open_user_idx")
       .on(t.userId, t.updatedAt)
+      .where(sql`${t.endedAt} is null`),
+    index("playback_session_open_profile_idx")
+      .on(t.profileId, t.updatedAt)
       .where(sql`${t.endedAt} is null`),
     check(
       "playback_session_title_kind_check",
@@ -286,9 +295,9 @@ export const detachedWatchState = pgTable(
   "detached_watch_state",
   {
     id: uuid().primaryKey().defaultRandom(),
-    userId: uuid()
+    profileId: uuid()
       .notNull()
-      .references(() => user.id, { onDelete: "cascade" }),
+      .references(() => profile.id, { onDelete: "cascade" }),
     keys: text().array().notNull(),
     /** Null when the user had no progress, only a favorite or plays. */
     positionSeconds: doublePrecision(),
@@ -306,7 +315,7 @@ export const detachedWatchState = pgTable(
   (t) => [
     index("detached_watch_state_keys_idx").using("gin", t.keys),
     index("detached_watch_state_detached_idx").on(t.detachedAt),
-    index("detached_watch_state_user_idx").on(t.userId),
+    index("detached_watch_state_profile_idx").on(t.profileId),
     check(
       "detached_watch_state_position_check",
       sql`${t.positionSeconds} is null or ${t.positionSeconds} >= 0`,

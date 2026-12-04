@@ -106,6 +106,10 @@ export default {
     "Alle Browser und Apps außer diesem müssen sich erneut anmelden.",
   "account.sessions.signOutOthersConfirm": "Andere abmelden",
   "account.sessions.thisDevice": "Dieses Gerät",
+  "account.sessions.pinned": "Bleibt bei {name}",
+  "account.sessions.playbackOnly": "Nur Wiedergabe",
+  "account.sessions.playbackOnlyHint":
+    "Nur zum Schauen angemeldet. Es kann weder das Konto, seine Anmeldungen noch den Server ändern.",
   "account.sessions.signedIn": "Angemeldet am {date}",
   "account.sessions.activeNow": "Jetzt aktiv",
   "account.sessions.activeLastHour": "In der letzten Stunde aktiv",

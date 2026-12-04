@@ -2,6 +2,7 @@ import {
   RequestLimit,
   AccessOverride,
   BitrateLimit,
+  ProfileLimit,
   RequestMode,
   StreamLimit,
   type OidcSettings,
@@ -37,6 +38,7 @@ const PolicyClaim = t
     requests: RequestMode.optional(),
     requestLimit: RequestLimit.optional(),
     maxStreams: StreamLimit.optional(),
+    maxProfiles: ProfileLimit.optional(),
   })
   .strict()
 

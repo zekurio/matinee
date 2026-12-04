@@ -58,10 +58,32 @@ data class DeviceCode(
     val interval: Int = 5,
 )
 
+/** `auth.device.poll`. A server from before profiles sends no [scope], [pinnedProfileId], or [activeProfile]. */
 @Serializable
-data class DeviceToken(val status: String, val token: String? = null, val user: Me? = null)
+data class DeviceToken(
+    val status: String,
+    val token: String? = null,
+    val user: Me? = null,
+    val scope: String? = null,
+    val pinnedProfileId: String? = null,
+    val activeProfile: ViewerProfile? = null,
+)
 
-class AppSessionResult(val token: String, val user: Me)
+/**
+ * A sign-in: the token, whose it is, and how the session acts. A code sign-in says the
+ * scope and profile itself; otherwise they come from [user].
+ */
+class AppSessionResult(
+    val token: String,
+    val user: Me,
+    scope: String? = null,
+    pinnedProfileId: String? = null,
+    activeProfile: ViewerProfile? = null,
+) {
+    val scope: String = scope ?: user.sessionScope ?: SessionScope.FULL
+    val pinnedProfileId: String? = pinnedProfileId ?: user.pinnedProfileId
+    val activeProfile: ViewerProfile? = activeProfile ?: user.activeProfile
+}
 
 /** Where an address someone typed or picked stands. */
 sealed interface ServerCheck {
@@ -197,7 +219,7 @@ object AuthClient {
             else -> {
                 val answer = Server.json.decodeFromString<DeviceToken>(polled.text)
                 if (answer.status == "approved" && answer.token != null && answer.user != null) {
-                    DevicePoll.Approved(AppSessionResult(answer.token, answer.user))
+                    DevicePoll.Approved(AppSessionResult(answer.token, answer.user, answer.scope, answer.pinnedProfileId, answer.activeProfile))
                 } else {
                     DevicePoll.Waiting
                 }
@@ -220,6 +242,7 @@ object AuthClient {
                 method = "PUT",
             )
         }
+        val profile = result.activeProfile
         return Accounts.add(
             ServerAccount(
                 id = Accounts.newId(),
@@ -227,6 +250,12 @@ object AuthClient {
                 token = result.token,
                 userName = result.user.username,
                 displayName = result.user.displayName,
+                avatarUrl = result.user.avatarUrl?.let { if (it.startsWith("http")) it else base.trimEnd('/') + it }
+                    ?.takeIf { profile == null || profile.isPrimary },
+                // The profile it signed in as, already unlocked on this session.
+                activeProfileId = profile?.id?.takeIf { result.pinnedProfileId == null },
+                pinnedProfileId = result.pinnedProfileId,
+                sessionScope = result.scope,
             ),
         )
     }

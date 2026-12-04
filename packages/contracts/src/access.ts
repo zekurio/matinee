@@ -58,6 +58,19 @@ export const StreamLimit = t
   .max(100)
   .nullable()
 
+/** The most viewing profiles an account may have besides its primary one. */
+export const MAX_PROFILES_LIMIT = 20
+
+/**
+ * How many viewing profiles an account may add besides its primary one.
+ * 0 leaves it the primary profile alone.
+ */
+export const ProfileLimit = t
+  .number()
+  .int()
+  .min(0, "Use 0 or more.")
+  .max(MAX_PROFILES_LIMIT, "Use at most 20 profiles.")
+
 /** `all` also covers libraries added later, and then `ids` means nothing. */
 export const LibraryAccess = t.object({
   all: t.boolean(),
@@ -252,6 +265,8 @@ export const AccessPolicy = t.object({
   apiTokens: t.boolean(),
   /** Server-enforced parental controls. Null for unrestricted. */
   parental: ParentalPolicy.nullable(),
+  /** Viewing profiles the account may add besides its primary one. */
+  maxProfiles: ProfileLimit,
   manages: ManagedAccess,
 })
 export type AccessPolicy = t.infer<typeof AccessPolicy>

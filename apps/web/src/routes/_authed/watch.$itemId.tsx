@@ -134,9 +134,12 @@ function WatchItem(props: { itemId: string; start: number | undefined }) {
     const data = liveData(trickplay())
     if (data?.status !== "ready") return null
     const images = data.images
+    // Tiles load as the profile the playback session plays for.
+    const sessionId = first()?.sessionId
     return {
       images,
-      src: (tile: number) => trickplayTilePath(itemId, images.key, tile),
+      src: (tile: number) =>
+        trickplayTilePath(itemId, images.key, tile, sessionId),
     }
   })
   const playing = () => first()?.plan.item

@@ -15,6 +15,11 @@ export default defineMessages("settings", {
     "Profile, passkeys, single sign-on, sessions, and API tokens",
   "settings.section.account.keywords":
     "Profile, Display name, Picture, Favorites, Statistics, Share, Privacy, Watch history, Export, Import, Jellyfin, Trakt, Passkeys, Security key, Sign-in methods, Single sign-on, Linked accounts, OIDC, Sessions, Devices, Sign out, API tokens, Tokens",
+  "settings.section.profiles.label": "Profiles",
+  "settings.section.profiles.description":
+    "Who's watching: a profile for each person, with PINs and limits",
+  "settings.section.profiles.keywords":
+    "Profiles, Who's watching, Household, Family, Kids, Children, PIN, Lock, Limits, Parental controls, Switch profile",
   "settings.section.appearance.label": "Appearance",
   "settings.section.appearance.description":
     "Language, color scheme, and themes",

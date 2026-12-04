@@ -285,7 +285,8 @@ class PlaybackController(
         context,
         DefaultRenderersFactory(context).setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON),
     ).setMediaSourceFactory(
-        // Streams go through the signed-in client; a local file plays from disk.
+        // Streams, subtitles, and HLS segments go through the signed-in client, which sends the
+        // token and the active profile (Matinee-Profile); a local file plays from disk.
         DefaultMediaSourceFactory(context).setDataSourceFactory(
             DefaultDataSource.Factory(context, OkHttpDataSource.Factory(Server.http)),
         ),

@@ -1,7 +1,7 @@
 import type { Contract } from "@matinee/contracts"
 // From its own module, not the package's index, which would bring every
 // schema of the contract into a client that only needs the path.
-import { RPC_PATH } from "@matinee/contracts/paths"
+import { PROFILE_HEADER, RPC_PATH } from "@matinee/contracts/paths"
 import { createORPCClient } from "@orpc/client"
 import { RPCLink } from "@orpc/client/fetch"
 import type { ContractRouterClient } from "@orpc/contract"
@@ -19,6 +19,12 @@ export type MatineeClientOptions = {
    * use the HttpOnly session cookie instead.
    */
   token?: () => string | null | undefined
+  /**
+   * The id of the viewing profile requests act as, sent as
+   * `PROFILE_HEADER`. Left out, the server picks the session's pinned
+   * profile or the account's primary one.
+   */
+  profile?: () => string | null | undefined
   /** Sends the requests. The global `fetch` unless given. */
   fetch?: (request: Request) => Promise<Response>
 }
@@ -27,9 +33,16 @@ function originOf(options: MatineeClientOptions): string | undefined {
   return options.baseUrl?.replace(/\/$/, "") ?? globalThis.location?.origin
 }
 
-function authHeaders(options: MatineeClientOptions): Record<string, string> {
+/** The headers that say who a request is from, for what the client has. */
+type AuthHeaders = { authorization?: string; [PROFILE_HEADER]?: string }
+
+function authHeaders(options: MatineeClientOptions): AuthHeaders {
+  const headers: AuthHeaders = {}
   const token = options.token?.()
-  return token ? { authorization: `Bearer ${token}` } : {}
+  if (token) headers.authorization = `Bearer ${token}`
+  const profile = options.profile?.()
+  if (profile) headers[PROFILE_HEADER] = profile
+  return headers
 }
 
 export function createMatineeClient(
@@ -71,7 +84,7 @@ export type MatineeLastCall = <
 ) => void
 
 export function createMatineeLastCall(
-  options: Pick<MatineeClientOptions, "baseUrl" | "token"> = {},
+  options: Pick<MatineeClientOptions, "baseUrl" | "token" | "profile"> = {},
 ): MatineeLastCall {
   return (group, procedure, input) => {
     const origin = originOf(options)

@@ -30,15 +30,23 @@ import {
   Password,
   PasswordAttempt,
   PendingOidcLink,
+  ProfileCreateInput,
+  ProfileList,
+  ProfileLockInput,
+  ProfilePinInput,
   ProfileSharing,
+  ProfileUnlockInput,
+  ProfileUpdateInput,
   RecoveryCompleteInput,
   RecoveryInfo,
   RecoveryToken,
   RegistrationResponse,
   Session,
+  SessionScope,
   User,
   UserCode,
   Username,
+  ViewerProfile,
 } from "./schemas"
 
 export const authContract = oc.tag("Auth").router({
@@ -215,7 +223,8 @@ export const authContract = oc.tag("Auth").router({
     start: post("/auth/device").input(AppDevice).output(DeviceCode),
     /**
      * Pending until someone approves. Fails with NOT_FOUND once the code
-     * expired, so the app should start again.
+     * expired, so the app should start again. For the `web` platform the
+     * answer also sets the session cookie, so the browser is signed in.
      */
     poll: post("/auth/device/token")
       .input(t.object({ deviceCode: t.string().min(1).max(128) }))
@@ -224,9 +233,22 @@ export const authContract = oc.tag("Auth").router({
     get: get("/auth/device/{userCode}", "session.create")
       .input(t.object({ userCode: UserCode }))
       .output(DeviceRequest),
-    /** Sign the device in as the user who calls this. */
+    /**
+     * Sign the device in as the user who calls this, as `profileId`, the
+     * primary profile when left out. With `pin` the session stays on that
+     * profile. A profile other than the primary one is pinned unless
+     * `pin` is false, and always signs in as `device`. A TV signs in as
+     * `device` unless `scope` says `full`.
+     */
     approve: post("/auth/device/{userCode}/approve", "session.create")
-      .input(t.object({ userCode: UserCode }))
+      .input(
+        t.object({
+          userCode: UserCode,
+          profileId: t.uuid().optional(),
+          pin: t.boolean().optional(),
+          scope: SessionScope.optional(),
+        }),
+      )
       .output(t.void()),
   },
 })
@@ -365,18 +387,64 @@ export const accountContract = oc.tag("Account").router({
       .input(IdInput)
       .output(t.void()),
   },
-  /** The audio, subtitle, and skip choices this account syncs. */
+  /** The audio, subtitle, and skip choices the active profile syncs. */
   playback: {
     /** Save them. Returns the user with them. */
-    setPreferences: put("/account/playback", "account.update")
+    setPreferences: put("/account/playback", "preference.update")
       .input(PlaybackPreferences)
       .output(User),
   },
-  /** How shows list for this account, on every device. */
+  /** How shows list for the active profile, on every device. */
   library: {
     /** Fields left out stay as they are. Returns the user with them. */
-    setPreferences: patch("/account/library", "account.update")
+    setPreferences: patch("/account/library", "preference.update")
       .input(LibraryPreferences.partial())
       .output(User),
+  },
+  /**
+   * The account's viewing profiles. Adding, changing, and removing them
+   * takes the primary profile on a `full` session. Each request picks
+   * the profile it acts as with `PROFILE_HEADER`.
+   */
+  profiles: {
+    /** Works while the profile asked for is locked, so a client can ask for its PIN. */
+    list: get("/account/profiles", false).output(ProfileList),
+    /** Fails with BAD_REQUEST once the account has as many as its access allows. */
+    create: post("/account/profiles", "account.update")
+      .input(ProfileCreateInput)
+      .output(ViewerProfile),
+    update: patch("/account/profiles/{id}", "account.update")
+      .input(ProfileUpdateInput)
+      .output(ViewerProfile),
+    /** Deletes its progress, favorites, and history with it. Not the primary one. */
+    remove: del("/account/profiles/{id}", "account.update")
+      .input(IdInput)
+      .output(t.void()),
+    setPin: put("/account/profiles/{id}/pin", "account.update")
+      .input(ProfilePinInput)
+      .output(ViewerProfile),
+    clearPin: del("/account/profiles/{id}/pin", "account.update")
+      .input(IdInput)
+      .output(ViewerProfile),
+    /**
+     * Let this session act as the profile for twelve hours. Five wrong
+     * PINs in a row lock it for fifteen minutes.
+     */
+    unlock: post("/account/profiles/{id}/unlock", false)
+      .input(ProfileUnlockInput)
+      .output(ViewerProfile),
+    /** Lock it on this session again, or every profile with `id` left out. */
+    lock: post("/account/profiles/lock", false)
+      .input(ProfileLockInput)
+      .output(t.void()),
+    avatar: {
+      /** A multipart upload. Fails with BAD_REQUEST for unreadable images. */
+      upload: put("/account/profiles/{id}/avatar", "account.update")
+        .input(t.object({ id: t.uuid(), file: AvatarUpload }))
+        .output(ViewerProfile),
+      remove: del("/account/profiles/{id}/avatar", "account.update")
+        .input(IdInput)
+        .output(ViewerProfile),
+    },
   },
 })

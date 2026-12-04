@@ -421,7 +421,7 @@ export const media = {
       db.select({ n: count() }).from(mediaItem).where(where),
     ])
     return {
-      items: await publicItems(items, context.user.id),
+      items: await publicItems(items, context.user),
       total: total?.n ?? 0,
     }
   }),
@@ -434,7 +434,7 @@ export const media = {
     const row = await itemFor(context.user, input.id)
     if (!row) throw notFound("This title isn't in any library.")
     const [item] = await withEpisodeLocks(
-      await publicItems([row], context.user.id),
+      await publicItems([row], context.user),
     )
     return item!
   }),
@@ -483,7 +483,7 @@ export const media = {
       }
       libraryChanged(row.libraryId)
       const [item] = await withEpisodeLocks(
-        await publicItems([reassigned], context.user.id),
+        await publicItems([reassigned], context.user),
       )
       return item!
     }
@@ -586,7 +586,7 @@ export const media = {
 
     libraryChanged(row.libraryId)
     const [item] = await withEpisodeLocks(
-      await publicItems([updated], context.user.id),
+      await publicItems([updated], context.user),
     )
     return item!
   }),

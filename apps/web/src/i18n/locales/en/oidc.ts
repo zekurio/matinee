@@ -101,7 +101,7 @@ export default defineMessages("oidc", {
   "oidc.allowedGroups.description":
     "Only accounts in one of these provider groups can sign in or create accounts. Empty allows anyone. Admin groups are always allowed.",
   "oidc.policyClaim.description":
-    "The claim that holds one account's limits, an object with any of libraries, maxBitrate, transcode, downloads, and maxStreams. At each sign-in it replaces what's set on the account under Users.",
+    "The claim that holds one account's limits, an object with any of libraries, maxBitrate, transcode, downloads, maxStreams, and maxProfiles. At each sign-in it replaces what's set on the account under Users.",
   "oidc.signOutRefused": "Sign out accounts the provider refuses",
   "oidc.signOutRefused.description":
     "Ends every session and revokes API tokens of an account once the provider refuses to renew its sign-in or removes it from allowed groups. This reaches only accounts with a refresh token, which takes the offline_access scope.",

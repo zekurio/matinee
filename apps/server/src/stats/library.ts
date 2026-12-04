@@ -138,7 +138,7 @@ async function watchedTitlesCount(viewer: Viewer): Promise<number> {
       watchProgress,
       and(
         eq(watchProgress.mediaItemId, mediaItem.id),
-        eq(watchProgress.userId, viewer.id),
+        eq(watchProgress.profileId, viewer.profile.id),
       ),
     )
     .where(and(visibleItems(viewer), visibleTitles(viewer)))

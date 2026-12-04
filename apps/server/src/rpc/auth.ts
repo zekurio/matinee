@@ -1,9 +1,10 @@
+import { DEVICE_SCOPE_PLATFORMS } from "@matinee/contracts"
 import { t } from "@matinee/contracts/schema"
 import { user } from "@matinee/db"
 import { eq } from "drizzle-orm"
 
 import { forgetGroups, inviteGroupIds, setMemberships } from "../access/groups"
-import { userOf } from "../access/viewer"
+import { readCallerViewerLenient, userOf, viewerUser } from "../access/viewer"
 import { redeemAppCode } from "../auth/apps"
 import { branding, loginBackdrop } from "../auth/branding"
 import {
@@ -36,6 +37,7 @@ import {
 } from "../auth/passkeys"
 import { passwordsEnabled, passwordSignUpOpen } from "../auth/password-settings"
 import { hashPassword, verifyPasswordOrDummy } from "../auth/passwords"
+import { findProfile, primaryProfileOf } from "../auth/profiles"
 import {
   consumeRecoveryLink,
   findRecoveryLink,
@@ -44,8 +46,8 @@ import {
 import {
   createSession,
   deleteUserSessions,
-  readCaller,
   readSession,
+  setSessionCookie,
   signIn,
   signOut,
 } from "../auth/session"
@@ -69,6 +71,8 @@ import {
 import { db } from "../db"
 import { log } from "../log"
 import { loginBackdropTiles } from "../media/login-backdrop"
+import { connectionOf } from "../network/connection"
+import { networkRules } from "../network/settings"
 import { LIMITS } from "../rate-limit"
 import {
   authed,
@@ -179,10 +183,12 @@ export const auth = {
     }
   }),
 
-  // An API token gets its account too, whatever it may do.
+  // An API token gets its account too, whatever it may do. A profile the
+  // request may not act as falls back to the session's own, and a locked
+  // one comes back with `unlocked` false, so the client can ask its PIN.
   session: pub.auth.session.handler(async ({ context }) => {
-    const current = await readCaller(context.hono)
-    return { user: current ? await userOf(current) : null }
+    const viewer = await readCallerViewerLenient(context.hono)
+    return { user: viewer ? viewerUser(viewer) : null }
   }),
 
   signOut: pub.auth.signOut.handler(async ({ context }) => {
@@ -633,7 +639,12 @@ export const auth = {
   device: {
     start: pub.auth.device.start
       .use(limited(LIMITS.deviceStart))
-      .handler(({ input }) => startDeviceSignIn(input)),
+      .handler(async ({ context, input }) =>
+        startDeviceSignIn(
+          input,
+          connectionOf(context.hono, await networkRules()).address,
+        ),
+      ),
 
     poll: pub.auth.device.poll
       .use(limited(LIMITS.devicePoll))
@@ -646,8 +657,31 @@ export const auth = {
         }
         if (!result) throw notFound("This code expired. Get a new one.")
         const row = await approvedUser(result.userId)
-        const token = await createSession(row.id, result.device)
-        return { status: "approved" as const, token, user: await userOf(row) }
+        const profile =
+          (result.profileId
+            ? await findProfile(row.id, result.profileId)
+            : null) ?? (await primaryProfileOf(row.id))
+        // Only the primary profile signs in for the whole account.
+        const scope = profile.isPrimary ? result.scope : "device"
+        const pinnedProfileId = result.pin ? profile.id : null
+        const token = await createSession(row.id, result.device, {
+          scope,
+          pinnedProfileId,
+          profileId: profile.id,
+        })
+        const user = await userOf(row, { profile, scope, pinnedProfileId })
+        // A browser keeps the session in its HttpOnly cookie, out of reach
+        // of the page's scripts, so it gets no token.
+        const web = result.device.platform === "web"
+        if (web) setSessionCookie(context.hono, token)
+        return {
+          status: "approved" as const,
+          token: web ? "" : token,
+          user,
+          scope,
+          pinnedProfileId,
+          activeProfile: user.activeProfile,
+        }
       }),
 
     get: authed.auth.device.get.handler(async ({ input }) => {
@@ -657,11 +691,29 @@ export const auth = {
     }),
 
     approve: authed.auth.device.approve.handler(async ({ context, input }) => {
-      // The device gets a session of its own, which does all the account may.
+      // The device gets a session of its own, which may do all the account
+      // may, so only a request acting for the whole account approves one.
       requireWholeAccount(context.user)
-      if (!(await approveDeviceRequest(input.userCode, context.user.id))) {
-        throw notFound(DEVICE_GONE)
-      }
+      const request = await findDeviceRequest(input.userCode)
+      if (!request) throw notFound(DEVICE_GONE)
+      const profile = input.profileId
+        ? await findProfile(context.user.id, input.profileId)
+        : await primaryProfileOf(context.user.id)
+      if (!profile)
+        throw notFound("That profile doesn't exist on this account.")
+      // Another profile watches and stays put unless told otherwise; a TV
+      // or a browser only watches unless told otherwise.
+      const watchOnly = DEVICE_SCOPE_PLATFORMS.includes(request.platform)
+      const scope = profile.isPrimary
+        ? (input.scope ?? (watchOnly ? "device" : "full"))
+        : "device"
+      const approved = await approveDeviceRequest(input.userCode, {
+        userId: context.user.id,
+        profileId: profile.id,
+        pin: input.pin ?? !profile.isPrimary,
+        scope,
+      })
+      if (!approved) throw notFound(DEVICE_GONE)
     }),
   },
 }

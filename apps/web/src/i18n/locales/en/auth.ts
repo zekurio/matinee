@@ -14,6 +14,18 @@ export default defineMessages("auth", {
   "auth.signIn.password": "Sign in",
   "auth.signIn.passkey": "Sign in with a passkey",
   "auth.signIn.or": "or",
+  // Signing in by a code someone approves on a device that's signed in,
+  // in code-sign-in.tsx.
+  "auth.code.button": "Sign in with a code",
+  "auth.code.title": "Sign in with a code",
+  // {page} is the address of the page to enter the code on.
+  "auth.code.instructions":
+    "On a phone or computer that's signed in to Matinee, open {page} and enter this code.",
+  "auth.code.codeLabel": "Sign-in code",
+  "auth.code.waiting": "Waiting for approval…",
+  "auth.code.expired": "This code has expired.",
+  "auth.code.again": "Get a new code",
+  "auth.code.back": "Other ways to sign in",
   "auth.signIn.oidc": "Continue with {provider}",
   "auth.signIn.redirecting": "Redirecting to {provider}…",
   "auth.signIn.errorHint":

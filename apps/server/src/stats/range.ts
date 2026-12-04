@@ -99,18 +99,20 @@ export function timeWindow(
 }
 
 /**
- * Sessions in the window, and of one user if given. A play without a day
+ * Sessions in the window, and of one profile if given. A play without a day
  * belongs to no bounded window, only all time.
  */
 export function scopeOf(
   window: DateWindow,
   zone: string,
-  userId: string | undefined,
+  profileId: string | undefined,
 ): SQL | undefined {
   const bounds = timeWindow(playbackSession.startedAt, window, zone)
   return and(
     bounds ? and(bounds, dated) : undefined,
-    userId === undefined ? undefined : eq(playbackSession.userId, userId),
+    profileId === undefined
+      ? undefined
+      : eq(playbackSession.profileId, profileId),
   )
 }
 

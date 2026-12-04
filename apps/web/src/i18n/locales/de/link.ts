@@ -24,6 +24,17 @@ export default {
   "link.device.wants": "Dieses Gerät möchte Matinee als {name} nutzen.",
   "link.device.codeShown": "Code {code}",
   "link.device.approve": "Bestätigen",
+  "link.device.mainOnly":
+    "Nur das Hauptprofil kann mit einer vollständigen Anmeldung ein Gerät freigeben. Wechsle zu ihm, um fortzufahren.",
+  "link.device.profile": "Anmelden als",
+  "link.device.pin": "Bei diesem Profil bleiben",
+  "link.device.pinHint":
+    "Das Gerät kann nicht zu einem anderen Profil wechseln.",
+  "link.device.playbackOnly": "Nur Wiedergabe",
+  "link.device.playbackOnlyHint":
+    "Es kann schauen, aber weder das Konto, seine Anmeldungen noch den Server ändern.",
+  "link.device.playbackOnlyForced":
+    "Andere Profile als das Hauptprofil melden sich immer nur zum Schauen an.",
   "link.device.warning":
     "Bestätige nur Codes von einem Gerät, das vor dir steht. Wer dir einen Code schickt, kommt in dein Konto, sobald du ihn bestätigst.",
 
@@ -33,6 +44,8 @@ export default {
   "link.app.title": "App anmelden",
   "link.app.wants": "Diese App möchte Matinee als {name} nutzen.",
   "link.app.signIn": "Anmelden",
+  "link.app.mainOnly":
+    "Nur das Hauptprofil kann mit einer vollständigen Anmeldung eine App anmelden. Wechsle zu ihm, um fortzufahren.",
   "link.app.sent":
     "Zurück zur App. Du kannst diese Seite schließen, sobald sie sich öffnet.",
   "link.app.caution":

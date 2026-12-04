@@ -11,6 +11,7 @@ const PLATFORM_LABELS = {
   macos: "macOS",
   tizen: "Samsung TV",
   tvos: "Apple TV",
+  web: "Web",
   windows: "Windows",
 } satisfies Record<DevicePlatform, string>
 

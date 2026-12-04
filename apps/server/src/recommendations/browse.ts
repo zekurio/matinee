@@ -139,7 +139,7 @@ export async function recommendedPage(
     .leftJoin(title, eq(title.id, recommendation.titleId))
     .where(
       and(
-        eq(recommendation.userId, viewer.id),
+        eq(recommendation.profileId, viewer.profile.id),
         eq(recommendation.kind, input.kind),
         notDismissed(viewer),
         // Titles to ask for only, or with them the library's that the

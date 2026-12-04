@@ -6,13 +6,17 @@ import {
 } from "@matinee/contracts"
 import { t } from "@matinee/contracts/schema"
 import { createFileRoute, redirect } from "@tanstack/solid-router"
-import { createEffect, createMemo, Show } from "solid-js"
+import { Smartphone } from "lucide"
+import { createEffect, createMemo, createSignal, Show } from "solid-js"
 
 import { AuthScreen } from "@/components/auth-screen"
+import { CodeSignIn } from "@/components/code-sign-in"
 import { PublicLoginBackdrop } from "@/components/login-backdrop"
 import { OidcLinkPage, type PendingLink } from "@/components/oidc-link-page"
 import { SignInForm } from "@/components/sign-in-form"
 import { tr } from "@/i18n"
+import { Button } from "@/kit/button"
+import { Icon } from "@/kit/icon"
 import { Spinner } from "@/kit/spinner"
 import { safeRedirect } from "@/lib/redirect"
 import { client, orpc } from "@/lib/rpc"
@@ -141,14 +145,37 @@ function SignInPage(props: {
         : tr("auth.signIn.errorHintSso"),
   )
 
+  // Signing in by a code someone approves on a device that's signed in.
+  const [byCode, setByCode] = createSignal(false)
+
   return (
     <AuthScreen
-      title={tr("auth.signIn.title")}
+      title={byCode() ? tr("auth.code.title") : tr("auth.signIn.title")}
       backdrop={<PublicLoginBackdrop settings={props.config.loginBackdrop} />}
     >
       <Show
         when={autoRedirectProvider()}
-        fallback={<SignInForm config={props.config} target={props.target} />}
+        fallback={
+          <Show
+            when={!byCode()}
+            fallback={
+              <CodeSignIn
+                target={props.target}
+                onBack={() => setByCode(false)}
+              />
+            }
+          >
+            <SignInForm config={props.config} target={props.target} />
+            <Button
+              variant="ghost"
+              class="mt-4 w-full"
+              onClick={() => setByCode(true)}
+            >
+              <Icon icon={Smartphone} />
+              {tr("auth.code.button")}
+            </Button>
+          </Show>
+        }
       >
         {(provider) => (
           <div class="text-muted-foreground flex items-center justify-center gap-2.5 py-4 text-sm">

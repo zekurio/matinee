@@ -14,7 +14,12 @@ import {
 import { emitWebhookEvent } from "../notifications/webhooks"
 import { events } from "../realtime/events"
 import { queueRecommendations } from "../recommendations/enqueue"
-import { claimStreamStopWebhook, mayGoLive, otherLiveSessions } from "./live"
+import {
+  claimStreamStopWebhook,
+  mayGoLive,
+  type StreamLimits,
+  streamsFull,
+} from "./live"
 import { presenceOpen } from "./presence"
 
 /*
@@ -32,6 +37,8 @@ const PLAYED_SLACK_S = 30
 export type SessionOwner = {
   id: string
   userId: string
+  /** The viewing profile the session plays for. */
+  profileId: string
   item: MediaItemRow
   /** What the signed-in client called itself; see `SessionUser`. */
   client: string | null
@@ -77,6 +84,7 @@ async function startValues(owner: SessionOwner) {
   return {
     id: owner.id,
     userId: owner.userId,
+    profileId: owner.profileId,
     mediaItemId: owner.item.id,
     titleId: owning ? owner.item.titleId : null,
     titleKind: owning?.kind ?? null,
@@ -99,10 +107,11 @@ function keptOwner(owner: SessionOwner) {
   }
 }
 
-/** Updates only touch a session of the same user and file. */
+/** Updates only touch a session of the same profile and file. */
 function sameOwner(owner: SessionOwner): SQL | undefined {
   return and(
     eq(playbackSession.userId, owner.userId),
+    eq(playbackSession.profileId, owner.profileId),
     eq(playbackSession.mediaItemId, owner.item.id),
   )
 }
@@ -170,21 +179,21 @@ function leftAtOnSign(owner: SessionOwner): SQL | null {
 }
 
 /**
- * Why a guarded write to the session changed nothing: the account plays
- * on as many devices as it may. Null when the row is another user's or
- * file's, which a write never touches, or a place came free meanwhile.
+ * Why a guarded write to the session changed nothing: the account, or
+ * the profile, plays on as many devices as it may. Null when the row is
+ * another profile's or file's, which a write never touches, or a place
+ * came free meanwhile.
  */
 async function refusal(
   owner: SessionOwner,
-  limit: number,
+  limits: StreamLimits,
 ): Promise<PlaybackBusyData | null> {
   const [mine] = await db
     .select({ id: playbackSession.id })
     .from(playbackSession)
     .where(and(eq(playbackSession.id, owner.id), sameOwner(owner)))
   if (!mine) return null
-  const playing = await otherLiveSessions(owner.userId, owner.id)
-  return playing >= limit ? { playing } : null
+  return streamsFull(owner, owner.id, limits)
 }
 
 /**
@@ -211,22 +220,20 @@ async function endLeftBehind(owner: SessionOwner): Promise<void> {
 /**
  * Record a progress report in its session. A session that doesn't play
  * now, as after a closing report or once its player left, comes back
- * with a report only while the account is under its stream `limit`;
- * otherwise nothing changes and this returns why. A session that plays
- * now is never refused, and pays nothing for the check. Neither is a
- * closing report, which only ends it. A session's first report creates
+ * with a report only while the account and the profile are under their
+ * stream `limits`; otherwise nothing changes and this returns why. A
+ * session that plays now is never refused, and pays nothing for the
+ * check. Neither is a closing report, which only ends it. A session's first report creates
  * it unchecked: `playback.start` let it in.
  */
 export async function recordReport(
   owner: SessionOwner,
   report: SessionReport,
-  limit: number | null,
+  limits: StreamLimits,
 ): Promise<PlaybackBusyData | null> {
   const now = new Date()
   const endedAt = report.closed ? now : null
-  const guard = report.closed
-    ? undefined
-    : mayGoLive(owner.userId, owner.id, limit)
+  const guard = report.closed ? undefined : mayGoLive(owner, owner.id, limits)
   const duration =
     owner.item.durationSeconds ??
     owner.item.probe?.format.durationSeconds ??
@@ -258,7 +265,7 @@ export async function recordReport(
     .returning({ id: playbackSession.id })
   if (updated) {
     if (report.closed) emitStreamWebhook("stream.stopped", owner)
-    if (report.closed || report.completed) queueRecommendations(owner.userId)
+    if (report.closed || report.completed) queueRecommendations(owner.profileId)
     events.publish("playback", undefined)
     return null
   }
@@ -286,13 +293,13 @@ export async function recordReport(
       setWhere: and(sameOwner(owner), guard),
     })
     .returning({ inserted })
-  if (!row) return guard && limit !== null ? refusal(owner, limit) : null
+  if (!row) return guard ? refusal(owner, limits) : null
   if (row.inserted) {
     await endLeftBehind(owner)
     if (!report.closed) emitStreamWebhook("stream.started", owner)
   }
   if (report.closed) emitStreamWebhook("stream.stopped", owner)
-  if (report.closed || report.completed) queueRecommendations(owner.userId)
+  if (report.closed || report.completed) queueRecommendations(owner.profileId)
   events.publish("playback", undefined)
   return null
 }
@@ -357,7 +364,7 @@ export async function recordOfflinePlay(
       },
       setWhere: sameOwner(owner),
     })
-  queueRecommendations(owner.userId)
+  queueRecommendations(owner.profileId)
 }
 
 /** Rank of a method, so a session keeps the most the server did. */
@@ -368,15 +375,16 @@ function methodRank(method: SQL): SQL {
 /**
  * A stream is about to start for the session: count it as playing, as a
  * report would, before the server does the work. Refused, with why, like
- * `recordReport`, when the session doesn't play now and the account is
- * at its stream `limit`. A session that plays now always gets its stream.
- * A new session is created unchecked: `playback.start` let it in.
+ * `recordReport`, when the session doesn't play now and the account or
+ * the profile is at its stream limit. A session that plays now always
+ * gets its stream. A new session is created unchecked: `playback.start`
+ * let it in.
  */
 export async function admitStream(
   owner: SessionOwner,
-  limit: number | null,
+  limits: StreamLimits,
 ): Promise<PlaybackBusyData | null> {
-  const guard = mayGoLive(owner.userId, owner.id, limit)
+  const guard = mayGoLive(owner, owner.id, limits)
   const [row] = await db
     .insert(playbackSession)
     .values(await startValues(owner))
@@ -391,7 +399,7 @@ export async function admitStream(
       setWhere: and(sameOwner(owner), guard),
     })
     .returning({ inserted })
-  if (!row) return guard && limit !== null ? refusal(owner, limit) : null
+  if (!row) return guard ? refusal(owner, limits) : null
   if (row.inserted) {
     await endLeftBehind(owner)
     emitStreamWebhook("stream.started", owner)

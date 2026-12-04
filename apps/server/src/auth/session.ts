@@ -1,15 +1,21 @@
 import {
   type AppDevice,
+  DEVICE_PERMISSIONS,
   grantsPermissions,
-  heldPermissions,
   type Permission,
-  PlaybackPreferences,
   type ProfileUser,
   type Presence,
   type Session,
+  type SessionScope,
   type User,
 } from "@matinee/contracts"
-import { session, user, type UserRow } from "@matinee/db"
+import {
+  profile,
+  type ProfileRow,
+  session,
+  user,
+  type UserRow,
+} from "@matinee/db"
 import { and, desc, eq, gt, lt, ne } from "drizzle-orm"
 import type { Context } from "hono"
 import { deleteCookie, getCookie, setCookie } from "hono/cookie"
@@ -18,6 +24,7 @@ import { arg, db } from "../db"
 import { env } from "../env"
 import { findApiToken, isApiToken } from "./api-tokens"
 import { avatarUrl } from "./avatar-url"
+import { primaryProfileOf, toViewerProfile, unlockProfile } from "./profiles"
 import { isAccountActive } from "./status"
 import { randomToken, sha256 } from "./tokens"
 import type { Tx } from "./users"
@@ -43,14 +50,37 @@ export function presenceOf(lastSeenAt: Date | null, self: boolean): Presence {
 /**
  * What a request signed in with: a session from a sign-in, or an API token
  * the account made, with what that token may do. Both carry the row's id.
+ * A `device` session carries `DEVICE_PERMISSIONS` as its permissions, and
+ * a full one none, since it does whatever its account and profile may.
+ * `pinnedProfileId` and a token's `profileId` name the profile it acts as.
  */
 export type Credential =
-  | { kind: "session"; id: string }
+  | {
+      kind: "session"
+      id: string
+      scope: SessionScope
+      pinnedProfileId: string | null
+      permissions?: readonly Permission[]
+    }
   | {
       kind: "apiToken"
       id: string
       permissions: readonly Permission[]
+      profileId: string | null
     }
+
+/** The credential of a session row. */
+export function sessionCredential(
+  row: Pick<typeof session.$inferSelect, "id" | "scope" | "pinnedProfileId">,
+): Credential {
+  return {
+    kind: "session",
+    id: row.id,
+    scope: row.scope,
+    pinnedProfileId: row.pinnedProfileId,
+    ...(row.scope === "device" && { permissions: DEVICE_PERMISSIONS }),
+  }
+}
 
 export type SessionUser = UserRow & {
   credential: Credential
@@ -63,26 +93,44 @@ export type SessionUser = UserRow & {
   clientName: string | null
 }
 
+/** The profile a request acts as, and how its session may act. */
+export type Acting = {
+  profile: ProfileRow
+  /** The session may act as it now; see `ViewerProfile.unlocked`. */
+  unlocked: boolean
+  scope: SessionScope
+  pinnedProfileId: string | null
+}
+
 /**
- * The account as its own clients get it. `granted` is what it was
- * granted, from its access; `userOf` in access/viewer.ts looks it up. The
- * list sent names what every account holds too, so a client reads it
- * without rules of its own.
+ * The account as its own clients get it, acting as `acting.profile`.
+ * `permissions` is the full list it holds, as `heldPermissions` names
+ * it; `userOf` and `viewerUser` in access/viewer.ts work it out. The
+ * picture and preferences are the active profile's, so a client that
+ * knows nothing of profiles still shows the right ones. A profile other
+ * than the primary one is never an admin, so it shows the role `user`.
  */
-export function publicUser(row: UserRow, granted: readonly Permission[]): User {
+export function publicUser(
+  row: UserRow,
+  permissions: readonly Permission[],
+  acting: Acting,
+): User {
+  const active = toViewerProfile(acting.profile, acting.unlocked)
   return {
     id: row.id,
     username: row.username,
-    displayName: row.displayName,
-    role: row.role,
-    permissions: heldPermissions(granted),
-    avatarUrl: avatarUrl(row),
-    avatarSource: row.avatarSource,
-    playback:
-      PlaybackPreferences.safeParse(row.playbackPreferences).data ?? null,
-    library: { showSpecials: row.showSpecials },
+    displayName: acting.profile.isPrimary ? row.displayName : active.name,
+    role: acting.profile.isPrimary ? row.role : "user",
+    permissions: [...permissions],
+    avatarUrl: active.avatarUrl,
+    avatarSource: active.avatarSource,
+    playback: active.playback,
+    library: active.library,
     sharing: { favorites: row.shareFavorites, stats: row.shareStats },
     hasPassword: row.passwordHash !== null,
+    activeProfile: active,
+    sessionScope: acting.scope,
+    pinnedProfileId: acting.pinnedProfileId,
   }
 }
 
@@ -93,6 +141,23 @@ export function profileUser(row: UserRow): ProfileUser {
     username: row.username,
     displayName: row.displayName,
     role: row.role,
+    avatarUrl: avatarUrl(row),
+    createdAt: row.createdAt,
+  }
+}
+
+/**
+ * A viewing profile as others see it, where a member stands for its
+ * profile rather than its account, as in a watch party: the profile's
+ * id, name, and picture, with the account's username. Only a primary
+ * profile carries its account's role.
+ */
+export function profileMember(row: ProfileRow, account: UserRow): ProfileUser {
+  return {
+    id: row.id,
+    username: account.username,
+    displayName: row.isPrimary ? account.displayName : row.name,
+    role: row.isPrimary ? account.role : "user",
     avatarUrl: avatarUrl(row),
     createdAt: row.createdAt,
   }
@@ -149,6 +214,7 @@ export async function readCaller(c: Context): Promise<SessionUser | null> {
           kind: "apiToken",
           id: row.apiToken.id,
           permissions: row.apiToken.permissions,
+          profileId: row.apiToken.profileId,
         },
         clientName: row.apiToken.name,
       }
@@ -163,7 +229,7 @@ export async function readCaller(c: Context): Promise<SessionUser | null> {
     if (row && isAccountActive(row.user, now)) {
       result = {
         ...row.user,
-        credential: { kind: "session", id: row.session.id },
+        credential: sessionCredential(row.session),
         clientName: row.session.clientName,
       }
       if (now.getTime() - row.session.lastSeenAt.getTime() > SESSION_TOUCH_MS) {
@@ -189,13 +255,14 @@ export function sessionIdOf(user: SessionUser): string | undefined {
 }
 
 /**
- * Whether the caller's credential covers `permission`. A session covers
- * everything; what the account itself may do is `can` in access/viewer.ts.
+ * Whether the caller's credential covers `permission`. A full session
+ * covers everything; what the account itself may do is `can` in
+ * access/viewer.ts.
  */
 export function mayUse(user: SessionUser, permission: Permission): boolean {
+  const { permissions } = user.credential
   return (
-    user.credential.kind === "session" ||
-    grantsPermissions(user.credential.permissions, [permission])
+    permissions === undefined || grantsPermissions(permissions, [permission])
   )
 }
 
@@ -214,22 +281,49 @@ export async function readSession(
   return permission && mayUse(caller, permission) ? caller : null
 }
 
+/** How a new session acts; see `createSession`. */
+export type SessionOptions = {
+  /** `full` unless given. */
+  scope?: SessionScope
+  /** The profile it stays on. */
+  pinnedProfileId?: string | null
+  /** The profile it signs in as, the primary one unless given. */
+  profileId?: string
+}
+
 /**
- * Start a session for the user and return its token. Without `device` it is
- * a browser's, which `signIn` hands the cookie; with one, an app's.
+ * Start a session for the user and return its token, with the profile it
+ * signs in as unlocked, so signing in doesn't ask for that profile's PIN
+ * again. Without `device` it is a browser's, which `signIn` hands the
+ * cookie; with one, an app's. A `web` device is a browser too.
  */
 export async function createSession(
   userId: string,
   device?: AppDevice,
+  options: SessionOptions = {},
 ): Promise<string> {
   const token = randomToken()
-  await db.insert(session).values({
-    tokenHash: sha256(token),
-    userId,
-    expiresAt: new Date(Date.now() + SESSION_TTL_MS),
-    client: device ? "app" : "web",
-    deviceName: device ? cleanDeviceName(device.name) : null,
-    platform: device?.platform ?? null,
+  const browser = !device || device.platform === "web"
+  await db.transaction(async (tx) => {
+    const [row] = await tx
+      .insert(session)
+      .values({
+        tokenHash: sha256(token),
+        userId,
+        expiresAt: new Date(Date.now() + SESSION_TTL_MS),
+        client: browser ? "web" : "app",
+        deviceName: device ? cleanDeviceName(device.name) : null,
+        platform: browser ? null : device.platform,
+        scope: options.scope ?? "full",
+        pinnedProfileId: options.pinnedProfileId ?? null,
+      })
+      .returning({ id: session.id })
+    if (!row) throw new Error("Could not start the session.")
+    const profileId =
+      options.profileId ??
+      options.pinnedProfileId ??
+      (await primaryProfileOf(userId, tx)).id
+    await unlockProfile(row.id, profileId, tx)
   })
   return token
 }
@@ -247,9 +341,8 @@ export function cleanDeviceName(name: string | undefined): string | null {
   return cleaned || null
 }
 
-/** Start a session for the user and hand the browser its cookie. */
-export async function signIn(c: Context, userId: string): Promise<string> {
-  const token = await createSession(userId)
+/** Hand the browser the cookie for a session `createSession` started. */
+export function setSessionCookie(c: Context, token: string): void {
   setCookie(c, SESSION_COOKIE, token, {
     httpOnly: true,
     secure: env.secureCookies,
@@ -258,6 +351,12 @@ export async function signIn(c: Context, userId: string): Promise<string> {
     maxAge: SESSION_TTL_MS / 1000,
   })
   c.set("sessionUser", undefined)
+}
+
+/** Start a session for the user and hand the browser its cookie. */
+export async function signIn(c: Context, userId: string): Promise<string> {
+  const token = await createSession(userId)
+  setSessionCookie(c, token)
   return token
 }
 
@@ -296,14 +395,15 @@ export async function listSessions(
   current: string | undefined,
 ): Promise<Session[]> {
   const rows = await db
-    .select()
+    .select({ session, pinnedProfileName: profile.name })
     .from(session)
+    .leftJoin(profile, eq(profile.id, session.pinnedProfileId))
     .where(and(eq(session.userId, userId), gt(session.expiresAt, new Date())))
     .orderBy(
       ...(current ? [desc(eq(session.id, current))] : []),
       desc(session.lastSeenAt),
     )
-  return rows.map((row) => ({
+  return rows.map(({ session: row, pinnedProfileName }) => ({
     id: row.id,
     current: row.id === current,
     client: row.client,
@@ -314,6 +414,9 @@ export async function listSessions(
     lastSeenAt: row.lastSeenAt,
     presence: presenceOf(row.lastSeenAt, row.id === current),
     expiresAt: row.expiresAt,
+    scope: row.scope,
+    pinnedProfileId: row.pinnedProfileId,
+    pinnedProfileName,
   }))
 }
 

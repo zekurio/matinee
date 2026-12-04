@@ -1,3 +1,5 @@
+import { SessionScope } from "./permissions"
+import { ViewerProfile } from "./profiles"
 import { t } from "./schema"
 import { User } from "./users"
 
@@ -11,7 +13,9 @@ export type SessionClient = t.infer<typeof SessionClient>
 
 /**
  * What an app runs on. The app says so when it signs in. TVs get their own
- * value, so the person approving one sees a TV.
+ * value, so the person approving one sees a TV. `web` is a browser that
+ * signs in with a code from `/link` on another device, as a relative's
+ * browser might; it gets the session cookie instead of a token.
  */
 export const DEVICE_PLATFORMS = [
   "android",
@@ -21,6 +25,7 @@ export const DEVICE_PLATFORMS = [
   "macos",
   "tizen",
   "tvos",
+  "web",
   "windows",
 ] as const
 export const DevicePlatform = t.enum(DEVICE_PLATFORMS)
@@ -87,6 +92,11 @@ export const Session = t.object({
   presence: Presence,
   /** 30 days after the session was last used. */
   expiresAt: t.date(),
+  /** How the session may act; see `SESSION_SCOPES`. */
+  scope: SessionScope,
+  /** The profile the session is pinned to, or null when it may switch. */
+  pinnedProfileId: t.uuid().nullable(),
+  pinnedProfileName: t.string().nullable(),
 })
 export type Session = t.infer<typeof Session>
 
@@ -200,15 +210,42 @@ export type DeviceCode = t.infer<typeof DeviceCode>
 /** An answer to `auth.device.poll`. */
 export const DeviceSignIn = t.union([
   t.object({ status: t.literal("pending") }),
-  t.object({ status: t.literal("approved"), token: t.string(), user: User }),
+  t.object({
+    status: t.literal("approved"),
+    /**
+     * The session's bearer token. Empty for the `web` platform, whose
+     * session the answer sets as the HttpOnly cookie instead.
+     */
+    token: t.string(),
+    user: User,
+    scope: SessionScope,
+    /** The profile the session is pinned to, or null when it may switch. */
+    pinnedProfileId: t.uuid().nullable(),
+    /** The profile it starts as, already unlocked on this session. */
+    activeProfile: ViewerProfile,
+  }),
 ])
 export type DeviceSignIn = t.infer<typeof DeviceSignIn>
+
+/**
+ * Platforms a device approval signs in as `device` unless told otherwise:
+ * TVs, and browsers, since a code someone sends from a browser elsewhere
+ * would otherwise get a session that can change the account.
+ */
+export const DEVICE_SCOPE_PLATFORMS: readonly DevicePlatform[] = [
+  "androidtv",
+  "tizen",
+  "tvos",
+  "web",
+]
 
 /** A device waiting for someone to approve it, as the `/link` page shows it. */
 export const DeviceRequest = t.object({
   userCode: t.string(),
   deviceName: t.string().nullable(),
   platform: DevicePlatform,
+  /** The address the code was asked for from, for the person to check. */
+  ip: t.string().nullable(),
   expiresAt: t.date(),
 })
 export type DeviceRequest = t.infer<typeof DeviceRequest>

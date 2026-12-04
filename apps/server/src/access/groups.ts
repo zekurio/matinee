@@ -126,6 +126,7 @@ async function read(tx?: Tx): Promise<Snapshot> {
         maxBitrate: row.maxBitrate,
         transcode: row.transcode,
         maxStreams: row.maxStreams,
+        maxProfiles: row.maxProfiles,
         requestLimit: RequestLimit.parse(row.requestLimit),
         parental: normalizeParental(
           ParentalPolicy.nullable().safeParse(row.parental).data ?? null,
@@ -459,6 +460,7 @@ function policyColumns(policy: AccessPolicy) {
     requests: policy.requests,
     requestLimit: policy.requestLimit,
     apiTokens: policy.apiTokens,
+    maxProfiles: policy.maxProfiles,
     parental: normalizeParental(policy.parental),
     manages: policy.manages,
   }

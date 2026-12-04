@@ -89,6 +89,7 @@ export default defineMessages("users", {
   "users.menu.delete": "Delete user",
   "users.lastAdmin": "Make someone else an admin first.",
   "users.menu.access": "Edit access",
+  "users.menu.profiles": "Profiles",
   "users.adminAccess": "Admins open every library and have no limits.",
   // A group badge in a user's row, for a group the OIDC provider put
   // the account in.

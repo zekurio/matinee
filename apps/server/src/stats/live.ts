@@ -60,47 +60,94 @@ export function liveSessions(): SQL | undefined {
   )
 }
 
-/** The user's sessions playing now, other than `sessionId`. */
-function othersLive(userId: string, sessionId: string) {
+/** Who a session plays for: the account, and its viewing profile. */
+export type StreamScope = { userId: string; profileId: string }
+
+/**
+ * How many sessions may play at once: on the whole account, and on the
+ * profile alone when it has a tighter limit of its own. Null is none.
+ */
+export type StreamLimits = { account: number | null; profile: number | null }
+
+/** No limit on either, for a write that never takes a place. */
+export const NO_STREAM_LIMITS: StreamLimits = { account: null, profile: null }
+
+/** The stream limits of a viewer: its account's, and its profile's own. */
+export function streamLimitsOf(viewer: {
+  accountAccess: { maxStreams: number | null }
+  access: { maxStreams: number | null }
+  profile: { isPrimary: boolean }
+}): StreamLimits {
+  return {
+    account: viewer.accountAccess.maxStreams,
+    profile: viewer.profile.isPrimary ? null : viewer.access.maxStreams,
+  }
+}
+
+/** The sessions playing now that match `owner`, other than `sessionId`. */
+function othersLive(owner: SQL | undefined, sessionId: string) {
   return db
     .select({ total: count() })
     .from(playbackSession)
-    .where(
-      and(
-        liveSessions(),
-        eq(playbackSession.userId, userId),
-        ne(playbackSession.id, sessionId),
-      ),
-    )
+    .where(and(liveSessions(), owner, ne(playbackSession.id, sessionId)))
 }
 
-/** Other sittings playing now, so changing this sitting's tracks never takes a place. */
-export async function otherLiveSessions(
-  userId: string,
+const ofAccount = (scope: StreamScope) =>
+  eq(playbackSession.userId, scope.userId)
+const ofProfile = (scope: StreamScope) =>
+  eq(playbackSession.profileId, scope.profileId)
+
+/**
+ * Whether one more session would go past a limit: the sittings playing
+ * now on the account, or on the profile, other than `sessionId`, when
+ * they fill the limit. Changing a sitting's tracks never takes a place.
+ */
+export async function streamsFull(
+  scope: StreamScope,
   sessionId: string,
-): Promise<number> {
-  const [row] = await othersLive(userId, sessionId)
-  return row?.total ?? 0
+  limits: StreamLimits,
+): Promise<PlaybackBusyData | null> {
+  if (limits.account !== null) {
+    const [row] = await othersLive(ofAccount(scope), sessionId)
+    const playing = row?.total ?? 0
+    if (playing >= limits.account) return { playing }
+  }
+  if (limits.profile !== null) {
+    const [row] = await othersLive(ofProfile(scope), sessionId)
+    const playing = row?.total ?? 0
+    if (playing >= limits.profile) return { playing }
+  }
+  return null
 }
 
 /**
- * For a write to the row of `userId`'s session `sessionId`: the row may
- * count as playing after it. One that plays now always may, without
- * counting the others; one that doesn't, only while the account's other
- * sessions are under `limit`. No condition without a limit.
+ * For a write to the row of the session `sessionId`: the row may count
+ * as playing after it. One that plays now always may, without counting
+ * the others; one that doesn't, only while the account's other sessions,
+ * and the profile's, are under their limits. No condition without one.
  *
  * Like `playback.start`'s check, it isn't atomic: two sessions that come
  * back at the same moment can both see a place free.
  */
 export function mayGoLive(
-  userId: string,
+  scope: StreamScope,
   sessionId: string,
-  limit: number | null,
+  limits: StreamLimits,
 ): SQL | undefined {
-  if (limit === null) return undefined
+  if (limits.account === null && limits.profile === null) return undefined
   // The subquery names the table again, so inside it the columns are its
   // own rows; outside, `liveSessions()` reads the row being written.
-  return or(liveSessions(), sql`(${othersLive(userId, sessionId)}) < ${limit}`)
+  return or(
+    liveSessions(),
+    and(
+      limits.account === null
+        ? undefined
+        : sql`(${othersLive(ofAccount(scope), sessionId)}) < ${limits.account}`,
+      limits.profile === null
+        ? undefined
+        : sql`(${othersLive(ofProfile(scope), sessionId)}) < ${limits.profile}`,
+    ),
+  )
 }
 
 /** The account plays on as many devices as it may; `playing` of them. */

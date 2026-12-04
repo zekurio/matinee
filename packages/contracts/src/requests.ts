@@ -1,6 +1,7 @@
 import { eventIterator } from "@orpc/contract"
 
 import { Artwork } from "./artwork"
+import { AvatarUrl } from "./avatar"
 import {
   CatalogRef,
   CatalogDestination,
@@ -14,7 +15,6 @@ import {
 import { post } from "./contract-routes"
 import { t } from "./schema"
 import { TitleKind } from "./titles"
-import { AvatarUrl } from "./users"
 export const REQUEST_STATUSES = ["asked", "approved", "declined"] as const
 export const RequestStatus = t.enum(REQUEST_STATUSES)
 export type RequestStatus = t.infer<typeof RequestStatus>

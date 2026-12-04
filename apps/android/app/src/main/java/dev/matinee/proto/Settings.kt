@@ -46,6 +46,7 @@ import androidx.compose.material.icons.outlined.Gavel
 import androidx.compose.material.icons.outlined.SdStorage
 import androidx.compose.material.icons.outlined.SignalCellularAlt
 import androidx.compose.material.icons.outlined.Subtitles
+import androidx.compose.material.icons.outlined.SwitchAccount
 import androidx.compose.material.icons.outlined.Wifi
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -93,6 +94,7 @@ import dev.matinee.core.PlaybackPrefs
 import dev.matinee.core.QualityPreset
 import dev.matinee.core.R as CoreR
 import dev.matinee.core.ServerAccount
+import dev.matinee.core.SessionScope
 import dev.matinee.core.attempt
 import dev.matinee.core.cached
 import dev.matinee.core.formatBytes
@@ -229,6 +231,7 @@ fun SettingsScreen(onBack: () -> Unit, onAddServer: () -> Unit) {
     var confirmClear by remember { mutableStateOf(false) }
     var showLicenses by remember { mutableStateOf(false) }
     var confirmSignOut by remember { mutableStateOf(false) }
+    var switchingProfile by remember { mutableStateOf(false) }
 
     val prefs = me?.playback ?: PlaybackPrefs()
     fun save(next: PlaybackPrefs) {
@@ -307,9 +310,26 @@ fun SettingsScreen(onBack: () -> Unit, onAddServer: () -> Unit) {
                 val active = Accounts.active
                 Accounts.all.map { account ->
                     @Composable {
-                        ServerRow(account, active = account.id == active?.id, onClick = { Accounts.switchTo(account.id) })
+                        ServerRow(account, active = account.id == active?.id, onClick = {
+                            Api.lockOnLeaving(account.id, null)
+                            Accounts.switchTo(account.id)
+                        })
                     }
-                } + listOf(
+                } + listOfNotNull<@Composable () -> Unit>(
+                    if (PhoneProfiles.canSwitch) {
+                        {
+                            SettingRow(
+                                icon = Icons.Outlined.SwitchAccount,
+                                title = stringResource(CoreR.string.profiles_switch),
+                                value = Account.activeProfile?.name,
+                                trailingArrow = true,
+                                onClick = { switchingProfile = true },
+                            )
+                        }
+                    } else {
+                        null
+                    },
+                ) + listOf(
                     {
                         SettingRow(
                             icon = Icons.Outlined.Add,
@@ -492,8 +512,10 @@ fun SettingsScreen(onBack: () -> Unit, onAddServer: () -> Unit) {
             }
 
             group(AppText.get(R.string.settings_downloads)) {
-                val done = DownloadStore.entries.filter { it.state == "done" }
-                val bytes = DownloadStore.entries.sumOf { it.bytes }
+                // This profile's downloads only: another profile's are none of its business.
+                val mine = DownloadStore.activeEntries
+                val done = mine.filter { it.state == DownloadStore.DONE }
+                val bytes = mine.sumOf { it.bytes }
                 val presets = options?.downloadVideoPresets.orEmpty()
                 val downloadOptions = listOf<Triple<String?, String, String?>>(
                     Triple("device", AppText.get(R.string.settings_download_device), AppText.get(R.string.settings_download_device_detail)),
@@ -533,7 +555,7 @@ fun SettingsScreen(onBack: () -> Unit, onAddServer: () -> Unit) {
                             icon = Icons.Outlined.DeleteSweep,
                             title = stringResource(R.string.settings_remove_all_downloads),
                             value = null,
-                            enabled = DownloadStore.entries.isNotEmpty(),
+                            enabled = DownloadStore.activeEntries.isNotEmpty(),
                             destructive = true,
                             onClick = { confirmClear = true },
                         )
@@ -569,6 +591,8 @@ fun SettingsScreen(onBack: () -> Unit, onAddServer: () -> Unit) {
         PickerSheet(open, onDismiss = { picker = null })
     }
 
+    if (switchingProfile) ProfileSwitchSheet(onDismiss = { switchingProfile = false })
+
     if (confirmClear) {
         AlertDialog(
             onDismissRequest = { confirmClear = false },
@@ -576,7 +600,7 @@ fun SettingsScreen(onBack: () -> Unit, onAddServer: () -> Unit) {
             text = { Text(stringResource(R.string.settings_remove_all_body)) },
             confirmButton = {
                 TextButton(onClick = {
-                    DownloadStore.entries.map { it.itemId }.forEach { DownloadStore.remove(context, it) }
+                    DownloadStore.activeEntries.map { it.key }.forEach { DownloadStore.remove(context, it) }
                     confirmClear = false
                 }) { Text(stringResource(R.string.settings_remove_all)) }
             },
@@ -603,8 +627,8 @@ fun SettingsScreen(onBack: () -> Unit, onAddServer: () -> Unit) {
                     confirmSignOut = false
                     val leaving = active ?: return@TextButton
                     scope.launch {
-                        // Ends this phone's session on the server; a server that can't be reached is forgotten anyway.
-                        attempt { Api.signOut() }
+                        // Ends that account's session on its own server; a server that can't be reached is forgotten anyway.
+                        attempt { Api.signOut(leaving) }
                         Accounts.remove(leaving.id)
                     }
                 }) { Text(stringResource(R.string.settings_sign_out)) }
@@ -681,6 +705,22 @@ private fun ServerRow(account: ServerAccount, active: Boolean, onClick: () -> Un
                 style = MaterialTheme.typography.bodyMedium,
                 color = scheme.onSurfaceVariant,
             )
+            // How this phone's session acts there: pinned to one profile, or for playback only.
+            val pinned = account.pinnedProfileId?.let { id ->
+                account.profiles.firstOrNull { it.id == id }?.name ?: Account.activeProfile?.takeIf { active }?.name
+            }
+            val watching = if (active) Account.activeProfile?.takeUnless { it.isPrimary }?.name else null
+            val status = listOfNotNull(
+                when {
+                    pinned != null -> stringResource(CoreR.string.profiles_locked_to, pinned)
+                    watching != null -> stringResource(CoreR.string.profiles_watching_as, watching)
+                    else -> null
+                },
+                if (account.sessionScope == SessionScope.DEVICE) stringResource(CoreR.string.profiles_playback_only) else null,
+            )
+            if (status.isNotEmpty()) {
+                Text(status.joinToString(" · "), style = MaterialTheme.typography.bodyMedium, color = scheme.primary)
+            }
         }
         if (active) Icon(Icons.Filled.Check, contentDescription = stringResource(R.string.settings_showing_now), tint = scheme.primary)
     }

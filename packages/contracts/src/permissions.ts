@@ -126,6 +126,12 @@ export const PERMISSIONS = [
   "passkey.update",
   "passkey.delete",
 
+  /**
+   * The acting viewing profile's playback and library preferences. A
+   * device session holds it, unlike `account.update`.
+   */
+  "preference.update",
+
   /** Other people's profiles, and their pictures. */
   "profile.read",
 
@@ -208,6 +214,7 @@ export const BASE_PERMISSIONS: readonly Permission[] = [
   "passkey.read",
   "passkey.update",
   "passkey.delete",
+  "preference.update",
   "profile.read",
   "recommendation.read",
   "recommendation.update",
@@ -221,6 +228,48 @@ export const BASE_PERMISSIONS: readonly Permission[] = [
   "title.read",
   "watchState.read",
   "watchState.update",
+]
+
+/**
+ * How a session may act: `full` does whatever the account may, and
+ * `device` only watches, as a TV or a shared tablet signed in through
+ * `auth.device` does. A device session holds `DEVICE_PERMISSIONS` at
+ * most, within what its account and profile hold.
+ */
+export const SESSION_SCOPES = ["full", "device"] as const
+export const SessionScope = t.enum(SESSION_SCOPES)
+export type SessionScope = t.infer<typeof SessionScope>
+
+/**
+ * The most a `device` session may do: watch, keep its profile's watch
+ * state, preferences, and requests, and join watch parties. It never
+ * manages the account, its sessions, or the server. `media.download`
+ * is here so a pinned phone or tablet still downloads when the account
+ * and its profile allow it.
+ */
+export const DEVICE_PERMISSIONS: readonly Permission[] = [
+  "catalog.read",
+  "library.read",
+  "title.read",
+  "media.read",
+  "media.play",
+  "media.download",
+  "profile.read",
+  "stats.read",
+  "watchState.read",
+  "watchState.update",
+  "favorite.update",
+  "recommendation.read",
+  "recommendation.update",
+  "request.read",
+  "request.create",
+  "request.delete",
+  "request.autoApprove",
+  "party.read",
+  "party.create",
+  "party.update",
+  "preference.update",
+  "session.update",
 ]
 
 /**

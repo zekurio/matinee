@@ -10,6 +10,7 @@ import { tr, translateKnown } from "@/i18n"
 import { trRich } from "@/i18n/solid"
 import { Button } from "@/kit/button"
 import { Icon } from "@/kit/icon"
+import { actsForAccount } from "@/lib/viewing-profiles"
 
 /**
  * Where an app sends someone to sign it in, in the system browser. The
@@ -71,31 +72,41 @@ function AuthorizeApp() {
               name={app().device_name || null}
               platform={app().platform}
             />
-            {/* A form post, so other sites can't send it. The server answers
-                with a redirect to the app's URI, which a fetch can't follow. */}
-            <form
-              method="post"
-              action={APP_AUTHORIZE_PATH}
-              class="flex"
-              onSubmit={() => setSent(true)}
+            <Show
+              when={actsForAccount(context().user)}
+              fallback={
+                <p class="text-muted-foreground text-13px leading-5">
+                  {tr("link.app.mainOnly")}
+                </p>
+              }
             >
-              <For
-                each={Object.entries(app()).filter(
-                  (entry): entry is [string, string] => entry[1] !== undefined,
-                )}
+              {/* A form post, so other sites can't send it. The server answers
+                with a redirect to the app's URI, which a fetch can't follow. */}
+              <form
+                method="post"
+                action={APP_AUTHORIZE_PATH}
+                class="flex"
+                onSubmit={() => setSent(true)}
               >
-                {([key, value]) => (
-                  <input type="hidden" name={key} value={value} />
-                )}
-              </For>
-              <Button type="submit" size="lg" class="flex-1">
-                <Icon icon={LogIn} />
-                {tr("link.app.signIn")}
-              </Button>
-            </form>
-            <p class="text-muted-foreground text-13px leading-5">
-              {sent() ? tr("link.app.sent") : tr("link.app.caution")}
-            </p>
+                <For
+                  each={Object.entries(app()).filter(
+                    (entry): entry is [string, string] =>
+                      entry[1] !== undefined,
+                  )}
+                >
+                  {([key, value]) => (
+                    <input type="hidden" name={key} value={value} />
+                  )}
+                </For>
+                <Button type="submit" size="lg" class="flex-1">
+                  <Icon icon={LogIn} />
+                  {tr("link.app.signIn")}
+                </Button>
+              </form>
+              <p class="text-muted-foreground text-13px leading-5">
+                {sent() ? tr("link.app.sent") : tr("link.app.caution")}
+              </p>
+            </Show>
           </div>
         </AuthScreen>
       )}

@@ -45,6 +45,8 @@ import {
   limitOf,
   limitValue,
   NO_LIMIT,
+  profileLabel,
+  profileOptions,
   QuotaInputs,
   requestsLabel,
   streamLabel,
@@ -59,6 +61,7 @@ import {
   librariesLabel,
   parentalFactLabel,
   PolicyFacts,
+  profileLimitLabel,
   requestLimitLabel,
   streamLimitLabel,
 } from "./access-facts"
@@ -129,6 +132,8 @@ type AccessValues = {
   maxBitrate: string
   transcode: SwitchChoice
   maxStreams: string
+  /** A number as text, or `FROM_GROUPS`. */
+  maxProfiles: string
   downloads: SwitchChoice
   requests: FromGroups | RequestMode
   requestLimit: AccessOverride["requestLimit"]
@@ -171,6 +176,10 @@ function valuesOf(access: UserAccess): AccessValues {
       override.maxStreams === undefined
         ? FROM_GROUPS
         : limitValue(override.maxStreams),
+    maxProfiles:
+      override.maxProfiles === undefined
+        ? FROM_GROUPS
+        : String(override.maxProfiles),
     downloads: switchChoice(override.downloads),
     requests: override.requests ?? FROM_GROUPS,
     requestLimit: override.requestLimit && { ...override.requestLimit },
@@ -219,6 +228,9 @@ function overrideOf(value: AccessValues): AccessOverride {
     ...(transcode !== undefined && { transcode }),
     ...(value.maxStreams !== FROM_GROUPS && {
       maxStreams: limitOf(value.maxStreams),
+    }),
+    ...(value.maxProfiles !== FROM_GROUPS && {
+      maxProfiles: Number(value.maxProfiles),
     }),
     ...(downloads !== undefined && { downloads }),
     ...(value.requests !== FROM_GROUPS && { requests: value.requests }),
@@ -606,6 +618,26 @@ function AccessEditor(props: { user: AdminUser; oidcName: string | null }) {
                   options={withGroups(streamOptions, values().maxStreams)}
                   labelOf={limitLabel(streamLabel, () =>
                     streamLimitLabel(fromGroups().maxStreams),
+                  )}
+                />
+                <SelectField
+                  form={form}
+                  name="maxProfiles"
+                  title={tr("access.profiles")}
+                  layout="split"
+                  triggerClass={overrideTrigger(
+                    values().maxProfiles !== FROM_GROUPS,
+                  )}
+                  options={[
+                    FROM_GROUPS,
+                    ...profileOptions(
+                      values().maxProfiles === FROM_GROUPS
+                        ? "0"
+                        : values().maxProfiles,
+                    ),
+                  ]}
+                  labelOf={limitLabel(profileLabel, () =>
+                    profileLimitLabel(fromGroups().maxProfiles),
                   )}
                 />
                 <SelectField

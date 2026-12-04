@@ -18,6 +18,7 @@ import { followServerThemeAccents } from "@/lib/theme-sync"
 import { syncUiText } from "@/lib/ui-text"
 import { warmUiSdk } from "@/lib/warm-styles"
 import { applyLanguage } from "@/stores/language"
+import { clearProfile } from "@/stores/profile"
 
 import { routeTree } from "./routeTree.gen"
 
@@ -65,6 +66,7 @@ const router = createRouter({
 })
 
 sessionLost.handler = () => {
+  clearProfile()
   queryClient.setQueryData(orpc.auth.session.queryKey(), { user: null })
   const { pathname, href } = router.state.location
   if (SIGNED_OUT_PAGES.includes(pathname)) return

@@ -17,6 +17,7 @@ import {
   TvMinimalPlay,
   UserRound,
   Users,
+  UsersRound,
   Webhook,
 } from "lucide"
 import { type Accessor, type Component, createMemo } from "solid-js"
@@ -26,6 +27,7 @@ import type { IconNode } from "@/kit/icon"
 import { can, canAny } from "@/lib/permissions"
 import { orpc } from "@/lib/rpc"
 import type { SettingsSectionId } from "@/lib/settings"
+import { actsForAccount, viewingProfilesOptions } from "@/lib/viewing-profiles"
 
 import { AccessPanel } from "./access-panel"
 import { AccountPanel } from "./account-panel"
@@ -38,6 +40,7 @@ import { MetadataPanel } from "./metadata-panel"
 import { NetworkPanel } from "./network-panel"
 import { PlaybackPanel } from "./playback-panel"
 import { PlaybackRulesPanel } from "./playback-rules-panel"
+import { ProfilesPanel } from "./profiles-panel"
 import { RequestsPanel } from "./requests-panel"
 import { SystemPanel } from "./system-panel"
 import { TranscodingPanel } from "./transcoding-panel"
@@ -83,6 +86,12 @@ type SectionEntry = Pick<
    * account short of one would see controls that always fail.
    */
   needsAll?: readonly Permission[]
+  /**
+   * Only for a request that acts for the whole account: a full sign-in
+   * as the primary profile, which the server asks of what the section
+   * changes.
+   */
+  wholeAccount?: boolean
 }
 
 const SECTIONS: SectionEntry[] = [
@@ -96,6 +105,15 @@ const SECTIONS: SectionEntry[] = [
       void queryClient.prefetchQuery(orpc.account.sessions.list.queryOptions())
       void queryClient.prefetchQuery(orpc.account.apiTokens.list.queryOptions())
     },
+  },
+  {
+    id: "profiles",
+    group: "account",
+    wholeAccount: true,
+    icon: UsersRound,
+    Panel: ProfilesPanel,
+    prefetch: (queryClient) =>
+      void queryClient.prefetchQuery(viewingProfilesOptions()),
   },
   {
     id: "appearance",
@@ -282,8 +300,10 @@ export function useSettingsCategories(
 ): Accessor<SettingsCategory[]> {
   return createMemo(() => {
     const { permissions } = user()
+    const wholeAccount = actsForAccount(user())
     return SECTIONS.filter(
       (section) =>
+        (!section.wholeAccount || wholeAccount) &&
         (!section.needs || canAny({ permissions }, section.needs)) &&
         (section.needsAll ?? []).every((permission) =>
           can({ permissions }, permission),

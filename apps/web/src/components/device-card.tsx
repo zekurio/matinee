@@ -8,6 +8,7 @@ import { deviceLabel, platformLabel } from "@/lib/devices"
 function platformIcon(platform: DevicePlatform | null): IconNode {
   switch (platform) {
     case null:
+    case "web":
       return Globe
     case "androidtv":
     case "tizen":
@@ -32,6 +33,8 @@ export function PlatformIcon(props: { platform: DevicePlatform | null }) {
 export function DeviceCard(props: {
   name: string | null
   platform: DevicePlatform
+  /** The address it asked from, for the person to check. */
+  ip?: string | null
 }) {
   return (
     <div class="flex items-center gap-3 rounded-xl border px-4 py-3">
@@ -42,8 +45,10 @@ export function DeviceCard(props: {
         <p class="truncate text-sm leading-5 font-medium">
           {deviceLabel(props.name, props.platform)}
         </p>
-        <p class="text-muted-foreground text-13px leading-5">
-          {platformLabel(props.platform)}
+        <p class="text-muted-foreground text-13px truncate leading-5">
+          {props.ip
+            ? `${platformLabel(props.platform)} · ${props.ip}`
+            : platformLabel(props.platform)}
         </p>
       </div>
     </div>

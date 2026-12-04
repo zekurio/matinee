@@ -1,11 +1,6 @@
 import { stat } from "node:fs/promises"
 
-import {
-  DEFAULT_PLAYBACK_PREFERENCES,
-  PlaybackPreferences,
-  type DownloadResolution,
-  type DownloadSpec,
-} from "@matinee/contracts"
+import { type DownloadResolution, type DownloadSpec } from "@matinee/contracts"
 import { title, type MediaItemRow } from "@matinee/db"
 import { ORPCError } from "@orpc/server"
 import { eq } from "drizzle-orm"
@@ -22,7 +17,7 @@ import { listAudio } from "../media/playback"
 import { currentProbe } from "../media/probe"
 import { playerSegments } from "../media/segments"
 import { listSubtitles } from "../media/subtitles"
-import { rememberedTracks } from "../media/track-picks"
+import { preferencesOf, rememberedTracks } from "../media/track-picks"
 import { encodableAudioCodecs } from "../transcode/audio"
 import { currentTranscoding } from "../transcode/capabilities"
 import { encodableVideoCodecs } from "../transcode/pipeline"
@@ -88,9 +83,7 @@ export const downloads = {
           subtitles: subtitles.tracks,
           picks,
           container: row.container,
-          preferences:
-            PlaybackPreferences.safeParse(context.user.playbackPreferences)
-              .data ?? DEFAULT_PLAYBACK_PREFERENCES,
+          preferences: preferencesOf(context.user),
           originalLanguage: parent?.originalLanguage ?? null,
           resume: 0,
           access: context.user.access,

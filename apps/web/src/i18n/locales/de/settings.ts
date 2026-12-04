@@ -14,6 +14,11 @@ export default {
     "Profil, Passkeys, Single Sign-on, Sitzungen und API-Tokens",
   "settings.section.account.keywords":
     "Profil, Anzeigename, Bild, Favoriten, Statistiken, Teilen, Privatsphäre, Wiedergabeverlauf, Exportieren, Importieren, Jellyfin, Trakt, Passkeys, Sicherheitsschlüssel, Anmeldemethoden, Single Sign-on, Verknüpfte Konten, OIDC, Sitzungen, Geräte, Abmelden, API-Tokens, Tokens",
+  "settings.section.profiles.label": "Profile",
+  "settings.section.profiles.description":
+    "Wer schaut: ein Profil pro Person, mit PINs und Einschränkungen",
+  "settings.section.profiles.keywords":
+    "Profile, Wer schaut, Haushalt, Familie, Kinder, PIN, Sperren, Einschränkungen, Jugendschutz, Profil wechseln",
   "settings.section.appearance.label": "Darstellung",
   "settings.section.appearance.description": "Sprache, Farbschema und Designs",
   "settings.section.appearance.keywords":

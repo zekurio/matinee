@@ -3,14 +3,22 @@ import test from "node:test"
 
 import {
   type AccessPolicy,
+  DEVICE_PERMISSIONS,
   MANAGES_NOTHING,
+  MAX_PROFILES_LIMIT,
   MIN_BITRATE_LIMIT,
   type ParentalPolicy,
 } from "@matinee/contracts"
 
-import { allowsTitleByParental, resolveParental } from "./parental"
 import {
+  allowsTitleByParental,
+  resolveParental,
+  stricterParental,
+} from "./parental"
+import {
+  ACCOUNT_ONLY_PERMISSIONS,
   allowsPermission,
+  clampAccess,
   EVERYTHING,
   mostGenerous,
   overridePermissions,
@@ -30,6 +38,7 @@ function policy(overrides: Partial<AccessPolicy> = {}): AccessPolicy {
     apiTokens: false,
     parental: null,
     manages: MANAGES_NOTHING,
+    maxProfiles: 0,
     ...overrides,
   }
 }
@@ -159,22 +168,18 @@ test("allowsPermission caps API tokens to the intersection of account and token 
 
   // Session holds everything the account holds.
   assert.equal(
-    allowsPermission(
-      regular.permissions,
-      { kind: "session" },
-      "media.download",
-    ),
+    allowsPermission(regular, { kind: "session" }, "media.download"),
     true,
   )
   assert.equal(
-    allowsPermission(regular.permissions, { kind: "session" }, "library.scan"),
+    allowsPermission(regular, { kind: "session" }, "library.scan"),
     false,
   )
 
   // API token narrows account permissions.
   assert.equal(
     allowsPermission(
-      regular.permissions,
+      regular,
       { kind: "apiToken", permissions: ["media.download"] },
       "media.download",
     ),
@@ -182,7 +187,7 @@ test("allowsPermission caps API tokens to the intersection of account and token 
   )
   assert.equal(
     allowsPermission(
-      regular.permissions,
+      regular,
       { kind: "apiToken", permissions: ["media.download"] },
       "request.create",
     ),
@@ -192,7 +197,7 @@ test("allowsPermission caps API tokens to the intersection of account and token 
   // API token can never grant a permission the account lost or never had.
   assert.equal(
     allowsPermission(
-      regular.permissions,
+      regular,
       { kind: "apiToken", permissions: ["all"] },
       "library.scan",
     ),
@@ -202,7 +207,7 @@ test("allowsPermission caps API tokens to the intersection of account and token 
   // Admin with a scoped token is still bounded by the token.
   assert.equal(
     allowsPermission(
-      admin.permissions,
+      admin,
       { kind: "apiToken", permissions: ["library.scan"] },
       "library.scan",
     ),
@@ -210,7 +215,7 @@ test("allowsPermission caps API tokens to the intersection of account and token 
   )
   assert.equal(
     allowsPermission(
-      admin.permissions,
+      admin,
       { kind: "apiToken", permissions: ["library.scan"] },
       "adminUser.delete",
     ),
@@ -508,4 +513,205 @@ test("parental enforcement prefers exact policy country ratings and falls back a
     }),
     false,
   )
+})
+
+test("maxProfiles takes the most generous group and the override", () => {
+  assert.equal(mostGenerous([]).maxProfiles, 0)
+  assert.equal(
+    mostGenerous([policy({ maxProfiles: 2 }), policy({ maxProfiles: 5 })])
+      .maxProfiles,
+    5,
+  )
+  const base = policy({ maxProfiles: 3 })
+  assert.equal(withOverride(base, {}).maxProfiles, 3)
+  assert.equal(withOverride(base, { maxProfiles: 0 }).maxProfiles, 0)
+  assert.equal(EVERYTHING.maxProfiles, MAX_PROFILES_LIMIT)
+  // An admin may always add the most.
+  assert.equal(toAccess(base, true).maxProfiles, MAX_PROFILES_LIMIT)
+  assert.equal(toAccess(base, false).maxProfiles, 3)
+})
+
+test("a device session only does what DEVICE_PERMISSIONS covers", () => {
+  const account = toAccess(
+    policy({
+      libraries: { all: true, ids: [] },
+      downloads: true,
+      requests: "ask",
+      apiTokens: true,
+    }),
+  )
+  const device = { kind: "session", permissions: DEVICE_PERMISSIONS } as const
+  assert.equal(allowsPermission(account, device, "media.play"), true)
+  assert.equal(allowsPermission(account, device, "media.download"), true)
+  assert.equal(allowsPermission(account, device, "preference.update"), true)
+  assert.equal(allowsPermission(account, device, "account.update"), false)
+  assert.equal(allowsPermission(account, device, "apiToken.create"), false)
+  assert.equal(allowsPermission(account, device, "passkey.create"), false)
+  // Nor what the account lacks, though the device scope names it.
+  const noDownloads = toAccess(policy({ downloads: false }))
+  assert.equal(allowsPermission(noDownloads, device, "media.download"), false)
+  // An admin's device session is still a device session.
+  const admin = toAccess(EVERYTHING, true)
+  assert.equal(allowsPermission(admin, device, "adminUser.delete"), false)
+  assert.equal(allowsPermission(admin, device, "media.play"), true)
+})
+
+test("the primary profile keeps its account's access as it is", () => {
+  const account = toAccess(policy({ maxProfiles: 4, downloads: true }))
+  assert.equal(clampAccess(account, null, true), account)
+  assert.equal(
+    clampAccess(account, { downloads: false, maxStreams: 1 }, true),
+    account,
+  )
+})
+
+test("a profile only narrows its account's access", () => {
+  const account = toAccess(
+    policy({
+      libraries: { all: false, ids: ["movies", "shows"] },
+      maxBitrate: 20_000_000,
+      transcode: true,
+      maxStreams: 4,
+      downloads: true,
+      requests: "add",
+      apiTokens: true,
+      maxProfiles: 3,
+    }),
+  )
+  const kid = clampAccess(
+    account,
+    {
+      libraries: { all: false, ids: ["shows", "elsewhere"] },
+      maxBitrate: 40_000_000,
+      transcode: false,
+      maxStreams: 1,
+      downloads: false,
+      requests: "ask",
+    },
+    false,
+  )
+  // Only libraries both open; a limit looser than the account's doesn't lift it.
+  assert.deepEqual([...(kid.libraries ?? [])], ["shows"])
+  assert.equal(kid.maxBitrate, 20_000_000)
+  assert.equal(kid.transcode, false)
+  assert.equal(kid.maxStreams, 1)
+  assert.equal(kid.maxProfiles, 0)
+  const session = { kind: "session" } as const
+  assert.equal(allowsPermission(kid, session, "media.download"), false)
+  assert.equal(allowsPermission(kid, session, "request.create"), true)
+  assert.equal(allowsPermission(kid, session, "request.autoApprove"), false)
+  // A profile never looks after the account.
+  assert.equal(allowsPermission(kid, session, "apiToken.create"), false)
+  for (const permission of ACCOUNT_ONLY_PERMISSIONS) {
+    assert.equal(allowsPermission(kid, session, permission), false, permission)
+  }
+  assert.equal(allowsPermission(kid, session, "media.play"), true)
+  assert.equal(allowsPermission(kid, session, "party.create"), true)
+
+  // A profile that asks for more than its account still gets the account's.
+  const greedy = clampAccess(
+    toAccess(policy({ requests: "off", downloads: false, transcode: false })),
+    { requests: "add", downloads: true, transcode: true },
+    false,
+  )
+  assert.equal(allowsPermission(greedy, session, "request.create"), false)
+  assert.equal(allowsPermission(greedy, session, "media.download"), false)
+  assert.equal(greedy.transcode, false)
+
+  // Kept out of watch parties.
+  const solo = clampAccess(account, { parties: false }, false)
+  assert.equal(allowsPermission(solo, session, "party.create"), false)
+  assert.equal(allowsPermission(solo, session, "party.read"), false)
+  assert.equal(allowsPermission(solo, session, "media.play"), true)
+})
+
+test("an admin's other profiles are no admins and keep their parental controls", () => {
+  const admin = toAccess(EVERYTHING, true)
+  const kid = clampAccess(
+    admin,
+    {
+      parental: parental({
+        maxContentRating: { country: "US", rating: "PG" },
+      }),
+    },
+    false,
+  )
+  const session = { kind: "session" } as const
+  assert.equal(allowsPermission(kid, session, "all"), false)
+  assert.equal(allowsPermission(kid, session, "adminUser.delete"), false)
+  assert.equal(allowsPermission(kid, session, "library.scan"), false)
+  assert.equal(allowsPermission(kid, session, "media.play"), true)
+  assert.ok(kid.parental)
+  assert.equal(
+    allowsTitleByParental(kid.parental, {
+      kind: "movie",
+      contentRating: "R",
+      tags: [],
+    }),
+    false,
+  )
+  assert.equal(
+    allowsTitleByParental(kid.parental, {
+      kind: "movie",
+      contentRating: "G",
+      tags: [],
+    }),
+    true,
+  )
+})
+
+test("stricterParental keeps every rule of both", () => {
+  const account = parental({
+    maxContentRating: { country: "US", rating: "PG-13" },
+    blockUnratedMovies: true,
+    blockedTags: ["Horror"],
+    allowedTags: ["Family", "Kids"],
+  })
+  const profile = parental({
+    maxContentRating: { country: "US", rating: "PG" },
+    blockUnratedShows: true,
+    blockedTags: ["horror", "Gore"],
+    allowedTags: ["kids", "Animation"],
+  })
+  const { policy: both, matchesNothing } = stricterParental(account, profile)
+  assert.equal(matchesNothing, false)
+  assert.deepEqual(both?.maxContentRating, { country: "US", rating: "PG" })
+  assert.equal(both?.blockUnratedMovies, true)
+  assert.equal(both?.blockUnratedShows, true)
+  assert.deepEqual(both?.blockedTags, ["Horror", "Gore"])
+  assert.deepEqual(both?.allowedTags, ["Kids"])
+
+  // One side without a rule leaves the other's.
+  assert.deepEqual(stricterParental(null, profile).policy, profile)
+  assert.deepEqual(
+    stricterParental(parental({ allowedTags: [] }), profile).policy
+      ?.allowedTags,
+    ["kids", "Animation"],
+  )
+})
+
+test("allowlists that share no tag let no title through", () => {
+  const account = toAccess(
+    policy({
+      libraries: { all: true, ids: [] },
+      parental: parental({ allowedTags: ["Family"] }),
+    }),
+  )
+  const kid = clampAccess(
+    account,
+    { parental: parental({ allowedTags: ["Anime"] }) },
+    false,
+  )
+  assert.ok(kid.parental)
+  assert.equal(kid.parental.matchesNothing, true)
+  for (const tags of [["Family"], ["Anime"], ["family", "anime"], []]) {
+    assert.equal(
+      allowsTitleByParental(kid.parental, {
+        kind: "movie",
+        contentRating: "G",
+        tags,
+      }),
+      false,
+    )
+  }
 })

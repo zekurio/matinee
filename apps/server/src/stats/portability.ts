@@ -1037,7 +1037,7 @@ export async function exportWatchHistory(
       and(
         visibleItems(viewer),
         visibleTitles(viewer),
-        eq(playbackSession.userId, viewer.id),
+        eq(playbackSession.profileId, viewer.profile.id),
         isPlayFor(playMinSeconds),
       ),
     )
@@ -1173,7 +1173,7 @@ export async function importWatchHistory(
     .from(playbackSession)
     .where(
       and(
-        eq(playbackSession.userId, viewer.id),
+        eq(playbackSession.profileId, viewer.profile.id),
         inArray(playbackSession.mediaItemId, matchedItemIds),
       ),
     )
@@ -1209,6 +1209,7 @@ export async function importWatchHistory(
     return {
       id: randomUUID(),
       userId: viewer.id,
+      profileId: viewer.profile.id,
       mediaItemId: item.id,
       titleId: targetTitle.id,
       titleKind: targetTitle.kind,
@@ -1242,7 +1243,7 @@ export async function importWatchHistory(
 
     const progressRows = [...latestProgress].map(
       ([mediaItemId, updatedAt]) => ({
-        userId: viewer.id,
+        profileId: viewer.profile.id,
         mediaItemId,
         positionSeconds: 0,
         completed: true,
@@ -1254,7 +1255,7 @@ export async function importWatchHistory(
         .insert(watchProgress)
         .values(progressRows.slice(start, start + INSERT_BATCH))
         .onConflictDoUpdate({
-          target: [watchProgress.userId, watchProgress.mediaItemId],
+          target: [watchProgress.profileId, watchProgress.mediaItemId],
           set: {
             completed: true,
             positionSeconds: sql`case when excluded.updated_at >= ${watchProgress.updatedAt} then 0 else ${watchProgress.positionSeconds} end`,
@@ -1264,7 +1265,7 @@ export async function importWatchHistory(
     }
   })
 
-  queueRecommendations(viewer.id)
+  queueRecommendations(viewer.profile.id)
   events.publish("playback", undefined)
 
   return {

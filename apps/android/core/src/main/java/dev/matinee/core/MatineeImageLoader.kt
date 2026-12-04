@@ -6,7 +6,8 @@ import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import coil3.request.crossfade
 
 /**
- * Coil with the same client as the API, so artwork goes out signed in too.
+ * Coil with the same client as the API, so artwork and avatars go out signed in, as the
+ * active profile, too.
  * An app's Application hands it out as its `SingletonImageLoader.Factory`.
  */
 fun createMatineeImageLoader(context: PlatformContext): ImageLoader =

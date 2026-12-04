@@ -10,7 +10,7 @@ import {
   type MediaItemRow,
   title,
   type TitleRow,
-  user,
+  profile,
   watchProgress,
   type WatchProgressRow,
 } from "@matinee/db"
@@ -104,6 +104,16 @@ export function titleArtwork(row: TitleRow): (string | null)[] {
   return [row.posterId, row.backdropId, row.logoId]
 }
 
+/**
+ * Whose watch state a read shows: a viewing profile, as a `Viewer` carries
+ * it. Taking it whole, rather than an id, keeps an account's id from
+ * slipping in where a profile's belongs.
+ */
+export type Watcher = { profile: { id: string } }
+
+/** A watcher with its account's id, for rows that name both, like plays. */
+export type AccountWatcher = Watcher & { id: string }
+
 /** What a summary shows of the signed-in user's own state. */
 type ViewerState = Pick<TitleSummary, "favorite" | "watched">
 
@@ -119,7 +129,7 @@ const likedTitles = db
   .from(favorite)
   .where(
     and(
-      eq(favorite.userId, arg("userId")),
+      eq(favorite.profileId, arg("profileId")),
       anyOf(favorite.titleId, arg("ids"), "uuid"),
     ),
   )
@@ -129,7 +139,7 @@ const likedTitles = db
 // unless it has nothing else. Extras don't count, unless they're all the
 // title has.
 const finished = sql`coalesce(${watchProgress.completed}, false)`
-const hidesSpecials = sql`exists (select 1 from ${user} where ${user.id} = ${arg("userId")} and not ${user.showSpecials})`
+const hidesSpecials = sql`exists (select 1 from ${profile} where ${profile.id} = ${arg("profileId")} and not ${profile.showSpecials})`
 
 /**
  * What the versions of one feature or episode share: a movie's features
@@ -161,7 +171,7 @@ const watchedParts = db
     watchProgress,
     and(
       eq(watchProgress.mediaItemId, mediaItem.id),
-      eq(watchProgress.userId, arg("userId")),
+      eq(watchProgress.profileId, arg("profileId")),
     ),
   )
   .where(anyOf(mediaItem.titleId, arg("ids"), "uuid"))
@@ -185,7 +195,7 @@ const itemProgress = db
   .from(watchProgress)
   .where(
     and(
-      eq(watchProgress.userId, arg("userId")),
+      eq(watchProgress.profileId, arg("profileId")),
       anyOf(watchProgress.mediaItemId, arg("ids"), "uuid"),
     ),
   )
@@ -196,7 +206,7 @@ const likedItems = db
   .from(favoriteItem)
   .where(
     and(
-      eq(favoriteItem.userId, arg("userId")),
+      eq(favoriteItem.profileId, arg("profileId")),
       anyOf(favoriteItem.mediaItemId, arg("ids"), "uuid"),
     ),
   )
@@ -224,13 +234,14 @@ const episodeRows = db
  */
 export async function viewerStates(
   titleIds: Iterable<string>,
-  userId: string,
+  watcher: Watcher,
 ): Promise<ViewerStates> {
   const ids = [...new Set(titleIds)]
   if (ids.length === 0) return new Map()
+  const profileId = watcher.profile.id
   const [liked, files] = await Promise.all([
-    likedTitles.execute({ userId, ids }),
-    watchedTitles.execute({ userId, ids }),
+    likedTitles.execute({ profileId, ids }),
+    watchedTitles.execute({ profileId, ids }),
   ])
   const favorites = new Set(liked.map((row) => row.id))
   const watched = new Set(
@@ -280,13 +291,13 @@ export function toSummary(
  */
 export async function toSummaries(
   rows: TitleRow[],
-  userId: string,
+  watcher: Watcher,
 ): Promise<TitleSummary[]> {
   const [art, states] = await Promise.all([
     placeholders(rows.flatMap(titleArtwork)),
     viewerStates(
       rows.map((row) => row.id),
-      userId,
+      watcher,
     ),
   ])
   return rows.map((row) => toSummary(row, art, states))
@@ -362,9 +373,10 @@ function episodeKey(titleId: string, season: number, number: number): string {
  */
 export async function publicItems(
   rows: MediaItemRow[],
-  userId: string,
+  watcher: Watcher,
 ): Promise<MediaItem[]> {
   if (rows.length === 0) return []
+  const profileId = watcher.profile.id
   const itemIds = rows.map((row) => row.id)
   const titleIds = [
     ...new Set(rows.flatMap((row) => (row.titleId ? [row.titleId] : []))),
@@ -374,8 +386,8 @@ export async function publicItems(
       row.titleId && row.seasonNumber !== null && row.episodeNumber !== null,
   )
   const [progress, liked, titles, episodes, states] = await Promise.all([
-    itemProgress.execute({ userId, ids: itemIds }),
-    likedItems.execute({ userId, ids: itemIds }),
+    itemProgress.execute({ profileId, ids: itemIds }),
+    likedItems.execute({ profileId, ids: itemIds }),
     titleIds.length > 0 ? titleRows.execute({ ids: titleIds }) : [],
     numbered.length > 0
       ? episodeRows.execute({
@@ -384,7 +396,7 @@ export async function publicItems(
           numbers: numbered.map((row) => row.episodeNumber),
         })
       : [],
-    viewerStates(titleIds, userId),
+    viewerStates(titleIds, watcher),
   ])
   const art = await placeholders([
     ...titles.flatMap(titleArtwork),
@@ -514,7 +526,7 @@ const titleProgress = db
   .innerJoin(mediaItem, eq(mediaItem.id, watchProgress.mediaItemId))
   .where(
     and(
-      eq(watchProgress.userId, arg("userId")),
+      eq(watchProgress.profileId, arg("profileId")),
       eq(mediaItem.titleId, arg("titleId")),
     ),
   )
@@ -528,7 +540,7 @@ const titleProgress = db
  */
 export async function nextItem(
   row: TitleRow,
-  viewer: { id: string; showSpecials: boolean },
+  viewer: Watcher & { showSpecials: boolean },
 ): Promise<MediaItem | null> {
   const [all, rules] = await Promise.all([
     titleFiles.execute({ titleId: row.id }),
@@ -544,9 +556,11 @@ export async function nextItem(
   const files = shown.length > 0 ? shown : features
   if (files.length === 0) return null
   const ids = new Set(files.map((file) => file.id))
-  const userId = viewer.id
   const progress = (
-    await titleProgress.execute({ userId, titleId: row.id })
+    await titleProgress.execute({
+      profileId: viewer.profile.id,
+      titleId: row.id,
+    })
   ).filter((p) => ids.has(p.id))
   const latest = progress[0]
   const partOf = (file: MediaItemRow) =>
@@ -589,6 +603,6 @@ export async function nextItem(
     }
   }
   if (!pick) return null
-  const [item] = await publicItems([pick], userId)
+  const [item] = await publicItems([pick], viewer)
   return item ?? null
 }

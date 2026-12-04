@@ -32,7 +32,7 @@ import { anyOf, db } from "../db"
 import { escapeLike, looselyContains } from "./like"
 
 /** A viewer whose own watch state a list can filter by. */
-export type Watcher = Seer & { id: string }
+export type Watcher = Seer & { id: string; profile: { id: string } }
 
 /** The parts of a `TitleQuery` that pick titles, as opposed to pages. */
 export type TitleMatch = Pick<TitleQuery, "query" | "kind"> & {
@@ -50,16 +50,16 @@ export type RatingLimits = ReadonlyMap<TitleKind, readonly string[]>
  * Whether the viewer has started any of the title's files, and whether
  * they finished every one, as `TitleSummary.watched` says. Both run per
  * title row, through the indexes on `media_item.title_id` and on the
- * progress's user and file.
+ * progress's profile and file.
  */
-export function watchFlags(userId: string) {
-  const started = sql<boolean>`exists (select 1 from ${mediaItem} inner join ${watchProgress} on ${watchProgress.mediaItemId} = ${mediaItem.id} and ${watchProgress.userId} = ${userId} where ${mediaItem.titleId} = ${title.id})`
-  const finished = sql<boolean>`(exists (select 1 from ${mediaItem} where ${mediaItem.titleId} = ${title.id}) and not exists (select 1 from ${mediaItem} left join ${watchProgress} on ${watchProgress.mediaItemId} = ${mediaItem.id} and ${watchProgress.userId} = ${userId} where ${mediaItem.titleId} = ${title.id} and ${watchProgress.completed} is not true))`
+export function watchFlags(profileId: string) {
+  const started = sql<boolean>`exists (select 1 from ${mediaItem} inner join ${watchProgress} on ${watchProgress.mediaItemId} = ${mediaItem.id} and ${watchProgress.profileId} = ${profileId} where ${mediaItem.titleId} = ${title.id})`
+  const finished = sql<boolean>`(exists (select 1 from ${mediaItem} where ${mediaItem.titleId} = ${title.id}) and not exists (select 1 from ${mediaItem} left join ${watchProgress} on ${watchProgress.mediaItemId} = ${mediaItem.id} and ${watchProgress.profileId} = ${profileId} where ${mediaItem.titleId} = ${title.id} and ${watchProgress.completed} is not true))`
   return { started, finished }
 }
 
-function watchedWhere(state: WatchFilter, userId: string): SQL {
-  const { started, finished } = watchFlags(userId)
+function watchedWhere(state: WatchFilter, profileId: string): SQL {
+  const { started, finished } = watchFlags(profileId)
   switch (state) {
     case "unwatched":
       return not(started)
@@ -126,7 +126,9 @@ export function titleWhere(
       ? eq(title.originalLanguage, filters.language)
       : undefined,
     ...[...limits].map(([kind, allowed]) => ratedWithin(kind, allowed)),
-    filters?.watched ? watchedWhere(filters.watched, viewer.id) : undefined,
+    filters?.watched
+      ? watchedWhere(filters.watched, viewer.profile.id)
+      : undefined,
     filters?.unmatched ? isNull(title.providerId) : undefined,
     query
       ? or(

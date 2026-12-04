@@ -134,34 +134,77 @@ private class TvLayerState {
     val memory = TvFocusMemory()
 }
 
+/** What fills the screen: signing in, "Who's watching?", or the app for one account and profile. */
+private sealed interface TvGate {
+    data object SignIn : TvGate
+    data object AddAccount : TvGate
+    data class Picker(val locked: Boolean) : TvGate
+    data class Shell(val accountId: String, val profileId: String?, val generation: Int) : TvGate
+}
+
 /**
- * The app for the active server, or the way to add one when there's none.
- * A switch rebuilds everything under it, so nothing of the last server
- * stays, and the new one fades in over it.
+ * The app for the active server and profile, "Who's watching?" in front of
+ * it, or the way to add a server when there's none. A switch of account or
+ * profile rebuilds everything under it, so nothing of the last one stays,
+ * and the new one fades in over it. A profile that waits for its PIN shows
+ * the picker with its keypad instead of the app.
  */
 @Composable
 fun TvRoot() {
     val scope = rememberCoroutineScope()
     val toast = remember { TvToast(scope) }
+    // Every saved account's profiles, freshened once a launch, so the picker shows new ones.
+    LaunchedEffect(Unit) { Account.refreshSaved() }
+    val key = Accounts.activeKey
+    // "Who's watching?" from inside the app, on a profile that may show: it goes over the app,
+    // which stays as it was. A cold launch and a profile waiting for its PIN replace the app, so
+    // nothing of a profile mounts before it's picked or unlocked.
+    val overApp = TvProfiles.pickerOpen && TvProfiles.coversApp && !Account.locked
+    val gate = when {
+        key == null -> TvGate.SignIn
+        TvProfiles.addingAccount -> TvGate.AddAccount
+        TvProfiles.pickerOpen && !overApp -> TvGate.Picker(locked = false)
+        Account.locked -> TvGate.Picker(locked = true)
+        else -> TvGate.Shell(key.first, key.second, TvProfiles.generation)
+    }
+    val covered = overApp && gate is TvGate.Shell
     CompositionLocalProvider(LocalTvToast provides toast) {
         Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
             AnimatedContent(
-                targetState = Accounts.activeId,
+                targetState = gate,
                 transitionSpec = { fadeIn(tween(320, delayMillis = 120)) togetherWith fadeOut(tween(120)) },
                 label = "account",
-            ) { id ->
-                if (id == null) {
-                    Box(Modifier.fillMaxSize()) {
+            ) { shown ->
+                when (shown) {
+                    TvGate.SignIn -> Box(Modifier.fillMaxSize()) {
                         SignInScreen(onBack = null)
                         TvToastHost(toast, Modifier.align(Alignment.BottomCenter))
                     }
-                } else {
-                    // A sign-in kept from before may not know whose it is yet.
-                    LaunchedEffect(id) {
-                        Account.ensure()
-                        Account.me?.let { me -> Accounts.update(id) { it.copy(userName = me.username, displayName = me.displayName) } }
+                    // Straight to the QR code for the server showing; Change server picks another.
+                    TvGate.AddAccount -> Box(Modifier.fillMaxSize()) {
+                        SignInScreen(
+                            onBack = { TvProfiles.addingAccount = false },
+                            initialServer = Accounts.active?.url,
+                            onSignedIn = { TvProfiles.close() },
+                        )
+                        TvToastHost(toast, Modifier.align(Alignment.BottomCenter))
                     }
-                    TvShell()
+                    is TvGate.Picker -> Box(Modifier.fillMaxSize()) {
+                        ProfilePickerScreen(locked = shown.locked)
+                        TvToastHost(toast, Modifier.align(Alignment.BottomCenter))
+                    }
+                    is TvGate.Shell -> {
+                        // A sign-in kept from before may not know whose it is yet, or that its profile wants a PIN.
+                        LaunchedEffect(shown) { Account.ensure() }
+                        // Under the picker, or fading out after a switch: nothing in it plays, takes keys, or takes focus.
+                        TvShell(covered = covered || shown != gate)
+                    }
+                }
+            }
+            AnimatedVisibility(visible = covered, enter = fadeIn(tween(240)), exit = fadeOut(tween(160))) {
+                Box(Modifier.fillMaxSize()) {
+                    ProfilePickerScreen(locked = false)
+                    TvToastHost(toast, Modifier.align(Alignment.BottomCenter))
                 }
             }
         }
@@ -182,9 +225,13 @@ fun TvRoot() {
  *
  * Back: a page closes; on a tab other than Home, Home shows; on Home, the
  * drawer opens; with the drawer open on Home, the app goes to the background.
+ *
+ * [covered]: something over the whole shell ("Who's watching?") has the screen. No layer is the
+ * top one meanwhile, so nothing plays or takes keys or focus; once uncovered, focus goes back to
+ * where it was.
  */
 @Composable
-fun TvShell() {
+fun TvShell(covered: Boolean = false) {
     var tab by rememberSaveable { mutableStateOf(TvTab.Home) }
     val stack = remember { mutableStateListOf<TvPage>() }
     val closing = remember { mutableStateListOf<Int>() }
@@ -204,14 +251,17 @@ fun TvShell() {
     var contentFocusAsk by remember { mutableIntStateOf(0) }
 
     val activeId = stack.lastOrNull { it.id !in closing }?.id ?: SHELL
+    // Whether layer id is the one that shows and takes keys.
+    fun isTop(id: Int) = !covered && id == activeId
     val push: (TvRoute) -> Unit = { stack.add(TvPage(nextId++, it)) }
     val pop: () -> Unit = { stack.lastOrNull { it.id !in closing }?.let { closing.add(it.id) } }
     val onLayerFocus: (Int, Boolean) -> Unit = { id, has ->
         if (has) focusedLayer = id else if (focusedLayer == id) focusedLayer = null
     }
 
-    // Focus always ends up on the top layer, once it has somewhere to go.
-    LaunchedEffect(activeId) {
+    // Focus always ends up on the top layer, once it has somewhere to go; while covered, there's none.
+    LaunchedEffect(activeId, covered) {
+        if (covered) return@LaunchedEffect
         snapshotFlow { focusedLayer == activeId }.collectLatest { has ->
             if (has) return@collectLatest
             var waited = 0
@@ -244,8 +294,8 @@ fun TvShell() {
     }
 
     Box(Modifier.fillMaxSize()) {
-        TvLayer(SHELL, active = activeId == SHELL, closing = false, firstFadeIn = false, state = shell, onFocus = onLayerFocus, onClosed = {}) {
-            BackHandler(enabled = activeId == SHELL && !(drawerOpen && tab == TvTab.Home)) {
+        TvLayer(SHELL, active = isTop(SHELL), closing = false, firstFadeIn = false, state = shell, onFocus = onLayerFocus, onClosed = {}) {
+            BackHandler(enabled = isTop(SHELL) && !(drawerOpen && tab == TvTab.Home)) {
                 when {
                     tab != TvTab.Home -> {
                         if (drawerOpen) {
@@ -291,7 +341,7 @@ fun TvShell() {
                 val isClosing = page.id in closing
                 TvLayer(
                     page.id,
-                    active = page.id == activeId,
+                    active = isTop(page.id),
                     closing = isClosing,
                     firstFadeIn = true,
                     state = layer(page.id),
@@ -303,7 +353,7 @@ fun TvShell() {
                     },
                 ) {
                     // Before the screen's own, so a screen's BackHandler (a menu, a dialog) goes first.
-                    BackHandler(enabled = page.id == activeId) { pop() }
+                    BackHandler(enabled = isTop(page.id)) { pop() }
                     TvDestination(page.route, push, pop)
                 }
             }
@@ -455,7 +505,7 @@ private fun NavigationDrawerScope.TvDrawer(
             TvDrawerItem(item, selected, tabFocus, onSelect)
         }
         Spacer(Modifier.weight(1f))
-        val name = me?.displayName ?: account?.displayName ?: me?.username ?: account?.userName
+        val name = me?.shownName ?: account?.displayName ?: account?.userName
         // A two-line drawer item is fixed at 56 dp, 32 of it inside the list item's
         // padding. The label styles' lines (17 + 14 sp) fit that with a dp to
         // spare; they're spelled out so a theme change can't make them clip.

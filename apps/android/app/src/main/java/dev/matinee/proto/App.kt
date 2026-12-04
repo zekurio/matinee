@@ -113,30 +113,32 @@ val LocalAppSnackbar = staticCompositionLocalOf<AppSnackbar> { error("No AppSnac
 private data class Page(val id: Int, val route: Route)
 
 /**
- * The app for the active server, or the way to add one when there's none. A
- * switch rebuilds everything under it, so nothing of the last server stays,
- * and the new one fades in over it as a tab change does.
+ * The app for the active server and profile, or the way to add a server when
+ * there's none. A switch of either rebuilds everything under it, so nothing of
+ * the last one stays, and the new one fades in over it as a tab change does.
+ * A profile that waits for its PIN asks for it in place of the app.
  */
 @Composable
 fun Root() {
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
         AnimatedContent(
-            targetState = Accounts.activeId,
+            targetState = Accounts.activeKey?.let { (account, profile) -> Triple(account, profile, PhoneProfiles.generation) },
             transitionSpec = {
                 (fadeIn(tween(320, delayMillis = 120)) + scaleIn(tween(320, delayMillis = 120), initialScale = .97f)) togetherWith
                     fadeOut(tween(120))
             },
             label = "account",
-        ) { id ->
-            if (id == null) {
+        ) { shown ->
+            if (shown == null) {
                 AddServerScreen(onBack = null)
             } else {
-                // A sign-in kept from before may not know whose it is yet.
-                LaunchedEffect(id) {
+                // A sign-in kept from before may not know whose it is yet, or that its profile wants a PIN.
+                val context = LocalContext.current
+                LaunchedEffect(shown) {
                     Account.ensure()
-                    Account.me?.let { me -> Accounts.update(id) { it.copy(userName = me.username, displayName = me.displayName) } }
+                    if (!Account.locked) DownloadStore.resumeActive(context)
                 }
-                App()
+                if (Account.locked) ProfileLockedScreen() else App()
             }
         }
     }

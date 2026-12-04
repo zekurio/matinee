@@ -17,7 +17,11 @@ import { Icon } from "@/kit/icon"
 import { Input } from "@/kit/input"
 import { Switch } from "@/kit/switch"
 
-import { bitrateLimitLabel, streamLimitLabel } from "./access-facts"
+import {
+  bitrateLimitLabel,
+  profileLimitLabel,
+  streamLimitLabel,
+} from "./access-facts"
 
 /*
  * The controls the group editor and a user's access dialog share. Selects
@@ -63,6 +67,23 @@ export function bitrateOptions(current: string): string[] {
 
 export function streamOptions(current: string): string[] {
   return limitOptions(STREAM_LIMITS, current, false)
+}
+
+/** How many profiles besides the primary one a form offers, up to the cap. */
+const PROFILE_LIMITS: readonly number[] = [0, 1, 2, 3, 4, 5, 6, 8, 10, 15, 20]
+
+/** The profile limits a select offers, with `current` when it's another. */
+export function profileOptions(current: string): string[] {
+  const values = [...PROFILE_LIMITS]
+  const own = Number(current)
+  if (current !== "" && Number.isInteger(own) && !values.includes(own)) {
+    values.push(own)
+  }
+  return values.toSorted((a, b) => a - b).map(String)
+}
+
+export function profileLabel(value: string): string {
+  return profileLimitLabel(Number(value))
 }
 
 export function bitrateLabel(value: string): string {

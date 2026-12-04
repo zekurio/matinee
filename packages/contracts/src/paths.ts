@@ -34,10 +34,34 @@ export const OPENAPI_DOCS_PATH = `${OPENAPI_PATH}/docs`
  */
 export const HEALTH_PATH = "/api/health"
 
+/**
+ * The header that names the viewing profile a request acts as, by id.
+ * Left out, a request acts as the one `PROFILE_COOKIE` names, else the
+ * profile its session is pinned to, else the account's primary profile.
+ * A stream for a playback session acts as the profile that started it.
+ */
+export const PROFILE_HEADER = "matinee-profile"
+
+/**
+ * A cookie a browser client sets to the profile it acts as, for the plain
+ * routes an image or a media element loads, which can't send
+ * `PROFILE_HEADER`. The header wins when both are there.
+ */
+export const PROFILE_COOKIE = "matinee-profile"
+
+/**
+ * `path` with the playback session it's loaded for, so the request acts
+ * as the profile that session plays for; see `PROFILE_HEADER`.
+ */
+function forSession(path: string, session: string | undefined): string {
+  if (!session) return path
+  const join = path.includes("?") ? "&" : "?"
+  return `${path}${join}session=${encodeURIComponent(session)}`
+}
+
 /** Byte-range video stream of one media item. */
 export function mediaStreamPath(id: string, session?: string): string {
-  const path = `/api/media/${encodeURIComponent(id)}/stream`
-  return session ? `${path}?session=${encodeURIComponent(session)}` : path
+  return forSession(`/api/media/${encodeURIComponent(id)}/stream`, session)
 }
 
 /**
@@ -219,19 +243,25 @@ export function downloadSegmentPath(
  * `.sup` file for `pgs` ones. Track ids come from `media.subtitles`. 404
  * for `burn-in` tracks, and when the server can't read or convert one.
  * Taking a track out of a large file can take the server minutes.
+ * `session` is the playback session it's drawn for, as for
+ * `mediaStreamPath`.
  */
 export function subtitlePath(
   itemId: string,
   trackId: string,
   delivery?: "ass",
+  session?: string,
 ): string {
   const path = `/api/media/${encodeURIComponent(itemId)}/subtitles/${encodeURIComponent(trackId)}`
-  return delivery === "ass" ? `${path}?delivery=ass` : path
+  return forSession(delivery === "ass" ? `${path}?delivery=ass` : path, session)
 }
 
-/** Font attachments for this item's ASS renderer, behind media access checks. */
-export function subtitleFontsPath(itemId: string): string {
-  return `/api/media/${encodeURIComponent(itemId)}/fonts`
+/**
+ * Font attachments for this item's ASS renderer, behind media access
+ * checks: a JSON list of the URLs of each font, which keep `session`.
+ */
+export function subtitleFontsPath(itemId: string, session?: string): string {
+  return forSession(`/api/media/${encodeURIComponent(itemId)}/fonts`, session)
 }
 
 /**
@@ -241,8 +271,12 @@ export function subtitleFontsPath(itemId: string): string {
 export function mediaThumbnailPath(
   id: string,
   size: ThumbnailSize = "small",
+  session?: string,
 ): string {
-  return `/api/media/${encodeURIComponent(id)}/thumbnail?size=${size}`
+  return forSession(
+    `/api/media/${encodeURIComponent(id)}/thumbnail?size=${size}`,
+    session,
+  )
 }
 
 /**
@@ -255,8 +289,12 @@ export function trickplayTilePath(
   itemId: string,
   key: string,
   tile: number,
+  session?: string,
 ): string {
-  return `/api/media/${encodeURIComponent(itemId)}/trickplay/${encodeURIComponent(key)}/${tile}.jpg`
+  return forSession(
+    `/api/media/${encodeURIComponent(itemId)}/trickplay/${encodeURIComponent(key)}/${tile}.jpg`,
+    session,
+  )
 }
 
 /**
@@ -266,8 +304,14 @@ export function trickplayTilePath(
  * current set, so it changes when the images are made again. 404 while the
  * file has none; asking queues them like `media.trickplay` does.
  */
-export function trickplayPlaylistPath(itemId: string): string {
-  return `/api/media/${encodeURIComponent(itemId)}/trickplay/tiles.m3u8`
+export function trickplayPlaylistPath(
+  itemId: string,
+  session?: string,
+): string {
+  return forSession(
+    `/api/media/${encodeURIComponent(itemId)}/trickplay/tiles.m3u8`,
+    session,
+  )
 }
 
 /** The widths the server scales artwork to, smallest first. */

@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="profiles_who_is_watching">Wer schaut?</string>
+    <string name="profiles_switch">Profil wechseln</string>
+    <string name="profiles_lock">Sperren</string>
+    <string name="profiles_lock_profile">Profil sperren</string>
+    <string name="profiles_add_account">Konto hinzufügen</string>
+    <string name="profiles_locked">Gesperrt</string>
+    <string name="profiles_enter_pin">PIN eingeben</string>
+    <string name="profiles_enter_pin_for">Gib die PIN für %1$s ein.</string>
+    <string name="profiles_pin_label">PIN</string>
+    <string name="profiles_unlock">Entsperren</string>
+    <string name="profiles_delete_digit">Ziffer löschen</string>
+    <string name="profiles_unlock_failed">Das Profil wurde nicht entsperrt.</string>
+    <string name="profiles_switch_failed">Das Profil konnte nicht gewechselt werden.</string>
+    <string name="profiles_lock_failed">Das Profil konnte nicht gesperrt werden.</string>
+    <string name="profiles_playback_only">Nur Wiedergabe</string>
+    <string name="profiles_locked_to">Fest auf %1$s</string>
+    <string name="profiles_watching_as">Schaut als %1$s</string>
+    <string name="profiles_ask_on_launch">Beim Start fragen, wer schaut</string>
+    <string name="profiles_ask_on_launch_detail">Zeigt die Profile bei jedem Start der App.</string>
+    <string name="profiles_has_pin">Braucht eine PIN</string>
+</resources>

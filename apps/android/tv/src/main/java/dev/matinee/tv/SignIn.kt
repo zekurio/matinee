@@ -150,10 +150,12 @@ private const val TV_SIGN_IN_PLATFORM = "androidtv"
 /**
  * Finding a server (LAN discovery or an address), then signing in with a QR
  * code. [onBack] is null when there is no account yet, so there is nowhere to
- * go back to.
+ * go back to. With [initialServer], it checks that address at once and opens
+ * on its QR code, where Change server still picks another. [onSignedIn] hears
+ * of a sign-in kept, whichever account it was.
  */
 @Composable
-fun SignInScreen(onBack: (() -> Unit)?) {
+fun SignInScreen(onBack: (() -> Unit)?, initialServer: String? = null, onSignedIn: (() -> Unit)? = null) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var address by rememberSaveable { mutableStateOf("") }
@@ -189,6 +191,10 @@ fun SignInScreen(onBack: (() -> Unit)?) {
         }
     }
 
+    LaunchedEffect(initialServer) {
+        if (initialServer != null && server == null) connect(initialServer)
+    }
+
     fun changeServer() {
         checkJob?.cancel()
         checkingUrl = null
@@ -206,6 +212,7 @@ fun SignInScreen(onBack: (() -> Unit)?) {
             busy = false
             throw failure
         }
+        onSignedIn?.invoke()
         // Another account fades the whole app over to it; the same one again only closes this page.
         if (!switched) {
             busy = false

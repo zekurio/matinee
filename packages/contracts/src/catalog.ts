@@ -1,14 +1,8 @@
 import { Artwork } from "./artwork"
 import { get, post } from "./contract-routes"
+import { MetadataProviderId } from "./library"
 import { t } from "./schema"
-import {
-  Credit,
-  MetadataProviderId,
-  TitleKind,
-  TitleStatus,
-  TitleSummary,
-  Trailer,
-} from "./schemas"
+import { Credit, TitleKind, TitleStatus, TitleSummary, Trailer } from "./titles"
 
 /** References are issued by the server, never translated between providers by clients. */
 export const CatalogRef = t.object({

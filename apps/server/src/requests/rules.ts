@@ -1,6 +1,7 @@
 import type { Availability, RequestLimit } from "@matinee/contracts"
 
-import { can, type Viewer } from "../access/viewer"
+import { allowsPermission } from "../access/policy"
+import type { Viewer } from "../access/viewer"
 
 const DAY = 86400000
 
@@ -25,9 +26,30 @@ export function requestLimit(
 }
 
 /**
- * Whether the one person who asked may still take an approved request
+ * One follower per account, the one that asked first: two profiles of an
+ * account that follow a request are one person asking, for the quota, for
+ * "Undo", and for who asked.
+ */
+export function oneByAccount<T extends { userId: string; createdAt: Date }>(
+  followers: readonly T[],
+): T[] {
+  const first = new Map<string, T>()
+  for (const follower of followers) {
+    const seen = first.get(follower.userId)
+    if (!seen || follower.createdAt < seen.createdAt) {
+      first.set(follower.userId, follower)
+    }
+  }
+  return [...first.values()].sort(
+    (a, b) => a.createdAt.getTime() - b.createdAt.getTime(),
+  )
+}
+
+/**
+ * Whether the one account that asked may still take an approved request
  * back: nothing has been sent for it. This is what makes "Undo" work for
- * someone whose asks need no approval.
+ * someone whose asks need no approval. `askers` counts accounts, not
+ * their profiles.
  */
 export function undoable(
   row: {
@@ -81,7 +103,7 @@ export function requestAction(
   }
   const disabledReason = !input.destination
     ? "noDestination"
-    : !can(viewer, "request.create")
+    : !allowsPermission(viewer.access, viewer.credential, "request.create")
       ? "off"
       : input.limit?.left === 0 && !input.existingTitle
         ? "limit"
@@ -89,7 +111,11 @@ export function requestAction(
   return {
     action: disabledReason
       ? null
-      : can(viewer, "request.autoApprove") || input.approvedTitle
+      : allowsPermission(
+            viewer.access,
+            viewer.credential,
+            "request.autoApprove",
+          ) || input.approvedTitle
         ? "add"
         : "ask",
     disabledReason,

@@ -132,4 +132,8 @@ export default {
   "validation.minValue": "Verwende {limit} oder mehr.",
   "validation.maxValue": "Verwende {limit} oder weniger.",
   "validation.staleRequest": "Lade die Seite neu und versuche es erneut.",
+
+  "validation.viewerProfileName": "Gib dem Profil einen Namen.",
+  "validation.viewerProfilePin": "Gib 4 bis 8 Ziffern ein.",
+  "validation.maxProfiles": "Verwende höchstens 20 Profile.",
 } satisfies TranslationOf<typeof source>

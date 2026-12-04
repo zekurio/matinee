@@ -25,7 +25,7 @@ import {
 
 import { createdAt, inValues, instant, nullableInValues } from "./columns"
 import { artworkRef, library } from "./library"
-import { user } from "./users"
+import { profile, user } from "./users"
 
 export const fulfilmentConnection = pgTable(
   "fulfilment_connection",
@@ -245,6 +245,10 @@ export const requestSeason = pgTable(
   ],
 )
 
+/**
+ * A profile that asked for a request. `userId` is its account, which the
+ * account's request limit counts across all its profiles.
+ */
 export const requestFollower = pgTable(
   "request_follower",
   {
@@ -254,11 +258,15 @@ export const requestFollower = pgTable(
     userId: uuid()
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
+    profileId: uuid()
+      .notNull()
+      .references(() => profile.id, { onDelete: "cascade" }),
     createdAt: createdAt(),
   },
   (t) => [
-    primaryKey({ columns: [t.requestId, t.userId] }),
+    primaryKey({ columns: [t.requestId, t.profileId] }),
     index("request_follower_user_idx").on(t.userId, t.createdAt),
+    index("request_follower_profile_idx").on(t.profileId, t.createdAt),
   ],
 )
 

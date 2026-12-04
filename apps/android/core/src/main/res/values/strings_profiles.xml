@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Viewing profiles and how a session acts: the words both apps' pickers, PIN prompts, and
+  settings share. -->
+<resources>
+    <string name="profiles_who_is_watching">Who\'s watching?</string>
+    <string name="profiles_switch">Switch profile</string>
+    <string name="profiles_lock">Lock</string>
+    <string name="profiles_lock_profile">Lock profile</string>
+    <string name="profiles_add_account">Add account</string>
+    <string name="profiles_locked">Locked</string>
+    <string name="profiles_enter_pin">Enter PIN</string>
+    <string name="profiles_enter_pin_for">Enter the PIN for %1$s.</string>
+    <string name="profiles_pin_label">PIN</string>
+    <string name="profiles_unlock">Unlock</string>
+    <string name="profiles_delete_digit">Delete a digit</string>
+    <string name="profiles_unlock_failed">That didn\'t unlock the profile.</string>
+    <string name="profiles_switch_failed">Couldn\'t switch profiles.</string>
+    <string name="profiles_lock_failed">Couldn\'t lock the profile.</string>
+    <string name="profiles_playback_only">Playback only</string>
+    <string name="profiles_locked_to">Locked to %1$s</string>
+    <string name="profiles_watching_as">Watching as %1$s</string>
+    <string name="profiles_ask_on_launch">Ask who\'s watching on launch</string>
+    <string name="profiles_ask_on_launch_detail">Show the profiles each time the app starts.</string>
+    <string name="profiles_has_pin">Takes a PIN</string>
+</resources>
