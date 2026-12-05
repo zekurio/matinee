@@ -14,9 +14,19 @@ import {
   watchProgress,
   type WatchProgressRow,
 } from "@matinee/db"
-import { and, asc, desc, eq, isNull, type SQL, sql } from "drizzle-orm"
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  isNull,
+  type SQL,
+  sql,
+  exists,
+  not,
+} from "drizzle-orm"
 
-import { anyOf, arg, db } from "../db"
+import { anyOf, arg, db, nullsFirst, nullsLast } from "../db"
 import { placeholders, type Placeholders, toArtwork } from "./artwork"
 import { displayProbe } from "./display-probe"
 import { mimeType } from "./mime"
@@ -25,6 +35,11 @@ import { itemLabel } from "./title"
 
 // How many folders deep a file sits in its library.
 const depth = sql`length(${mediaItem.relativePath}) - length(replace(${mediaItem.relativePath}, '/', ''))`
+
+// These three write their values into the SQL on purpose. Queries select
+// them and group by them, and Postgres takes the two for one expression
+// only when they read the same: `eq(mediaItem.role, "main")` would send
+// "main" as a new parameter each time, and the query would be refused.
 
 /** A title's feature or episode, not an extra beside it. */
 export const isMainFile = sql`${mediaItem.role} = 'main'`
@@ -40,10 +55,10 @@ const extrasLast = sql`case when ${isMainFile} then 0 else 1 end`
  * before those in subfolders, then path.
  */
 export const episodeOrder = [
-  sql`${extrasLast} asc`,
-  sql`${mediaItem.seasonNumber} asc nulls last`,
-  sql`${mediaItem.episodeNumber} asc nulls last`,
-  sql`${depth} asc`,
+  asc(extrasLast),
+  nullsLast(asc(mediaItem.seasonNumber)),
+  nullsLast(asc(mediaItem.episodeNumber)),
+  asc(depth),
   asc(mediaItem.relativePath),
 ]
 
@@ -53,11 +68,11 @@ export const episodeOrder = [
  * Keep `episodeOrder` unchanged for keyset pagination in `playback.ts`.
  */
 export const fileDisplayOrder = [
-  sql`${extrasLast} asc`,
-  sql`${mediaItem.seasonNumber} asc nulls last`,
-  sql`${mediaItem.episodeNumber} asc nulls last`,
-  sql`${mediaItem.partNumber} asc nulls first`,
-  sql`${depth} asc`,
+  asc(extrasLast),
+  nullsLast(asc(mediaItem.seasonNumber)),
+  nullsLast(asc(mediaItem.episodeNumber)),
+  nullsFirst(asc(mediaItem.partNumber)),
+  asc(depth),
   asc(mediaItem.relativePath),
 ]
 
@@ -66,10 +81,10 @@ export const fileDisplayOrder = [
  * this makes the last of them the latest.
  */
 export const reverseEpisodeOrder = [
-  sql`${extrasLast} desc`,
-  sql`${mediaItem.seasonNumber} desc nulls first`,
-  sql`${mediaItem.episodeNumber} desc nulls first`,
-  sql`${depth} desc`,
+  desc(extrasLast),
+  nullsFirst(desc(mediaItem.seasonNumber)),
+  nullsFirst(desc(mediaItem.episodeNumber)),
+  desc(depth),
   desc(mediaItem.relativePath),
 ]
 
@@ -139,7 +154,12 @@ const likedTitles = db
 // unless it has nothing else. Extras don't count, unless they're all the
 // title has.
 const finished = sql`coalesce(${watchProgress.completed}, false)`
-const hidesSpecials = sql`exists (select 1 from ${profile} where ${profile.id} = ${arg("profileId")} and not ${profile.showSpecials})`
+const hidesSpecials = exists(
+  db
+    .select({ id: profile.id })
+    .from(profile)
+    .where(and(eq(profile.id, arg("profileId")), not(profile.showSpecials))),
+)
 
 /**
  * What the versions of one feature or episode share: a movie's features

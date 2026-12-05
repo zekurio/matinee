@@ -6,7 +6,7 @@ import {
   type StatsUnit,
 } from "@matinee/contracts"
 import { playbackSession } from "@matinee/db"
-import { and, eq, type SQL, type SQLWrapper, sql } from "drizzle-orm"
+import { and, eq, ne, type SQL, type SQLWrapper, sql } from "drizzle-orm"
 
 import { db } from "../db"
 import { playCountFor, watchedSum } from "./sql"
@@ -71,10 +71,10 @@ function localStart(zone: string): SQL {
 }
 
 /** Plays that have a day, which anything over time needs. */
-export const dated = sql`${playbackSession.precision} <> 'none'`
+export const dated = ne(playbackSession.precision, "none")
 
 /** Plays with their hour too, for when in the day watching happens. */
-const timed = sql`${playbackSession.precision} = 'time'`
+const timed = eq(playbackSession.precision, "time")
 
 /**
  * `time` falls inside `window`: either custom inclusive `[from, to]` days in

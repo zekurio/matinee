@@ -5,9 +5,20 @@ import type {
   LibraryKind,
   MediaItemRole,
   TitleKind,
+  TitleLockableField,
 } from "@matinee/contracts"
 import { episode, mediaItem, title, type TitleRow } from "@matinee/db"
-import { and, type Column, eq, inArray, sql } from "drizzle-orm"
+import {
+  and,
+  arrayContains,
+  type Column,
+  eq,
+  inArray,
+  isNull,
+  not,
+  notExists,
+  sql,
+} from "drizzle-orm"
 
 import { db } from "../db"
 import { videoContainer } from "../media/mime"
@@ -769,9 +780,9 @@ export async function assignTitles(
     }
   })
   // Matched titles and admin-locked fields keep their stored values.
-  const unmatched = sql`${title.providerId} is null`
-  const unlocked = (field: string) =>
-    sql`not (${field} = any(${title.lockedFields}))`
+  const unmatched = isNull(title.providerId)
+  const unlocked = (field: TitleLockableField) =>
+    not(arrayContains(title.lockedFields, [field]))
   const episodeOrderByTitle = new Map<string, EpisodeOrder | null>()
   for (let i = 0; i < rows.length; i += BATCH_SIZE) {
     const saved = await db
@@ -874,10 +885,20 @@ export async function assignTitles(
         eq(title.libraryId, libraryId),
         inArray(title.id, stale.slice(i, i + BATCH_SIZE)),
         // Never drop a title that still has any attached (e.g. manually linked) files.
-        sql`not exists (select 1 from ${mediaItem} where ${mediaItem.titleId} = ${title.id})`,
+        titleHasNoFiles(),
       ),
     )
   }
+}
+
+/** Whether a title has no attached media items left, for pruning empty titles. */
+export function titleHasNoFiles() {
+  return notExists(
+    db
+      .select({ id: mediaItem.id })
+      .from(mediaItem)
+      .where(eq(mediaItem.titleId, title.id)),
+  )
 }
 
 /**

@@ -15,6 +15,7 @@ import {
   lt,
   max,
   ne,
+  not,
   or,
   type SQL,
   sql,
@@ -360,7 +361,7 @@ const filesAfter = db
     relativePath: mediaItem.relativePath,
     completed: watchProgress.completed,
     positionSeconds: watchProgress.positionSeconds,
-    durationSeconds: sql<number | null>`${fileDuration}`,
+    durationSeconds: fileDuration,
   })
   .from(mediaItem)
   .leftJoin(
@@ -410,7 +411,7 @@ export const home = {
             eq(watchProgress.profileId, context.user.profile.id),
             shownFiles(context.user),
             cutoff ? gte(watchProgress.updatedAt, cutoff) : undefined,
-            sql`${watchProgress.positionSeconds} >= ${threshold}`,
+            gte(watchProgress.positionSeconds, threshold),
             or(eq(watchProgress.completed, false), midRewatchSql(rules)),
           ),
         )
@@ -575,7 +576,7 @@ async function* watchedShows(viewer: Viewer): AsyncGenerator<{
         visibleTitles(viewer),
         eq(watchProgress.profileId, viewer.profile.id),
         eq(watchProgress.completed, true),
-        sql`not ${midRewatchSql(rules)}`,
+        not(midRewatchSql(rules)),
         ne(title.kind, "movie"),
         isMainFile,
         shownFiles(viewer),

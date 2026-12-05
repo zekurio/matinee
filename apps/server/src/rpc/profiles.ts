@@ -15,7 +15,7 @@ import {
   user,
   type UserRow,
 } from "@matinee/db"
-import { and, desc, eq, sql } from "drizzle-orm"
+import { and, desc, eq } from "drizzle-orm"
 
 import { can, type Viewer } from "../access/viewer"
 import {
@@ -26,7 +26,7 @@ import {
 } from "../access/visible"
 import { primaryProfileOf } from "../auth/profiles"
 import { profileUser } from "../auth/session"
-import { db } from "../db"
+import { db, isDistinctFrom, lower } from "../db"
 import { ShownError } from "../errors"
 import { publicItems, toSummaries } from "../media/items"
 import { seasonsByTitle } from "../media/seasons"
@@ -42,7 +42,7 @@ async function findUser(username: string): Promise<UserRow> {
   const [row] = await db
     .select()
     .from(user)
-    .where(sql`lower(${user.username}) = lower(${username})`)
+    .where(eq(lower(user.username), lower(username)))
   if (!row) throw notFound("Nobody on this server has that username.")
   return row
 }
@@ -159,7 +159,7 @@ async function favoriteEpisodes(
       and(
         visibleItems(viewer),
         eq(favoriteItem.profileId, ownerId),
-        sql`${title.kind} is distinct from 'movie'`,
+        isDistinctFrom(title.kind, "movie"),
       ),
     )
     .orderBy(desc(favoriteItem.createdAt))

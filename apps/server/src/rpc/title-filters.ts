@@ -27,7 +27,7 @@ import {
 import { UNRATED_CODES } from "../access/parental"
 import { visibleTitles } from "../access/visible"
 import { certificationProvider } from "../catalog/cache"
-import { db } from "../db"
+import { db, countWhere } from "../db"
 import { log } from "../log"
 import { ratingCountryOf } from "../metadata/ratings"
 import { hasTmdbApiKey } from "../metadata/settings"
@@ -259,16 +259,9 @@ export async function filterOptions(
           dated: count(title.year),
           scored: count(title.rating),
           timed: count(title.runtimeMinutes),
-          started: sql<number>`count(*) filter (where ${started})`.mapWith(
-            Number,
-          ),
-          finished: sql<number>`count(*) filter (where ${finished})`.mapWith(
-            Number,
-          ),
-          unmatched:
-            sql<number>`count(*) filter (where ${isNull(title.providerId)})`.mapWith(
-              Number,
-            ),
+          started: countWhere(started),
+          finished: countWhere(finished),
+          unmatched: countWhere(isNull(title.providerId)),
         })
         .from(title)
         .where(where),

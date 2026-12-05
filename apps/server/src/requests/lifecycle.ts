@@ -8,13 +8,13 @@ import {
   user,
 } from "@matinee/db"
 import { ORPCError } from "@orpc/server"
-import { and, asc, eq, inArray, isNull, ne, or, sql } from "drizzle-orm"
+import { and, asc, eq, inArray, isNull, ne, or } from "drizzle-orm"
 
 import { can, type Viewer } from "../access/viewer"
 import { inLibraries } from "../access/visible"
 import { details, routedDetails } from "../catalog"
 import { detailProvider } from "../catalog/cache"
-import { db, type Tx } from "../db"
+import { db, jsonbContains, type Tx } from "../db"
 import { events } from "../realtime/events"
 import { accountAsks, ExternalIds } from "./availability"
 import { destinations, followerAccess, seenByAll } from "./destinations"
@@ -475,9 +475,8 @@ export async function moderate(
                   eq(request.provider, move.provider),
                   eq(request.providerId, move.providerId),
                 ),
-                ...Object.entries(movedIds).map(
-                  ([site, value]) =>
-                    sql`${request.externalIds} @> ${JSON.stringify({ [site]: value })}::jsonb`,
+                ...Object.entries(movedIds).map(([site, value]) =>
+                  jsonbContains(request.externalIds, { [site]: value }),
                 ),
               ),
             ),

@@ -16,11 +16,16 @@ import {
   count,
   desc,
   eq,
+  exists,
+  gt,
   inArray,
   isNotNull,
   isNull,
+  lte,
+  max,
   ne,
   not,
+  notExists,
   or,
   sql,
   type SQL,
@@ -30,7 +35,7 @@ import type { Access } from "../access/policy"
 import type { Viewer } from "../access/viewer"
 import { inLibraries, visibleTitles } from "../access/visible"
 import { avatarUrl } from "../auth/avatar-url"
-import { db, type Tx } from "../db"
+import { all, db, either, type Tx } from "../db"
 import {
   placeholders,
   queueArtwork,
@@ -41,7 +46,7 @@ import { availability, ExternalIds } from "./availability"
 import { withCachedDetails } from "./cached-details"
 import { allDestinations, followerAccess, seenByAll } from "./destinations"
 import { resolveConnection } from "./fulfilment/connections"
-import { isWaitingForRelease } from "./fulfilment/release"
+import { isWaitingForRelease, utcDay } from "./fulfilment/release"
 import { sources } from "./fulfilment/sources"
 import type { FulfilmentSource } from "./fulfilment/types"
 import { getDiagnostics } from "./progress"
@@ -98,10 +103,13 @@ function isUpcoming(
     waitingForRelease: boolean
     releaseDate: string | null
   }[],
+  now: number,
 ): boolean {
-  if (row.kind === "movie") return isWaitingForRelease(row)
+  if (row.kind === "movie") return isWaitingForRelease(row, now)
   const open = seasons.filter((season) => !season.arrivedAt)
-  return open.length > 0 && open.every((season) => isWaitingForRelease(season))
+  return (
+    open.length > 0 && open.every((season) => isWaitingForRelease(season, now))
+  )
 }
 
 /**
@@ -110,19 +118,20 @@ function isUpcoming(
  * nobody answered, needs attention when sending it failed, upcoming while
  * waiting for a release or air date, else on its way.
  */
-function stateOf(
+export function stateOf(
   row: RequestRow,
   seasons: readonly {
     arrivedAt: Date | null
     waitingForRelease: boolean
     releaseDate: string | null
   }[],
+  now = Date.now(),
 ): RequestState {
   if (row.status === "declined") return "declined"
   if (arrivedAt(row, seasons)) return "here"
   if (row.status === "asked") return "waiting"
   if (row.fulfilmentState === "failed") return "needsAttention"
-  return isUpcoming(row, seasons) ? "upcoming" : "onTheWay"
+  return isUpcoming(row, seasons, now) ? "upcoming" : "onTheWay"
 }
 
 // How far along a season that isn't here is, for picking the one a
@@ -327,7 +336,7 @@ function nextCursor(rows: RequestRow[], limit: number, open?: boolean) {
  */
 function arrived() {
   const open = db
-    .select({ one: sql`1` })
+    .select({ requestId: requestSeason.requestId })
     .from(requestSeason)
     .where(
       and(
@@ -336,16 +345,12 @@ function arrived() {
       ),
     )
   const asked = db
-    .select({ one: sql`1` })
+    .select({ requestId: requestSeason.requestId })
     .from(requestSeason)
     .where(eq(requestSeason.requestId, request.id))
-  return or(
-    and(eq(request.kind, "movie"), sql`${request.arrivedAt} is not null`),
-    and(
-      ne(request.kind, "movie"),
-      sql`exists ${asked}`,
-      sql`not exists ${open}`,
-    ),
+  return either(
+    all(eq(request.kind, "movie"), isNotNull(request.arrivedAt)),
+    all(ne(request.kind, "movie"), exists(asked), notExists(open)),
   )
 }
 
@@ -355,7 +360,7 @@ function arrived() {
  */
 function arrivalTime() {
   const last = db
-    .select({ at: sql`max(${requestSeason.arrivedAt})` })
+    .select({ at: max(requestSeason.arrivedAt) })
     .from(requestSeason)
     .where(eq(requestSeason.requestId, request.id))
   return sql`case when ${request.kind} = 'movie' then ${request.arrivedAt} else (${last}) end`
@@ -363,20 +368,17 @@ function arrivalTime() {
 
 /** A request not finished yet: not declined, and not here. Waiting ones count. */
 function inFlight() {
-  return and(ne(request.status, "declined"), sql`not (${arrived()})`)
+  return all(ne(request.status, "declined"), not(arrived()))
 }
-
-/** UTC day in Postgres, matching `utcDay()` in JS. */
-const sqlToday = sql`to_char(now() at time zone 'UTC', 'YYYY-MM-DD')`
 
 /**
  * Whether an approved request is waiting for release, matching `isUpcoming`.
  * Always evaluates to a strict boolean (never NULL) so `not(...)` partitions
  * `upcoming` and `onTheWay` cleanly.
  */
-function upcoming() {
+function upcoming(today: string) {
   const open = db
-    .select({ one: sql`1` })
+    .select({ requestId: requestSeason.requestId })
     .from(requestSeason)
     .where(
       and(
@@ -385,7 +387,7 @@ function upcoming() {
       ),
     )
   const ready = db
-    .select({ one: sql`1` })
+    .select({ requestId: requestSeason.requestId })
     .from(requestSeason)
     .where(
       and(
@@ -394,32 +396,26 @@ function upcoming() {
         eq(requestSeason.waitingForRelease, false),
         or(
           isNull(requestSeason.releaseDate),
-          sql`${requestSeason.releaseDate} <= ${sqlToday}`,
+          lte(requestSeason.releaseDate, today),
         ),
       ),
     )
-  return or(
-    and(
+  return either(
+    all(
       eq(request.kind, "movie"),
-      or(
+      either(
         eq(request.waitingForRelease, true),
-        and(
-          isNotNull(request.releaseDate),
-          sql`${request.releaseDate} > ${sqlToday}`,
-        ),
+        all(isNotNull(request.releaseDate), gt(request.releaseDate, today)),
       ),
     ),
-    and(
-      ne(request.kind, "movie"),
-      sql`exists ${open}`,
-      sql`not exists ${ready}`,
-    ),
+    all(ne(request.kind, "movie"), exists(open), notExists(ready)),
   )
 }
 
 /** The requests in `state`, by `stateOf`'s rule, the one each card shows. */
-function inState(state: RequestState) {
-  const here = sql`(${arrived()})`
+export function inState(state: RequestState, now = Date.now()) {
+  const today = utcDay(now)
+  const here = arrived()
   const approved = eq(request.status, "approved")
   const notFailed = or(
     isNull(request.fulfilmentState),
@@ -435,9 +431,9 @@ function inState(state: RequestState) {
     case "needsAttention":
       return and(approved, eq(request.fulfilmentState, "failed"), not(here))
     case "onTheWay":
-      return and(approved, notFailed, not(here), not(sql`(${upcoming()})`))
+      return and(approved, notFailed, not(here), not(upcoming(today)))
     case "upcoming":
-      return and(approved, notFailed, not(here), sql`(${upcoming()})`)
+      return and(approved, notFailed, not(here), upcoming(today))
   }
 }
 
@@ -467,8 +463,8 @@ function mineAfter(cursor: string | undefined, open: SQL) {
   const decoded = decodeCursor(cursor)
   const older = sql`(${request.createdAt}, ${request.id}) < (${new Date(decoded.at)}, ${decoded.id})`
   return decoded.open === false
-    ? and(sql`not ${open}`, older)
-    : or(and(open, older), sql`not ${open}`)
+    ? and(not(open), older)
+    : or(and(open, older), not(open))
 }
 
 /** The requests the viewer's profile asked for or follows, among the libraries they see. */
@@ -499,9 +495,9 @@ export async function mine(
     limit: number
   },
 ) {
-  const open = sql`(${inFlight()})`
+  const open = inFlight()
   const rows = await db
-    .select({ request, open: sql<boolean>`${open}` })
+    .select({ request, open: open.mapWith(Boolean) })
     .from(request)
     .innerJoin(requestFollower, eq(requestFollower.requestId, request.id))
     .where(and(followedBy(viewer), mineAfter(input.cursor, open), kept(input)))

@@ -5,7 +5,7 @@ import type {
   StoredMediaSegment,
 } from "@matinee/contracts"
 import { mediaItem, type MediaItemRow, mediaSegments, title } from "@matinee/db"
-import { and, eq, isNull, sql } from "drizzle-orm"
+import { and, eq, isNotNull, isNull, sql } from "drizzle-orm"
 
 import { db } from "../db"
 import { defineQueue, type Priority } from "../jobs/queue"
@@ -101,8 +101,8 @@ async function dueJobs(libraryId?: string): Promise<SegmentJob[]> {
         and(
           eq(title.kind, "show"),
           isNull(mediaSegments.mediaItemId),
-          sql`${mediaItem.seasonNumber} is not null`,
-          sql`${mediaItem.probe} is not null`,
+          isNotNull(mediaItem.seasonNumber),
+          isNotNull(mediaItem.probe),
           sql`coalesce((${mediaItem.probe} -> 'format' ->> 'durationSeconds')::float8, ${mediaItem.durationSeconds}) > 0`,
           libraryId ? eq(mediaItem.libraryId, libraryId) : undefined,
         ),
@@ -129,7 +129,7 @@ async function dueJobs(libraryId?: string): Promise<SegmentJob[]> {
           eq(title.kind, "movie"),
           isMainFile,
           isNull(mediaSegments.mediaItemId),
-          sql`${mediaItem.probe} is not null`,
+          isNotNull(mediaItem.probe),
           sql`coalesce((${mediaItem.probe} -> 'format' ->> 'durationSeconds')::float8, ${mediaItem.durationSeconds}) > 0`,
           libraryId ? eq(mediaItem.libraryId, libraryId) : undefined,
         ),

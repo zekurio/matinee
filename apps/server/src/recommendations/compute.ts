@@ -7,7 +7,7 @@ import {
   profileTitleSignal,
   playbackSession,
 } from "@matinee/db"
-import { eq, ne, and, gt, sql, or, isNull, lt } from "drizzle-orm"
+import { and, eq, exists, gt, isNull, lt, ne, or } from "drizzle-orm"
 
 import { viewerOf } from "../access/viewer"
 import { db } from "../db"
@@ -180,6 +180,22 @@ export function queueRecommendations(profileId: string) {
  */
 export async function queueStaleRecommendations() {
   if (!(await hasTmdbApiKey())) return
+  const hasPlays = db
+    .select({ id: playbackSession.id })
+    .from(playbackSession)
+    .where(eq(playbackSession.profileId, profile.id))
+  const hasNewerPlays = db
+    .select({ id: playbackSession.id })
+    .from(playbackSession)
+    .where(
+      and(
+        eq(playbackSession.profileId, profile.id),
+        or(
+          isNull(recommendationRun.signalsAt),
+          gt(playbackSession.updatedAt, recommendationRun.signalsAt),
+        ),
+      ),
+    )
   const rows = await db
     .select({ id: profile.id })
     .from(profile)
@@ -189,9 +205,9 @@ export async function queueStaleRecommendations() {
         isNull(recommendationRun.profileId),
         and(
           lt(recommendationRun.computedAt, new Date(Date.now() - 86400000)),
-          sql`exists (select 1 from ${playbackSession} where ${playbackSession.profileId} = ${profile.id})`,
+          exists(hasPlays),
         ),
-        sql`exists (select 1 from ${playbackSession} where ${playbackSession.profileId} = ${profile.id} and (${recommendationRun.signalsAt} is null or ${playbackSession.updatedAt} > ${recommendationRun.signalsAt}))`,
+        exists(hasNewerPlays),
       ),
     )
   for (const row of rows) queueRecommendations(row.id)

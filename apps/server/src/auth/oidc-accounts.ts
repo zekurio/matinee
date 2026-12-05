@@ -10,7 +10,7 @@ import {
   user,
   type UserRow,
 } from "@matinee/db"
-import { and, eq, sql } from "drizzle-orm"
+import { and, eq } from "drizzle-orm"
 
 import {
   forgetGroups,
@@ -19,7 +19,7 @@ import {
   readAccess,
   setMemberships,
 } from "../access/groups"
-import { db } from "../db"
+import { db, isDistinctFrom } from "../db"
 import { log } from "../log"
 import { recordProviderPicture } from "./avatars"
 import { consumeInvite, INVITE_GONE } from "./invites"
@@ -189,7 +189,7 @@ export async function syncProfile(
           and(
             eq(profile.userId, userId),
             eq(profile.isPrimary, true),
-            sql`${profile.name} IS DISTINCT FROM ${nextDisplayName}`,
+            isDistinctFrom(profile.name, nextDisplayName),
           ),
         )
     }

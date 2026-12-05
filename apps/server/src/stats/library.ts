@@ -17,7 +17,7 @@ import {
   visibleLibraries,
   visibleTitles,
 } from "../access/visible"
-import { db } from "../db"
+import { db, countWhere } from "../db"
 import { isMainFile, notSpecial, watchedAs } from "../media/items"
 import {
   audioCodecRows,
@@ -87,10 +87,7 @@ async function libraryTotals(viewer: Seer): Promise<LibraryTotals> {
     db
       .select({
         files: count(),
-        episodes:
-          sql<number>`count(*) filter (where ${title.kind} = 'show')`.mapWith(
-            Number,
-          ),
+        episodes: countWhere(eq(title.kind, "show")),
         sizeBytes: sizeSum(),
         durationSeconds: durationSum(),
       })
@@ -150,9 +147,7 @@ async function watchedTitlesCount(viewer: Viewer): Promise<number> {
 
   const [row] = await db
     .select({
-      watched: sql<number>`count(*) filter (where ${perTitle.watched})`.mapWith(
-        Number,
-      ),
+      watched: countWhere(perTitle.watched),
     })
     .from(perTitle)
   return row?.watched ?? 0
@@ -187,7 +182,7 @@ async function growthOf(
   const [[initial], rows] = await Promise.all([
     db
       .select({
-        files: sql<number>`count(*) filter (where ${before})`.mapWith(Number),
+        files: countWhere(before),
         sizeBytes:
           sql<number>`coalesce(sum(${mediaItem.sizeBytes}) filter (where ${before}), 0)`.mapWith(
             Number,
@@ -199,14 +194,8 @@ async function growthOf(
       .select({
         start: sql<string>`to_char(date_trunc(${unit}, ${local}), 'YYYY-MM-DD')`,
         files: count(),
-        movies:
-          sql<number>`count(*) filter (where ${title.kind} = 'movie')`.mapWith(
-            Number,
-          ),
-        episodes:
-          sql<number>`count(*) filter (where ${title.kind} = 'show')`.mapWith(
-            Number,
-          ),
+        movies: countWhere(eq(title.kind, "movie")),
+        episodes: countWhere(eq(title.kind, "show")),
         sizeBytes: sizeSum(),
       })
       .from(mediaItem)
@@ -253,10 +242,10 @@ async function librariesOf(viewer: Seer): Promise<LibraryShare[]> {
       id: library.id,
       name: library.name,
       kind: library.kind,
-      titles:
-        sql<number>`(select count(*) from ${title} where ${and(eq(title.libraryId, library.id), visibleTitles(viewer))})`.mapWith(
-          Number,
-        ),
+      titles: db.$count(
+        title,
+        and(eq(title.libraryId, library.id), visibleTitles(viewer)),
+      ),
       files: count(mediaItem.id),
       sizeBytes: sizeSum(),
       durationSeconds: durationSum(),

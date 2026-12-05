@@ -1,32 +1,17 @@
-import { existsSync, readFileSync } from "node:fs"
-import { dirname, join, resolve } from "node:path"
+import { readFileSync } from "node:fs"
+import { join, resolve } from "node:path"
 
 import { DevicePath, HardwareAcceleration } from "@matinee/contracts"
 import { t } from "@matinee/contracts/schema"
 
 import { PLAIN_HTTP_REFUSED, plainHttpRefused } from "./auth/oidc-transport"
+import { loadDotenv } from "./dotenv"
 import { configureLog, LogFormat, LogLevel } from "./log"
 import {
   LocalNetworksEnv,
   TrustedProxiesEnv,
   UploadBitrateEnv,
 } from "./network/ranges"
-
-// Fill unset variables from the nearest `.env` above the working directory.
-// Variables already in the environment win.
-function loadDotenv(): void {
-  let dir = process.cwd()
-  while (true) {
-    const file = join(dir, ".env")
-    if (existsSync(file)) {
-      process.loadEnvFile(file)
-      return
-    }
-    const parent = dirname(dir)
-    if (parent === dir) return
-    dir = parent
-  }
-}
 
 // `$default` fills in the input, so it comes before the transform, as one of
 // the strings.

@@ -1,6 +1,6 @@
 import type { ShelfAdditions, ShelfEntry } from "@matinee/contracts"
 import { mediaItem, type MediaItemRow, title } from "@matinee/db"
-import { and, asc, count, desc, eq, max, sql } from "drizzle-orm"
+import { and, asc, count, desc, eq, max, sql, not } from "drizzle-orm"
 
 import type { Viewer } from "../access/viewer"
 import { inLibrariesArg, libraryArgs, visibleTitles } from "../access/visible"
@@ -37,7 +37,7 @@ const firstFiles = db
   .selectDistinctOn([mediaItem.titleId])
   .from(mediaItem)
   .where(anyOf(mediaItem.titleId, arg("ids"), "uuid"))
-  .orderBy(mediaItem.titleId, sql`not ${shownFilesArg}`, ...episodeOrder)
+  .orderBy(mediaItem.titleId, not(shownFilesArg), ...episodeOrder)
   .prepare("shelf_first_files")
 
 // ACCESS: Newest dates are keyed by the visible titles selected by newestTitles.

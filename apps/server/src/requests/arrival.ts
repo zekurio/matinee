@@ -1,7 +1,7 @@
 import { mediaItem, request, requestSeason, title } from "@matinee/db"
-import { and, eq, isNull, ne, or, sql } from "drizzle-orm"
+import { and, eq, exists, isNull, ne, or } from "drizzle-orm"
 
-import { db } from "../db"
+import { db, jsonbContains } from "../db"
 import { defineQueue } from "../jobs/queue"
 import { emitWebhookEvent } from "../notifications/webhooks"
 import { events } from "../realtime/events"
@@ -23,7 +23,7 @@ export const arrivals = defineQueue({
     // arrived or a show with a season that hasn't, so a run costs what is
     // on its way and not every request there ever was.
     const waiting = db
-      .select({ one: sql`1` })
+      .select({ requestId: requestSeason.requestId })
       .from(requestSeason)
       .where(
         and(
@@ -45,7 +45,7 @@ export const arrivals = defineQueue({
           ),
           or(
             and(eq(request.kind, "movie"), isNull(request.arrivedAt)),
-            and(ne(request.kind, "movie"), sql`exists ${waiting}`),
+            and(ne(request.kind, "movie"), exists(waiting)),
           ),
           libraryId ? eq(request.libraryId, libraryId) : undefined,
         ),
@@ -71,9 +71,8 @@ export const arrivals = defineQueue({
                 eq(title.provider, row.provider),
                 eq(title.providerId, row.providerId),
               ),
-              ...Object.entries(ids).map(
-                ([site, id]) =>
-                  sql`${title.externalIds} @> ${JSON.stringify({ [site]: id })}::jsonb`,
+              ...Object.entries(ids).map(([site, id]) =>
+                jsonbContains(title.externalIds, { [site]: id }),
               ),
             ),
           ),

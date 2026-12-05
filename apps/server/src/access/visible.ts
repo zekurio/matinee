@@ -6,10 +6,19 @@ import {
   title,
   type TitleRow,
 } from "@matinee/db"
-import { aliasedTable, and, eq, exists, type SQL, sql } from "drizzle-orm"
+import {
+  aliasedTable,
+  and,
+  eq,
+  exists,
+  type SQL,
+  sql,
+  ne,
+  not,
+} from "drizzle-orm"
 import type { PgColumn } from "drizzle-orm/pg-core"
 
-import { anyOf, arg, db } from "../db"
+import { anyOf, arg, db, all, either } from "../db"
 import { type ResolvedParental, UNRATED_CODES } from "./parental"
 import type { Access } from "./policy"
 
@@ -99,15 +108,19 @@ function parentalConditions(
           ? sql`upper(trim(${tbl.contentRating})) = any(${sql.param(fallbackNorm)}::text[])`
           : sql`false`
       const fallbackBranch = blockUnrated
-        ? sql`(not ${isUnrated} and ${matchesFallback})`
-        : sql`(${isUnrated} or ${matchesFallback})`
+        ? all(not(isUnrated), matchesFallback)
+        : either(isUnrated, matchesFallback)
       parts.push(
-        sql`(${tbl.kind} <> ${kind} or (${hasCountryRating} and ${matchesCountry}) or (not ${hasCountryRating} and ${fallbackBranch}))`,
+        either(
+          ne(tbl.kind, kind),
+          all(hasCountryRating, matchesCountry),
+          all(not(hasCountryRating), fallbackBranch),
+        ),
       )
       return
     }
     if (blockUnrated) {
-      parts.push(sql`(${tbl.kind} <> ${kind} or not ${isUnrated})`)
+      parts.push(either(ne(tbl.kind, kind), not(isUnrated)))
     }
   }
 
@@ -160,7 +173,7 @@ export function visibleItems(viewer: Seer): SQL | undefined {
   // ACCESS: Subquery enforces title-level parental controls on media_item reads.
   const allowed = exists(
     db
-      .select({ one: sql`1` })
+      .select({ id: parentalTitle.id })
       .from(parentalTitle)
       .where(and(eq(parentalTitle.id, mediaItem.titleId), check)),
   )

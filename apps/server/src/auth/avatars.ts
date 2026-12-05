@@ -13,10 +13,10 @@ import { join } from "node:path"
 import type { AvatarSource } from "@matinee/contracts"
 import { t } from "@matinee/contracts/schema"
 import { oidcAccount, profile, type ProfileRow } from "@matinee/db"
-import { and, eq, isNotNull, sql } from "drizzle-orm"
+import { and, eq, isNotNull } from "drizzle-orm"
 import { Hono } from "hono"
 
-import { db } from "../db"
+import { db, isDistinctFrom } from "../db"
 import { env } from "../env"
 import { ShownError } from "../errors"
 import { defineQueue } from "../jobs/queue"
@@ -211,7 +211,7 @@ export async function recordProviderPicture(account: {
             eq(profile.userId, account.userId),
             eq(profile.isPrimary, true),
             eq(profile.avatarSource, "provider"),
-            sql`${profile.avatarUrl} IS DISTINCT FROM ${picture}`,
+            isDistinctFrom(profile.avatarUrl, picture),
           ),
         )
     })
