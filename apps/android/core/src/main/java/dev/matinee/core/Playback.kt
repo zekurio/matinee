@@ -11,6 +11,7 @@ import android.media.MediaCodecList
 import android.net.Uri
 import android.os.Build
 import android.os.SystemClock
+import android.util.Log
 // Display alone is the heading font in this package.
 import android.view.Display as Screen
 import android.view.accessibility.CaptioningManager
@@ -45,7 +46,6 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.add
@@ -58,8 +58,16 @@ import okhttp3.Request
 import java.time.Instant
 import java.util.Locale
 import java.util.UUID
+import java.util.concurrent.TimeUnit
 
 // ---- What playback.start answers. The server picks the method, tracks and URL; the app plays it. ----
+
+@Serializable
+data class AudioTrackDetail(
+    val format: String? = null,
+    val layout: String? = null,
+    val channels: Int? = null,
+)
 
 @Serializable
 data class AudioTrack(
@@ -71,9 +79,18 @@ data class AudioTrack(
     val format: String? = null,
     val channels: Int? = null,
     val layout: String? = null,
-    val detail: String? = null,
+    val detail: AudioTrackDetail? = null,
     val primary: Boolean = false,
-)
+) {
+    /** Formatted detail line matching web `audioDetail`: e.g. "E-AC-3 · 5.1". */
+    fun detailText(): String? {
+        val d = detail ?: return null
+        val speakers = d.layout?.takeIf { it.isNotBlank() }
+            ?: d.channels?.let { AppText.plural(R.plurals.player_channels, it, it) }
+        val parts = listOfNotNull(d.format?.takeIf { it.isNotBlank() }, speakers)
+        return parts.joinToString(" · ").ifEmpty { null }
+    }
+}
 
 @Serializable
 data class SubtitleTrack(
@@ -112,7 +129,7 @@ data class PlaybackStart(
     val audio: AudioTrack? = null,
     val convertedAudio: String? = null,
     val convertedVideo: String? = null,
-    val standIn: Boolean = false,
+    val standIn: AudioTrack? = null,
     val subtitle: SubtitleTrack? = null,
     val subtitleMode: String? = null,
     val subtitleUrl: String? = null,
@@ -155,6 +172,12 @@ data class PlaybackStart(
         return credits ?: (duration - 30.0).takeIf { it > 0.0 }
     }
 }
+
+@Serializable
+data class PlaybackPresence(
+    val graceSeconds: Int = 0,
+    val control: PlaybackControlEvent? = null,
+)
 
 @Serializable
 data class PlaybackSeek(val url: String, val offset: Double)
@@ -393,6 +416,7 @@ class PlaybackController(
         player.addListener(object : Player.Listener {
             override fun onTracksChanged(tracks: Tracks) = applyTracks(tracks)
             override fun onPlayerError(e: PlaybackException) {
+                Log.w(TAG, "ExoPlayer error (method=${start?.method}, failed=$failed)", e)
                 val method = start?.method
                 if (local == null && method != null && method !in failed && failed.size < 2) {
                     failed += method
@@ -537,14 +561,18 @@ class PlaybackController(
         val audio = next.audio?.takeIf { it != current.audio?.index }
         val subtitleChanged = next.subtitleId != current.subtitle?.id || (next.subtitlesOff && current.subtitle != null)
         if (audio == null && !subtitleChanged) return
-        val payload = PlaybackTrackPickRequest(
-            audio = audio,
-            subtitle = if (subtitleChanged) SubtitleTrackPick(trackId = next.subtitleId) else null,
-        )
+        val payload = buildJsonObject {
+            audio?.let { put("audio", it) }
+            if (subtitleChanged) {
+                putJsonObject("subtitle") {
+                    if (next.subtitleId != null) put("trackId", next.subtitleId) else put("trackId", JsonNull)
+                }
+            }
+        }
         val id = current.item.id
         scope.launch {
             attempt {
-                Server.call("/media/$id/tracks", Server.jsonWithNulls.encodeToString(payload), method = "PUT")
+                Server.call("/media/$id/tracks", payload.toString(), method = "PUT")
             }
         }
     }
@@ -624,6 +652,7 @@ class PlaybackController(
             }
             val answer = attempt { Server.post<PlaybackStart>(ApiPaths.PLAYBACK_START, body) }
                 .getOrElse { cause ->
+                    Log.w(TAG, "playback.start failed for $itemId", cause)
                     error = peopleMessage(cause, AppText.get(R.string.player_failed))
                     return@launch
                 }
@@ -766,11 +795,12 @@ class PlaybackController(
     private fun watchPresence(activeSessionId: String) {
         presenceJob?.cancel()
         presenceJob = scope.launch(Dispatchers.IO) {
+            val sseClient = Server.http.newBuilder().readTimeout(0, TimeUnit.MILLISECONDS).build()
             val request = Request.Builder()
                 .url("${Server.baseUrl}/api/v1/playback/sessions/$activeSessionId/presence")
                 .build()
             attempt {
-                Server.http.newCall(request).await().use { response ->
+                sseClient.newCall(request).await().use { response ->
                     if (!response.isSuccessful) return@attempt
                     val source = response.body.source()
                     while (isActive) {
@@ -778,14 +808,16 @@ class PlaybackController(
                         if (!line.startsWith("data:")) continue
                         val payload = line.removePrefix("data:").trim()
                         if (payload.isEmpty()) continue
-                        val event = runCatching { Server.json.decodeFromString<PlaybackControlEvent>(payload) }.getOrNull()
+                        val presence = runCatching { Server.json.decodeFromString<PlaybackPresence>(payload) }.getOrNull()
                             ?: continue
+                        val event = presence.control ?: continue
                         withContext(Dispatchers.Main) {
                             when (event.kind) {
                                 PlaybackControlKinds.STOP -> {
                                     player.pause()
                                     adminNotice = event
                                     error = event.reason?.takeIf { it.isNotBlank() }
+                                        ?: event.text?.takeIf { it.isNotBlank() }
                                         ?: AppText.get(R.string.player_failed)
                                 }
                                 PlaybackControlKinds.MESSAGE -> {
@@ -897,6 +929,7 @@ class PlaybackController(
     }
 
     private companion object {
+        const val TAG = "MatineePlayback"
         const val SIDECAR = "matinee-sidecar"
         const val PAUSED_HEARTBEAT_MS = 30_000L
     }

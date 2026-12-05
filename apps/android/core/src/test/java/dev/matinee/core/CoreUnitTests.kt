@@ -39,6 +39,89 @@ class CoreUnitTests {
         )
         assertEquals(PlaybackControlKinds.STOP, stopEvent.kind)
         assertEquals("Server restarting", stopEvent.reason)
+
+        val presence = Server.json.decodeFromString<PlaybackPresence>(
+            """{"graceSeconds":15,"control":{"kind":"stop","header":null,"text":"Playback was stopped."}}""",
+        )
+        assertEquals(15, presence.graceSeconds)
+        assertEquals(PlaybackControlKinds.STOP, presence.control?.kind)
+        assertEquals("Playback was stopped.", presence.control?.text)
+    }
+
+    @Test
+    fun playbackStartDeserializesServerAudioDetailAndStandIn() {
+        val payload = """
+            {
+              "item": {"id": "item-1", "title": null, "durationSeconds": 1800.0},
+              "method": "direct",
+              "url": "/api/media/item-1/stream?session=sess-1",
+              "hls": false,
+              "offset": 0.0,
+              "start": 12.5,
+              "position": 12.5,
+              "audio": {
+                "index": 1,
+                "label": "English",
+                "language": "en",
+                "title": null,
+                "codec": "eac3",
+                "format": "E-AC-3",
+                "channels": 6,
+                "layout": "5.1",
+                "detail": {"format": "E-AC-3", "layout": "5.1", "channels": null},
+                "primary": true
+              },
+              "convertedAudio": null,
+              "convertedVideo": null,
+              "standIn": {
+                "index": 2,
+                "label": "English (TrueHD)",
+                "language": "en",
+                "title": null,
+                "codec": "truehd",
+                "format": "TrueHD Atmos",
+                "channels": 8,
+                "layout": "7.1",
+                "detail": {"format": "TrueHD Atmos", "layout": "7.1", "channels": null},
+                "primary": false
+              },
+              "subtitle": null,
+              "subtitleMode": null,
+              "subtitleUrl": null,
+              "audioTracks": [
+                {
+                  "index": 1,
+                  "label": "English",
+                  "language": "en",
+                  "title": null,
+                  "codec": "eac3",
+                  "format": "E-AC-3",
+                  "channels": 6,
+                  "layout": "5.1",
+                  "detail": {"format": "E-AC-3", "layout": "5.1", "channels": null},
+                  "primary": true
+                }
+              ],
+              "subtitleTracks": [],
+              "quality": "original",
+              "qualities": [],
+              "original": true,
+              "reasons": [],
+              "notice": null,
+              "previous": null,
+              "next": null,
+              "upNextAt": null,
+              "segments": [],
+              "chapters": []
+            }
+        """.trimIndent()
+        val start = Server.json.decodeFromString<PlaybackStart>(payload)
+        assertEquals(PlaybackMethods.DIRECT, start.method)
+        assertEquals("E-AC-3", start.audio?.detail?.format)
+        assertEquals("5.1", start.audio?.detail?.layout)
+        assertEquals("E-AC-3 · 5.1", start.audio?.detailText())
+        assertEquals(2, start.standIn?.index)
+        assertEquals("TrueHD Atmos", start.standIn?.detail?.format)
     }
 
     @Test
