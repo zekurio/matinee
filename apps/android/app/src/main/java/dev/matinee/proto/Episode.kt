@@ -84,7 +84,8 @@ private fun BoxScope.EpisodeContent(item: MediaItem, onBack: () -> Unit, onPlay:
     val marks = rememberItemMarks(item)
     val undo = LocalDownloadUndo.current
     val canDownload = cached("playback:options") { Api.playbackOptions() }.value?.getOrNull()?.downloads != false
-    val download = DownloadStore.entryFor(item.id)?.takeIf { it.state != DownloadStore.FAILED && it.key !in DownloadStore.leaving }
+    // Another version of this episode on the phone counts: the store keeps one version of an episode.
+    val download = DownloadStore.heldFor(item)
     var downloadSheet by remember { mutableStateOf(false) }
     if (downloadSheet) DownloadSheet(item, onDismiss = { downloadSheet = false })
 

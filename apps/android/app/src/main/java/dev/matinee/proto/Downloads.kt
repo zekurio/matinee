@@ -526,7 +526,7 @@ private fun ActiveGroupRow(
         when {
             moving != null && total > 0 -> stringResource(R.string.downloads_bytes_of, bytesText(have), bytesText(total))
             moving != null -> bytesText(have)
-            DevicePrefs.downloadWifiOnly -> stringResource(R.string.downloads_waiting_for_wifi)
+            DevicePrefs.downloadWifiOnly && !DownloadStore.transferring -> stringResource(R.string.downloads_waiting_for_wifi)
             else -> stringResource(R.string.downloads_queued)
         },
     ).joinToString(" · ")
@@ -576,7 +576,8 @@ private fun progressLine(entry: DownloadEntry): String {
     return when {
         entry.state == "queued" && entry.bytes > 0 && fraction != null ->
             AppText.get(R.string.downloads_waiting_to_resume, percent(fraction))
-        entry.state == "queued" && DevicePrefs.downloadWifiOnly -> AppText.get(R.string.downloads_waiting_for_wifi)
+        // Behind a download that's moving, it waits its turn, not for Wi-Fi.
+        entry.state == "queued" && DevicePrefs.downloadWifiOnly && !DownloadStore.transferring -> AppText.get(R.string.downloads_waiting_for_wifi)
         entry.state == "queued" -> AppText.get(R.string.downloads_queued)
         fraction == null -> bytesText(entry.bytes)
         total == null -> AppText.get(R.string.downloads_progress_size, percent(fraction), bytesText(entry.bytes))

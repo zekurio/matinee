@@ -399,8 +399,8 @@ object DownloadStore {
 
     /**
      * Queues every one of [requests], in order, skipping an episode the active profile already
-     * has or has on its way. A failed try of the same episode goes, files and all, for the new one.
-     * Main thread.
+     * has or has on its way. A failed try of the same episode goes, files and all, for the new one,
+     * and so does one waiting out its undo: asking again settles the removal. Main thread.
      */
     fun startAll(context: Context, requests: List<DownloadRequest>) {
         init(context)
@@ -408,14 +408,14 @@ object DownloadStore {
         val account = Accounts.active ?: return
         val dir = folder ?: return
         val now = System.currentTimeMillis()
-        val mine = activeEntries.filter { it.key !in leaving }
+        val mine = activeEntries
         val created = mutableListOf<DownloadEntry>()
         val replaced = mutableListOf<DownloadEntry>()
         requests.forEach { request ->
             val item = request.item
             val episode = item.episodeKey
             val same = mine.filter { it.titleId == item.title.id && (it.itemId == item.id || it.episodeKey == episode) }
-            if (same.any { it.state != FAILED }) return@forEach
+            if (same.any { it.state != FAILED && it.key !in leaving }) return@forEach
             if (created.any { it.titleId == item.title.id && it.episodeKey == episode }) return@forEach
             replaced += same
             val id = UUID.randomUUID().toString()
@@ -454,6 +454,8 @@ object DownloadStore {
         }
         if (created.isEmpty()) return
         discard(replaced)
+        // Gone already, so the snackbar's undo or delete finds nothing of them.
+        leaving.removeAll(replaced.map { it.key }.toSet())
         // Reversed so the first episode sits furthest down the list and [next] picks it first,
         // while every episode in the batch shares [queuedAt] for batch progress counts.
         entries.addAll(0, created.reversed())
@@ -516,6 +518,21 @@ object DownloadStore {
 
     /** The active profile's download of [itemId], if it has one. */
     fun entryFor(itemId: String): DownloadEntry? = entries.firstOrNull { it.itemId == itemId && owns(it) }
+
+    /**
+     * The active profile's download of [item]'s episode that's here or on its way: of this file,
+     * else of another version of it, since [startAll] keeps one version of an episode.
+     */
+    fun heldFor(item: MediaItem): DownloadEntry? {
+        val held = entries.filter { it.titleId == item.title.id && it.state != FAILED && it.key !in leaving && owns(it) }
+        return held.firstOrNull { it.itemId == item.id } ?: held.firstOrNull { it.episodeKey == item.episodeKey }
+    }
+
+    /**
+     * Whether the queue is moving a download now, any profile's. The ones behind it wait their
+     * turn, not for a network.
+     */
+    val transferring: Boolean get() = entries.any { it.state == DOWNLOADING }
 
     /**
      * Drops [gone] from the list, stops the one transferring if it's among them (only that
@@ -752,6 +769,12 @@ object DownloadStore {
                     }
                 }
             }
+        } catch (_: Exception) {
+            // Anything else, like an answer that isn't the server's JSON, fails this download
+            // alone, so the queue goes on. Cancellation was caught above.
+            if (!currentCoroutineContext().isActive || entries.none { it.key == key }) return halt(entry)
+            fail(key, AppText.get(R.string.downloads_error_server_cant_make))
+            Outcome.FAILED
         } finally {
             withContext(NonCancellable + Dispatchers.Main) { currentJob = null }
         }
