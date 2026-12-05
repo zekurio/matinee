@@ -77,17 +77,32 @@ function sendProgress(itemId: string, report: ProgressReport) {
 function Watch() {
   const params = Route.useParams()
   const search = Route.useSearch()
+  // Full screen holds this box rather than the player, which mounts again
+  // for each file, so going on to another episode stays in full screen.
+  let host: HTMLDivElement | undefined
   // Another file, as the next episode, starts over.
   return (
-    <Show when={params().itemId} keyed>
-      {(itemId) => <WatchItem itemId={itemId} start={search().start} />}
-    </Show>
+    <div ref={(el) => (host = el)} class="fixed inset-0 bg-black">
+      <Show when={params().itemId} keyed>
+        {(itemId) => (
+          <WatchItem
+            itemId={itemId}
+            start={search().start}
+            fullscreenHost={() => host}
+          />
+        )}
+      </Show>
+    </div>
   )
 }
 
 type Stopped = { unplayable: true } | { unplayable: false; cause: unknown }
 
-function WatchItem(props: { itemId: string; start: number | undefined }) {
+function WatchItem(props: {
+  itemId: string
+  start: number | undefined
+  fullscreenHost: () => HTMLElement | undefined
+}) {
   const router = useRouter()
   const queryClient = useQueryClient()
   const context = Route.useRouteContext()
@@ -379,6 +394,7 @@ function WatchItem(props: { itemId: string; start: number | undefined }) {
           versions={link() ? [] : versions()}
           onSelectVersion={link() ? undefined : switchVersion}
           party={link()}
+          fullscreenHost={props.fullscreenHost}
           onBack={back}
           onUnplayable={() => setStopped({ unplayable: true })}
           onFailed={(cause) => setStopped({ unplayable: false, cause })}
