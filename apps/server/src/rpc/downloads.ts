@@ -75,7 +75,7 @@ export const downloads = {
           throw new DownloadSpecError("This title isn't in any library.")
         const info = await stat(row.path).catch(() => null)
         const probe = info?.isFile() ? await currentProbe(row, info) : null
-        if (!probe)
+        if (!info || !probe)
           throw new DownloadSpecError(
             "This file can't be read. Try again once the server has scanned it.",
           )
@@ -92,6 +92,8 @@ export const downloads = {
           subtitles: subtitles.tracks,
           picks,
           container: row.container,
+          // The size `buildDownload` reckons the source's rate from.
+          sizeBytes: info.size,
           preferences: preferencesOf(context.user),
           originalLanguage: parent?.originalLanguage ?? null,
           resume: 0,

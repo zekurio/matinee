@@ -19,7 +19,11 @@ export const DownloadScopeKind = t.enum(DOWNLOAD_SCOPE_KINDS)
 export type DownloadScopeKind = t.infer<typeof DownloadScopeKind>
 
 export const DownloadScopeOption = t.object({
-  /** `device`: the server picks per file. `preset`: every file fits one size. `original`: each file as it is. */
+  /**
+   * `device`: the server picks per file. `preset`: every file fits one
+   * size and rate, and one already within both keeps its video. `original`:
+   * each file as it is.
+   */
   kind: DownloadScopeKind,
   /** The size and rate of a `preset` option; null otherwise. Send it as `wishes.preset` to `downloads.resolve`. */
   preset: DownloadVideoPreset.nullable(),

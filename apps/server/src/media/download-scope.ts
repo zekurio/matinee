@@ -96,6 +96,7 @@ function factsOf(
     // applies them to what actually downloads.
     picks: { audio: null, subtitle: null },
     container: row.container,
+    sizeBytes: row.sizeBytes,
     preferences: context.preferences,
     originalLanguage: context.originalLanguage,
     resume: 0,

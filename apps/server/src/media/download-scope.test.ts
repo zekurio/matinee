@@ -241,6 +241,12 @@ test("each probed file is sized for every option", () => {
   // Matroska isn't one of the device's containers.
   assert.equal(cell?.probed, true)
   assert.equal(cell?.originalPlays, false)
+  // The file's 8 Mb/s fits 1080p at 10 Mb/s, which keeps its video.
+  const kept = (option: {
+    preset: { height: number; bitrate: number } | null
+  }) =>
+    !option.preset ||
+    (option.preset.height === 1080 && option.preset.bitrate === 10_000_000)
   assert.deepEqual(
     cell?.bytes,
     options.map((option) =>
@@ -249,7 +255,7 @@ test("each probed file is sized for every option", () => {
         : estimateDownloadBytes(
             hd,
             1_000_000_000,
-            option.preset
+            !kept(option) && option.preset
               ? encodeAt(option.preset.height, option.preset.bitrate)
               : copyAll,
           ),
@@ -269,20 +275,25 @@ test("without transcoding there are no sizes, and video the device can't keep ha
   assert.deepEqual(cells.get("b")?.bytes, [null, 1_000_000_000])
 })
 
-test("a smaller file under a larger size is sized at its own rate", () => {
+test("a smaller file under a larger size keeps its video, and one above the rate is encoded", () => {
   const rows = [file("a", 1, hd), file("c", 1, sd)]
   const { options, cells } = scopeCells(device, wishes, rows, context)
-  const at1080 = options.findIndex(
-    (option) =>
-      option.preset?.height === 1080 && option.preset.bitrate === 10_000_000,
-  )
+  const at = (height: number, bitrate: number) =>
+    options.findIndex(
+      (option) =>
+        option.preset?.height === height && option.preset.bitrate === bitrate,
+    )
+  const at1080 = at(1080, 10_000_000)
   assert.ok(at1080 > 0)
-  const bytes = cells.get("c")?.bytes[at1080]
-  assert.notEqual(bytes, null)
-  // The encode aims no higher than the 720p file's 3 Mb/s.
+  // The 720p file's 3 Mb/s is under 10 Mb/s: encoding would only cost.
   assert.equal(
-    bytes,
-    estimateDownloadBytes(sd, 1_000_000_000, encodeAt(1080, 3_000_000)),
+    cells.get("c")?.bytes[at1080],
+    estimateDownloadBytes(sd, 1_000_000_000, copyAll),
+  )
+  // Its picture fits 720p, but 2.5 Mb/s is under its rate.
+  assert.equal(
+    cells.get("c")?.bytes[at(720, 2_500_000)],
+    estimateDownloadBytes(sd, 1_000_000_000, encodeAt(720, 2_500_000)),
   )
 })
 
