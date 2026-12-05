@@ -2,4 +2,13 @@
 <!-- PlaybackController's own words. -->
 <resources>
     <string name="player_failed">Playback failed</string>
+    <plurals name="player_channels">
+        <item quantity="one">%1$d channel</item>
+        <item quantity="other">%1$d channels</item>
+    </plurals>
+    <string name="player_backend_title">Video player</string>
+    <string name="player_backend_media3">Media3</string>
+    <string name="player_backend_media3_detail">Android’s native player, default</string>
+    <string name="player_backend_mpv">mpv</string>
+    <string name="player_backend_mpv_detail">Direct play more formats and styled ASS subtitles</string>
 </resources>

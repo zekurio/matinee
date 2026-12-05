@@ -85,6 +85,7 @@ import dev.matinee.core.Cache
 import dev.matinee.core.LibraryPrefs
 import dev.matinee.core.MatineePalette
 import dev.matinee.core.PlaybackPrefs
+import dev.matinee.core.PlayerBackend
 import dev.matinee.core.QualityPreset
 import dev.matinee.core.ServerAccount
 import dev.matinee.core.SessionScope
@@ -306,6 +307,7 @@ fun SettingsScreen(onAddServer: () -> Unit) {
                 "Jetpack Compose, Compose for TV (TV Material), Media3" to "Apache License 2.0",
                 "OkHttp, Coil, ZXing, kotlinx.serialization" to "Apache License 2.0",
                 "Jellyfin's FFmpeg decoder for Media3" to "FFmpeg's license (LGPL or GPL)",
+                "libmpv (mpv, FFmpeg, libass, libplacebo)" to "GPL / LGPL",
             ).forEach { (software, license) ->
                 Text(software, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
                 Text(
@@ -518,6 +520,22 @@ private fun LazyListScope.playbackSettings(
             value = if (current == TvPrefs.ORIGINAL) original else qualities.firstOrNull { it.id == current }?.let(::tvSettingsQualityName) ?: current,
             icon = Icons.Outlined.HighQuality,
             onClick = { onPicker(TvSettingsPicker(title, choices, current) { TvPrefs.streamingQuality = it ?: TvPrefs.ORIGINAL }) },
+        )
+    }
+    item(key = "backend") {
+        val title = stringResource(CoreR.string.player_backend_title)
+        val media3 = stringResource(CoreR.string.player_backend_media3)
+        val mpv = stringResource(CoreR.string.player_backend_mpv)
+        val choices = listOf(
+            TvSettingsChoice(PlayerBackend.MEDIA3.id, media3, stringResource(CoreR.string.player_backend_media3_detail)),
+            TvSettingsChoice(PlayerBackend.MPV.id, mpv, stringResource(CoreR.string.player_backend_mpv_detail)),
+        )
+        val current = TvPrefs.playerBackend
+        TvSettingsRow(
+            title = title,
+            value = if (current == PlayerBackend.MPV) mpv else media3,
+            icon = Icons.Outlined.PlayCircle,
+            onClick = { onPicker(TvSettingsPicker(title, choices, current.id) { TvPrefs.playerBackend = PlayerBackend.fromId(it) }) },
         )
     }
     item(key = "autoplay") {

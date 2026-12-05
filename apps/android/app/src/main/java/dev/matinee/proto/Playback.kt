@@ -38,6 +38,8 @@ class DownloadSource(private val entry: DownloadEntry) : LocalMediaSource {
 
     override val uri: Uri = Uri.fromFile(File(entry.path))
 
+    override val requiresMedia3: Boolean = entry.kind != "original"
+
     /** An original plays as it is. A version made for this phone is init.mp4 and its segments, one after another. */
     override suspend fun prepare(context: Context): MediaSource? {
         if (entry.kind == "original") return null

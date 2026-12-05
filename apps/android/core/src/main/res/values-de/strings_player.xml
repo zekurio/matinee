@@ -1,4 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="player_failed">Wiedergabe fehlgeschlagen</string>
+    <plurals name="player_channels">
+        <item quantity="one">%1$d Kanal</item>
+        <item quantity="other">%1$d Kanäle</item>
+    </plurals>
+    <string name="player_backend_title">Videoplayer</string>
+    <string name="player_backend_media3">Media3</string>
+    <string name="player_backend_media3_detail">Nativer Android-Player, Standard</string>
+    <string name="player_backend_mpv">mpv</string>
+    <string name="player_backend_mpv_detail">Mehr Formate direkt abspielen und gestaltete ASS-Untertitel</string>
 </resources>

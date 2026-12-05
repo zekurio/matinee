@@ -286,7 +286,7 @@ internal fun ColumnScope.TracksDrawer(
         }
     } else {
         start.audioTracks.map { t ->
-            val audioDetail = t.detail?.takeIf { it.isNotBlank() }
+            val audioDetail = t.detailText()
                 ?: isoLanguageName(t.language)?.takeIf { !t.label.contains(it, ignoreCase = true) }
             Choice(
                 key = "a:${t.index}",

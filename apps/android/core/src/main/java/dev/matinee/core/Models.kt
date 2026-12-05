@@ -705,12 +705,3 @@ internal data class PlaybackSeekRequest(
     val audioCodecs: List<String>,
     val maxAudioChannels: Int? = null,
 )
-
-@Serializable
-internal data class SubtitleTrackPick(val trackId: String? = null)
-
-@Serializable
-internal data class PlaybackTrackPickRequest(
-    val audio: Int? = null,
-    val subtitle: SubtitleTrackPick? = null,
-)

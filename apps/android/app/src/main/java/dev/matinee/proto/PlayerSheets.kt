@@ -137,7 +137,7 @@ internal fun TrackPanel(
     val current = remember(start) { start.trackChoice() }
     var draft by remember(current) { mutableStateOf(current) }
     val audio = start.audioTracks.map { t ->
-        val detail = t.detail?.takeIf { it.isNotBlank() }
+        val detail = t.detailText()
             ?: isoLanguageName(t.language)?.takeIf { !t.label.contains(it, ignoreCase = true) }
         TrackOption(t.label, detail, serverAudio == t.index) { it.copy(audio = t.index) }
     }

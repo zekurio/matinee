@@ -11,28 +11,20 @@ import android.media.MediaCodecList
 import android.net.Uri
 import android.os.Build
 import android.os.SystemClock
+import android.util.Log
 // Display alone is the heading font in this package.
 import android.view.Display as Screen
 import android.view.accessibility.CaptioningManager
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
-import androidx.media3.common.MimeTypes
-import androidx.media3.common.PlaybackException
-import androidx.media3.common.Player
-import androidx.media3.common.TrackSelectionOverride
-import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
-import androidx.media3.datasource.DefaultDataSource
-import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.decoder.ffmpeg.FfmpegLibrary
-import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
-import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.ui.CaptionStyleCompat
+import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -45,7 +37,6 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.add
@@ -58,8 +49,16 @@ import okhttp3.Request
 import java.time.Instant
 import java.util.Locale
 import java.util.UUID
+import java.util.concurrent.TimeUnit
 
 // ---- What playback.start answers. The server picks the method, tracks and URL; the app plays it. ----
+
+@Serializable
+data class AudioTrackDetail(
+    val format: String? = null,
+    val layout: String? = null,
+    val channels: Int? = null,
+)
 
 @Serializable
 data class AudioTrack(
@@ -71,9 +70,18 @@ data class AudioTrack(
     val format: String? = null,
     val channels: Int? = null,
     val layout: String? = null,
-    val detail: String? = null,
+    val detail: AudioTrackDetail? = null,
     val primary: Boolean = false,
-)
+) {
+    /** Formatted detail line matching web `audioDetail`: e.g. "E-AC-3 · 5.1". */
+    fun detailText(): String? {
+        val d = detail ?: return null
+        val speakers = d.layout?.takeIf { it.isNotBlank() }
+            ?: d.channels?.let { AppText.plural(R.plurals.player_channels, it, it) }
+        val parts = listOfNotNull(d.format?.takeIf { it.isNotBlank() }, speakers)
+        return parts.joinToString(" · ").ifEmpty { null }
+    }
+}
 
 @Serializable
 data class SubtitleTrack(
@@ -112,7 +120,7 @@ data class PlaybackStart(
     val audio: AudioTrack? = null,
     val convertedAudio: String? = null,
     val convertedVideo: String? = null,
-    val standIn: Boolean = false,
+    val standIn: AudioTrack? = null,
     val subtitle: SubtitleTrack? = null,
     val subtitleMode: String? = null,
     val subtitleUrl: String? = null,
@@ -155,6 +163,12 @@ data class PlaybackStart(
         return credits ?: (duration - 30.0).takeIf { it > 0.0 }
     }
 }
+
+@Serializable
+data class PlaybackPresence(
+    val graceSeconds: Int = 0,
+    val control: PlaybackControlEvent? = null,
+)
 
 @Serializable
 data class PlaybackSeek(val url: String, val offset: Double)
@@ -272,7 +286,40 @@ object Device {
         }.distinct()
     }
 
-    fun json(context: Context): JsonObject = buildJsonObject {
+    fun streamAudioFor(backend: PlayerBackend = PlayerBackend.MEDIA3): List<String> =
+        if (backend == PlayerBackend.MPV) streamAudioOrder else streamAudio
+
+    fun json(context: Context, backend: PlayerBackend = PlayerBackend.MEDIA3): JsonObject = buildJsonObject {
+        if (backend == PlayerBackend.MPV) {
+            putJsonArray("containers") { add("*") }
+            putJsonArray("video") {
+                add(buildJsonObject {
+                    put("codec", "*")
+                    put("maxWidth", JsonNull)
+                    put("maxHeight", JsonNull)
+                    put("maxBitDepth", JsonNull)
+                    put("profiles", JsonNull)
+                    put("maxLevel", JsonNull)
+                    put("hdr", JsonNull)
+                    if (dolbyVision) put("dolbyVisionProfiles", JsonNull)
+                    else putJsonArray("dolbyVisionProfiles") { listOf(0, 1, 2, 3, 4, 6, 7, 8, 9, 10).forEach { add(it) } }
+                })
+            }
+            putJsonArray("audio") { add("*") }
+            putJsonArray("streamAudio") { streamAudioOrder.forEach { add(it) } }
+            put("maxAudioChannels", maxAudioChannels(context))
+            putJsonArray("encodeVideo") {
+                (encodable.filter { c -> video.any { it.codec == c } } + listOf("h264")).distinct().forEach { add(it) }
+            }
+            screenHdr(context)?.let { formats -> putJsonArray("screenHdr") { formats.forEach { add(it) } } }
+            put("hls", true)
+            put("selectAudio", true)
+            putJsonArray("subtitles") { listOf("webvtt", "ass").forEach { add(it) } }
+            putJsonArray("sidecarSubtitles") { listOf("webvtt", "ass", "pgs").forEach { add(it) } }
+            putJsonArray("embeddedSubtitles") { add("*") }
+            put("language", Locale.getDefault().toLanguageTag().ifEmpty { "en" })
+            return@buildJsonObject
+        }
         putJsonArray("containers") { listOf("mkv", "webm", "mp4", "m4v", "mov", "ts", "mpegts", "flv", "ogv", "ogg", "avi").forEach { add(it) } }
         putJsonArray("video") {
             video.forEach { limit ->
@@ -314,6 +361,8 @@ object Device {
 interface LocalMediaSource {
     val item: MediaItem
     val uri: Uri
+    /** True when this download uses concatenated fMP4 segments that need Media3's custom extractor. */
+    val requiresMedia3: Boolean get() = false
     suspend fun prepare(context: Context): MediaSource? = null
     val segments: List<Segment> get() = emptyList()
     val upNextAt: Double? get() = null
@@ -322,9 +371,9 @@ interface LocalMediaSource {
 }
 
 /**
- * One sitting with a file: asks the server how to play it, plays that in ExoPlayer, keeps the
- * file's own time (the source's time plus `offset`), reports progress (10s playing / 30s paused)
- * and offline plays, and listens for server playback control events (`stop` / `message`).
+ * One sitting with a file: asks the server how to play it, plays it through Media3 or libmpv,
+ * keeps the file's own time (the source's time plus `offset`), reports progress (10s playing /
+ * 30s paused) and offline plays, and listens for server playback control events (`stop` / `message`).
  */
 @UnstableApi
 class PlaybackController(
@@ -333,6 +382,7 @@ class PlaybackController(
     private val streamingQuality: () -> String? = { null },
     localSource: LocalMediaSource? = null,
     private val startFromBeginning: Boolean = false,
+    preferredBackend: PlayerBackend = PlayerBackend.MEDIA3,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
@@ -348,27 +398,63 @@ class PlaybackController(
     private var seekJob: Job? = null
     private var trickplayJob: Job? = null
     private var presenceJob: Job? = null
-    private var localTrackSelectionOverridden = false
     private var released = false
 
     private var playedMs = 0L
     private var playingSince: Long? = null
     private var lastReportAt = 0L
 
-    val player: ExoPlayer = ExoPlayer.Builder(
-        context,
-        DefaultRenderersFactory(context).setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON),
-    ).setMediaSourceFactory(
-        DefaultMediaSourceFactory(context).setDataSourceFactory(
-            DefaultDataSource.Factory(context, OkHttpDataSource.Factory(Server.http)),
-        ),
-    )
-        .setAudioAttributes(
-            AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(),
-            true,
-        )
-        .setHandleAudioBecomingNoisy(true)
-        .build()
+    private val stateListeners = CopyOnWriteArrayList<() -> Unit>()
+    private val videoSizeListeners = CopyOnWriteArrayList<(Int, Int) -> Unit>()
+
+    /** The backend active for this sitting. Concatenated fMP4 downloads stay on Media3. */
+    val backend: PlayerBackend =
+        if (localSource?.requiresMedia3 == true) PlayerBackend.MEDIA3 else preferredBackend
+
+    private val engineCallbacks = object : EngineCallbacks {
+        override fun onStateChanged() {
+            stateListeners.forEach { it() }
+        }
+
+        override fun onIsPlayingChanged(isPlaying: Boolean) {
+            val now = SystemClock.elapsedRealtime()
+            if (isPlaying) {
+                playingSince = now
+            } else {
+                playingSince?.let { playedMs += now - it }
+                playingSince = null
+                report(paused = true)
+            }
+            stateListeners.forEach { it() }
+        }
+
+        override fun onVideoSizeChanged(width: Int, height: Int) {
+            videoSizeListeners.forEach { it(width, height) }
+            stateListeners.forEach { it() }
+        }
+
+        override fun onError(message: String?) {
+            Log.w(TAG, "Player error (backend=$backend, method=${start?.method}, failed=$failed): $message")
+            val method = start?.method
+            if (local == null && method != null && method !in failed && failed.size < 2) {
+                failed += method
+                load(position = filePosition)
+            } else {
+                error = message?.takeIf { it.isNotBlank() } ?: AppText.get(R.string.player_failed)
+            }
+            stateListeners.forEach { it() }
+        }
+    }
+
+    private val engine: PlaybackEngine = when (backend) {
+        PlayerBackend.MEDIA3 -> Media3Engine(context, engineCallbacks)
+        PlayerBackend.MPV -> MpvEngine(context, engineCallbacks)
+    }
+
+    /** Non-null when this sitting runs on Media3 (for `ContentFrame` and `SubtitleView`). */
+    val exoPlayer: ExoPlayer? get() = (engine as? Media3Engine)?.exoPlayer
+
+    internal val mpvEngine: MpvEngine? get() = engine as? MpvEngine
 
     var start by mutableStateOf<PlaybackStart?>(null)
         private set
@@ -390,28 +476,6 @@ class PlaybackController(
     private var offset = 0.0
 
     init {
-        player.addListener(object : Player.Listener {
-            override fun onTracksChanged(tracks: Tracks) = applyTracks(tracks)
-            override fun onPlayerError(e: PlaybackException) {
-                val method = start?.method
-                if (local == null && method != null && method !in failed && failed.size < 2) {
-                    failed += method
-                    load(position = filePosition)
-                } else {
-                    error = e.message ?: AppText.get(R.string.player_failed)
-                }
-            }
-            override fun onIsPlayingChanged(isPlaying: Boolean) {
-                val now = SystemClock.elapsedRealtime()
-                if (isPlaying) {
-                    playingSince = now
-                } else {
-                    playingSince?.let { playedMs += now - it }
-                    playingSince = null
-                    report(paused = true)
-                }
-            }
-        })
         begin()
         // Report every 10s while playing and every 30s while paused so the server keeps
         // the playback session alive during pauses (contract-watching.ts).
@@ -420,7 +484,7 @@ class PlaybackController(
                 delay(10_000)
                 if (start == null) continue
                 val now = SystemClock.elapsedRealtime()
-                if (player.isPlaying) {
+                if (engine.isPlaying) {
                     report(paused = false)
                 } else if (now - lastReportAt >= PAUSED_HEARTBEAT_MS) {
                     report(paused = true)
@@ -429,12 +493,46 @@ class PlaybackController(
         }
     }
 
-    val filePosition: Double get() = offset + player.currentPosition.coerceAtLeast(0) / 1000.0
+    val isPlaying: Boolean get() = engine.isPlaying
+    val playWhenReady: Boolean get() = engine.playWhenReady
+    val buffering: Boolean get() = engine.buffering
+    val ended: Boolean get() = engine.ended
+    val playbackSpeed: Float get() = engine.playbackSpeed
+    val videoWidth: Int get() = engine.videoWidth
+    val videoHeight: Int get() = engine.videoHeight
 
-    val duration: Double get() = start?.item?.durationSeconds ?: (player.duration.takeIf { it > 0 }?.div(1000.0) ?: 0.0)
+    val filePosition: Double get() = offset + engine.positionSeconds.coerceAtLeast(0.0)
+    val bufferedPosition: Double get() = offset + engine.bufferedSeconds.coerceAtLeast(0.0)
+    val duration: Double get() = start?.item?.durationSeconds ?: engine.durationSeconds
 
     val playedSeconds: Double
         get() = (playedMs + (playingSince?.let { SystemClock.elapsedRealtime() - it } ?: 0L)) / 1000.0
+
+    fun play() = engine.play()
+
+    fun pause() = engine.pause()
+
+    fun setPlayWhenReady(play: Boolean) = engine.setPlayWhenReady(play)
+
+    fun togglePlayPause() = engine.setPlayWhenReady(!engine.playWhenReady)
+
+    fun setPlaybackSpeed(speed: Float) = runCatching { engine.setPlaybackSpeed(speed) }
+
+    fun setFill(fill: Boolean) = engine.setFill(fill)
+
+    fun setSubtitleLift(lifted: Boolean) = engine.setSubtitleLift(lifted)
+
+    fun stats(): PlaybackStats = engine.stats()
+
+    fun addStateListener(listener: () -> Unit): () -> Unit {
+        stateListeners += listener
+        return { stateListeners -= listener }
+    }
+
+    fun addVideoSizeListener(listener: (Int, Int) -> Unit): () -> Unit {
+        videoSizeListeners += listener
+        return { videoSizeListeners -= listener }
+    }
 
     fun dismissAdminNotice() {
         adminNotice = null
@@ -452,7 +550,6 @@ class PlaybackController(
         trickplayJob?.cancel()
         presenceJob?.cancel()
         local = source
-        localTrackSelectionOverridden = false
         itemId = source.item.id
         sessionStartedAt = Instant.now().toString()
         error = null
@@ -473,57 +570,28 @@ class PlaybackController(
         )
         start = answer
         loadJob = scope.launch(start = CoroutineStart.UNDISPATCHED) {
-            val prepared = source.prepare(appContext)
-            if (prepared == null) {
-                play(answer.url, false, 0.0, resume, answer)
-                return@launch
-            }
+            val prepared = if (backend == PlayerBackend.MEDIA3) source.prepare(appContext) else null
             offset = 0.0
-            player.setMediaSource(prepared, (resume * 1000).toLong())
-            player.prepare()
-            player.play()
+            engine.load(
+                EngineLoadRequest(
+                    url = answer.url,
+                    startSeconds = resume,
+                    mediaSource = prepared,
+                ),
+            )
         }
     }
 
-    /** ExoPlayer audio tracks available during offline playback. */
-    fun localAudioTracks(): List<LocalTrackOption> = localTracksOfType(C.TRACK_TYPE_AUDIO)
+    /** Audio tracks exposed directly by the active engine during offline playback. */
+    fun localAudioTracks(): List<LocalTrackOption> = engine.localTracks(C.TRACK_TYPE_AUDIO)
 
-    /** ExoPlayer text/subtitle tracks available during offline playback. */
-    fun localSubtitleTracks(): List<LocalTrackOption> = localTracksOfType(C.TRACK_TYPE_TEXT)
+    /** Subtitle tracks exposed directly by the active engine during offline playback. */
+    fun localSubtitleTracks(): List<LocalTrackOption> = engine.localTracks(C.TRACK_TYPE_TEXT)
 
-    private fun localTracksOfType(type: Int): List<LocalTrackOption> {
-        val out = mutableListOf<LocalTrackOption>()
-        player.currentTracks.groups.forEachIndexed { groupIndex, group ->
-            if (group.type != type) return@forEachIndexed
-            for (trackIndex in 0 until group.length) {
-                val fmt = group.getTrackFormat(trackIndex)
-                val lang = isoLanguageName(fmt.language)
-                val name = listOfNotNull(fmt.label?.takeIf { it.isNotBlank() }, lang).distinct().joinToString(" · ")
-                    .ifEmpty { "#${out.size + 1}" }
-                out += LocalTrackOption(
-                    groupIndex = groupIndex,
-                    trackIndex = trackIndex,
-                    label = name,
-                    selected = group.isTrackSelected(trackIndex),
-                )
-            }
-        }
-        return out
-    }
-
-    /** Picks an audio or subtitle track directly on ExoPlayer during offline playback. */
+    /** Picks an audio or subtitle track directly on the active engine during offline playback. */
     fun selectLocalTrack(type: Int, option: LocalTrackOption?) {
         if (local == null) return
-        localTrackSelectionOverridden = true
-        val builder = player.trackSelectionParameters.buildUpon().clearOverridesOfType(type)
-        if (option == null) {
-            if (type == C.TRACK_TYPE_TEXT) builder.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
-        } else {
-            val group = player.currentTracks.groups.getOrNull(option.groupIndex) ?: return
-            if (type == C.TRACK_TYPE_TEXT) builder.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
-            builder.setOverrideForType(TrackSelectionOverride(group.mediaTrackGroup, option.trackIndex))
-        }
-        player.trackSelectionParameters = builder.build()
+        engine.selectLocalTrack(type, option)
     }
 
     fun choose(next: TrackChoice) {
@@ -537,14 +605,18 @@ class PlaybackController(
         val audio = next.audio?.takeIf { it != current.audio?.index }
         val subtitleChanged = next.subtitleId != current.subtitle?.id || (next.subtitlesOff && current.subtitle != null)
         if (audio == null && !subtitleChanged) return
-        val payload = PlaybackTrackPickRequest(
-            audio = audio,
-            subtitle = if (subtitleChanged) SubtitleTrackPick(trackId = next.subtitleId) else null,
-        )
+        val payload = buildJsonObject {
+            audio?.let { put("audio", it) }
+            if (subtitleChanged) {
+                putJsonObject("subtitle") {
+                    if (next.subtitleId != null) put("trackId", next.subtitleId) else put("trackId", JsonNull)
+                }
+            }
+        }
         val id = current.item.id
         scope.launch {
             attempt {
-                Server.call("/media/$id/tracks", Server.jsonWithNulls.encodeToString(payload), method = "PUT")
+                Server.call("/media/$id/tracks", payload.toString(), method = "PUT")
             }
         }
     }
@@ -572,7 +644,7 @@ class PlaybackController(
         sessionId = UUID.randomUUID().toString()
         sessionStartedAt = Instant.now().toString()
         playedMs = 0
-        playingSince = if (player.isPlaying) SystemClock.elapsedRealtime() else null
+        playingSince = if (engine.isPlaying) SystemClock.elapsedRealtime() else null
         playLocal(target)
     }
 
@@ -584,7 +656,7 @@ class PlaybackController(
         sessionId = UUID.randomUUID().toString()
         sessionStartedAt = Instant.now().toString()
         playedMs = 0
-        playingSince = if (player.isPlaying) SystemClock.elapsedRealtime() else null
+        playingSince = if (engine.isPlaying) SystemClock.elapsedRealtime() else null
         itemId = id
         choice = TrackChoice()
         failed.clear()
@@ -612,7 +684,7 @@ class PlaybackController(
             val body = buildJsonObject {
                 put("itemId", itemId)
                 put("sessionId", sessionId)
-                put("device", Device.json(appContext))
+                put("device", Device.json(appContext, backend))
                 choice.audio?.let { put("audio", it) }
                 when {
                     choice.subtitleId != null -> putJsonObject("subtitle") { put("trackId", choice.subtitleId) }
@@ -624,6 +696,7 @@ class PlaybackController(
             }
             val answer = attempt { Server.post<PlaybackStart>(ApiPaths.PLAYBACK_START, body) }
                 .getOrElse { cause ->
+                    Log.w(TAG, "playback.start failed for $itemId", cause)
                     error = peopleMessage(cause, AppText.get(R.string.player_failed))
                     return@launch
                 }
@@ -639,29 +712,39 @@ class PlaybackController(
         }
     }
 
+    private fun authHeaders(): Map<String, String> {
+        val active = Accounts.active ?: return emptyMap()
+        if (active.token.isEmpty()) return emptyMap()
+        return buildMap {
+            put("Authorization", "Bearer ${active.token}")
+            active.profileId?.let { put(PROFILE_HEADER, it) }
+        }
+    }
+
     private fun play(url: String, hls: Boolean, newOffset: Double, from: Double, answer: PlaybackStart) {
         offset = newOffset
-        val builder = androidx.media3.common.MediaItem.Builder().setUri(if (url.startsWith("file:")) url else Server.url(url))
-        when {
-            hls -> builder.setMimeType(MimeTypes.APPLICATION_M3U8)
-            answer.method == PlaybackMethods.REMUX -> builder.setMimeType(MimeTypes.VIDEO_MP4)
-        }
-        val sidecar = answer.subtitleUrl?.takeIf { answer.subtitleMode == "client" && answer.subtitle?.delivery == "webvtt" }
-        if (sidecar != null) {
-            builder.setSubtitleConfigurations(
-                listOf(
-                    androidx.media3.common.MediaItem.SubtitleConfiguration.Builder(Uri.parse(Server.url(sidecar)))
-                        .setMimeType(MimeTypes.TEXT_VTT)
-                        .setLanguage(answer.subtitle?.language)
-                        .setId(SIDECAR)
-                        .setSelectionFlags(C.SELECTION_FLAG_DEFAULT)
-                        .build(),
-                ),
-            )
-        }
-        player.setMediaItem(builder.build(), (from * 1000).toLong())
-        player.prepare()
-        player.play()
+        val resolvedUrl = if (url.startsWith("file:")) url else Server.url(url)
+        val allowedDeliveries = if (backend == PlayerBackend.MPV) setOf("webvtt", "ass", "pgs") else setOf("webvtt")
+        val sidecar = answer.subtitleUrl?.takeIf { answer.subtitleMode == "client" && answer.subtitle?.delivery in allowedDeliveries }
+        val embeddedSubIndex = answer.subtitle?.takeIf {
+            answer.subtitleMode == "player" && it.id.startsWith("stream-")
+        }?.id?.removePrefix("stream-")?.toIntOrNull()
+        val disableSubs = answer.subtitle == null || answer.subtitleMode == "burn-in"
+        engine.load(
+            EngineLoadRequest(
+                url = resolvedUrl,
+                headers = if (url.startsWith("file:")) emptyMap() else authHeaders(),
+                hls = hls,
+                remux = answer.method == PlaybackMethods.REMUX,
+                startSeconds = from,
+                sidecarSubtitleUrl = sidecar?.let(Server::url),
+                sidecarLanguage = answer.subtitle?.language,
+                audioStreamIndex = if (answer.method == PlaybackMethods.DIRECT) answer.audio?.index else null,
+                audioTrackIndices = answer.audioTracks.map { it.index },
+                subtitleStreamIndex = embeddedSubIndex,
+                disableSubtitles = disableSubs,
+            ),
+        )
     }
 
     fun seekTo(seconds: Double) {
@@ -676,7 +759,7 @@ class PlaybackController(
                     sessionId = sessionId,
                     audio = s.audio?.index ?: 0,
                     position = target,
-                    audioCodecs = Device.streamAudio,
+                    audioCodecs = Device.streamAudioFor(backend),
                     maxAudioChannels = channels.takeIf { it > 2 },
                 )
                 val seek = attempt { Server.postTyped<PlaybackSeekRequest, PlaybackSeek>(ApiPaths.PLAYBACK_SEEK, req) }
@@ -686,56 +769,11 @@ class PlaybackController(
         } else if (target < offset) {
             load(position = target)
         } else {
-            player.seekTo(((target - offset) * 1000).toLong())
+            engine.seekTo(target - offset)
         }
     }
 
     fun skip(by: Double) = seekTo(filePosition + by)
-
-    private fun applyTracks(tracks: Tracks) {
-        // Offline playback lets the viewer pick tracks directly on ExoPlayer.
-        if (local != null && localTrackSelectionOverridden) return
-        val s = start ?: return
-        if (local != null) return
-        val next = player.trackSelectionParameters.buildUpon().clearOverridesOfType(C.TRACK_TYPE_AUDIO)
-        if (s.method == PlaybackMethods.DIRECT) {
-            s.audio?.index?.let { index -> findAudio(tracks, s, index) }?.let { next.setOverrideForType(it) }
-        }
-        val sub = s.subtitle
-        val text = when {
-            sub == null -> null
-            s.subtitleMode == "player" && sub.id.startsWith("stream-") -> {
-                val index = sub.id.removePrefix("stream-").toIntOrNull()
-                index?.let { findTrack(tracks, C.TRACK_TYPE_TEXT) { it.trackNumber() == "${index + 1}" } }
-            }
-            s.subtitleMode == "client" -> findTrack(tracks, C.TRACK_TYPE_TEXT) { it.id?.endsWith(SIDECAR) == true }
-            else -> null
-        }
-        next.clearOverridesOfType(C.TRACK_TYPE_TEXT).setTrackTypeDisabled(C.TRACK_TYPE_TEXT, text == null)
-        text?.let { next.setOverrideForType(it) }
-        val built = next.build()
-        if (built != player.trackSelectionParameters) player.trackSelectionParameters = built
-    }
-
-    private fun findTrack(tracks: Tracks, type: Int, match: (androidx.media3.common.Format) -> Boolean): TrackSelectionOverride? {
-        for (group in tracks.groups) {
-            if (group.type != type) continue
-            for (i in 0 until group.length) {
-                if (match(group.getTrackFormat(i))) return TrackSelectionOverride(group.mediaTrackGroup, i)
-            }
-        }
-        return null
-    }
-
-    private fun findAudio(tracks: Tracks, s: PlaybackStart, index: Int): TrackSelectionOverride? {
-        findTrack(tracks, C.TRACK_TYPE_AUDIO) { it.trackNumber() == "${index + 1}" }?.let { return it }
-        val groups = tracks.groups.filter { it.type == C.TRACK_TYPE_AUDIO }
-        val place = s.audioTracks.map { it.index }.sorted().indexOf(index)
-        if (place < 0 || groups.size != s.audioTracks.size || groups[place].length != 1) return null
-        return TrackSelectionOverride(groups[place].mediaTrackGroup, 0)
-    }
-
-    private fun androidx.media3.common.Format.trackNumber() = id?.substringAfterLast(':')
 
     /** media.trickplay is a stream of statuses; the first `ready` one has the tiles. */
     private fun loadTrickplay(id: String) {
@@ -766,11 +804,12 @@ class PlaybackController(
     private fun watchPresence(activeSessionId: String) {
         presenceJob?.cancel()
         presenceJob = scope.launch(Dispatchers.IO) {
+            val sseClient = Server.http.newBuilder().readTimeout(0, TimeUnit.MILLISECONDS).build()
             val request = Request.Builder()
                 .url("${Server.baseUrl}/api/v1/playback/sessions/$activeSessionId/presence")
                 .build()
             attempt {
-                Server.http.newCall(request).await().use { response ->
+                sseClient.newCall(request).await().use { response ->
                     if (!response.isSuccessful) return@attempt
                     val source = response.body.source()
                     while (isActive) {
@@ -778,14 +817,16 @@ class PlaybackController(
                         if (!line.startsWith("data:")) continue
                         val payload = line.removePrefix("data:").trim()
                         if (payload.isEmpty()) continue
-                        val event = runCatching { Server.json.decodeFromString<PlaybackControlEvent>(payload) }.getOrNull()
+                        val presence = runCatching { Server.json.decodeFromString<PlaybackPresence>(payload) }.getOrNull()
                             ?: continue
+                        val event = presence.control ?: continue
                         withContext(Dispatchers.Main) {
                             when (event.kind) {
                                 PlaybackControlKinds.STOP -> {
-                                    player.pause()
+                                    engine.pause()
                                     adminNotice = event
                                     error = event.reason?.takeIf { it.isNotBlank() }
+                                        ?: event.text?.takeIf { it.isNotBlank() }
                                         ?: AppText.get(R.string.player_failed)
                                 }
                                 PlaybackControlKinds.MESSAGE -> {
@@ -837,7 +878,7 @@ class PlaybackController(
             val result = attempt { Server.sendTyped("/media/$id/progress", payload, method = "POST") }
             val err = result.exceptionOrNull() as? ServerError
             if (!closed && err != null && err.statusCode == 429) {
-                player.pause()
+                engine.pause()
                 error = peopleMessage(err, AppText.get(R.string.player_failed))
             }
         }
@@ -860,7 +901,9 @@ class PlaybackController(
         seekJob?.cancel()
         trickplayJob?.cancel()
         presenceJob?.cancel()
-        player.release()
+        stateListeners.clear()
+        videoSizeListeners.clear()
+        engine.release()
 
         if (hadStart && id != null) {
             if (wasLocal) {
@@ -897,7 +940,7 @@ class PlaybackController(
     }
 
     private companion object {
-        const val SIDECAR = "matinee-sidecar"
+        const val TAG = "MatineePlayback"
         const val PAUSED_HEARTBEAT_MS = 30_000L
     }
 }

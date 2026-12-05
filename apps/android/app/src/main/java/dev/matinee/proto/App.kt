@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.pm.ActivityInfo
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -124,9 +125,10 @@ fun Root() {
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
         AnimatedContent(
             targetState = Accounts.activeKey?.let { (account, profile) -> Triple(account, profile, PhoneProfiles.generation) },
+            modifier = Modifier.fillMaxSize(),
             transitionSpec = {
-                (fadeIn(tween(320, delayMillis = 120)) + scaleIn(tween(320, delayMillis = 120), initialScale = .97f)) togetherWith
-                    fadeOut(tween(120))
+                ((fadeIn(tween(320, delayMillis = 120)) + scaleIn(tween(320, delayMillis = 120), initialScale = .97f)) togetherWith
+                    fadeOut(tween(120))) using null
             },
             label = "account",
         ) { shown ->
@@ -194,18 +196,26 @@ fun App() {
     Box(Modifier.fillMaxSize()) {
     AnimatedContent(
         targetState = stack.lastOrNull(),
+        modifier = Modifier.fillMaxSize(),
         transitionSpec = {
             val forward = (targetState?.id ?: -1) > (initialState?.id ?: -1)
-            val player = targetState?.route is Route.Player || initialState?.route is Route.Player
-            when {
+            val leavingPlayer = initialState?.route is Route.Player
+            val enteringPlayer = targetState?.route is Route.Player
+            val spec = when {
+                // Leaving the player drops its SurfaceView at once so it never overlaps
+                // the returning page while orientation and system bars settle.
+                leavingPlayer -> fadeIn(tween(180)) togetherWith ExitTransition.None
                 // The player turns the phone, so it only fades.
-                player -> fadeIn(tween(220)) togetherWith fadeOut(tween(120))
+                enteringPlayer -> fadeIn(tween(220)) togetherWith fadeOut(tween(120))
                 // Material's shared axis: a page opens from the right and goes back to it.
                 forward -> (slideInHorizontally(tween(350, easing = EmphasizedDecelerate)) { it / 6 } + fadeIn(tween(200, delayMillis = 60))) togetherWith
                     (slideOutHorizontally(tween(350, easing = EmphasizedAccelerate)) { -it / 10 } + fadeOut(tween(120)))
                 else -> (slideInHorizontally(tween(350, easing = EmphasizedDecelerate)) { -it / 10 } + fadeIn(tween(200, delayMillis = 60))) togetherWith
                     (slideOutHorizontally(tween(300, easing = EmphasizedAccelerate)) { it / 6 } + fadeOut(tween(120)))
             }
+            // Full-screen routes never animate their outer container size (default SizeTransform
+            // springs between old and new bounds during orientation/insets changes).
+            spec using null
         },
         label = "route",
     ) { page ->
@@ -232,9 +242,10 @@ fun App() {
                 // fades in and settles from slightly smaller.
                 AnimatedContent(
                     targetState = tab,
+                    modifier = Modifier.fillMaxSize(),
                     transitionSpec = {
-                        (fadeIn(tween(210, delayMillis = 90)) + scaleIn(tween(210, delayMillis = 90), initialScale = .96f)) togetherWith
-                            fadeOut(tween(90))
+                        ((fadeIn(tween(210, delayMillis = 90)) + scaleIn(tween(210, delayMillis = 90), initialScale = .96f)) togetherWith
+                            fadeOut(tween(90))) using null
                     },
                     label = "tab",
                 ) { shown ->

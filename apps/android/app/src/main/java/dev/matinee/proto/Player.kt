@@ -162,6 +162,7 @@ import dev.matinee.core.AppLocale
 import dev.matinee.core.AppText
 import dev.matinee.core.Cache
 import dev.matinee.core.Display
+import dev.matinee.core.MpvVideoSurface
 import dev.matinee.core.PlaybackControlEvent
 import dev.matinee.core.PlaybackControlKinds
 import dev.matinee.core.PlaybackController
@@ -225,13 +226,13 @@ private fun levelOfBrightness(brightness: Float): Float {
 }
 
 /** The picture's shape for the PiP window, at most 2.39:1 either way, 16:9 until the first frame. */
-private fun pipRatio(size: VideoSize): Rational {
-    if (size.width <= 0 || size.height <= 0) return Rational(16, 9)
-    val ratio = size.width.toFloat() / size.height
+private fun pipRatio(width: Int, height: Int): Rational {
+    if (width <= 0 || height <= 0) return Rational(16, 9)
+    val ratio = width.toFloat() / height
     return when {
         ratio > 2.39f -> Rational(239, 100)
         ratio < 1f / 2.39f -> Rational(100, 239)
-        else -> Rational(size.width, size.height)
+        else -> Rational(width, height)
     }
 }
 
@@ -262,6 +263,7 @@ fun PlayerScreen(itemId: String, onBack: () -> Unit, local: DownloadEntry? = nul
             itemId,
             streamingQuality = DevicePrefs::streamingQuality,
             localSource = download?.let(::DownloadSource),
+            preferredBackend = DevicePrefs.playerBackend,
         )
     }
     DisposableEffect(controller) {
@@ -291,7 +293,7 @@ fun PlayerScreen(itemId: String, onBack: () -> Unit, local: DownloadEntry? = nul
     val latestInPip by rememberUpdatedState(inPip)
     DisposableEffect(lifecycle, controller) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_STOP && !latestInPip) controller.player.pause()
+            if (event == Lifecycle.Event.ON_STOP && !latestInPip) controller.pause()
         }
         lifecycle.addObserver(observer)
         onDispose { lifecycle.removeObserver(observer) }
@@ -299,15 +301,12 @@ fun PlayerScreen(itemId: String, onBack: () -> Unit, local: DownloadEntry? = nul
 
     // Single listener-driven snapshot shared across PiP and chrome (no duplicate polling loops).
     val snapshot = rememberPlayerSnapshot(controller)
-    var ratio by remember(controller) { mutableStateOf(pipRatio(controller.player.videoSize)) }
+    var ratio by remember(controller) { mutableStateOf(pipRatio(controller.videoWidth, controller.videoHeight)) }
     DisposableEffect(controller) {
-        val listener = object : Player.Listener {
-            override fun onVideoSizeChanged(videoSize: VideoSize) {
-                ratio = pipRatio(videoSize)
-            }
+        val remove = controller.addVideoSizeListener { width, height ->
+            ratio = pipRatio(width, height)
         }
-        controller.player.addListener(listener)
-        onDispose { controller.player.removeListener(listener) }
+        onDispose(remove)
     }
     LaunchedEffect(host, snapshot.isPlaying, ratio) {
         if (Build.VERSION.SDK_INT >= 31) {
@@ -328,12 +327,21 @@ fun PlayerScreen(itemId: String, onBack: () -> Unit, local: DownloadEntry? = nul
     var chromeUp by remember { mutableStateOf(false) }
     // Fill crops the picture to the screen; the pinch and the action row both set it.
     var fill by remember { mutableStateOf(false) }
+    val exoPlayer = controller.exoPlayer
     Box(Modifier.fillMaxSize().background(Color.Black)) {
-        ContentFrame(
-            player = controller.player,
-            modifier = Modifier.fillMaxSize(),
-            contentScale = if (fill) ContentScale.Crop else ContentScale.Fit,
-        )
+        if (exoPlayer != null) {
+            ContentFrame(
+                player = exoPlayer,
+                modifier = Modifier.fillMaxSize(),
+                contentScale = if (fill) ContentScale.Crop else ContentScale.Fit,
+            )
+        } else {
+            MpvVideoSurface(
+                controller = controller,
+                fill = fill,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
         val chromeShown = chromeUp && start != null && !inPip
         AnimatedVisibility(
             visible = chromeShown,
@@ -342,7 +350,13 @@ fun PlayerScreen(itemId: String, onBack: () -> Unit, local: DownloadEntry? = nul
         ) {
             ChromeScrims()
         }
-        Subtitles(controller.player, lifted = chromeShown)
+        if (exoPlayer != null) {
+            Subtitles(exoPlayer, lifted = chromeShown)
+        } else {
+            LaunchedEffect(controller, chromeShown) {
+                controller.setSubtitleLift(chromeShown)
+            }
+        }
         when {
             start != null -> PlayerChrome(
                 controller = controller,
@@ -496,7 +510,7 @@ private fun PlayerChrome(
     var locked by remember { mutableStateOf(false) }
     var unlockShown by remember { mutableStateOf(false) }
     var unlockTick by remember { mutableIntStateOf(0) }
-    val playing = controller.player.playWhenReady
+    val playing = snapshot.playWhenReady
     val buffering = snapshot.buffering
     var touched by remember { mutableIntStateOf(0) }
     var speed by remember { mutableFloatStateOf(snapshot.speed) }
@@ -581,7 +595,7 @@ private fun PlayerChrome(
     // Leaving the player puts the screen's own brightness and the 1x speed back.
     DisposableEffect(Unit) {
         onDispose {
-            runCatching { controller.player.setPlaybackSpeed(1f) }
+            controller.setPlaybackSpeed(1f)
             activity?.window?.let { window ->
                 val params = window.attributes
                 params.screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
@@ -599,7 +613,7 @@ private fun PlayerChrome(
     fun enterPip() {
         touched++
         runCatching {
-            activity?.enterPictureInPictureMode(pipParams(pipRatio(controller.player.videoSize), autoEnter = false))
+            activity?.enterPictureInPictureMode(pipParams(pipRatio(controller.videoWidth, controller.videoHeight), autoEnter = false))
         }
     }
 
@@ -657,15 +671,15 @@ private fun PlayerChrome(
     }
 
     fun startHold() {
-        speedBeforeHold = controller.player.playbackParameters.speed
-        runCatching { controller.player.setPlaybackSpeed(2f) }
+        speedBeforeHold = controller.playbackSpeed
+        controller.setPlaybackSpeed(2f)
         holding = true
         touched++
     }
 
     fun endHold() {
         if (!holding) return
-        runCatching { controller.player.setPlaybackSpeed(speedBeforeHold) }
+        controller.setPlaybackSpeed(speedBeforeHold)
         holding = false
     }
 
@@ -765,7 +779,7 @@ private fun PlayerChrome(
                 onBack = onBack,
                 onPip = { enterPip() },
                 onTogglePlay = {
-                    controller.player.playWhenReady = !controller.player.playWhenReady
+                    controller.togglePlayPause()
                     touched++
                 },
                 onSkip = { by ->
@@ -1028,7 +1042,7 @@ private fun PlayerChrome(
                 presets = speedPresets,
                 onSpeed = { picked ->
                     speed = picked
-                    runCatching { controller.player.setPlaybackSpeed(picked) }
+                    controller.setPlaybackSpeed(picked)
                 },
                 onClose = { sheet = null },
             )
