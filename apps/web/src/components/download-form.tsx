@@ -58,20 +58,11 @@ function presetKey(preset: DownloadVideoPreset): string {
   return `${preset.height}:${preset.bitrate}`
 }
 
-/** Whether this screen shows HDR, so an encode keeps it when the codec can. */
-function hdrScreen(): boolean {
-  return window.matchMedia("(dynamic-range: high)").matches
-}
-
-function wishesFor(
-  preset: DownloadVideoPreset | null,
-  keepHdr: boolean,
-): DownloadWishes {
+function wishesFor(preset: DownloadVideoPreset | null): DownloadWishes {
   return {
     container: "mp4",
     preset,
     codec: null,
-    keepHdr,
     audio: "preferred",
     audioIndices: [],
     subtitles: "used",
@@ -81,11 +72,10 @@ function wishesFor(
 /** Resolve every fitting bitrate preset and its estimated size from the server. */
 async function resolvePresets(id: string): Promise<ResolvedPresets> {
   const device = downloadDevice()
-  const keepHdr = hdrScreen()
   const [initial] = await client.downloads.resolve({
     ids: [id],
     device,
-    wishes: wishesFor(null, keepHdr),
+    wishes: wishesFor(null),
   })
   if (!initial) {
     return { options: [], unavailable: "" }
@@ -113,7 +103,7 @@ async function resolvePresets(id: string): Promise<ResolvedPresets> {
       const [answer] = await client.downloads.resolve({
         ids: [id],
         device,
-        wishes: wishesFor(preset, keepHdr),
+        wishes: wishesFor(preset),
       })
       if (!answer || answer.status !== "ready") return null
       return { key, preset, spec: answer.spec, plan: answer.plan }

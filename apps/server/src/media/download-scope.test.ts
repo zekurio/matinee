@@ -143,7 +143,6 @@ const wishes: DownloadWishes = {
   container: "mp4",
   preset: null,
   codec: null,
-  keepHdr: false,
   audio: "preferred",
   audioIndices: [],
   subtitles: "used",

@@ -1,4 +1,4 @@
-import type { PlaybackDevice } from "@matinee/contracts"
+import type { HdrFormat, PlaybackDevice } from "@matinee/contracts"
 
 import { usePlayerPreferencesStore } from "@/stores/player-preferences"
 
@@ -62,6 +62,17 @@ function browserPlayback(): Browser {
   return browser
 }
 
+/**
+ * The HDR formats this screen shows. A browser only says whether the
+ * screen is HDR, and on one that is it shows both formats an encode comes
+ * in. Asked each time, since a window moves between screens.
+ */
+function screenHdr(): HdrFormat[] {
+  return window.matchMedia("(dynamic-range: high)").matches
+    ? ["hdr10", "hlg"]
+    : []
+}
+
 /** What this browser plays for a download, without player conversion settings. */
 export function downloadDevice(): PlaybackDevice {
   const encodes = browserVideoCodecs()
@@ -71,6 +82,7 @@ export function downloadDevice(): PlaybackDevice {
     audio,
     streamAudio: audio,
     encodeVideo: encodes.includes("h264") ? [...encodes] : [...encodes, "h264"],
+    screenHdr: screenHdr(),
     selectAudio: false,
     sidecarSubtitles: [],
     embeddedSubtitles: [],
@@ -83,12 +95,14 @@ let cached: { key: string; device: PlaybackDevice } | null = null
  * What this browser plays, as `playback.start` takes it, after this
  * device's player settings: the audio they convert is left out, and the
  * codecs come in the order they ask for. Built once, and again only when
- * those settings change, so every call sends the same profile.
+ * those settings or the screen change, so every call sends the same
+ * profile.
  */
 export function playbackDevice(): PlaybackDevice {
   const { audioCodec, videoCodec, convertAudio } =
     usePlayerPreferencesStore.getState()
-  const key = JSON.stringify([audioCodec, videoCodec, convertAudio])
+  const screen = screenHdr()
+  const key = JSON.stringify([audioCodec, videoCodec, convertAudio, screen])
   if (cached?.key === key) return cached.device
   const audio = [...decodableAudioCodecs()]
   const device: PlaybackDevice = {
@@ -96,6 +110,7 @@ export function playbackDevice(): PlaybackDevice {
     audio,
     streamAudio: audio,
     encodeVideo: encodeVideoCodecs(),
+    screenHdr: screen,
     // A browser plays only a file's default audio track.
     selectAudio: false,
     sidecarSubtitles: [],

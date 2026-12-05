@@ -2,13 +2,17 @@ package dev.matinee.core
 
 import android.content.Context
 import android.graphics.Typeface
+import android.hardware.display.DisplayManager
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.media.MediaCodecInfo.CodecProfileLevel
 import android.media.MediaCodecInfo.VideoCapabilities
 import android.media.MediaCodecList
 import android.net.Uri
+import android.os.Build
 import android.os.SystemClock
+// Display alone is the heading font in this package.
+import android.view.Display as Screen
 import android.view.accessibility.CaptioningManager
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -180,6 +184,29 @@ object Device {
         return maxOf(decoded, hdmi.coerceAtMost(8))
     }
 
+    /**
+     * The HDR formats the screen shows, as the contract names them: the panel's on a phone, and
+     * on a TV box what the television behind it says it takes. Empty for an SDR screen, and null
+     * when the device doesn't say, which leaves it out of the report. Asked each time, since a
+     * television can be switched or swapped between plays.
+     */
+    fun screenHdr(context: Context): List<String>? {
+        val types = runCatching {
+            val display = context.getSystemService(DisplayManager::class.java)?.getDisplay(Screen.DEFAULT_DISPLAY)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) display?.mode?.supportedHdrTypes
+            else @Suppress("DEPRECATION") display?.hdrCapabilities?.supportedHdrTypes
+        }.getOrNull() ?: return null
+        return types.toList().mapNotNull { type ->
+            when (type) {
+                Screen.HdrCapabilities.HDR_TYPE_DOLBY_VISION -> "dolby-vision"
+                // HDR10+ is HDR10 with more metadata, so a screen that shows it shows HDR10.
+                Screen.HdrCapabilities.HDR_TYPE_HDR10, Screen.HdrCapabilities.HDR_TYPE_HDR10_PLUS -> "hdr10"
+                Screen.HdrCapabilities.HDR_TYPE_HLG -> "hlg"
+                else -> null
+            }
+        }.distinct()
+    }
+
     private fun tenBit(codec: String): Set<Int> = when (codec) {
         "hevc" -> setOf(CodecProfileLevel.HEVCProfileMain10, CodecProfileLevel.HEVCProfileMain10HDR10, CodecProfileLevel.HEVCProfileMain10HDR10Plus)
         "av1" -> setOf(CodecProfileLevel.AV1ProfileMain10, CodecProfileLevel.AV1ProfileMain10HDR10, CodecProfileLevel.AV1ProfileMain10HDR10Plus)
@@ -216,6 +243,7 @@ object Device {
                     // Every key is required, the unknown ones as null.
                     put("profiles", JsonNull)
                     put("maxLevel", JsonNull)
+                    // What it plays from a file, on any screen. What the screen shows is screenHdr.
                     put("hdr", JsonNull)
                     if (dolbyVision) put("dolbyVisionProfiles", JsonNull)
                     else putJsonArray("dolbyVisionProfiles") { listOf(0, 1, 2, 3, 4, 6, 7, 8, 9, 10).forEach { add(it) } }
@@ -228,6 +256,7 @@ object Device {
         putJsonArray("encodeVideo") {
             (listOf("h264") + encodable.filter { c -> video.any { it.codec == c } }).distinct().forEach { add(it) }
         }
+        screenHdr(context)?.let { formats -> putJsonArray("screenHdr") { formats.forEach { add(it) } } }
         put("hls", true)
         put("selectAudio", true)
         putJsonArray("subtitles") { add("webvtt") }
