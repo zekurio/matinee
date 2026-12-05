@@ -68,6 +68,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
@@ -101,11 +102,13 @@ import dev.matinee.core.DeviceCode
 import dev.matinee.core.DevicePoll
 import dev.matinee.core.MatineeMark
 import dev.matinee.core.R as CoreR
+import dev.matinee.core.Sealer
 import dev.matinee.core.Server
 import dev.matinee.core.ServerCheck
 import dev.matinee.core.attempt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -124,6 +127,11 @@ object BrowserSignIn {
     /** Under this build's application id, so a debug and a release build each get their own answer. */
     const val REDIRECT = "matinee://${BuildConfig.APPLICATION_ID}/auth"
 
+    private const val PREFS = "matinee.signin"
+    private const val KEY_BASE = "base"
+    private const val KEY_VERIFIER = "verifier"
+    private const val KEY_STATE = "state"
+
     private class Pending(val base: String, val verifier: String, val state: String)
 
     private var pending: Pending? = null
@@ -132,6 +140,25 @@ object BrowserSignIn {
     var callback by mutableStateOf<Uri?>(null)
 
     fun accepts(uri: Uri): Boolean = uri.scheme == "matinee" && uri.host == BuildConfig.APPLICATION_ID
+
+    private fun prefs(context: Context) = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+    private fun loadPending(context: Context): Pending? {
+        pending?.let { return it }
+        val store = prefs(context)
+        val base = store.getString(KEY_BASE, null) ?: return null
+        val state = store.getString(KEY_STATE, null) ?: return null
+        val verifier = store.getString(KEY_VERIFIER, null)?.let(Sealer::open) ?: return null
+        return Pending(base, verifier, state).also { pending = it }
+    }
+
+    private fun clearPending(context: Context) {
+        pending = null
+        prefs(context).edit().clear().apply()
+    }
+
+    /** The server a browser sign-in is waiting on, even after process death. */
+    fun pendingBase(context: Context): String? = loadPending(context)?.base
 
     /** Opens the server's sign-in page; with [singleSignOn], straight at its provider. */
     fun start(context: Context, base: String, singleSignOn: Boolean = false) {
@@ -142,13 +169,21 @@ object BrowserSignIn {
             Base64.URL_SAFE or Base64.NO_PADDING or Base64.NO_WRAP,
         )
         pending = Pending(base, verifier, state)
+        // Persist across process death while the browser or a 2FA app is in front.
+        runCatching { Sealer.seal(verifier) }.getOrNull()?.let { sealed ->
+            prefs(context).edit()
+                .putString(KEY_BASE, base)
+                .putString(KEY_VERIFIER, sealed)
+                .putString(KEY_STATE, state)
+                .commit()
+        }
         val authorize = Uri.parse("/authorize").buildUpon()
             .appendQueryParameter("redirect_uri", REDIRECT)
             .appendQueryParameter("state", state)
             .appendQueryParameter("code_challenge", challenge)
             .appendQueryParameter("code_challenge_method", "S256")
             .appendQueryParameter("platform", "android")
-            .appendQueryParameter("device_name", AuthClient.deviceName(context))
+            .appendQueryParameter("device_name", AuthClient.deviceName(context).take(64))
             .build()
             .toString()
         val page = if (singleSignOn) {
@@ -163,10 +198,13 @@ object BrowserSignIn {
     }
 
     /** Trades the code in [uri] for this phone's token, after checking it answers our own request. */
-    suspend fun finish(uri: Uri): Pair<String, AppSessionResult> {
-        val waiting = pending ?: throw IOException(AppText.get(R.string.signin_expired))
+    suspend fun finish(context: Context, uri: Uri): Pair<String, AppSessionResult> {
+        val waiting = loadPending(context) ?: throw IOException(AppText.get(R.string.signin_expired))
         if (uri.getQueryParameter("state") != waiting.state) throw IOException(AppText.get(R.string.signin_wrong_phone))
-        uri.getQueryParameter("error")?.let { throw IOException(AppText.get(R.string.signin_cancelled)) }
+        uri.getQueryParameter("error")?.let {
+            clearPending(context)
+            throw IOException(AppText.get(R.string.signin_cancelled))
+        }
         val code = uri.getQueryParameter("code") ?: throw IOException(AppText.get(R.string.signin_no_code))
         val answer = AuthClient.callAt(
             waiting.base,
@@ -177,7 +215,7 @@ object BrowserSignIn {
             }.toString(),
         )
         if (answer.code !in 200..299) throw IOException(AuthClient.readableError(answer, AppText.get(R.string.signin_not_accepted)))
-        pending = null
+        clearPending(context)
         val session = Server.json.decodeFromString<AppSession>(answer.text)
         return waiting.base to AppSessionResult(session.token, session.user)
     }
@@ -238,23 +276,26 @@ fun AddServerScreen(onBack: (() -> Unit)?) {
         if (!AuthClient.keepSignIn(context, base, result)) onBack?.invoke()
     }
 
-    // The browser came back: trade its code for a token.
-    val returned = BrowserSignIn.callback
-    LaunchedEffect(returned) {
-        val uri = returned ?: return@LaunchedEffect
-        BrowserSignIn.callback = null
-        busy = true
-        problem = null
-        try {
-            val (server, result) = BrowserSignIn.finish(uri)
-            finishWith(server, result)
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (failure: Exception) {
-            problem = failure.message ?: AppText.get(R.string.signin_failed)
-        } finally {
-            busy = false
-        }
+    // The browser came back: trade its code for a token. Clearing `callback`
+    // must not key the effect, or Compose cancels the token request on the next frame.
+    LaunchedEffect(Unit) {
+        snapshotFlow { BrowserSignIn.callback }
+            .filterNotNull()
+            .collect { uri ->
+                BrowserSignIn.callback = null
+                busy = true
+                problem = null
+                try {
+                    val (server, result) = BrowserSignIn.finish(context, uri)
+                    finishWith(server, result)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (failure: Exception) {
+                    problem = failure.message ?: AppText.get(R.string.signin_failed)
+                } finally {
+                    busy = false
+                }
+            }
     }
 
     fun signIn() {
@@ -398,6 +439,12 @@ fun AddServerScreen(onBack: (() -> Unit)?) {
                         }
                     }
                 }
+                if (ready == null) {
+                    problem?.let {
+                        Spacer(Modifier.height(12.dp))
+                        Text(it, style = MaterialTheme.typography.bodyMedium, color = scheme.error)
+                    }
+                }
                 Spacer(Modifier.height(32.dp))
             }
         }
@@ -410,7 +457,11 @@ fun AddServerScreen(onBack: (() -> Unit)?) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
                     LoadingIndicator(Modifier.size(56.dp))
                     Text(
-                        stringResource(R.string.signin_signing_in_to, ready?.base?.let(AuthClient::withoutScheme) ?: stringResource(R.string.signin_your_server)),
+                        stringResource(
+                            R.string.signin_signing_in_to,
+                            (ready?.base ?: BrowserSignIn.pendingBase(context))?.let(AuthClient::withoutScheme)
+                                ?: stringResource(R.string.signin_your_server),
+                        ),
                         style = MaterialTheme.typography.titleMedium,
                         color = scheme.onSurfaceVariant,
                     )

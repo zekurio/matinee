@@ -139,7 +139,7 @@ object AuthClient {
     fun serverAddress(input: String): String? {
         val text = input.trim().trimEnd('/')
         if (text.isEmpty() || text.contains(' ') || !text.contains('.') && !text.contains(':')) return null
-        val url = (if (text.startsWith("http://") || text.startsWith("https://")) text else "https://$text").toHttpUrlOrNull()
+        val url = (if (text.startsWith("http://", ignoreCase = true) || text.startsWith("https://", ignoreCase = true)) text else "https://$text").toHttpUrlOrNull()
             ?: return null
         val defaultPort = if (url.scheme == "https") 443 else 80
         return buildString {
