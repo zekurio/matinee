@@ -237,10 +237,18 @@ fun DownloadedShowScreen(
         topBar = {
             BackBar(
                 title = name,
-                subtitle = listOf(
-                    pluralStringResource(R.plurals.downloads_episode_count, done.size, done.size),
-                    bytesText(done.sumOf { it.bytes }),
-                ).joinToString(" · "),
+                // What's here; before any of it is, what's on its way or stuck.
+                subtitle = if (done.isNotEmpty()) {
+                    listOf(
+                        pluralStringResource(R.plurals.downloads_episode_count, done.size, done.size),
+                        bytesText(done.sumOf { it.bytes }),
+                    )
+                } else {
+                    listOfNotNull(
+                        active.size.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.downloads_summary_arriving, it, it) },
+                        failed.size.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.downloads_summary_failed, it, it) },
+                    )
+                }.joinToString(" · "),
                 onBack = onBack,
                 modifier = Modifier.background(barColor),
                 // The name leads to the show's page, so there's no menu just for that.
@@ -264,7 +272,11 @@ fun DownloadedShowScreen(
                 if (season != null) {
                     item(key = "season-$season") {
                         Row(Modifier.animateItem(), verticalAlignment = Alignment.CenterVertically) {
-                            SectionHeader(seasonName(null, season), Modifier.weight(1f))
+                            SectionHeader(
+                                // Season 0 is Specials here, as on the show's page and in the sheet.
+                                if (season == 0) stringResource(CoreR.string.title_specials) else seasonName(null, season),
+                                Modifier.weight(1f),
+                            )
                             IconButton(onClick = { undo.remove(episodes.map { it.key }) }, modifier = Modifier.padding(end = 4.dp)) {
                                 Icon(
                                     Icons.Outlined.Delete,
@@ -442,6 +454,41 @@ private fun Bar(modifier: Modifier, color: androidx.compose.ui.graphics.Color) {
 
 // ---- Arriving ----
 
+/**
+ * A download's bar: wavy while bytes move, flat and grey while nothing does, so the line under
+ * it says what it waits for. Both take the same height, so a row doesn't shift when its turn
+ * comes, and neither draws the dot at the track's end, like the app's other bars.
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun ArrivingBar(fraction: Float, moving: Boolean) {
+    val scheme = MaterialTheme.colorScheme
+    Box(
+        Modifier.fillMaxWidth().height(WavyProgressIndicatorDefaults.LinearContainerHeight),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (moving) {
+            LinearWavyProgressIndicator(
+                progress = { fraction },
+                modifier = Modifier.fillMaxSize(),
+                color = scheme.primary,
+                trackColor = scheme.surfaceContainerHighest,
+                stopSize = 0.dp,
+            )
+        } else {
+            LinearProgressIndicator(
+                progress = { fraction },
+                modifier = Modifier.fillMaxWidth().height(4.dp),
+                color = scheme.outline,
+                trackColor = scheme.surfaceContainerHighest,
+                strokeCap = StrokeCap.Round,
+                gapSize = 3.dp,
+                drawStopIndicator = {},
+            )
+        }
+    }
+}
+
 /** A transfer, or one waiting for its turn: wavy while bytes move, flat while nothing does. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -468,24 +515,7 @@ private fun ActiveRow(entry: DownloadEntry, onRemove: () -> Unit, modifier: Modi
                 )
             }
             Spacer(Modifier.height(8.dp))
-            if (entry.state == "downloading") {
-                LinearWavyProgressIndicator(
-                    progress = { fraction },
-                    modifier = Modifier.fillMaxWidth().height(WavyProgressIndicatorDefaults.LinearContainerHeight),
-                    color = scheme.primary,
-                    trackColor = scheme.surfaceContainerHighest,
-                )
-            } else {
-                // Nothing is moving yet, so the bar stays still and the line says what it waits for.
-                LinearProgressIndicator(
-                    progress = { fraction },
-                    modifier = Modifier.fillMaxWidth().height(4.dp),
-                    color = scheme.outline,
-                    trackColor = scheme.surfaceContainerHighest,
-                    strokeCap = StrokeCap.Round,
-                    gapSize = 3.dp,
-                )
-            }
+            ArrivingBar(fraction, moving = entry.state == "downloading")
             Spacer(Modifier.height(6.dp))
             // The app's own words ("Wartet auf Fortsetzung · 45 %"), so they wrap rather than cut.
             Text(
@@ -546,23 +576,7 @@ private fun ActiveGroupRow(
                 Text(it, style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Spacer(Modifier.height(8.dp))
-            if (moving != null) {
-                LinearWavyProgressIndicator(
-                    progress = { fraction },
-                    modifier = Modifier.fillMaxWidth().height(WavyProgressIndicatorDefaults.LinearContainerHeight),
-                    color = scheme.primary,
-                    trackColor = scheme.surfaceContainerHighest,
-                )
-            } else {
-                LinearProgressIndicator(
-                    progress = { fraction },
-                    modifier = Modifier.fillMaxWidth().height(4.dp),
-                    color = scheme.outline,
-                    trackColor = scheme.surfaceContainerHighest,
-                    strokeCap = StrokeCap.Round,
-                    gapSize = 3.dp,
-                )
-            }
+            ArrivingBar(fraction, moving = moving != null)
             Spacer(Modifier.height(6.dp))
             Text(line, style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
         }
@@ -693,10 +707,14 @@ private fun byTitle(done: List<DownloadEntry>): List<TitleDownloads> {
     return order.map { (titleId, entries) -> TitleDownloads(titleId, entries.first().name, entries.sortedWith(EpisodeOrder)) }
 }
 
+/** The episode's own name, which an older entry only kept after the code in its line; null without one. */
+internal val DownloadEntry.episodeOwnName: String?
+    get() = episodeName ?: subtitle?.substringAfter(" · ", "")?.takeIf { it.isNotBlank() }
+
 /** "4. Low Tide" under its season's heading; the code when there's no name. */
 private val DownloadEntry.episodeTitle: String
     get() {
-        val name = episodeName ?: subtitle?.substringAfter(" · ", "")?.takeIf { it.isNotBlank() }
+        val name = episodeOwnName
         val number = episode
         return when {
             name != null && number != null -> AppText.get(R.string.title_episode_numbered, number, name)

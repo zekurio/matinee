@@ -528,8 +528,9 @@ private fun PlayerChrome(
     val motion = MaterialTheme.motionScheme
     val sheetOpen = sheet != null && !inPip
 
-    // Follow the player while nobody holds the bar.
-    LaunchedEffect(controller) {
+    // Follow the player while nobody holds the bar. A download's next episode swaps the bar
+    // and its length under the same chrome, so this starts over for them.
+    LaunchedEffect(controller, sliderState, duration) {
         while (true) {
             if (!isScrubbing) sliderState.value = controller.filePosition.toFloat().coerceIn(0f, duration)
             playing = controller.player.playWhenReady
@@ -1011,9 +1012,8 @@ private fun ControlsLayer(
     val item = start.item
     val code = episodeCode(item)
     val episode = item.episode?.name?.takeIf { it.isNotBlank() } ?: item.label?.title?.takeIf { it.isNotBlank() }
-    // An episode leads with its own name, the code and show under it;
-    // a movie with its name, the year under it. A download only kept its line ("S1 E1 · name"),
-    // so that goes under the show's name.
+    // An episode leads with its own name, the code and show under it; one without a name with
+    // the show's, the code under it; a movie with its name, the year under it.
     val title = if (code != null && episode != null) episode else item.title.name
     val subtitle = when {
         code != null && episode != null -> "$code · ${item.title.name}"

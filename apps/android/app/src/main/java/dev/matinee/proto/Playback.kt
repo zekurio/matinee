@@ -24,7 +24,8 @@ class DownloadSource(private val entry: DownloadEntry) : LocalMediaSource {
         // The numbers too, so the player names an offline episode as it does a streamed one.
         seasonNumber = entry.season,
         episodeNumber = entry.episode,
-        episode = (entry.episodeName ?: entry.subtitle)?.let { EpisodeInfo(name = it) },
+        // Only a name of its own: the code alone would show twice in the player's heading.
+        episode = entry.episodeOwnName?.let { EpisodeInfo(name = it) },
         durationSeconds = entry.durationSeconds,
         partNumber = entry.partNumber,
     )

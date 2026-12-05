@@ -1166,6 +1166,10 @@ internal fun markOf(entries: List<DownloadEntry>, total: Int, countable: (Downlo
         val since = arriving.minOf { it.queuedAt }
         val finished = done.count { it.queuedAt >= since }
         val moving = arriving.sumOf { (it.fraction ?: 0f).toDouble() }
+        // All of it still waits: nothing to measure yet, as with one download above.
+        if (finished == 0 && arriving.none { it.state == DownloadStore.DOWNLOADING || it.bytes > 0 }) {
+            return DownloadMarkState.Arriving(null)
+        }
         return DownloadMarkState.Arriving(((finished + moving) / (finished + arriving.size)).toFloat().coerceIn(0f, 1f))
     }
     val episodes = done.filter(countable).map { it.episodeKey }.distinct().size
