@@ -46,7 +46,7 @@ const device: Credential = {
 }
 
 function token(permissions: readonly Permission[]): Credential {
-  return { kind: "apiToken", id: "t", permissions, profileId: null }
+  return { kind: "apiToken", id: "t", permissions }
 }
 
 test("only a full session as the primary profile, or an all token, acts for the account", () => {

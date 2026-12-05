@@ -64,7 +64,6 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -199,15 +198,15 @@ object DevicePrefs {
 private fun qualityName(id: String, qualities: List<QualityPreset>): String {
     if (id == "original") return AppText.get(R.string.settings_original)
     val preset = qualities.firstOrNull { it.id == id } ?: return id
-    return "${preset.height}p · ${preset.bitrate / 1_000_000} Mbps"
+    return preset.label
 }
 
 private fun subtitleModes() = listOf(
     Triple("default", AppText.get(R.string.settings_subtitles_default), AppText.get(R.string.settings_subtitles_default_detail)),
     Triple("always", AppText.get(R.string.settings_subtitles_always), AppText.get(R.string.settings_subtitles_always_detail)),
-    Triple("foreign", AppText.get(R.string.settings_subtitles_foreign), AppText.get(R.string.settings_subtitles_foreign_detail)),
-    Triple("forced", AppText.get(R.string.settings_subtitles_forced), AppText.get(R.string.settings_subtitles_forced_detail)),
-    Triple("off", AppText.get(R.string.settings_subtitles_off), AppText.get(R.string.settings_subtitles_off_detail)),
+    Triple("smart", AppText.get(R.string.settings_subtitles_foreign), AppText.get(R.string.settings_subtitles_foreign_detail)),
+    Triple("onlyForced", AppText.get(R.string.settings_subtitles_forced), AppText.get(R.string.settings_subtitles_forced_detail)),
+    Triple("none", AppText.get(R.string.settings_subtitles_off), AppText.get(R.string.settings_subtitles_off_detail)),
 )
 
 private fun seconds(n: Int) = AppText.plural(R.plurals.settings_seconds, n, n)
@@ -241,7 +240,7 @@ fun SettingsScreen(onBack: () -> Unit, onAddServer: () -> Unit) {
         Account.me = before?.copy(playback = next)
         failure = null
         scope.launch {
-            runCatching { Api.setPlaybackPrefs(next) }
+            attempt { Api.setPlaybackPrefs(next) }
                 .onSuccess { Account.me = it }
                 .onFailure {
                     Account.me = before
@@ -397,7 +396,7 @@ fun SettingsScreen(onBack: () -> Unit, onAddServer: () -> Unit) {
                             icon = Icons.Outlined.Language,
                             title = subtitleLanguageTitle,
                             value = prefs.subtitleLanguage?.let(::languageName) ?: stringResource(R.string.settings_device_language),
-                            enabled = prefs.subtitleMode != "off",
+                            enabled = prefs.subtitleMode != "none",
                             onClick = {
                                 picker = Picker(subtitleLanguageTitle, subtitleOptions, prefs.subtitleLanguage) { save(prefs.copy(subtitleLanguage = it)) }
                             },
@@ -406,10 +405,19 @@ fun SettingsScreen(onBack: () -> Unit, onAddServer: () -> Unit) {
                     {
                         SwitchRow(
                             icon = Icons.Outlined.History,
-                            title = stringResource(R.string.settings_remember_tracks),
-                            supporting = stringResource(R.string.settings_remember_tracks_detail),
-                            checked = prefs.rememberAudio && prefs.rememberSubtitles,
-                            onChange = { save(prefs.copy(rememberAudio = it, rememberSubtitles = it)) },
+                            title = stringResource(R.string.settings_remember_audio),
+                            supporting = null,
+                            checked = prefs.rememberAudio,
+                            onChange = { save(prefs.copy(rememberAudio = it)) },
+                        )
+                    },
+                    {
+                        SwitchRow(
+                            icon = Icons.Outlined.History,
+                            title = stringResource(R.string.settings_remember_subtitles),
+                            supporting = null,
+                            checked = prefs.rememberSubtitles,
+                            onChange = { save(prefs.copy(rememberSubtitles = it)) },
                         )
                     },
                 )
@@ -800,7 +808,7 @@ private fun SwitchRow(icon: ImageVector, title: String, supporting: String?, che
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun PickerSheet(picker: Picker, onDismiss: () -> Unit) {
-    val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val state = rememberExpandedSheetState()
     val scope = rememberCoroutineScope()
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = state, containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
         Text(

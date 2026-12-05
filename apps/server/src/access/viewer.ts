@@ -27,7 +27,7 @@ import { ShownError } from "../errors"
 import { sessionProfileOf } from "../media/session-profiles"
 import { connectionOf } from "../network/connection"
 import { networkRules } from "../network/settings"
-import { partyShare } from "../party/state"
+import { partyOfUser, partyShare } from "../party/state"
 import { accessOf } from "./groups"
 import { loadTmdbCertifications } from "./parental-tmdb"
 import {
@@ -116,9 +116,7 @@ function actingOf(viewer: Viewer): Acting {
     unlocked: viewer.profileUnlocked,
     scope: credential.kind === "session" ? credential.scope : "full",
     pinnedProfileId:
-      credential.kind === "session"
-        ? credential.pinnedProfileId
-        : credential.profileId,
+      credential.kind === "session" ? credential.pinnedProfileId : null,
   }
 }
 
@@ -193,9 +191,7 @@ export async function actingProfile(
   }
   const { credential } = user
   const pinned =
-    credential.kind === "session"
-      ? credential.pinnedProfileId
-      : credential.profileId
+    credential.kind === "session" ? credential.pinnedProfileId : null
   const requested =
     hint.profileId ??
     (c.req.header(PROFILE_HEADER)?.trim() || getCookie(c, PROFILE_COOKIE)) ??
@@ -292,9 +288,7 @@ export async function readCallerViewerLenient(
     if (!(cause instanceof ProfileRefused)) throw cause
     const { credential } = user
     const pinned =
-      credential.kind === "session"
-        ? credential.pinnedProfileId
-        : credential.profileId
+      credential.kind === "session" ? credential.pinnedProfileId : null
     const own = pinned ? await findProfile(user.id, pinned) : null
     const profile = own ?? (await primaryProfileOf(user.id))
     const unlocked =
@@ -315,6 +309,7 @@ async function requestViewer(
   // In a watch party, a remote member's limit is also their share of
   // the upload. It goes on the viewer, so the answer to how a file plays
   // and the routes that stream it hold the same limit.
+  if (!partyOfUser(profile.id)) return viewer
   const rules = await networkRules()
   const share = partyShare(
     profile.id,

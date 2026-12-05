@@ -1,130 +1,95 @@
-import { open, type FileHandle } from "node:fs/promises"
+import { open } from "node:fs/promises"
 import { setImmediate } from "node:timers/promises"
 
-// Only metadata and subtitle blocks are read. Limits also bound malformed inputs.
-const MAX_ELEMENT = 32 * 1024 * 1024
-const MAX_TOTAL = 128 * 1024 * 1024
+import {
+  ContainerError,
+  EBML_ATTACHED_FILE,
+  EBML_ATTACHMENTS,
+  EBML_BLOCK,
+  EBML_BLOCK_GROUP,
+  EBML_CLUSTER,
+  EBML_CLUSTER_TIMESTAMP,
+  EBML_CODEC_ID,
+  EBML_CONTENT_COMP_ALGO,
+  EBML_CONTENT_COMPRESSION,
+  EBML_CONTENT_ENCODING,
+  EBML_CONTENT_ENCODING_TYPE,
+  EBML_CONTENT_ENCODINGS,
+  EBML_CONTENT_ENCRYPTION,
+  EBML_CUE_CLUSTER_POSITION,
+  EBML_CUE_POINT,
+  EBML_CUE_RELATIVE_POSITION,
+  EBML_CUE_TIME,
+  EBML_CUE_TRACK,
+  EBML_CUE_TRACK_POSITIONS,
+  EBML_CUES,
+  EBML_FILE_DATA,
+  EBML_FILE_MIME_TYPE,
+  EBML_FILE_NAME,
+  EBML_HEADER,
+  EBML_INFO,
+  EBML_SEEK,
+  EBML_SEEK_HEAD,
+  EBML_SEEK_ID,
+  EBML_SEEK_POS,
+  EBML_SEGMENT,
+  EBML_SIMPLE_BLOCK,
+  EBML_TIMESTAMP_SCALE,
+  EBML_TRACK_ENTRY,
+  EBML_TRACK_NUMBER,
+  EBML_TRACK_TYPE,
+  EBML_TRACKS,
+  ebmlChildren,
+  ebmlFields,
+  EbmlReader,
+  encodeEbml,
+  encodeEbmlUint,
+  MAX_EBML_TOTAL_BYTES,
+  readEbmlUint,
+  readVint,
+  requiredEbmlField,
+} from "./ebml"
 
-type Element = { id: number; start: number; end: number }
-
-/** The file's structure can't be read. Its words are for the log, not for users. */
-export class ContainerError extends Error {}
-
-function vint(bytes: Buffer, at: number, id = false) {
-  const first = bytes[at] ?? 0
-  let width = 1
-  while (width <= 8 && !(first & (1 << (8 - width)))) width++
-  if (width > (id ? 4 : 8) || at + width > bytes.length)
-    throw new ContainerError("Invalid EBML integer")
-  // Unknown sizes are legal for Segment and Cluster. Their payloads are
-  // never allocated from this sentinel; read() rejects it elsewhere.
-  if (
-    !id &&
-    first === (1 << (9 - width)) - 1 &&
-    bytes.subarray(at + 1, at + width).every((byte) => byte === 0xff)
-  ) {
-    return { value: Number.MAX_SAFE_INTEGER - 32, width }
-  }
-  let value = id ? first : first & ((1 << (8 - width)) - 1)
-  for (let i = 1; i < width; i++) value = value * 256 + (bytes[at + i] ?? 0)
-  if (!Number.isSafeInteger(value))
-    throw new ContainerError("Oversized EBML integer")
-  return { value, width }
-}
-
-function element(bytes: Buffer, at: number): Element {
-  const id = vint(bytes, at, true)
-  const size = vint(bytes, at + id.width)
-  const start = at + id.width + size.width
-  return { id: id.value, start, end: start + size.value }
-}
-
-function children(bytes: Buffer): Element[] {
-  const result: Element[] = []
-  for (let at = 0; at < bytes.length;) {
-    const item = element(bytes, at)
-    if (item.end > bytes.length || result.length >= 200_000)
-      throw new ContainerError("Invalid EBML children")
-    result.push(item)
-    at = item.end
-  }
-  return result
-}
-
-function uint(bytes: Buffer): number {
-  if (!bytes.length || bytes.length > 8)
-    throw new ContainerError("Invalid EBML unsigned integer")
-  let value = 0
-  for (const byte of bytes) value = value * 256 + byte
-  if (!Number.isSafeInteger(value))
-    throw new ContainerError("Oversized EBML unsigned integer")
-  return value
-}
-
-function fields(bytes: Buffer): Map<number, Buffer> {
-  return new Map(
-    children(bytes).map((item) => [
-      item.id,
-      bytes.subarray(item.start, item.end),
-    ]),
-  )
-}
-
-function required(map: Map<number, Buffer>, id: number): Buffer {
-  const bytes = map.get(id)
-  if (!bytes) throw new ContainerError("Missing Matroska field")
-  return bytes
-}
-
-function encoded(id: number, bytes: Buffer): Buffer {
-  const hex = id.toString(16)
-  const tag = Buffer.from(hex, "hex")
-  const size = Buffer.alloc(5)
-  size[0] = 0x08
-  size.writeUInt32BE(bytes.length, 1)
-  return Buffer.concat([tag, size, bytes])
-}
-
-function integer(id: number, value: number): Buffer {
-  if (!Number.isSafeInteger(value) || value < 0)
-    throw new ContainerError("Invalid Matroska timestamp")
-  const bytes = Buffer.alloc(8)
-  bytes.writeBigUInt64BE(BigInt(value))
-  return encoded(id, bytes)
-}
+export { ContainerError }
 
 export async function matroskaFonts(path: string): Promise<Buffer[]> {
   const file = await open(path, "r")
   try {
-    const reader = new Reader(file, (await file.stat()).size)
+    const reader = new EbmlReader(file, (await file.stat()).size)
     const ebml = await reader.header(0)
-    if (ebml.id !== 0x1a45dfa3) return []
+    if (ebml.id !== EBML_HEADER) return []
     const segment = await reader.header(ebml.end)
-    if (segment.id !== 0x18538067) return []
+    if (segment.id !== EBML_SEGMENT) return []
     const pending = [segment.start]
     const visited = new Set<number>()
     while (pending.length && visited.size < 32) {
       const at = pending.pop()
       if (at === undefined || visited.has(at)) continue
       visited.add(at)
-      const seek = await reader.payload(at, 0x114d9b74)
-      for (const entry of children(seek)) {
-        if (entry.id !== 0x4dbb) continue
-        const values = fields(seek.subarray(entry.start, entry.end))
-        const id = uint(required(values, 0x53ab))
-        const offset = segment.start + uint(required(values, 0x53ac))
-        if (id === 0x114d9b74) pending.push(offset)
-        if (id !== 0x1941a469) continue
+      const seek = await reader.payload(at, EBML_SEEK_HEAD)
+      for (const entry of ebmlChildren(seek)) {
+        if (entry.id !== EBML_SEEK) continue
+        const values = ebmlFields(seek.subarray(entry.start, entry.end))
+        const id = readEbmlUint(requiredEbmlField(values, EBML_SEEK_ID))
+        const offset =
+          segment.start + readEbmlUint(requiredEbmlField(values, EBML_SEEK_POS))
+        if (id === EBML_SEEK_HEAD) pending.push(offset)
+        if (id !== EBML_ATTACHMENTS) continue
         const attachments = await reader.payload(offset, id)
         const fonts: Buffer[] = []
         let total = 0
-        for (const child of children(attachments)) {
-          if (child.id !== 0x61a7) continue
-          const attachment = fields(
+        for (const child of ebmlChildren(attachments)) {
+          if (child.id !== EBML_ATTACHED_FILE) continue
+          const attachment = ebmlFields(
             attachments.subarray(child.start, child.end),
           )
-          const name = required(attachment, 0x466e).toString("utf8")
-          const mime = required(attachment, 0x4660).toString("utf8")
+          const name = requiredEbmlField(attachment, EBML_FILE_NAME).toString(
+            "utf8",
+          )
+          const mime = requiredEbmlField(
+            attachment,
+            EBML_FILE_MIME_TYPE,
+          ).toString("utf8")
           if (
             !/\.(ttf|otf|woff2?)$/i.test(name) ||
             !/^(font\/(ttf|otf|woff2?)|application\/(x-truetype-font|vnd.ms-opentype|font-sfnt|font-woff|x-font-ttf))$/i.test(
@@ -132,7 +97,7 @@ export async function matroskaFonts(path: string): Promise<Buffer[]> {
             )
           )
             continue
-          const data = required(attachment, 0x465c)
+          const data = requiredEbmlField(attachment, EBML_FILE_DATA)
           total += data.length
           if (
             fonts.length >= 32 ||
@@ -150,52 +115,6 @@ export async function matroskaFonts(path: string): Promise<Buffer[]> {
     return []
   } finally {
     await file.close()
-  }
-}
-
-class Reader {
-  bytesRead = 0
-  private file: FileHandle
-  private size: number
-  constructor(file: FileHandle, size: number) {
-    this.file = file
-    this.size = size
-  }
-
-  async read(at: number, length: number): Promise<Buffer> {
-    if (
-      !Number.isSafeInteger(at) ||
-      at < 0 ||
-      !Number.isSafeInteger(length) ||
-      length < 0 ||
-      length > MAX_ELEMENT ||
-      at + length > this.size ||
-      this.bytesRead + length > MAX_TOTAL
-    ) {
-      throw new ContainerError("Matroska read limit")
-    }
-    this.bytesRead += length
-    const bytes = Buffer.alloc(length)
-    let done = 0
-    while (done < length) {
-      const result = await this.file.read(bytes, done, length - done, at + done)
-      if (!result.bytesRead) throw new ContainerError("Truncated Matroska file")
-      done += result.bytesRead
-    }
-    return bytes
-  }
-
-  async header(at: number): Promise<Element> {
-    const bytes = await this.read(at, Math.min(16, this.size - at))
-    const item = element(bytes, 0)
-    return { id: item.id, start: at + item.start, end: at + item.end }
-  }
-
-  async payload(at: number, expected: number): Promise<Buffer> {
-    const item = await this.header(at)
-    if (item.id !== expected)
-      throw new ContainerError("Unexpected Matroska element")
-    return this.read(item.start, item.end - item.start)
   }
 }
 
@@ -222,14 +141,14 @@ export async function indexedSubtitles(
   if (!streams.length) return null
   const file = await open(path, "r").catch(() => null)
   if (!file) return null
-  let reader: Reader | undefined
+  let reader: EbmlReader | undefined
   try {
-    reader = new Reader(file, (await file.stat()).size)
+    reader = new EbmlReader(file, (await file.stat()).size)
     const ebml = await reader.header(0)
-    if (ebml.id !== 0x1a45dfa3) return null
+    if (ebml.id !== EBML_HEADER) return null
     const header = await reader.read(0, ebml.end)
     const segment = await reader.header(ebml.end)
-    if (segment.id !== 0x18538067) return null
+    if (segment.id !== EBML_SEGMENT) return null
     const base = segment.start
     const locations = new Map<number, number>()
     const pending = [base]
@@ -240,86 +159,95 @@ export async function indexedSubtitles(
       if (at === undefined || visited.has(at)) continue
       if (visited.size >= 32) return null
       visited.add(at)
-      const seek = await reader.payload(at, 0x114d9b74)
-      for (const entry of children(seek)) {
-        if (entry.id !== 0x4dbb) continue
-        const values = fields(seek.subarray(entry.start, entry.end))
-        const id = uint(required(values, 0x53ab))
-        const offset = base + uint(required(values, 0x53ac))
+      const seek = await reader.payload(at, EBML_SEEK_HEAD)
+      for (const entry of ebmlChildren(seek)) {
+        if (entry.id !== EBML_SEEK) continue
+        const values = ebmlFields(seek.subarray(entry.start, entry.end))
+        const id = readEbmlUint(requiredEbmlField(values, EBML_SEEK_ID))
+        const offset =
+          base + readEbmlUint(requiredEbmlField(values, EBML_SEEK_POS))
         locations.set(id, offset)
-        if (id === 0x114d9b74) pending.push(offset)
+        if (id === EBML_SEEK_HEAD) pending.push(offset)
       }
     }
     const tracks = await reader.payload(
-      locations.get(0x1654ae6b) ?? -1,
-      0x1654ae6b,
+      locations.get(EBML_TRACKS) ?? -1,
+      EBML_TRACKS,
     )
-    const entries = children(tracks).filter((entry) => entry.id === 0xae)
+    const entries = ebmlChildren(tracks).filter(
+      (entry) => entry.id === EBML_TRACK_ENTRY,
+    )
     const selected = new Map<number, { entry: Buffer; stream: number }>()
     tracks: for (const stream of streams) {
       const track = entries[stream]
       if (!track) continue
       const entry = tracks.subarray(track.start, track.end)
-      const values = fields(entry)
-      const codec = required(values, 0x86).toString("utf8")
+      const values = ebmlFields(entry)
+      const codec = requiredEbmlField(values, EBML_CODEC_ID).toString("utf8")
       if (
         !["S_TEXT/UTF8", "S_TEXT/ASS", "S_TEXT/SSA", "S_HDMV/PGS"].includes(
           codec,
         )
       )
         continue
-      if (uint(required(values, 0x83)) !== 17) continue
-      const encodings = values.get(0x6d80)
-      for (const encoding of encodings ? children(encodings) : []) {
-        if (encoding.id !== 0x6240) continue tracks
-        const config = fields(
+      if (readEbmlUint(requiredEbmlField(values, EBML_TRACK_TYPE)) !== 17)
+        continue
+      const encodings = values.get(EBML_CONTENT_ENCODINGS)
+      for (const encoding of encodings ? ebmlChildren(encodings) : []) {
+        if (encoding.id !== EBML_CONTENT_ENCODING) continue tracks
+        const config = ebmlFields(
           encodings
             ? encodings.subarray(encoding.start, encoding.end)
             : Buffer.alloc(0),
         )
         if (
-          config.has(0x5035) ||
-          uint(config.get(0x5033) ?? Buffer.from([0])) !== 0
+          config.has(EBML_CONTENT_ENCRYPTION) ||
+          readEbmlUint(
+            config.get(EBML_CONTENT_ENCODING_TYPE) ?? Buffer.from([0]),
+          ) !== 0
         )
           continue tracks
-        const compression = config.get(0x5034)
+        const compression = config.get(EBML_CONTENT_COMPRESSION)
         if (!compression) continue tracks
-        const algorithm = uint(
-          fields(compression).get(0x4254) ?? Buffer.from([0]),
+        const algorithm = readEbmlUint(
+          ebmlFields(compression).get(EBML_CONTENT_COMP_ALGO) ??
+            Buffer.from([0]),
         )
         if (algorithm !== 0 && algorithm !== 3) continue tracks
       }
-      const number = uint(required(values, 0xd7))
+      const number = readEbmlUint(requiredEbmlField(values, EBML_TRACK_NUMBER))
       selected.set(number, { entry, stream })
     }
-    const info = await reader.payload(
-      locations.get(0x1549a966) ?? -1,
-      0x1549a966,
-    )
-    const scale = fields(info).get(0x2ad7b1) ?? Buffer.from([0x0f, 0x42, 0x40])
-    const cues = await reader.payload(
-      locations.get(0x1c53bb6b) ?? -1,
-      0x1c53bb6b,
-    )
+    const info = await reader.payload(locations.get(EBML_INFO) ?? -1, EBML_INFO)
+    const scale =
+      ebmlFields(info).get(EBML_TIMESTAMP_SCALE) ??
+      Buffer.from([0x0f, 0x42, 0x40])
+    const cues = await reader.payload(locations.get(EBML_CUES) ?? -1, EBML_CUES)
     const picks: {
       cluster: number
       relative: number
       time: number
       number: number
     }[] = []
-    for (const point of children(cues)) {
-      if (point.id !== 0xbb) continue
+    for (const point of ebmlChildren(cues)) {
+      if (point.id !== EBML_CUE_POINT) continue
       const bytes = cues.subarray(point.start, point.end)
-      const time = uint(required(fields(bytes), 0xb3))
-      for (const position of children(bytes)) {
-        if (position.id !== 0xb7) continue
-        const pos = fields(bytes.subarray(position.start, position.end))
-        const number = uint(required(pos, 0xf7))
+      const time = readEbmlUint(
+        requiredEbmlField(ebmlFields(bytes), EBML_CUE_TIME),
+      )
+      for (const position of ebmlChildren(bytes)) {
+        if (position.id !== EBML_CUE_TRACK_POSITIONS) continue
+        const pos = ebmlFields(bytes.subarray(position.start, position.end))
+        const number = readEbmlUint(requiredEbmlField(pos, EBML_CUE_TRACK))
         if (!selected.has(number)) continue
         picks.push({
           number,
-          cluster: base + uint(required(pos, 0xf1)),
-          relative: uint(required(pos, 0xf0)),
+          cluster:
+            base +
+            readEbmlUint(requiredEbmlField(pos, EBML_CUE_CLUSTER_POSITION)),
+          relative: readEbmlUint(
+            requiredEbmlField(pos, EBML_CUE_RELATIVE_POSITION),
+          ),
           time,
         })
       }
@@ -331,10 +259,14 @@ export async function indexedSubtitles(
     const parts = [
       header,
       Buffer.from("1853806701ffffffffffffff", "hex"),
-      encoded(0x1549a966, encoded(0x2ad7b1, scale)),
-      encoded(
-        0x1654ae6b,
-        Buffer.concat(included.map(([, track]) => encoded(0xae, track.entry))),
+      encodeEbml(EBML_INFO, encodeEbml(EBML_TIMESTAMP_SCALE, scale)),
+      encodeEbml(
+        EBML_TRACKS,
+        Buffer.concat(
+          included.map(([, track]) =>
+            encodeEbml(EBML_TRACK_ENTRY, track.entry),
+          ),
+        ),
       ),
     ]
     let total = parts.reduce((sum, part) => sum + part.length, 0)
@@ -349,11 +281,11 @@ export async function indexedSubtitles(
       const batch = await Promise.all(
         picks.slice(first, first + 16).map(async (pick) => {
           const cluster = await activeReader.header(pick.cluster)
-          if (cluster.id !== 0x1f43b675)
+          if (cluster.id !== EBML_CLUSTER)
             throw new ContainerError("Invalid cue cluster")
           const at = cluster.start + pick.relative
           const block = await activeReader.header(at)
-          if (block.id !== 0xa0 && block.id !== 0xa3)
+          if (block.id !== EBML_BLOCK_GROUP && block.id !== EBML_SIMPLE_BLOCK)
             throw new ContainerError("Invalid cue block")
           const payload = await activeReader.read(
             block.start,
@@ -366,20 +298,25 @@ export async function indexedSubtitles(
         if (at <= previous) return null
         previous = at
         const data =
-          block.id === 0xa0 ? required(fields(payload), 0xa1) : payload
-        const trackNumber = vint(data, 0)
+          block.id === EBML_BLOCK_GROUP
+            ? requiredEbmlField(ebmlFields(payload), EBML_BLOCK)
+            : payload
+        const trackNumber = readVint(data, 0)
         if (
           trackNumber.value !== pick.number ||
           data.length < trackNumber.width + 3
         )
           return null
         const time = pick.time - data.readInt16BE(trackNumber.width)
-        const part = encoded(
-          0x1f43b675,
-          Buffer.concat([integer(0xe7, time), encoded(block.id, payload)]),
+        const part = encodeEbml(
+          EBML_CLUSTER,
+          Buffer.concat([
+            encodeEbmlUint(EBML_CLUSTER_TIMESTAMP, time),
+            encodeEbml(block.id, payload),
+          ]),
         )
         total += part.length
-        if (total > MAX_TOTAL) return null
+        if (total > MAX_EBML_TOTAL_BYTES) return null
         parts.push(part)
       }
     }

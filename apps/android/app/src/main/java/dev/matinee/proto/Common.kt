@@ -20,13 +20,17 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SheetState
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -114,13 +118,6 @@ fun AccountAvatar(size: Dp = 40.dp) {
     ) {
         Avatar(initial = me?.initial ?: "", size = size, imageUrl = me?.avatarUrl)
     }
-}
-
-/** People (cast, party guests) are always in the 9-sided cookie shape. */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-fun PersonFace(art: ArtKind, size: Dp) {
-    Box(Modifier.size(size).clip(MaterialShapes.Cookie9Sided.toShape())) { Art(art) }
 }
 
 /**
@@ -384,3 +381,11 @@ fun FittingRichText(
         Text(text, style = style, color = color)
     }
 }
+
+/** A modal sheet state that opens straight to Expanded and skips the half-height stop. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun rememberExpandedSheetState(): SheetState = rememberBottomSheetState(
+    initialValue = SheetValue.Hidden,
+    enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
+)

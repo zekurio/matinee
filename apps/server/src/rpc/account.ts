@@ -4,10 +4,18 @@ import {
   type Permission,
   type User,
 } from "@matinee/contracts"
-import { oidcAccount, passkey, profile, user, type UserRow } from "@matinee/db"
+import {
+  oidcAccount,
+  passkey,
+  profile,
+  type ProfileRow,
+  user,
+  type UserRow,
+} from "@matinee/db"
 import { ORPCError } from "@orpc/server"
 import { and, desc, eq } from "drizzle-orm"
 
+import { forgetGroups } from "../access/groups"
 import { type Viewer, viewerUser } from "../access/viewer"
 import {
   createApiToken,
@@ -35,7 +43,7 @@ import {
 } from "../auth/passkeys"
 import { passwordsEnabled } from "../auth/password-settings"
 import { hashPassword, verifyPassword } from "../auth/passwords"
-import { findProfile, syncPrimaryProfile } from "../auth/profiles"
+import { findProfile } from "../auth/profiles"
 import {
   cleanDeviceName,
   deleteSession,
@@ -46,10 +54,6 @@ import {
 } from "../auth/session"
 import { signInMethods } from "../auth/users"
 import { db } from "../db"
-import {
-  selectionToSubtitleMode,
-  subtitleModeToSelection,
-} from "../media/playback-tracks"
 import {
   authed,
   badRequest,
@@ -119,12 +123,14 @@ async function changedUser(viewer: Viewer, row: UserRow): Promise<User> {
 /** The updated user, with avatar failures turned into a message to act on. */
 async function avatarChange(
   viewer: Viewer,
-  change: () => Promise<UserRow | null>,
+  change: () => Promise<ProfileRow | null>,
 ): Promise<User> {
-  const row = await change().catch((cause: unknown) => {
+  const updated = await change().catch((cause: unknown) => {
     if (cause instanceof AvatarError) throw badRequest(cause.message)
     throw cause
   })
+  if (!updated) throw notFound("Account not found.")
+  const [row] = await db.select().from(user).where(eq(user.id, viewer.id))
   if (!row) throw notFound("Account not found.")
   return changedUser(viewer, row)
 }
@@ -133,24 +139,34 @@ export const account = {
   profile: {
     update: authed.account.profile.update.handler(
       async ({ context, input }) => {
-        const [row] = await db
-          .update(user)
-          .set({
-            // Drizzle leaves out keys that are undefined.
-            displayName:
-              input.displayName === undefined
-                ? undefined
-                : input.displayName || null,
-            shareFavorites: input.sharing?.favorites,
-            shareStats: input.sharing?.stats,
-            updatedAt: new Date(),
-          })
-          .where(eq(user.id, context.user.id))
-          .returning()
+        const row = await db.transaction(async (tx) => {
+          const [current] = await tx
+            .update(user)
+            .set({
+              // Drizzle leaves out keys that are undefined.
+              shareFavorites: input.sharing?.favorites,
+              shareStats: input.sharing?.stats,
+              updatedAt: new Date(),
+            })
+            .where(eq(user.id, context.user.id))
+            .returning()
+          if (!current) return null
+          if (input.displayName !== undefined) {
+            await tx
+              .update(profile)
+              .set({
+                name: input.displayName.trim() || current.username,
+              })
+              .where(
+                and(
+                  eq(profile.userId, current.id),
+                  eq(profile.isPrimary, true),
+                ),
+              )
+          }
+          return current
+        })
         if (!row) throw notFound("Account not found.")
-        if (input.displayName !== undefined) {
-          await syncPrimaryProfile(context.user.id)
-        }
         return changedUser(context.user, row)
       },
     ),
@@ -176,18 +192,10 @@ export const account = {
   playback: {
     setPreferences: authed.account.playback.setPreferences.handler(
       async ({ context, input }) => {
-        const selectionMode =
-          input.subtitleSelectionMode ??
-          subtitleModeToSelection(input.subtitleMode)
-        const normalized = {
-          ...input,
-          subtitleMode: selectionToSubtitleMode(selectionMode),
-          subtitleSelectionMode: selectionMode,
-        }
         // The acting profile's: each person keeps their own.
         const [row] = await db
           .update(profile)
-          .set({ playbackPreferences: normalized, updatedAt: new Date() })
+          .set({ playbackPreferences: input })
           .where(eq(profile.id, context.user.profile.id))
           .returning()
         if (!row) throw notFound("That profile doesn't exist on this account.")
@@ -274,19 +282,24 @@ export const account = {
 
     remove: authed.account.passkeys.remove.handler(
       async ({ context, input }) => {
-        // While passkeys are off, they aren't a way to sign in to keep.
-        const methods = await signInMethods(context.user.id)
-        const total = methods.passwords + methods.passkeys + methods.linked
-        if (methods.passkeys > 0 && total <= 1) {
-          throw badRequest(LAST_METHOD)
-        }
-        const deleted = await db
-          .delete(passkey)
-          .where(
-            and(eq(passkey.id, input.id), eq(passkey.userId, context.user.id)),
-          )
-          .returning({ id: passkey.id })
-        if (deleted.length === 0) throw notFound("Passkey not found.")
+        await db.transaction(async (tx) => {
+          // While passkeys are off, they aren't a way to sign in to keep.
+          const methods = await signInMethods(context.user.id, tx)
+          const total = methods.passwords + methods.passkeys + methods.linked
+          if (methods.passkeys > 0 && total <= 1) {
+            throw badRequest(LAST_METHOD)
+          }
+          const deleted = await tx
+            .delete(passkey)
+            .where(
+              and(
+                eq(passkey.id, input.id),
+                eq(passkey.userId, context.user.id),
+              ),
+            )
+            .returning({ id: passkey.id })
+          if (deleted.length === 0) throw notFound("Passkey not found.")
+        })
       },
     ),
   },
@@ -316,7 +329,7 @@ export const account = {
       const updated = await db.transaction(async (tx) => {
         const [row] = await tx
           .update(user)
-          .set({ passwordHash, updatedAt: new Date() })
+          .set({ passwordHash })
           .where(eq(user.id, context.user.id))
           .returning()
         if (!row) throw notFound("Account not found.")
@@ -336,7 +349,7 @@ export const account = {
         }
         const [row] = await tx
           .update(user)
-          .set({ passwordHash: null, updatedAt: new Date() })
+          .set({ passwordHash: null })
           .where(eq(user.id, context.user.id))
           .returning()
         if (!row) throw notFound("Account not found.")
@@ -366,16 +379,19 @@ export const account = {
     }),
 
     unlink: authed.account.oidc.unlink.handler(async ({ context }) => {
-      // A link single sign-on doesn't use signs nobody in.
-      const methods = await signInMethods(context.user.id)
-      const total = methods.passwords + methods.passkeys + methods.linked
-      if (methods.linked > 0 && total <= 1) {
-        const localOn = (await passwordsEnabled()) || (await passkeysEnabled())
-        throw badRequest(localOn ? LAST_METHOD : LAST_LINK)
-      }
-      if (!(await unlinkOidcAccount(context.user.id))) {
-        throw notFound("No account is linked.")
-      }
+      const localOn = (await passwordsEnabled()) || (await passkeysEnabled())
+      await db.transaction(async (tx) => {
+        // A link single sign-on doesn't use signs nobody in.
+        const methods = await signInMethods(context.user.id, tx)
+        const total = methods.passwords + methods.passkeys + methods.linked
+        if (methods.linked > 0 && total <= 1) {
+          throw badRequest(localOn ? LAST_METHOD : LAST_LINK)
+        }
+        if (!(await unlinkOidcAccount(context.user.id, tx))) {
+          throw notFound("No account is linked.")
+        }
+      })
+      forgetGroups()
     }),
   },
 

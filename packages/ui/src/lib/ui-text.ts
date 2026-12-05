@@ -17,8 +17,8 @@ export type UiText = {
   /** The color picker's swatch button, for the color it edits. */
   readonly pickColor: (label: string) => string
   readonly colorArea: (label: string) => string
+  readonly colorValue: (saturation: number, brightness: number) => string
   readonly colorHue: (label: string) => string
-  readonly colorHex: (label: string) => string
   /** A chosen value's remove button, as on the combobox's chips. */
   readonly remove: (label: string) => string
   readonly previousMonth: string
@@ -37,8 +37,9 @@ let current: UiText = {
   closeToast: "Close notification",
   pickColor: (label) => `Pick a color for ${label}`,
   colorArea: (label) => `${label} saturation and brightness`,
+  colorValue: (saturation, brightness) =>
+    `${saturation}% saturation, ${brightness}% brightness`,
   colorHue: (label) => `${label} hue`,
-  colorHex: (label) => `${label} hex value`,
   remove: (label) => `Remove ${label}`,
   previousMonth: "Go to the previous month",
   nextMonth: "Go to the next month",

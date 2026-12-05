@@ -66,6 +66,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -85,6 +86,7 @@ import dev.matinee.core.Accounts
 import dev.matinee.core.CatalogPick
 import dev.matinee.core.MatineeMark
 import dev.matinee.core.MatineePalette
+import dev.matinee.core.OfflineProgressStore
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 
@@ -138,6 +140,7 @@ private class TvLayerState {
 private sealed interface TvGate {
     data object SignIn : TvGate
     data object AddAccount : TvGate
+    data class SessionExpired(val serverUrl: String?) : TvGate
     data class Picker(val locked: Boolean) : TvGate
     data class Shell(val accountId: String, val profileId: String?, val generation: Int) : TvGate
 }
@@ -151,6 +154,7 @@ private sealed interface TvGate {
  */
 @Composable
 fun TvRoot() {
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val toast = remember { TvToast(scope) }
     // Every saved account's profiles, freshened once a launch, so the picker shows new ones.
@@ -163,6 +167,7 @@ fun TvRoot() {
     val gate = when {
         key == null -> TvGate.SignIn
         TvProfiles.addingAccount -> TvGate.AddAccount
+        Account.sessionExpired -> TvGate.SessionExpired(Accounts.active?.url)
         TvProfiles.pickerOpen && !overApp -> TvGate.Picker(locked = false)
         Account.locked -> TvGate.Picker(locked = true)
         else -> TvGate.Shell(key.first, key.second, TvProfiles.generation)
@@ -189,13 +194,25 @@ fun TvRoot() {
                         )
                         TvToastHost(toast, Modifier.align(Alignment.BottomCenter))
                     }
+                    is TvGate.SessionExpired -> Box(Modifier.fillMaxSize()) {
+                        SignInScreen(
+                            onBack = null,
+                            initialServer = shown.serverUrl,
+                            onSignedIn = { Account.sessionExpired = false },
+                        )
+                        TvToastHost(toast, Modifier.align(Alignment.BottomCenter))
+                    }
                     is TvGate.Picker -> Box(Modifier.fillMaxSize()) {
                         ProfilePickerScreen(locked = shown.locked)
                         TvToastHost(toast, Modifier.align(Alignment.BottomCenter))
                     }
                     is TvGate.Shell -> {
                         // A sign-in kept from before may not know whose it is yet, or that its profile wants a PIN.
-                        LaunchedEffect(shown) { Account.ensure() }
+                        LaunchedEffect(shown) {
+                            Account.ensure()
+                            Account.identifyClient(context, "Matinee Android TV")
+                            OfflineProgressStore.syncActive()
+                        }
                         // Under the picker, or fading out after a switch: nothing in it plays, takes keys, or takes focus.
                         TvShell(covered = covered || shown != gate)
                     }

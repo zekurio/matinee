@@ -8,6 +8,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import java.security.KeyStore
@@ -101,6 +105,7 @@ object Accounts {
     private const val KEY_ACTIVE = "accounts.active"
     private lateinit var context: Context
     private val prefs by lazy { context.getSharedPreferences("matinee", Context.MODE_PRIVATE) }
+    private val saveScope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
 
     val all = mutableStateListOf<ServerAccount>()
 
@@ -248,10 +253,20 @@ object Accounts {
     }
 
     private fun save() {
-        prefs.edit()
-            .putString(KEY_LIST, Server.json.encodeToString(ListSerializer(ServerAccount.serializer()), all.map { it.copy(token = Sealer.seal(it.token)) }))
-            .putString(KEY_ACTIVE, activeId)
-            .apply()
+        // Snapshot Compose state on the caller's thread, then perform Keystore AES-GCM
+        // encryption and SharedPreferences commit serially on IO so UI frames never block.
+        val snapshot = all.toList()
+        val currentActiveId = activeId
+        saveScope.launch {
+            val encoded = Server.json.encodeToString(
+                ListSerializer(ServerAccount.serializer()),
+                snapshot.map { it.copy(token = Sealer.seal(it.token)) },
+            )
+            prefs.edit()
+                .putString(KEY_LIST, encoded)
+                .putString(KEY_ACTIVE, currentActiveId)
+                .apply()
+        }
     }
 }
 

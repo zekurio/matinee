@@ -5,7 +5,7 @@ import {
   recommendationDismissal,
   title,
   titleFeatures,
-  userTitleSignal,
+  profileTitleSignal,
 } from "@matinee/db"
 import { and, eq, lt, notExists, sql } from "drizzle-orm"
 import type { AnyPgColumn } from "drizzle-orm/pg-core"
@@ -144,8 +144,8 @@ export async function forgetUnusedTitleFeatures(): Promise<void> {
       notExists(
         db
           .select({ one: sql`1` })
-          .from(userTitleSignal)
-          .where(sameTitle(userTitleSignal.kind, userTitleSignal.tmdbId)),
+          .from(profileTitleSignal)
+          .where(sameTitle(profileTitleSignal.kind, profileTitleSignal.tmdbId)),
       ),
       notExists(
         db

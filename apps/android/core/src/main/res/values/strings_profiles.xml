@@ -7,7 +7,6 @@
     <string name="profiles_lock">Lock</string>
     <string name="profiles_lock_profile">Lock profile</string>
     <string name="profiles_add_account">Add account</string>
-    <string name="profiles_locked">Locked</string>
     <string name="profiles_enter_pin">Enter PIN</string>
     <string name="profiles_enter_pin_for">Enter the PIN for %1$s.</string>
     <string name="profiles_pin_label">PIN</string>
@@ -20,6 +19,5 @@
     <string name="profiles_locked_to">Locked to %1$s</string>
     <string name="profiles_watching_as">Watching as %1$s</string>
     <string name="profiles_ask_on_launch">Ask who\'s watching on launch</string>
-    <string name="profiles_ask_on_launch_detail">Show the profiles each time the app starts.</string>
     <string name="profiles_has_pin">Takes a PIN</string>
 </resources>

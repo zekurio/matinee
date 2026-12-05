@@ -22,6 +22,7 @@ import {
 } from "@/kit/select"
 import { Skeleton } from "@/kit/skeleton"
 import { Switch } from "@/kit/switch"
+import { createDebounced } from "@/lib/debounce"
 import { formatBytes, formatPercent } from "@/lib/format"
 import { errorMessage, orpc } from "@/lib/rpc"
 
@@ -162,8 +163,13 @@ function StorageRow(props: { location: StorageLocation }) {
         <div class="flex flex-col gap-1.5">
           <div class="bg-foreground/10 h-1.5 w-full overflow-hidden rounded-full">
             <div
-              class={cn("h-full rounded-full transition-all", barTone())}
-              style={{ width: `${Math.round(ratio() * 100)}%` }}
+              class={cn(
+                "h-full w-full origin-left rounded-full transition-transform motion-reduce:transition-none",
+                barTone(),
+              )}
+              style={{
+                transform: `scaleX(${Math.max(0, Math.min(1, ratio()))})`,
+              }}
             />
           </div>
           <p class="text-muted-foreground text-xs">
@@ -182,11 +188,12 @@ function StorageRow(props: { location: StorageLocation }) {
 function LogsSection() {
   const [level, setLevel] = createSignal<LevelFilter>("all")
   const [query, setQuery] = createSignal("")
+  const debouncedQuery = createDebounced(query)
   const [autoRefresh, setAutoRefresh] = createSignal(true)
 
   const logs = useQuery(() => {
     const selectedLevel = level()
-    const needle = query().trim()
+    const needle = debouncedQuery()
     return {
       ...orpc.admin.ops.logs.queryOptions({
         input: {

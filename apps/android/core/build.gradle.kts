@@ -1,7 +1,7 @@
 plugins {
-    id("com.android.library")
-    id("org.jetbrains.kotlin.plugin.compose")
-    id("org.jetbrains.kotlin.plugin.serialization")
+    alias(libs.plugins.android.library)
+    alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.kotlin.serialization)
 }
 
 // What every Matinee app for Android shares: the server client, accounts,
@@ -22,21 +22,25 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
+    testOptions {
+        unitTests.isReturnDefaultValues = true
+    }
 }
-
-val media3 = "1.11.1"
 
 dependencies {
     // In the public API: composables, models, the HTTP client, and the player.
-    api("androidx.compose.foundation:foundation:1.13.0")
-    api("androidx.compose.ui:ui:1.13.0")
-    api("org.jetbrains.kotlinx:kotlinx-serialization-json:1.12.0")
-    api("com.squareup.okhttp3:okhttp:5.5.1")
-    api("io.coil-kt.coil3:coil-compose:3.6.3")
-    api("androidx.media3:media3-exoplayer:$media3")
-    api("androidx.media3:media3-ui:$media3")
-    implementation("io.coil-kt.coil3:coil-network-okhttp:3.6.3")
-    implementation("androidx.media3:media3-exoplayer-hls:$media3")
-    implementation("androidx.media3:media3-datasource-okhttp:$media3")
-    implementation("org.jellyfin.media3:media3-ffmpeg-decoder:1.9.0+1")
+    api(libs.androidx.compose.foundation)
+    api(libs.androidx.compose.ui)
+    api(libs.kotlinx.serialization.json)
+    api(libs.okhttp)
+    api(libs.coil.compose)
+    api(libs.androidx.media3.exoplayer)
+    api(libs.androidx.media3.ui)
+    implementation(libs.coil.network.okhttp)
+    implementation(libs.androidx.media3.exoplayer.hls)
+    implementation(libs.androidx.media3.datasource.okhttp)
+    implementation(libs.jellyfin.media3.ffmpeg)
+
+    testImplementation(libs.junit)
+    testImplementation(libs.kotlinx.coroutines.test)
 }

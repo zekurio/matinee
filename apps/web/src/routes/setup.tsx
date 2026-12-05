@@ -27,6 +27,7 @@ import { toast } from "@/kit/toast"
 import { createForm } from "@/lib/form"
 import { SubmitButton, TextField } from "@/lib/form-fields"
 import { passkeyUnavailableReason, signUpWithPasskey } from "@/lib/passkey"
+import { can } from "@/lib/permissions"
 import { client, errorMessage, orpc } from "@/lib/rpc"
 import { useAuthErrorToast } from "@/lib/use-auth-error-toast"
 
@@ -50,7 +51,7 @@ export const Route = createFileRoute("/setup")({
       orpc.auth.session.queryOptions(),
     )
     if (!user) throw redirect({ to: "/login", search: { redirect: "/setup" } })
-    if (user.role !== "admin") throw redirect({ to: "/" })
+    if (!can(user, "serverSetup.update")) throw redirect({ to: "/" })
     return { config, setup }
   },
   loader: async ({ context }): Promise<{ steps: SetupStep[] }> => {

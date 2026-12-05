@@ -26,7 +26,7 @@ import { client, errorMessage, orpc } from "@/lib/rpc"
 
 /** Create or edit a collection's name, sort name, and description. */
 export function CollectionFormDialog(props: {
-  collection?: CollectionSummary
+  collection?: Collection | CollectionSummary
   open: boolean
   onOpenChange: (open: boolean) => void
   onSaved?: (collection: Collection) => void
@@ -52,7 +52,7 @@ export function CollectionFormDialog(props: {
 }
 
 function CollectionForm(props: {
-  collection?: CollectionSummary
+  collection?: Collection | CollectionSummary
   onSaved: (collection: Collection) => void
 }) {
   const queryClient = useQueryClient()

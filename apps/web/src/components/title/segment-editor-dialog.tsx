@@ -107,7 +107,7 @@ function SegmentEditorForm(props: {
   const queryClient = useQueryClient()
   const query = useQuery(() => ({
     ...orpc.playback.getSegments.queryOptions({
-      input: { mediaItemId: props.item.id },
+      input: { itemId: props.item.id },
     }),
     staleTime: 0,
   }))
@@ -171,13 +171,13 @@ function SegmentEditorForm(props: {
   const invalidate = () =>
     queryClient.invalidateQueries({
       queryKey: orpc.playback.getSegments.queryKey({
-        input: { mediaItemId: props.item.id },
+        input: { itemId: props.item.id },
       }),
     })
 
   const save = useMutation(() => ({
     mutationFn: (segments: MediaSegmentInput[]) =>
-      client.playback.setSegments({ mediaItemId: props.item.id, segments }),
+      client.playback.setSegments({ itemId: props.item.id, segments }),
     onSuccess: async () => {
       await invalidate()
       toast.success(tr("title.segments.saved"))
@@ -193,7 +193,7 @@ function SegmentEditorForm(props: {
 
   const reset = useMutation(() => ({
     mutationFn: () =>
-      client.playback.setSegments({ mediaItemId: props.item.id, reset: true }),
+      client.playback.setSegments({ itemId: props.item.id, reset: true }),
     onSuccess: async () => {
       await invalidate()
       toast.success(tr("title.segments.resetDone"))

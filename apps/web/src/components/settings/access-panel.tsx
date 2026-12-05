@@ -2,18 +2,11 @@ import type { AccessGroup, Library, Permission } from "@matinee/contracts"
 import { cn } from "@matinee/ui/lib/utils"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/solid-query"
 import { useRouteContext } from "@tanstack/solid-router"
-import {
-  Ellipsis,
-  Globe,
-  LogIn,
-  Pencil,
-  Plus,
-  RefreshCw,
-  Trash2,
-  Users,
-} from "lucide"
+import { Ellipsis, Globe, LogIn, Pencil, Plus, Trash2, Users } from "lucide"
 import { For, Show } from "solid-js"
 
+import { ConfirmDialog } from "@/components/confirm-dialog"
+import { RetryBanner } from "@/components/load-error"
 import { tr } from "@/i18n"
 import { Button, buttonVariants } from "@/kit/button"
 import {
@@ -27,9 +20,9 @@ import { Icon } from "@/kit/icon"
 import { List, ListItem } from "@/kit/list"
 import { Skeleton } from "@/kit/skeleton"
 import { toast } from "@/kit/toast"
+import { createDialogState } from "@/lib/dialog-state"
 import { can } from "@/lib/permissions"
 import { client, errorMessage, orpc } from "@/lib/rpc"
-import { createSettingsAccessStore } from "@/stores/settings-access"
 
 import { Fact, formatList, groupName, PolicyFacts } from "./access-facts"
 import { GroupDialog } from "./group-dialog"
@@ -39,7 +32,6 @@ import {
   SettingsSections,
   SettingsSubsection,
 } from "./settings-panel"
-import { ConfirmDialog } from "./user-dialogs"
 
 /**
  * Access groups: what their members may open, and how the server streams
@@ -52,14 +44,15 @@ export function AccessPanel() {
   const libraries = useQuery(() => orpc.libraries.list.queryOptions())
   const librariesData = () => (libraries.isSuccess ? libraries.data : undefined)
   const groupsData = () => (groups.isSuccess ? groups.data : undefined)
-  const store = createSettingsAccessStore()
+  const editDialog = createDialogState<{ group?: AccessGroup }>({})
+  const deleteDialog = createDialogState<AccessGroup | null>(null)
   const may = (permission: Permission) => can(context().user, permission)
 
   const remove = useMutation(() => ({
     mutationFn: (group: AccessGroup) =>
       client.admin.groups.remove({ id: group.id }),
     onSuccess: async (_result, group) => {
-      store.closeDelete()
+      deleteDialog.close()
       toast.success(tr("access.group.deleted", { name: group.name }))
       // Accounts and invites name their groups.
       await Promise.all([
@@ -78,7 +71,7 @@ export function AccessPanel() {
         title={tr("access.groups.title")}
         action={
           <Show when={may("group.create")}>
-            <Button variant="outline" onClick={() => store.edit()}>
+            <Button variant="outline" onClick={() => editDialog.show({})}>
               <Icon icon={Plus} />
               {tr("access.groups.create")}
             </Button>
@@ -93,17 +86,13 @@ export function AccessPanel() {
               when={groups.isError}
               fallback={<Skeleton class="h-32 rounded-xl" />}
             >
-              <div class="flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-3">
-                <p class="text-muted-foreground text-sm">
-                  {tr("access.groups.loadFailed", {
-                    error: errorMessage(groups.error),
-                  })}
-                </p>
-                <Button variant="outline" onClick={() => void groups.refetch()}>
-                  <Icon icon={RefreshCw} />
-                  {tr("access.retry")}
-                </Button>
-              </div>
+              <RetryBanner
+                message={tr("access.groups.loadFailed", {
+                  error: errorMessage(groups.error),
+                })}
+                retryLabel={tr("access.retry")}
+                onRetry={() => void groups.refetch()}
+              />
             </Show>
           }
         >
@@ -115,13 +104,15 @@ export function AccessPanel() {
                     group={group()}
                     libraries={librariesData()}
                     onEdit={
-                      may("group.update") ? () => store.edit(group()) : null
+                      may("group.update")
+                        ? () => editDialog.show({ group: group() })
+                        : null
                     }
                     onDelete={
                       may("group.delete")
                         ? () => {
                             remove.reset()
-                            store.askDelete(group())
+                            deleteDialog.show(group())
                           }
                         : null
                     }
@@ -137,29 +128,29 @@ export function AccessPanel() {
       </SettingsSubsection>
 
       <GroupDialog
-        group={store.editing().group}
-        open={store.editOpen()}
-        onOpenChange={store.setEditOpen}
+        group={editDialog.value().group}
+        open={editDialog.open()}
+        onOpenChange={editDialog.setOpen}
       />
 
       <ConfirmDialog
-        open={store.deleteOpen()}
+        open={deleteDialog.open()}
         title={
-          store.deleting()
+          deleteDialog.value()
             ? tr("access.group.deleteTitle", {
-                name: store.deleting()?.name ?? "",
+                name: deleteDialog.value()?.name ?? "",
               })
             : ""
         }
-        description={deleteDescription(store.deleting())}
+        description={deleteDescription(deleteDialog.value())}
         confirmLabel={tr("access.group.delete")}
         destructive
         pending={remove.isPending}
         onConfirm={() => {
-          const group = store.deleting()
+          const group = deleteDialog.value()
           if (group) remove.mutate(group)
         }}
-        onClose={store.closeDelete}
+        onClose={deleteDialog.close}
       />
     </SettingsSections>
   )

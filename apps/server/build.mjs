@@ -1,11 +1,18 @@
 // Bundles the server and its idle-I/O subtitle reader for production, so
 // both start as plain Node without a TypeScript compiler in the process.
-import { cp, rm } from "node:fs/promises"
+import { cp, readFile, rm } from "node:fs/promises"
 import { fileURLToPath } from "node:url"
 
 import { build } from "esbuild"
 
 const dist = fileURLToPath(new URL("dist/", import.meta.url))
+const rootPkg = JSON.parse(
+  await readFile(
+    fileURLToPath(new URL("../../package.json", import.meta.url)),
+    "utf8",
+  ),
+)
+const version = rootPkg.version ? String(rootPkg.version) : "0.0.0"
 
 await rm(dist, { recursive: true, force: true })
 await build({
@@ -15,6 +22,9 @@ await build({
   platform: "node",
   format: "esm",
   target: "node24",
+  define: {
+    "process.env.MATINEE_BUILD_VERSION": JSON.stringify(version),
+  },
   // Readable stack traces in the logs, without source maps to load.
   minify: false,
   keepNames: true,

@@ -9,13 +9,11 @@ import {
 import { uiText } from "@matinee/ui/lib/ui-text"
 import { cn } from "@matinee/ui/lib/utils"
 import type { JSX } from "@solidjs/web"
-import { createEffect, createSignal, Show } from "solid-js"
+import { createEffect, createSignal } from "solid-js"
 
-import { Input } from "@/kit/input"
 import { Popover, PopoverContent, PopoverTrigger } from "@/kit/popover"
 
 const FALLBACK: Hsva = { h: 0, s: 0, v: 0, a: 1 }
-const HEX_COLOR_RE = /^#?([0-9a-f]{6})$/i
 
 /**
  * Checkerboard used behind translucent colours so alpha is visible rather than
@@ -60,8 +58,6 @@ export function ColorPicker(props: {
   value: string
   onValueChange: (next: string) => void
   label: string
-  /** Adds a `#rrggbb` field, for when the swatch has no text field beside it. */
-  hexInput?: boolean
   disabled?: boolean
   class?: string
 }) {
@@ -114,13 +110,6 @@ export function ColorPicker(props: {
           thumbColor={hueColor(hsva().h)}
           onChange={(ratio) => emit({ ...hsva(), h: ratio * 360 })}
         />
-        <Show when={props.hexInput}>
-          <HexField
-            label={props.label}
-            value={props.value}
-            onChange={(next) => props.onValueChange(next)}
-          />
-        </Show>
       </PopoverContent>
     </Popover>
   )
@@ -140,7 +129,10 @@ function SaturationField(props: {
       aria-valuemin={0}
       aria-valuemax={100}
       aria-valuenow={Math.round(props.hsva.v * 100)}
-      aria-valuetext={`${Math.round(props.hsva.s * 100)}% saturation, ${Math.round(props.hsva.v * 100)}% brightness`}
+      aria-valuetext={uiText().colorValue(
+        Math.round(props.hsva.s * 100),
+        Math.round(props.hsva.v * 100),
+      )}
       tabindex={0}
       class="focus-visible:ring-ring focus-visible:ring-offset-background relative h-32 w-full cursor-crosshair touch-none rounded-md focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none"
       style={{ background: hueColor(props.hsva.h) }}
@@ -221,38 +213,6 @@ function HueRail(props: {
         top="50%"
       />
     </div>
-  )
-}
-
-/**
- * Typing reports only complete colors, with or without the `#`; leaving the
- * field restores the current color.
- */
-function HexField(props: {
-  label: string
-  value: string
-  onChange: (next: string) => void
-}) {
-  const hex = () => {
-    const rgba = parseCssColor(props.value)
-    return rgba ? formatCssColor({ ...rgba, a: 1 }) : ""
-  }
-  // The typed text, until the color it names changes.
-  const [draft, setDraft] = createSignal(hex)
-
-  return (
-    <Input
-      value={draft()}
-      aria-label={uiText().colorHex(props.label)}
-      spellcheck={false}
-      class="font-mono text-xs"
-      onValueChange={(next) => {
-        setDraft(next)
-        const digits = HEX_COLOR_RE.exec(next.trim())?.[1]
-        if (digits) props.onChange(`#${digits.toLowerCase()}`)
-      }}
-      onBlur={() => setDraft(hex())}
-    />
   )
 }
 

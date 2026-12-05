@@ -16,7 +16,11 @@ import { db } from "../db"
 import { env } from "../env"
 import { episodeNeighbours, publicItems, showFiles } from "../media/items"
 import { keyframeIndex } from "../media/keyframe-index"
-import { keyframesNear, listAudio, mayStreamOriginal } from "../media/playback"
+import {
+  audioTracksOf,
+  keyframesNear,
+  mayStreamOriginal,
+} from "../media/playback"
 import { isResumableProgress, playbackRules } from "../media/playback-rules"
 import { decidePlayback, snapPlayback } from "../media/playback-start"
 import { currentProbe } from "../media/probe"
@@ -139,11 +143,11 @@ export const startPlayback = authed.playback.start.handler(
       throw badRequest(
         "This file can't be read. Try again once the server has scanned it.",
       )
+    const audio = audioTracksOf(probe)
     // ACCESS: The parent title is keyed by the visible item above.
-    const [audio, subtitles, picks, [row], [progress], transcoding, rules] =
+    const [subtitles, picks, [row], [progress], transcoding, rules] =
       await Promise.all([
-        listAudio(item),
-        listSubtitles(item),
+        listSubtitles(item, probe),
         rememberedTracks(context.user, item),
         item.titleId
           ? db.select().from(title).where(eq(title.id, item.titleId))

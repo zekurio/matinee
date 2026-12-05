@@ -165,6 +165,11 @@ export const DisplayVideoStream = VideoStream.extend({
   resolution: t.string(),
   /** `Dolby Vision`, `HDR10+`, `HDR10`, or `HLG`. Null for SDR. */
   dynamicRange: t.string().nullable(),
+  /**
+   * Every HDR format this picture plays in, best first (e.g. `["Dolby Vision", "HDR10"]`).
+   * Empty for SDR.
+   */
+  dynamicRanges: t.array(t.string()),
 })
 export type DisplayVideoStream = t.infer<typeof DisplayVideoStream>
 

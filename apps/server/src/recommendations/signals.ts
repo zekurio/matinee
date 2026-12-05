@@ -7,7 +7,7 @@ import {
   title,
   mediaItem,
   episode,
-  userTitleSignal,
+  profileTitleSignal,
   type TitleRow,
 } from "@matinee/db"
 import { and, eq, desc, isNull } from "drizzle-orm"
@@ -61,7 +61,7 @@ export async function tmdbId(row: TitleRow) {
   )
 }
 /**
- * Replaces the viewer's `user_title_signal` rows and returns them, with
+ * Replaces the viewer's `profile_title_signal` rows and returns them, with
  * the newest session the rebuild saw. Of the titles in a library, only
  * those the viewer can still see count. The rows of titles no library
  * holds any more are kept, faded since they were last written.
@@ -220,7 +220,7 @@ export async function rebuildSignals(viewer: Viewer) {
   const values = [...signals.values()].map(
     ({ sum: _sum, best: _best, episodes: _episodes, ...value }) => ({
       ...value,
-      updatedAt: now,
+      scoredAt: now,
     }),
   )
   await db.transaction(async (tx) => {
@@ -229,25 +229,27 @@ export async function rebuildSignals(viewer: Viewer) {
     // more. One that came back has sessions again, and those speak for it.
     const gone = await tx
       .select()
-      .from(userTitleSignal)
+      .from(profileTitleSignal)
       .where(
         and(
-          eq(userTitleSignal.profileId, viewer.profile.id),
-          isNull(userTitleSignal.titleId),
+          eq(profileTitleSignal.profileId, viewer.profile.id),
+          isNull(profileTitleSignal.titleId),
         ),
       )
     for (const row of gone)
       if (!signals.has(keyOf(row)))
         values.push({
           ...row,
-          score: row.score * faded(daysSince(row.updatedAt)),
-          updatedAt: now,
+          score: row.score * faded(daysSince(row.scoredAt)),
+          scoredAt: now,
         })
     await tx
-      .delete(userTitleSignal)
-      .where(eq(userTitleSignal.profileId, viewer.profile.id))
+      .delete(profileTitleSignal)
+      .where(eq(profileTitleSignal.profileId, viewer.profile.id))
     for (let i = 0; i < values.length; i += INSERT_BATCH)
-      await tx.insert(userTitleSignal).values(values.slice(i, i + INSERT_BATCH))
+      await tx
+        .insert(profileTitleSignal)
+        .values(values.slice(i, i + INSERT_BATCH))
   })
   return { signals: values, signalsAt }
 }

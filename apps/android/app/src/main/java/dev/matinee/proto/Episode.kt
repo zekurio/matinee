@@ -39,8 +39,8 @@ import dev.matinee.core.AppLocale
 import dev.matinee.core.Cache
 import dev.matinee.core.MediaItem
 import dev.matinee.core.cached
+import dev.matinee.core.episodeRuntimeMinutes
 import dev.matinee.core.formatMinutes
-import dev.matinee.core.runtimeMinutes
 import dev.matinee.core.peopleMessage
 import dev.matinee.core.seasonEpisode
 import dev.matinee.core.timeLeft
@@ -100,19 +100,19 @@ private fun BoxScope.EpisodeContent(item: MediaItem, onBack: () -> Unit, onPlay:
     }
     // Marked watched by hand here, it starts over rather than resuming.
     val resuming = item.fraction != null && !marks.watched
-    val runtime = item.episode?.runtimeMinutes ?: item.durationSeconds?.takeIf { it > 0 }?.let(::runtimeMinutes)
+    val runtime = episodeRuntimeMinutes(item)
 
     Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(bottom = navBottom + 32.dp)) {
         TitleHero(
-            backdrop = item.episode?.still ?: item.title.images.backdrop,
+            backdrop = item.episode?.still ?: item.title?.images?.backdrop,
             name = name,
             onBack = onBack,
-            overline = listOfNotNull(item.title.name, code?.takeIf { it.isNotEmpty() }).joinToString(" · "),
+            overline = listOfNotNull(item.title?.name, code?.takeIf { it.isNotEmpty() }).joinToString(" · "),
         ) {
             Spacer(Modifier.height(6.dp))
             MetaLine(
                 listOfNotNull(item.episode?.airDate?.let(::airedOn), runtime?.let(::formatMinutes)),
-                contentRating = item.title.contentRating,
+                contentRating = item.title?.contentRating,
                 rating = item.episode?.rating,
             )
             Spacer(Modifier.height(16.dp))
@@ -142,7 +142,7 @@ private fun BoxScope.EpisodeContent(item: MediaItem, onBack: () -> Unit, onPlay:
         enter = fadeIn(MaterialTheme.motionScheme.fastEffectsSpec()) + slideInVertically(MaterialTheme.motionScheme.defaultSpatialSpec()) { -it },
         exit = fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()) + slideOutVertically(MaterialTheme.motionScheme.defaultSpatialSpec()) { -it },
     ) {
-        ScrolledBar(name = name, subtitle = listOfNotNull(item.title.name, code).joinToString(" · "), onBack = onBack)
+        ScrolledBar(name = name, subtitle = listOfNotNull(item.title?.name, code).joinToString(" · "), onBack = onBack)
     }
 }
 
@@ -152,7 +152,7 @@ private fun rememberItemMarks(item: MediaItem): Marks {
     val scope = rememberCoroutineScope()
     return remember(item.id, item.watched, item.favorite) {
         val id = item.id
-        val titleId = item.title.id
+        val titleId = item.title?.id
         Marks(
             scope,
             item.watched,
@@ -161,8 +161,10 @@ private fun rememberItemMarks(item: MediaItem): Marks {
             sendFavorite = { Api.setItemFavorite(id, it) },
             forget = {
                 Cache.expire("item:$id")
-                Cache.expire("title:$titleId")
-                Cache.expire("items:$titleId")
+                titleId?.let {
+                    Cache.expire("title:$it")
+                    Cache.expire("items:$it")
+                }
                 Cache.drop("home")
             },
         )

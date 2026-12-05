@@ -85,8 +85,10 @@ import dev.matinee.core.Server
 import dev.matinee.core.ShelfEntry
 import dev.matinee.core.Shelves
 import dev.matinee.core.TitleSummary
+import dev.matinee.core.attempt
 import dev.matinee.core.cached
 import dev.matinee.core.episodeCode
+import dev.matinee.core.episodeRuntimeMinutes
 import dev.matinee.core.formatMinutes
 import dev.matinee.core.peopleMessage
 import dev.matinee.core.seasonName
@@ -112,10 +114,10 @@ private data class HomeFeed(
  * shelf that fails is left out rather than taking the page down with it.
  */
 private suspend fun loadHomeFeed(): HomeFeed = coroutineScope {
-    val featured = async { runCatching { Api.featured() }.getOrDefault(emptyList()) }
+    val featured = async { attempt { Api.featured() }.getOrDefault(emptyList()) }
     val resume = async { Api.continueWatching() }
     val next = async { Api.nextUp().map { it.item } }
-    val shelves = async { runCatching { Shelves.all() }.getOrDefault(emptyList()) }
+    val shelves = async { attempt { Shelves.all() }.getOrDefault(emptyList()) }
     HomeFeed(featured.await(), resume.await(), next.await(), shelves.await())
 }
 
@@ -211,11 +213,11 @@ private fun HomeFeedList(
                     HomeRow {
                         items(feed.continueWatching, key = { it.id }) { item ->
                             TvWideCard(
-                                title = item.title.name,
+                                title = item.title?.name ?: item.label?.title.orEmpty(),
                                 subtitle = homeContinueLine(item),
-                                artwork = item.episode?.still ?: item.title.images.backdrop,
+                                artwork = item.episode?.still ?: item.title?.images?.backdrop,
                                 progress = item.fraction,
-                                onClick = { onOpenTitle(item.title.id) },
+                                onClick = { item.title?.id?.let(onOpenTitle) ?: onPlay(item.id, false) },
                                 onPlayKey = { onPlay(item.id, false) },
                             )
                         }
@@ -230,11 +232,11 @@ private fun HomeFeedList(
                     HomeRow {
                         items(feed.nextUp, key = { it.id }) { item ->
                             TvWideCard(
-                                title = item.title.name,
+                                title = item.title?.name ?: item.label?.title.orEmpty(),
                                 subtitle = homeNextLine(item),
-                                artwork = item.episode?.still ?: item.title.images.backdrop,
+                                artwork = item.episode?.still ?: item.title?.images?.backdrop,
                                 progress = null,
-                                onClick = { onOpenTitle(item.title.id) },
+                                onClick = { item.title?.id?.let(onOpenTitle) ?: onPlay(item.id, false) },
                                 onPlayKey = { onPlay(item.id, false) },
                             )
                         }
@@ -280,10 +282,8 @@ private fun HomeRow(content: androidx.compose.foundation.lazy.LazyListScope.() -
 private fun homeContinueLine(item: MediaItem): String =
     listOfNotNull(episodeCode(item), item.minutesLeft?.let(::timeLeft)).joinToString(" · ")
 
-private fun homeNextLine(item: MediaItem): String {
-    val minutes = item.episode?.runtimeMinutes ?: item.durationSeconds?.let { (it / 60).toInt() }?.takeIf { it > 0 }
-    return listOfNotNull(episodeCode(item), minutes?.let(::formatMinutes)).joinToString(" · ")
-}
+private fun homeNextLine(item: MediaItem): String =
+    listOfNotNull(episodeCode(item), episodeRuntimeMinutes(item)?.let(::formatMinutes)).joinToString(" · ")
 
 /** Which poster a shelf card shows, and the line under its name. */
 private class HomeShelfCard(val poster: Artwork?, val subtitle: String?)

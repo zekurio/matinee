@@ -13,41 +13,41 @@ import {
   DialogTitle,
 } from "@/kit/dialog"
 import { Icon } from "@/kit/icon"
-import { createSettingsLinkDeviceStore } from "@/stores/settings-link-device"
+import { createDialogState } from "@/lib/dialog-state"
 
 /**
  * The sessions list's button for signing in a TV or app by its code, the
  * same steps as the /link page in a dialog. `onClosed` runs once it shuts.
  */
 export function LinkDeviceButton(props: { onClosed: () => void }) {
-  const store = createSettingsLinkDeviceStore()
+  const dialog = createDialogState<string | null>(null)
   const close = () => {
-    store.close()
+    dialog.close()
     props.onClosed()
   }
 
   return (
     <>
-      <Button variant="outline" onClick={() => store.start()}>
+      <Button variant="outline" onClick={() => dialog.show(null)}>
         <Icon icon={LogIn} />
         {tr("link.device.title")}
       </Button>
       <Dialog
-        open={store.open()}
+        open={dialog.open()}
         onOpenChange={(next) => {
           if (!next) close()
         }}
       >
         <DialogContent class="gap-5 p-6 sm:max-w-md">
           <Show
-            when={store.code()}
+            when={dialog.value()}
             keyed
             fallback={
               <DialogFrame
                 title={tr("link.device.title")}
                 description={tr("link.device.enterCodeOrScan")}
               >
-                <DeviceCodeForm onSubmit={(code) => store.setCode(code)} />
+                <DeviceCodeForm onSubmit={(code) => dialog.setValue(code)} />
               </DialogFrame>
             }
           >
@@ -70,7 +70,7 @@ export function LinkDeviceButton(props: { onClosed: () => void }) {
                     variant="outline"
                     size="lg"
                     class="w-full"
-                    onClick={() => store.setCode(null)}
+                    onClick={() => dialog.setValue(null)}
                   >
                     {tr("link.device.anotherCode")}
                   </Button>

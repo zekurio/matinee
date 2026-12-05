@@ -38,7 +38,7 @@ val MatineeTvColors: ColorScheme = with(MatineePalette) {
         surfaceVariant = SurfaceVariant, onSurfaceVariant = OnSurfaceVariant,
         surfaceTint = SurfaceTint,
         inverseSurface = InverseSurface, inverseOnSurface = InverseOnSurface,
-        error = Color(0xFFFFB4AB), onError = Color(0xFF690005),
+        error = Error, onError = OnError,
         errorContainer = Color(0xFF93000A), onErrorContainer = Color(0xFFFFDAD6),
         // The focus ring TV Material draws by default: near-white, the clearest on any artwork.
         border = OnSurface, borderVariant = Outline,

@@ -128,7 +128,7 @@ object AuthClient {
             val verb = method ?: if (body != null) "POST" else "GET"
             if (verb != "GET") builder.method(verb, (body ?: "{}").toRequestBody("application/json".toMediaType()))
             if (token != null) builder.header("Authorization", "Bearer $token")
-            http.newCall(builder.build()).execute().use { Answer(it.code, it.body.string(), it.headers("Set-Cookie")) }
+            http.newCall(builder.build()).await().use { Answer(it.code, it.body.string(), it.headers("Set-Cookie")) }
         }
 
     /** The server's message for a failed [answer], in the app's language, else [fallback]. */
@@ -157,7 +157,7 @@ object AuthClient {
 
     /** Whether [base] is a Matinee server that's ready for sign-ins, and how it takes them. */
     suspend fun checkServer(base: String): ServerCheck = try {
-        val answer = callAt(base, "/api/v1/auth/config")
+        val answer = callAt(base, "/api/v1${ApiPaths.AUTH_CONFIG}")
         val config = if (answer.code == 200) runCatching { Server.json.decodeFromString<AuthConfig>(answer.text) }.getOrNull() else null
         when {
             config == null -> ServerCheck.Problem(AppText.get(R.string.signin_no_server_at, withoutScheme(base)))
@@ -172,34 +172,40 @@ object AuthClient {
 
     /** The artwork for the login wall; none when it fails, since the form works without it. */
     suspend fun loginBackdrop(base: String): List<BackdropTile> = attempt {
-        Server.json.decodeFromString<BackdropTiles>(callAt(base, "/api/v1/auth/login-backdrop").text).tiles
+        Server.json.decodeFromString<BackdropTiles>(callAt(base, "/api/v1${ApiPaths.AUTH_LOGIN_BACKDROP}").text).tiles
     }.getOrDefault(emptyList())
 
     /**
-     * Username and password, sent the way the web app sends them. The server answers with its
-     * session cookie, and the session's token works as a bearer token too, so that's what's kept.
+     * Username and password for a native app: returns a bearer session token directly without
+     * scraping cookies.
      */
-    suspend fun passwordSignIn(base: String, username: String, password: String): AppSessionResult {
+    suspend fun passwordSignIn(
+        base: String,
+        username: String,
+        password: String,
+        platform: String = "android",
+        name: String? = null,
+    ): AppSessionResult {
         val answer = callAt(
             base,
-            "/api/v1/auth/password/sign-in",
+            "/api/v1${ApiPaths.AUTH_APP_PASSWORD}",
             buildJsonObject {
                 put("username", username.trim())
                 put("password", password)
+                put("platform", platform)
+                if (!name.isNullOrBlank()) put("name", name)
             }.toString(),
         )
         if (answer.code !in 200..299) throw IOException(readableError(answer, AppText.get(R.string.signin_wrong_password)))
-        val token = answer.cookies.firstNotNullOfOrNull { cookie ->
-            cookie.substringBefore(';').takeIf { it.startsWith("matinee_session=") }?.substringAfter('=')
-        } ?: throw IOException(AppText.get(R.string.signin_no_session))
-        return AppSessionResult(token, Server.json.decodeFromString<Me>(answer.text))
+        val session = Server.json.decodeFromString<AppSession>(answer.text)
+        return AppSessionResult(session.token, session.user)
     }
 
     /** Starts a code sign-in. [platform] is the contract's: "android" for a phone, "androidtv" for a TV. */
     suspend fun startDeviceCode(base: String, context: Context, platform: String): DeviceCode {
         val started = callAt(
             base,
-            "/api/v1/auth/device",
+            "/api/v1${ApiPaths.AUTH_DEVICE}",
             buildJsonObject {
                 put("name", deviceName(context))
                 put("platform", platform)
@@ -211,7 +217,7 @@ object AuthClient {
 
     /** Asks once whether [deviceCode] has been approved. */
     suspend fun pollDeviceCode(base: String, deviceCode: String): DevicePoll {
-        val polled = callAt(base, "/api/v1/auth/device/token", buildJsonObject { put("deviceCode", deviceCode) }.toString())
+        val polled = callAt(base, "/api/v1${ApiPaths.AUTH_DEVICE_TOKEN}", buildJsonObject { put("deviceCode", deviceCode) }.toString())
         return when {
             polled.code == 404 -> DevicePoll.Expired
             polled.code == 429 -> DevicePoll.SlowDown
@@ -233,10 +239,10 @@ object AuthClient {
      */
     suspend fun keepSignIn(context: Context, base: String, result: AppSessionResult): Boolean {
         // Naming is a courtesy: the sign-in is kept even when it fails, or the screen goes away.
-        runCatching {
+        attempt {
             callAt(
                 base,
-                "/api/v1/account/sessions/current/client",
+                "/api/v1${ApiPaths.ACCOUNT_SESSION_CLIENT}",
                 buildJsonObject { put("name", deviceName(context)) }.toString(),
                 token = result.token,
                 method = "PUT",

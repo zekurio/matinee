@@ -10,12 +10,10 @@ import {
   pgTable,
   primaryKey,
   text,
-  timestamp,
-  uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core"
 
-import { createdAt, inValues } from "./columns"
+import { createdAt, instant, inValues } from "./columns"
 import { title } from "./library"
 import { profile } from "./users"
 
@@ -24,12 +22,9 @@ import { profile } from "./users"
  * by a library title, so titles on the server and titles to ask for share
  * one space, and a title keeps its signals when a library loses it.
  *
- *   watch time ─▶ user_title_signal ─┐
- *   TMDB ───────▶ title_features ────┼─▶ scoring job ─▶ recommendation
+ *   watch time ─▶ profile_title_signal ─┐
+ *   TMDB ───────▶ title_features ────────┼─▶ scoring job ─▶ recommendation
  *   "not interested" ─▶ recommendation_dismissal ─┘
- *
- * What the rows showed goes in recommendation_impression, to measure them
- * against what people went on to play or ask for.
  */
 
 /** A person a title credits, as recommendations weigh them. */
@@ -72,7 +67,7 @@ export const titleFeatures = pgTable(
     rating: doublePrecision(),
     votes: integer().notNull().default(0),
     popularity: doublePrecision().notNull().default(0),
-    fetchedAt: timestamp({ withTimezone: true }).notNull(),
+    fetchedAt: instant().notNull(),
   },
   (t) => [
     primaryKey({ columns: [t.kind, t.tmdbId] }),
@@ -92,8 +87,8 @@ export const titleFeatures = pgTable(
  * was and fades on, so a title watched and then deleted still counts
  * toward the viewer's taste and isn't recommended to them again.
  */
-export const userTitleSignal = pgTable(
-  "user_title_signal",
+export const profileTitleSignal = pgTable(
+  "profile_title_signal",
   {
     profileId: uuid()
       .notNull()
@@ -113,21 +108,22 @@ export const userTitleSignal = pgTable(
     plays: integer().notNull().default(0),
     /** Files finished, counting each rewatch. */
     completions: integer().notNull().default(0),
-    lastWatchedAt: timestamp({ withTimezone: true }),
-    updatedAt: createdAt(),
+    lastWatchedAt: instant(),
+    /** Decay reference clock; managed by the scoring job, never by an `updated_at` trigger. */
+    scoredAt: createdAt(),
   },
   (t) => [
     primaryKey({ columns: [t.profileId, t.kind, t.tmdbId] }),
-    index("user_title_signal_title_idx")
+    index("profile_title_signal_title_idx")
       .on(t.titleId)
       .where(sql`${t.titleId} is not null`),
-    // Scoring reads the other users' titles they like.
-    index("user_title_signal_positive_idx")
+    // Scoring reads the other profiles' titles they like.
+    index("profile_title_signal_positive_idx")
       .on(t.profileId)
       .where(sql`${t.score} > 0`),
-    check("user_title_signal_kind_check", inValues(t.kind, TITLE_KINDS)),
+    check("profile_title_signal_kind_check", inValues(t.kind, TITLE_KINDS)),
     check(
-      "user_title_signal_counts_check",
+      "profile_title_signal_counts_check",
       sql`${t.watchedSeconds} >= 0 and ${t.plays} >= 0 and ${t.completions} >= 0`,
     ),
   ],
@@ -164,7 +160,7 @@ export const recommendation = pgTable(
     year: integer(),
     /** The provider's poster URL, saved to `artwork` when a page shows it. */
     poster: text(),
-    releaseDate: text(),
+    releaseDate: date({ mode: "string" }),
     /** What worked it out, like `profile-v1`, to tell versions apart. */
     algorithm: text().notNull(),
     computedAt: createdAt(),
@@ -202,61 +198,11 @@ export const recommendationRun = pgTable("recommendation_run", {
     .primaryKey()
     .references(() => profile.id, { onDelete: "cascade" }),
   /** The newest watch the run saw, to tell when there's more since. */
-  signalsAt: timestamp({ withTimezone: true }),
+  signalsAt: instant(),
   algorithm: text().notNull(),
-  computedAt: timestamp({ withTimezone: true }).notNull(),
+  computedAt: instant().notNull(),
 })
 
-/** Where recommendations show. */
-export const RECOMMENDATION_SURFACES = ["home", "discover"] as const
-export type RecommendationSurface = (typeof RECOMMENDATION_SURFACES)[number]
-
-/**
- * A recommendation a user was shown, once a day per title and place. What
- * they played or asked for afterwards comes from `playback_session` and
- * `request`, so no click is logged.
- */
-export const recommendationImpression = pgTable(
-  "recommendation_impression",
-  {
-    id: uuid().primaryKey().defaultRandom(),
-    profileId: uuid()
-      .notNull()
-      .references(() => profile.id, { onDelete: "cascade" }),
-    kind: text().$type<TitleKind>().notNull(),
-    tmdbId: text().notNull(),
-    surface: text().$type<RecommendationSurface>().notNull(),
-    /** The row it was in, like `forYou`. */
-    rail: text().notNull(),
-    /** Its place in the row, from 0. */
-    position: integer().notNull(),
-    score: doublePrecision().notNull(),
-    algorithm: text().notNull(),
-    day: date({ mode: "string" }).notNull(),
-    shownAt: createdAt(),
-  },
-  (t) => [
-    uniqueIndex("recommendation_impression_daily_idx").on(
-      t.profileId,
-      t.kind,
-      t.tmdbId,
-      t.surface,
-      t.day,
-    ),
-    // Old impressions are swept by age.
-    index("recommendation_impression_shown_idx").on(t.shownAt),
-    check(
-      "recommendation_impression_kind_check",
-      inValues(t.kind, TITLE_KINDS),
-    ),
-    check(
-      "recommendation_impression_surface_check",
-      inValues(t.surface, RECOMMENDATION_SURFACES),
-    ),
-    check("recommendation_impression_position_check", sql`${t.position} >= 0`),
-  ],
-)
-
 export type TitleFeaturesRow = typeof titleFeatures.$inferSelect
-export type UserTitleSignalRow = typeof userTitleSignal.$inferSelect
+export type ProfileTitleSignalRow = typeof profileTitleSignal.$inferSelect
 export type RecommendationRow = typeof recommendation.$inferSelect

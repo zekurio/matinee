@@ -21,9 +21,9 @@ export const StorageLocation = t.object({
   kind: StorageLocationKind,
   label: t.string(),
   path: t.string(),
-  totalBytes: t.number().nullable(),
-  freeBytes: t.number().nullable(),
-  usedBytes: t.number().nullable(),
+  totalBytes: t.number().int().int64().nullable(),
+  freeBytes: t.number().int().int64().nullable(),
+  usedBytes: t.number().int().int64().nullable(),
   available: t.boolean(),
 })
 export type StorageLocation = t.infer<typeof StorageLocation>

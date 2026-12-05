@@ -6,12 +6,7 @@ import { db } from "../db"
 import { ShownError } from "../errors"
 import { deleteAvatarFile } from "./avatars"
 import { hashPassword } from "./passwords"
-import {
-  findProfile,
-  forgetUnlocks,
-  syncPrimaryProfile,
-  unlockProfile,
-} from "./profiles"
+import { findProfile, forgetUnlocks, unlockProfile } from "./profiles"
 
 /*
  * Adding, changing, and removing an account's viewing profiles, for its
@@ -64,10 +59,7 @@ export async function createProfile(
   })
 }
 
-/**
- * Rename a profile or change its limits. Renaming the primary profile
- * renames the account, whose display name it shows.
- */
+/** Rename a profile or change its limits. */
 export async function updateProfile(
   userId: string,
   input: ProfileUpdateInput,
@@ -77,25 +69,13 @@ export async function updateProfile(
   if (row.isPrimary) {
     if (input.limits) throw new ProfileError(PRIMARY_LIMITS)
     if (input.name === undefined) return row
-    const name = input.name
-    return db.transaction(async (tx) => {
-      await tx
-        .update(user)
-        .set({ displayName: name, updatedAt: new Date() })
-        .where(eq(user.id, userId))
-      await syncPrimaryProfile(userId, tx)
-      const fresh = await findProfile(userId, row.id, tx)
-      if (!fresh) throw new ProfileError(PROFILE_GONE)
-      return fresh
-    })
   }
   const [updated] = await db
     .update(profile)
     .set({
       // Drizzle leaves out keys that are undefined.
       name: input.name,
-      limits: input.limits,
-      updatedAt: new Date(),
+      limits: row.isPrimary ? undefined : input.limits,
     })
     .where(eq(profile.id, row.id))
     .returning()
@@ -134,7 +114,6 @@ export async function setProfilePin(
         pinHash,
         pinFailures: 0,
         pinLockedUntil: null,
-        updatedAt: new Date(),
       })
       .where(and(eq(profile.id, id), eq(profile.userId, userId)))
       .returning()
@@ -156,7 +135,6 @@ export async function clearProfilePin(
       pinHash: null,
       pinFailures: 0,
       pinLockedUntil: null,
-      updatedAt: new Date(),
     })
     .where(and(eq(profile.id, id), eq(profile.userId, userId)))
     .returning()

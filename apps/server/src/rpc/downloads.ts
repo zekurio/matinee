@@ -1,4 +1,5 @@
 import { stat } from "node:fs/promises"
+import { basename, extname } from "node:path"
 
 import { type DownloadResolution, type DownloadSpec } from "@matinee/contracts"
 import { title, type MediaItemRow } from "@matinee/db"
@@ -22,7 +23,7 @@ import {
   showFiles,
   watchedEpisodes,
 } from "../media/items"
-import { listAudio } from "../media/playback"
+import { audioTracksOf } from "../media/playback"
 import { currentProbe } from "../media/probe"
 import { playerSegments } from "../media/segments"
 import { listSubtitles } from "../media/subtitles"
@@ -79,8 +80,8 @@ export const downloads = {
           throw new DownloadSpecError(
             "This file can't be read. Try again once the server has scanned it.",
           )
-        const audio = await listAudio(row)
-        const subtitles = await listSubtitles(row)
+        const audio = audioTracksOf(probe)
+        const subtitles = await listSubtitles(row, probe)
         const picks = await rememberedTracks(context.user, row)
         // ACCESS: The parent title is keyed by the visible file above.
         const [parent] = row.titleId
@@ -119,9 +120,13 @@ export const downloads = {
           parent ?? null,
           at >= 0 && at + 1 < order.length,
         )
+        const fileName = basename(row.relativePath)
+        const ext = extname(fileName)
+        const baseFileName = ext ? fileName.slice(0, -ext.length) : fileName
         results.push({
           status: "ready",
           id,
+          baseFileName,
           ...resolved,
           plan,
           offline: {
@@ -175,12 +180,6 @@ export const downloads = {
         }),
       })),
     }
-  }),
-
-  plan: authed.downloads.plan.handler(async ({ context, input }) => {
-    requireDownloadVideo(context.user.access, input.spec)
-    const row = await itemRow(context.user, input.id)
-    return asBadRequest(async () => (await buildDownload(row, input.spec)).plan)
   }),
 
   start: authed.downloads.start.handler(async ({ context, input }) => {

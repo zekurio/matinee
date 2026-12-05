@@ -2,6 +2,7 @@ import type { Availability, CatalogRef } from "@matinee/contracts"
 import { t } from "@matinee/contracts/schema"
 import {
   mediaItem,
+  profile,
   request,
   requestFollower,
   requestSeason,
@@ -12,10 +13,12 @@ import { and, eq, gt, inArray, min, ne, or, sql } from "drizzle-orm"
 
 import type { Viewer } from "../access/viewer"
 import { inLibraries, visibleItems, visibleTitles } from "../access/visible"
-import type { Tx } from "../auth/users"
-import { db } from "../db"
-import { defaultDestination, destinations } from "./destinations"
-import { loadRouting } from "./fulfilment/connections"
+import { db, type Tx } from "../db"
+import {
+  allDestinations,
+  defaultDestination,
+  type ViewerDestinations,
+} from "./destinations"
 import { noFacts } from "./fulfilment/facts"
 import {
   isoDay,
@@ -79,13 +82,14 @@ export type AvailabilityInput = {
 export async function availability(
   viewer: Viewer,
   inputs: AvailabilityInput[],
+  dests?: ViewerDestinations,
 ) {
   if (!inputs.length) return []
-  const routing = await loadRouting()
-  const [movies, shows] = await Promise.all([
-    destinations(viewer, "movie", routing),
-    destinations(viewer, "show", routing),
-  ])
+  const {
+    routing,
+    movie: movies,
+    show: shows,
+  } = dests ?? (await allDestinations(viewer))
   const identities = inputs.map((input) =>
     and(
       eq(title.kind, input.ref.kind),
@@ -119,7 +123,14 @@ export async function availability(
     })
     .from(title)
     .innerJoin(mediaItem, eq(mediaItem.titleId, title.id))
-    .where(and(visibleTitles(viewer), visibleItems(viewer), or(...identities)))
+    .where(
+      and(
+        visibleTitles(viewer),
+        visibleItems(viewer),
+        eq(mediaItem.role, "main"),
+        or(...identities),
+      ),
+    )
   const requests = await db
     .select()
     .from(request)
@@ -158,11 +169,15 @@ export async function availability(
           userId: requestFollower.userId,
           profileId: requestFollower.profileId,
           createdAt: requestFollower.createdAt,
-          name: user.displayName,
+          name: profile.name,
           username: user.username,
         })
         .from(requestFollower)
         .innerJoin(user, eq(user.id, requestFollower.userId))
+        .innerJoin(
+          profile,
+          and(eq(profile.userId, user.id), eq(profile.isPrimary, true)),
+        )
         .where(inArray(requestFollower.requestId, ids))
     : []
   const scopes = ids.length
@@ -314,6 +329,11 @@ export async function availability(
                 etaSeconds: trackedSeason.etaSeconds,
               }
             : null
+        const episodesHere = new Set(
+          files
+            .map((file) => file.episode)
+            .filter((ep): ep is number => ep !== null),
+        ).size
         return {
           ...availabilityForScope(
             viewer,
@@ -321,8 +341,7 @@ export async function availability(
             files[0]?.titleId ?? null,
             !!covering,
             season.airDate,
-            new Set(files.map((file) => file.episode)).size <
-              season.episodesAired,
+            episodesHere < season.episodesAired,
             season.number,
             {
               dbWait: seasonRow ? isWaitingForRelease(seasonRow) : false,
@@ -331,7 +350,7 @@ export async function availability(
             },
           ),
           number: season.number,
-          episodesHere: new Set(files.map((file) => file.episode)).size,
+          episodesHere,
           episodesAired: season.episodesAired,
         }
       }),

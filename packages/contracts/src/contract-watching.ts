@@ -34,7 +34,7 @@ import {
   WatchedEntry,
   WatchStats,
 } from "./stats"
-import { SubtitlePick, TrackPicks } from "./streams"
+import { SubtitlePick } from "./streams"
 
 /**
  * A sitting with a file that a player had while the server was out of
@@ -133,21 +133,6 @@ export const playbackContract = oc.tag("Playback").router({
    */
   options: get("/playback/options", "media.play").output(PlaybackOptions),
   /**
-   * The tracks a file starts with from the viewer's earlier picks, which a
-   * player reads before it picks by the preferences' languages. See
-   * `TrackPicks`. A file the background probe hasn't reached yet, or the
-   * file a match comes from, is probed first, like `media.subtitles`.
-   */
-  tracks: get("/media/{itemId}/tracks", "media.play")
-    .input(t.object({ itemId: t.uuid() }))
-    .output(TrackPicks),
-  /**
-   * Keep a track the viewer picked in the player, for the next time the
-   * file plays and for the other files of its title. Leave out what the
-   * viewer didn't pick. A kind of pick the preferences don't remember
-   * (`rememberAudio`, `rememberSubtitles`) isn't kept.
-   */
-  /**
    * What the server does for one of the viewer's player sessions, the id
    * in `mediaPlaybackPath()`: how it plays, and for a transcode, the
    * encoders and whether a GPU helps. Again on each change. Null until the
@@ -182,6 +167,12 @@ export const playbackContract = oc.tag("Playback").router({
   presence: get("/playback/sessions/{sessionId}/presence", "media.play")
     .input(t.object({ sessionId: t.uuid() }))
     .output(eventIterator(PlaybackPresence)),
+  /**
+   * Keep a track the viewer picked in the player, for the next time the
+   * file plays and for the other files of its title. Leave out what the
+   * viewer didn't pick. A kind of pick the preferences don't remember
+   * (`rememberAudio`, `rememberSubtitles`) isn't kept.
+   */
   pickTracks: put("/media/{itemId}/tracks", "media.play")
     .input(
       t.object({
@@ -226,14 +217,14 @@ export const playbackContract = oc.tag("Playback").router({
   /**
    * Stored skip segments of a media item with their source, for admin editing.
    */
-  getSegments: get("/media/{mediaItemId}/segments", "title.update")
-    .input(t.object({ mediaItemId: t.uuid() }))
+  getSegments: get("/media/{itemId}/segments", "title.update")
+    .input(t.object({ itemId: t.uuid() }))
     .output(MediaSegmentsResponse),
   /**
    * Save manual skip segments for a media item, or pass `reset: true` to clear
    * manual edits and re-queue automatic detection.
    */
-  setSegments: put("/media/{mediaItemId}/segments", "title.update")
+  setSegments: put("/media/{itemId}/segments", "title.update")
     .input(SetMediaSegmentsInput)
     .output(MediaSegmentsResponse),
 })
@@ -272,10 +263,12 @@ export const favoritesContract = oc.tag("Favorites").router({
     .output(t.void()),
   /**
    * Mark a season of a show as a favorite or not. Either is fine to
-   * repeat. The season is in the body, as a number; the files without a
-   * season number aren't a season to mark.
+   * repeat. The files without a season number aren't a season to mark.
    */
-  setSeason: put("/titles/{titleId}/season-favorite", "favorite.update")
+  setSeason: put(
+    "/titles/{titleId}/seasons/{season}/favorite",
+    "favorite.update",
+  )
     .input(
       t.object({
         titleId: t.uuid(),

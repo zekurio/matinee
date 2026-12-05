@@ -6,7 +6,6 @@ import {
   type AudioStream,
   type AudioTrack,
   audioFormatName,
-  channelLayoutName,
   type Keyframes,
   knownChannelLayout,
   type MediaProbe,
@@ -113,7 +112,7 @@ export function audioTracksOf(probe: MediaProbe): AudioTrack[] {
       codec: stream.codec,
       format,
       channels: stream.channels,
-      layout: channelLayoutName(stream.channelLayout, stream.channels),
+      layout: knownChannelLayout(stream.channelLayout, stream.channels),
       detail: audioDetail({
         title,
         codec: stream.codec,

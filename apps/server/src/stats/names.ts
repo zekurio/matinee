@@ -81,6 +81,8 @@ const AUDIO_ENCODERS = new Map([
   ["aac", "AAC"],
   ["aac_at", "AAC"],
   ["libfdk_aac", "AAC"],
+  ["eac3", "E-AC-3"],
+  ["ac3", "AC-3"],
 ])
 
 /** `Opus` for `libopus`. */

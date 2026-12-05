@@ -227,7 +227,7 @@ export const LibraryTotals = t.object({
   /** Files in shows. */
   episodes: t.number().int(),
   files: t.number().int(),
-  sizeBytes: t.number(),
+  sizeBytes: t.number().int().int64(),
   /** Length of the files the server has measured. */
   durationSeconds: t.number(),
 })
@@ -245,10 +245,10 @@ export const LibraryGrowthBucket = t.object({
   movies: t.number().int(),
   /** Files of shows that arrived in the bucket. */
   episodes: t.number().int(),
-  sizeBytes: t.number(),
+  sizeBytes: t.number().int().int64(),
   /** Files in the libraries at the bucket's end, counting from the oldest. */
   totalFiles: t.number().int(),
-  totalSizeBytes: t.number(),
+  totalSizeBytes: t.number().int().int64(),
 })
 export type LibraryGrowthBucket = t.infer<typeof LibraryGrowthBucket>
 
@@ -266,7 +266,7 @@ export const QualityStat = t.object({
    */
   label: t.string().nullable(),
   files: t.number().int(),
-  sizeBytes: t.number(),
+  sizeBytes: t.number().int().int64(),
 })
 export type QualityStat = t.infer<typeof QualityStat>
 
@@ -276,7 +276,7 @@ export const LibraryShare = t.object({
   kind: LibraryKind,
   titles: t.number().int(),
   files: t.number().int(),
-  sizeBytes: t.number(),
+  sizeBytes: t.number().int().int64(),
   durationSeconds: t.number(),
 })
 export type LibraryShare = t.infer<typeof LibraryShare>
@@ -297,7 +297,7 @@ export type GrowthScale = t.infer<typeof GrowthScale>
 export const LibraryArrivals = t.object({
   movies: t.number().int(),
   episodes: t.number().int(),
-  sizeBytes: t.number(),
+  sizeBytes: t.number().int().int64(),
 })
 export type LibraryArrivals = t.infer<typeof LibraryArrivals>
 
@@ -696,7 +696,7 @@ export type PlaybackActivityEntry = t.infer<typeof PlaybackActivityEntry>
 
 /** A page of server-wide playback sessions, newest first. */
 export const PlaybackActivityPage = t.object({
-  entries: t.array(PlaybackActivityEntry),
+  items: t.array(PlaybackActivityEntry),
   total: t.number().int(),
   limit: t.number().int(),
   offset: t.number().int(),
@@ -773,11 +773,13 @@ export const HISTORY_IMPORT_FORMATS = [
 export const HistoryImportFormat = t.enum(HISTORY_IMPORT_FORMATS)
 export type HistoryImportFormat = t.infer<typeof HistoryImportFormat>
 
+export const MAX_HISTORY_IMPORT_BYTES = 25 * 1024 * 1024
+
 export const HistoryImportInput = t.object({
   data: t
     .string()
     .min(1, "Choose an export file to import.")
-    .max(25 * 1024 * 1024, "Pick a file under 25 MB."),
+    .max(MAX_HISTORY_IMPORT_BYTES, "Pick a file under 25 MB."),
   format: HistoryImportFormat.$default("auto"),
 })
 export type HistoryImportInput = t.infer<typeof HistoryImportInput>

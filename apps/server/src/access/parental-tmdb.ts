@@ -1,6 +1,6 @@
+import { certificationProvider } from "../catalog/cache"
 import { log } from "../log"
 import { hasTmdbApiKey } from "../metadata/settings"
-import { certifications } from "../metadata/tmdb/browse"
 import {
   setTmdbCertifications,
   type TmdbCertificationTable,
@@ -13,8 +13,9 @@ let loadingTmdb: Promise<TmdbCertificationTable | null> | null = null
 const TMDB_MEMORY_TTL_MS = 6 * 3600_000
 
 /**
- * Load TMDB movie & show certification tables into memory for synchronous
- * `toAccess` / `visibleTitles` filtering. Returns null without a TMDB key.
+ * Load TMDB movie & show certification tables into memory (via the persistent
+ * `provider_cache`) for synchronous `toAccess` / `visibleTitles` filtering.
+ * Returns null without a TMDB key.
  */
 export async function loadTmdbCertifications(): Promise<TmdbCertificationTable | null> {
   if (cachedTmdb && Date.now() - cachedTmdb.loadedAt < TMDB_MEMORY_TTL_MS) {
@@ -25,8 +26,8 @@ export async function loadTmdbCertifications(): Promise<TmdbCertificationTable |
   loadingTmdb = (async () => {
     try {
       const [movieCerts, showCerts] = await Promise.all([
-        certifications("movie"),
-        certifications("show"),
+        certificationProvider("movie"),
+        certificationProvider("show"),
       ])
       const toMap = (
         value: Record<string, { certification: string; order: number }[]>,
@@ -47,8 +48,8 @@ export async function loadTmdbCertifications(): Promise<TmdbCertificationTable |
           ]),
         )
       const table: TmdbCertificationTable = {
-        movie: toMap(movieCerts.certifications),
-        show: toMap(showCerts.certifications),
+        movie: toMap(movieCerts.value),
+        show: toMap(showCerts.value),
       }
       cachedTmdb = { table, loadedAt: Date.now() }
       setTmdbCertifications(table)

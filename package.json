@@ -18,6 +18,7 @@
     "fmt": "oxfmt",
     "fmt:check": "oxfmt --check",
     "lint": "oxlint",
+    "contract:android": "node apps/android/scripts/api-contract.mjs",
     "start": "pnpm --filter @matinee/server start",
     "strings:android": "node apps/android/scripts/server-messages.mjs",
     "test": "pnpm test:server && pnpm test:tools",

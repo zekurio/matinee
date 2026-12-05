@@ -9,7 +9,6 @@
     <string name="tv_signin_none_found">In diesem Netzwerk hat kein Server geantwortet.</string>
     <string name="tv_signin_search_again">Erneut suchen</string>
     <string name="tv_signin_enter_address">Serveradresse</string>
-    <string name="tv_signin_address_placeholder">matinee.example.com</string>
     <string name="tv_signin_address_invalid">Das sieht nicht nach einer Serveradresse aus.</string>
     <string name="tv_signin_connect">Verbinden</string>
     <string name="tv_signin_connecting">Verbindung wird hergestellt …</string>

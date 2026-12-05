@@ -1,18 +1,26 @@
 package dev.matinee.core
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.PathParser
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 
 /*
  * Matinee's look without a design system: the logo's colors, the web app's
@@ -76,6 +84,12 @@ object MatineePalette {
     val SurfaceContainer = Color(0xFF1A1A1D)
     val SurfaceContainerHigh = Color(0xFF232326)
     val SurfaceContainerHighest = Color(0xFF2A2A2E)
+
+    // Semantic status tones shared across phone and TV (errors, explore/request pills).
+    val Error = Color(0xFFF87171)
+    val OnError = Color(0xFF2A0909)
+    val Warning = Color(0xFFE5A93B)
+    val Success = Color(0xFF4ADE80)
 }
 
 private val markPath by lazy {
@@ -91,5 +105,32 @@ fun MatineeMark(modifier: Modifier = Modifier.size(24.dp)) {
         val s = size.minDimension / 24f
         drawContext.transform.scale(s, s, Offset.Zero)
         drawPath(markPath, Brush.verticalGradient(listOf(Brand.Sun, Brand.Dusk, Brand.Horizon), 3f, 20.7f))
+    }
+}
+
+/** The Matinee mark beside its wordmark, usable in both phone and TV themes. */
+@Composable
+fun MatineeWordmark(
+    modifier: Modifier = Modifier,
+    markSize: Dp = 24.dp,
+    fontSize: TextUnit = 19.sp,
+    color: Color = MatineePalette.OnSurface,
+) {
+    Row(
+        modifier = modifier,
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        MatineeMark(Modifier.size(markSize))
+        BasicText(
+            text = "Matinee",
+            style = TextStyle(
+                fontFamily = Display,
+                fontWeight = FontWeight.Bold,
+                fontSize = fontSize,
+                letterSpacing = (-0.4).sp,
+                color = color,
+            ),
+        )
     }
 }

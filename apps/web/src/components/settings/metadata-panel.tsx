@@ -17,6 +17,7 @@ import { Icon } from "@/kit/icon"
 import { Input } from "@/kit/input"
 import { Skeleton } from "@/kit/skeleton"
 import { client, errorMessage, orpc } from "@/lib/rpc"
+import { ShownError } from "@/lib/shown-error"
 import { useActionFeedback } from "@/lib/use-action-feedback"
 
 import { createDraftForm } from "./settings-draft"
@@ -210,7 +211,7 @@ function MetadataForm(props: { saved: MetadataSettings }) {
           provider: "tmdb",
           apiKey: candidate || undefined,
         })
-        if (!result.ok) throw new Error(translateKnown(result.message))
+        if (!result.ok) throw new ShownError(translateKnown(result.message))
       })
       return
     }

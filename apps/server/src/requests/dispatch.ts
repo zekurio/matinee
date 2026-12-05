@@ -256,7 +256,6 @@ export async function retryUnreachable() {
       .set({
         fulfilmentState: "queued",
         fulfilmentError: null,
-        updatedAt: new Date(),
       })
       .where(and(stranded, eq(request.connectionId, connectionId)))
       .returning({ id: request.id })

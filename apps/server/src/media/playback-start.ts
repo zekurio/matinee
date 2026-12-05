@@ -596,7 +596,7 @@ export function snapPlayback(
       start: offset,
       quality: plan.quality,
       audioCodecs: input.device.streamAudio,
-      audioChannels: input.device.maxAudioChannels,
+      audioChannels: input.device.maxAudioChannels ?? 2,
       videoCodecs: input.device.encodeVideo,
       session: input.sessionId,
     }),

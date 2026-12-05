@@ -264,8 +264,8 @@ export const adminContract = oc.tag("Admin").router({
      * admin who sets them up for someone or clears a PIN they forgot.
      */
     profiles: {
-      list: get("/admin/users/{id}/profiles", "adminUser.read")
-        .input(IdInput)
+      list: get("/admin/users/{userId}/profiles", "adminUser.read")
+        .input(t.object({ userId: t.uuid() }))
         .output(t.array(ViewerProfile)),
       create: post("/admin/users/{userId}/profiles", "adminUser.update")
         .input(AdminProfileCreateInput)
@@ -307,7 +307,7 @@ export const adminContract = oc.tag("Admin").router({
      * The group names the provider sent for linked accounts at their last
      * sign-ins, most accounts first. Empty while no groups claim is set.
      */
-    providerGroups: get("/admin/provider-groups", "group.read").output(
+    providerGroups: get("/admin/groups/provider-groups", "group.read").output(
       t.array(ProviderGroup),
     ),
   },
@@ -319,7 +319,7 @@ export const adminContract = oc.tag("Admin").router({
   invites: {
     /** The links that still work, newest first. */
     list: get("/admin/invites", "invite.read").output(t.array(Invite)),
-    /** Fails while passkeys are off, since nobody could use the link. */
+    /** Works with any enabled sign-in method (password, passkey, or OIDC). */
     create: post("/admin/invites", "invite.create")
       .input(InviteInput)
       .output(CreatedInvite),

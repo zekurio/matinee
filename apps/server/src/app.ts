@@ -5,9 +5,11 @@ import { serveStatic } from "@hono/node-server/serve-static"
 import {
   API_REFERENCE_PAGE_PATH,
   HEALTH_PATH,
+  METRICS_PATH,
   OPENAPI_DOCS_PATH,
   OPENAPI_PATH,
   OPENAPI_SPEC_PATH,
+  READY_PATH,
   RPC_PATH,
 } from "@matinee/contracts"
 import type { OpenAPIHandler } from "@orpc/openapi/fetch"
@@ -17,7 +19,7 @@ import { type Context, Hono, type Next } from "hono"
 import { csrf } from "hono/csrf"
 import { secureHeaders } from "hono/secure-headers"
 
-import { can, readViewer } from "./access/viewer"
+import { readViewer } from "./access/viewer"
 import { appRoutes } from "./auth/apps"
 import { avatarRoutes } from "./auth/avatars"
 import { oidcRoutes } from "./auth/oidc"
@@ -25,7 +27,7 @@ import { limitBodies } from "./body-limit"
 import { compressBytes, compressJson, pickEncoding } from "./compress"
 import { pool } from "./db"
 import { env } from "./env"
-import { checkDatabase, healthHandler, READY_PATH } from "./health"
+import { checkDatabase, healthHandler } from "./health"
 import { log } from "./log"
 import { artworkRoutes } from "./media/artwork"
 import { downloadRoutes } from "./media/download-routes"
@@ -35,6 +37,7 @@ import type { RpcContext } from "./rpc/base"
 import { logError, mapValidationError } from "./rpc/errors"
 import { contractFingerprint, openapi, openapiSpec } from "./rpc/openapi"
 import { router } from "./rpc/router"
+import { SERVER_VERSION } from "./version"
 
 const rpc = new RPCHandler(router, {
   interceptors: [onError(mapValidationError), onError(logError)],
@@ -106,7 +109,7 @@ export function createApp() {
   // headers reach every answer after, a refused body's included.
   app.use("/api/*", packagedAppCors)
   // Before anything reads a body, RPC and REST included.
-  app.use(limitBodies())
+  app.use("/api/*", limitBodies())
   // A browser sends a body other than form data or text, or an
   // Authorization header, only after a CORS preflight, which fails since the
   // server answers none but a packaged app's. That leaves form posts and
@@ -130,14 +133,15 @@ export function createApp() {
         (cause) => log.warn("Database health check failed", cause),
       ),
     contract: contractFingerprint,
+    version: SERVER_VERSION,
   })
   app.get(HEALTH_PATH, health)
   app.get(READY_PATH, health)
-  app.get("/metrics", async (c) => {
+  app.get(METRICS_PATH, async (c) => {
     let allowed = env.MATINEE_METRICS_ENABLED
     if (!allowed && c.req.header("authorization")?.startsWith("Bearer ")) {
       const viewer = await readViewer(c, "serverSettings.read")
-      allowed = viewer !== null && can(viewer, "serverSettings.read")
+      allowed = viewer !== null
     }
     if (!allowed) return c.body(null, 404)
     const body = await collectPrometheusMetrics()
@@ -159,7 +163,12 @@ export function createApp() {
   app.get(OPENAPI_DOCS_PATH, (c) => c.redirect(API_REFERENCE_PAGE_PATH))
   app.use(`${OPENAPI_PATH}/*`, mount(openapi, OPENAPI_PATH))
 
-  app.all("/api/*", (c) => c.json({ error: "Not found" }, 404))
+  app.all("/api/*", (c) =>
+    c.json(
+      { defined: false, code: "NOT_FOUND", status: 404, message: "Not found." },
+      404,
+    ),
+  )
 
   if (env.MATINEE_WEB_DIST) {
     const root = resolve(env.MATINEE_WEB_DIST)

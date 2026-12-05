@@ -1,15 +1,17 @@
 import type { CatalogRef } from "@matinee/contracts"
 import { t } from "@matinee/contracts/schema"
-import { library, providerCache } from "@matinee/db"
+import { providerCache } from "@matinee/db"
 import { inArray } from "drizzle-orm"
 
 import type { Viewer } from "../access/viewer"
-import { visibleLibraries } from "../access/visible"
 import { detailKey, Facts, factsKey } from "../catalog/cache"
 import { db } from "../db"
 import { type AvailabilityInput, ExternalIds } from "./availability"
-import { destinations, lookupLanguage } from "./destinations"
-import { loadRouting } from "./fulfilment/connections"
+import {
+  allDestinations,
+  lookupLanguage,
+  type ViewerDestinations,
+} from "./destinations"
 import { factsOf } from "./fulfilment/facts"
 
 const CachedDetail = t.object({
@@ -41,17 +43,14 @@ const PROVIDERS = ["tmdb", "tvdb"] satisfies CatalogRef["provider"][]
 export async function withCachedDetails(
   viewer: Viewer,
   titles: AvailabilityInput[],
+  dests?: ViewerDestinations,
 ): Promise<(AvailabilityInput & { backdrop?: string | null })[]> {
   if (!titles.length) return []
-  const routing = await loadRouting()
-  const [movies, shows] = await Promise.all([
-    destinations(viewer, "movie", routing),
-    destinations(viewer, "show", routing),
-  ])
-  const visible = await db
-    .select()
-    .from(library)
-    .where(visibleLibraries(viewer))
+  const {
+    visible,
+    movie: movies,
+    show: shows,
+  } = dests ?? (await allDestinations(viewer))
   const language = (ref: CatalogRef, libraryId?: string) => {
     const chosen = libraryId
       ? visible.find((row) => row.id === libraryId)

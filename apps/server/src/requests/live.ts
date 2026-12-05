@@ -5,6 +5,7 @@ import type { Viewer } from "../access/viewer"
 import { follow } from "../realtime/follow"
 import { availability } from "./availability"
 import { withCachedDetails } from "./cached-details"
+import { allDestinations } from "./destinations"
 
 export function liveRequests(
   viewer: Viewer,
@@ -14,7 +15,13 @@ export function liveRequests(
   return follow({
     topics: ["requests", "library", "fulfilment"],
     signal,
-    load: async () =>
-      availability(viewer, await withCachedDetails(viewer, titles)),
+    load: async () => {
+      const dests = await allDestinations(viewer)
+      return availability(
+        viewer,
+        await withCachedDetails(viewer, titles, dests),
+        dests,
+      )
+    },
   })
 }

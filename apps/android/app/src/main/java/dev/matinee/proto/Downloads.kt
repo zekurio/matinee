@@ -140,8 +140,6 @@ fun DownloadsScreen(
     onBrowse: () -> Unit,
 ) {
     val context = LocalContext.current
-    // The index is a few kilobytes, so it is read before the first frame: no spinner, no flash.
-    remember(context) { DownloadStore.init(context) }
     val undo = LocalDownloadUndo.current
 
     val all = DownloadStore.activeEntries.filter { it.key !in DownloadStore.leaving }
@@ -218,8 +216,6 @@ fun DownloadedShowScreen(
     onPlayLocal: (DownloadEntry) -> Unit,
     onOpenTitle: (String) -> Unit,
 ) {
-    val context = LocalContext.current
-    remember(context) { DownloadStore.init(context) }
     val undo = LocalDownloadUndo.current
 
     val mine = DownloadStore.activeEntries.filter { it.titleId == titleId && it.key !in DownloadStore.leaving }

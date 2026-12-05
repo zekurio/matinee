@@ -1,5 +1,8 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto"
 
+/** Name of the HttpOnly session cookie set for browser sign-ins. */
+export const SESSION_COOKIE = "matinee_session"
+
 export function randomToken(bytes = 32): string {
   return randomBytes(bytes).toString("base64url")
 }

@@ -10,7 +10,6 @@ export async function failRequest(id: string, message: string) {
     .set({
       fulfilmentState: "failed",
       fulfilmentError: message,
-      updatedAt: new Date(),
     })
     .where(and(eq(request.id, id), eq(request.status, "approved")))
     .returning({ id: request.id })

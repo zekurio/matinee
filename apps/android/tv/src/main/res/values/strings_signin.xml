@@ -9,7 +9,7 @@
     <string name="tv_signin_none_found">No servers answered on this network.</string>
     <string name="tv_signin_search_again">Search again</string>
     <string name="tv_signin_enter_address">Server address</string>
-    <string name="tv_signin_address_placeholder">matinee.example.com</string>
+    <string name="tv_signin_address_placeholder" translatable="false">media.example.com</string>
     <string name="tv_signin_address_invalid">That doesn\'t look like a server address.</string>
     <string name="tv_signin_connect">Connect</string>
     <string name="tv_signin_connecting">Connecting…</string>

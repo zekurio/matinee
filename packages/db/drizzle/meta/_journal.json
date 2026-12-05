@@ -5,29 +5,8 @@
     {
       "idx": 0,
       "version": "7",
-      "when": 1795973212125,
+      "when": 1796499108070,
       "tag": "0000_initial_schema",
-      "breakpoints": true
-    },
-    {
-      "idx": 1,
-      "version": "7",
-      "when": 1795981840551,
-      "tag": "0001_request_release_status",
-      "breakpoints": true
-    },
-    {
-      "idx": 2,
-      "version": "7",
-      "when": 1796051922961,
-      "tag": "0002_media_ergonomics_and_auth",
-      "breakpoints": true
-    },
-    {
-      "idx": 3,
-      "version": "7",
-      "when": 1796408517689,
-      "tag": "0003_viewer_profiles",
       "breakpoints": true
     }
   ]

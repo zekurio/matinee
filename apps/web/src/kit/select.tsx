@@ -17,7 +17,7 @@ import {
   SelectTrigger as SelectButton,
   SelectValue as SelectText,
 } from "@ui-sdk/solid/select"
-import { Check, ChevronDown, ChevronUp } from "lucide"
+import { Check, ChevronDown } from "lucide"
 import { type ComponentProps, omit, Show } from "solid-js"
 
 import { Icon } from "@/kit/icon"
@@ -173,45 +173,4 @@ export function SelectSeparator(
       class={cn("pointer-events-none -mx-1 my-1 h-px bg-border", props.class)}
     />
   )
-}
-
-type ScrollButtonProps = Omit<JSX.IntrinsicElements["button"], "class"> & {
-  class?: string
-}
-
-function ScrollButton(props: ScrollButtonProps & { direction: "up" | "down" }) {
-  return (
-    <button
-      type="button"
-      tabindex={-1}
-      aria-hidden="true"
-      data-slot={
-        props.direction === "up"
-          ? "select-scroll-up-button"
-          : "select-scroll-down-button"
-      }
-      {...omit(props, "class", "direction", "onClick")}
-      onClick={(event) => {
-        event.currentTarget.closest('[data-slot="select-content"]')?.scrollBy({
-          top: props.direction === "up" ? -80 : 80,
-        })
-      }}
-      class={cn(
-        "sticky z-10 flex w-full cursor-default items-center justify-center bg-popover py-1 [&_svg]:size-4",
-        props.direction === "up" ? "top-0" : "bottom-0",
-        props.class,
-      )}
-    >
-      <Icon icon={props.direction === "up" ? ChevronUp : ChevronDown} />
-    </button>
-  )
-}
-
-/** Optional pointer scroll controls. The list itself handles keyboard scrolling. */
-export function SelectScrollUpButton(props: ScrollButtonProps) {
-  return <ScrollButton {...props} direction="up" />
-}
-
-export function SelectScrollDownButton(props: ScrollButtonProps) {
-  return <ScrollButton {...props} direction="down" />
 }

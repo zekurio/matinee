@@ -1,6 +1,7 @@
 import {
   contract,
   MAX_AVATAR_BYTES,
+  MAX_HISTORY_IMPORT_BYTES,
   MAX_IMAGE_BYTES,
   OPENAPI_PATH,
   RPC_PATH,
@@ -23,10 +24,13 @@ const DEFAULT_MAX_BYTES = 1024 * 1024
 /** The multipart framing and the fields beside the file. */
 const FORM_OVERHEAD_BYTES = 64 * 1024
 
-/** The procedures that take a file, each with the file's largest size. */
+/** The procedures that take a file or large import, each with its max size. */
 const UPLOADS = new Map<AnyContractProcedure, number>([
   [contract.account.avatar.upload, MAX_AVATAR_BYTES],
+  [contract.account.profiles.avatar.upload, MAX_AVATAR_BYTES],
   [contract.titles.uploadImage, MAX_IMAGE_BYTES],
+  [contract.people.uploadPhoto, MAX_IMAGE_BYTES],
+  [contract.profiles.importHistory, MAX_HISTORY_IMPORT_BYTES],
 ])
 
 type Upload = { method: string; path: RegExp; maxBytes: number }
@@ -67,7 +71,15 @@ function uploadRoutes(): Upload[] {
 }
 
 function tooLarge(c: Context) {
-  return c.json({ error: "The request is too large." }, 413)
+  return c.json(
+    {
+      defined: false,
+      code: "PAYLOAD_TOO_LARGE",
+      status: 413,
+      message: "The request is too large.",
+    },
+    413,
+  )
 }
 
 /** Refuse a request body over the limit of its route. */

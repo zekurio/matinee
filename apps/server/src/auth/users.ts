@@ -13,13 +13,13 @@ import {
   sql,
 } from "drizzle-orm"
 
-import { db } from "../db"
+import { db, type Tx } from "../db"
 import { activeOidc, issuerKey } from "./oidc-settings"
 import { passkeysEnabled } from "./passkey-settings"
 import { passwordsEnabled } from "./password-settings"
 import { insertPrimaryProfile } from "./profiles"
 
-export type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0]
+export type { Tx }
 
 export async function findUserByUsername(
   username: string,
@@ -105,9 +105,10 @@ export async function insertUser(
     expiresAt?: Date | null
   },
 ): Promise<UserRow> {
-  const [row] = await tx.insert(user).values(values).returning()
+  const { displayName, ...accountValues } = values
+  const [row] = await tx.insert(user).values(accountValues).returning()
   if (!row) throw new Error("Could not create the account.")
-  await insertPrimaryProfile(tx, row)
+  await insertPrimaryProfile(tx, row, displayName)
   return row
 }
 

@@ -1,5 +1,3 @@
-import { readFileSync } from "node:fs"
-
 import type {
   CatalogRef,
   FulfilmentLanding,
@@ -19,6 +17,7 @@ import { asc, eq, isNotNull } from "drizzle-orm"
 import { type Seer, seesLibrary } from "../../access/visible"
 import { db } from "../../db"
 import { log } from "../../log"
+import { readSecretFile } from "../../overrides"
 import { sources } from "./sources"
 import type { FulfilmentSource, TitleFacts } from "./types"
 
@@ -48,7 +47,7 @@ export function environmentKey(slug: string) {
   if (value) return value
   if (!file) return null
   try {
-    return readFileSync(file, "utf8").trim() || null
+    return readSecretFile(file).trim() || null
   } catch {
     throw new ORPCError("BAD_REQUEST", {
       message:

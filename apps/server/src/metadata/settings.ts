@@ -1,5 +1,3 @@
-import { readFileSync } from "node:fs"
-
 import type {
   MetadataKeySource,
   MetadataSettings,
@@ -8,6 +6,7 @@ import type {
 import { t } from "@matinee/contracts/schema"
 
 import { log } from "../log"
+import { primeSecretFiles, readSecretFile } from "../overrides"
 import { defineSettingStore } from "../settings-store"
 
 /*
@@ -54,7 +53,7 @@ export function onMetadataSettingsChange(listener: () => void): void {
 }
 
 function defaultReadFile(path: string): string {
-  return readFileSync(path, "utf8")
+  return readSecretFile(path)
 }
 
 /**
@@ -154,7 +153,10 @@ export function describeMetadataSecrets(
 
 /** Load saved metadata settings from Postgres into memory (single-flight cached). */
 export async function loadMetadataSettings(): Promise<MetadataProviderSecrets> {
-  const loaded = await store.read()
+  const [loaded] = await Promise.all([
+    store.read(),
+    primeSecretFiles(VARIABLES.values()),
+  ])
   savedCache = loaded
   return loaded
 }

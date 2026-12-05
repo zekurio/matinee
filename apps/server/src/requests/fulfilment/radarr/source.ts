@@ -8,6 +8,7 @@ import {
   filled,
   link,
   override,
+  pagedQueue,
   profileId,
   requesterTag,
   ruleFolder,
@@ -16,6 +17,8 @@ import {
   settingFields,
   settings,
   tagIds,
+  transferStats,
+  verifyAppName,
 } from "../arr/shared"
 import { radarrRelease } from "../release"
 import type { FulfilmentSource, TrackedTitle } from "../types"
@@ -47,9 +50,6 @@ const title = t.object({
   digitalRelease: t.string().nullable().optional(),
   physicalRelease: t.string().nullable().optional(),
   releaseDate: t.string().nullable().optional(),
-  seasons: t
-    .array(t.object({ seasonNumber: t.number(), monitored: t.boolean() }))
-    .optional(),
 })
 
 /** How long a progress poll goes on a film's record before reading it again. */
@@ -71,41 +71,8 @@ const queue = t.object({
   ),
 })
 
-function transferStats(
-  active: readonly t.infer<typeof queue>["records"][number][],
-) {
-  const size = active.reduce((sum, value) => sum + value.size, 0)
-  const remaining = active.reduce((sum, value) => sum + value.sizeleft, 0)
-  const eta = active
-    .map((value) =>
-      value.estimatedCompletionTime
-        ? Date.parse(value.estimatedCompletionTime)
-        : NaN,
-    )
-    .filter(Number.isFinite)
-  return {
-    downloading: active.length > 0,
-    progress: size ? Math.max(0, Math.min(1, 1 - remaining / size)) : null,
-    etaSeconds: eta.length
-      ? Math.max(0, Math.round((Math.max(...eta) - Date.now()) / 1000))
-      : null,
-  }
-}
-async function queueRecords(connection: Parameters<typeof call>[0]) {
-  const records: t.infer<typeof queue>["records"] = []
-  let page = 1
-  while (true) {
-    const result = queue.parse(
-      await call(
-        connection,
-        `queue?page=${page}&pageSize=100&includeUnknownSeriesItems=true`,
-        queue,
-      ),
-    )
-    records.push(...result.records)
-    if (page * 100 >= result.totalRecords) return records
-    page++
-  }
+function queueRecords(connection: Parameters<typeof call>[0]) {
+  return pagedQueue(connection, "includeUnknownMovieItems=true", queue)
 }
 
 export const adapter = {
@@ -127,19 +94,7 @@ export const adapter = {
   ruleFolder,
   parseRule: (value) => ruleSettings.parse(filled(value)),
   async test(connection) {
-    const status = t
-      .object({ appName: t.string() })
-      .parse(
-        await call(
-          connection,
-          "system/status",
-          t.object({ appName: t.string() }),
-        ),
-      )
-    if (status.appName.toLowerCase() !== "radarr")
-      throw new ORPCError("BAD_REQUEST", {
-        message: "This URL is not a Radarr server.",
-      })
+    await verifyAppName(connection, "radarr", "Radarr")
   },
   async options(connection) {
     const { profiles, roots, tags } = await serverChoices(connection)

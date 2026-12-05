@@ -91,7 +91,7 @@ function file(
     folderId: "folder",
     path: `/media/Show/${id}.mkv`,
     relativePath: `Show/${id}.mkv`,
-    title: id,
+    name: id,
     titleId: "show",
     role: "main",
     edition: null,

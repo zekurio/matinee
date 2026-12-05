@@ -18,36 +18,20 @@ import {
   Search,
   Tv,
 } from "lucide"
-import { createMemo, Show } from "solid-js"
+import { createMemo, lazy, Loading, Show } from "solid-js"
 
 import { cardIconButton } from "@/components/card-actions"
-import { AddToCollectionDialog } from "@/components/collections/add-to-collection-dialog"
 import { useDeferredMenu } from "@/components/deferred-menu"
 import {
-  DownloadDialog,
-  DownloadFilesDialog,
   DownloadMenuItem,
   useDownloadsAllowed,
 } from "@/components/download-dialog"
 import { titleActionButton } from "@/components/favorite-button"
-import { IdentifyDialog } from "@/components/identify-dialog"
 import { PartyMenuItem } from "@/components/party/party-menu-item"
-import { FileLinkDialog } from "@/components/title/file-link-dialog"
-import {
-  ImageEditorDialog,
-  type ImageOwner,
-} from "@/components/title/image-editor"
+import type { ImageOwner } from "@/components/title/image-editor"
 import { useLibraryProvider } from "@/components/title/library-provider"
-import { MergeVersionsDialog } from "@/components/title/merge-versions-dialog"
-import {
-  MetadataEditorDialog,
-  type MetadataOwner,
-} from "@/components/title/metadata-editor-dialog"
-import {
-  RefreshDialog,
-  type RefreshTarget,
-} from "@/components/title/refresh-dialog"
-import { SegmentEditorDialog } from "@/components/title/segment-editor-dialog"
+import type { MetadataOwner } from "@/components/title/metadata-editor-dialog"
+import type { RefreshTarget } from "@/components/title/refresh-dialog"
 import { tr } from "@/i18n"
 import { buttonVariants } from "@/kit/button"
 import {
@@ -64,6 +48,58 @@ import { type PartyRole, usePartyRole } from "@/lib/party"
 import { can } from "@/lib/permissions"
 import { errorMessage, orpc } from "@/lib/rpc"
 import { createTitleActionsStore } from "@/stores/title-actions"
+
+// Heavy admin and download dialogs stay out of card bundles until opened.
+const AddToCollectionDialog = lazy(() =>
+  import("@/components/collections/add-to-collection-dialog").then((m) => ({
+    default: m.AddToCollectionDialog,
+  })),
+)
+const DownloadDialog = lazy(() =>
+  import("@/components/download-dialog").then((m) => ({
+    default: m.DownloadDialog,
+  })),
+)
+const DownloadFilesDialog = lazy(() =>
+  import("@/components/download-dialog").then((m) => ({
+    default: m.DownloadFilesDialog,
+  })),
+)
+const IdentifyDialog = lazy(() =>
+  import("@/components/identify-dialog").then((m) => ({
+    default: m.IdentifyDialog,
+  })),
+)
+const FileLinkDialog = lazy(() =>
+  import("@/components/title/file-link-dialog").then((m) => ({
+    default: m.FileLinkDialog,
+  })),
+)
+const ImageEditorDialog = lazy(() =>
+  import("@/components/title/image-editor").then((m) => ({
+    default: m.ImageEditorDialog,
+  })),
+)
+const MergeVersionsDialog = lazy(() =>
+  import("@/components/title/merge-versions-dialog").then((m) => ({
+    default: m.MergeVersionsDialog,
+  })),
+)
+const MetadataEditorDialog = lazy(() =>
+  import("@/components/title/metadata-editor-dialog").then((m) => ({
+    default: m.MetadataEditorDialog,
+  })),
+)
+const RefreshDialog = lazy(() =>
+  import("@/components/title/refresh-dialog").then((m) => ({
+    default: m.RefreshDialog,
+  })),
+)
+const SegmentEditorDialog = lazy(() =>
+  import("@/components/title/segment-editor-dialog").then((m) => ({
+    default: m.SegmentEditorDialog,
+  })),
+)
 
 /*
  * The "⋯" menu of a movie, show, season, or episode, the same on its card
@@ -762,125 +798,131 @@ function MountedActionsMenu(props: {
           </Show>
         </DropdownMenuContent>
       </DropdownMenu>
-      <Show when={store.downloading() !== null}>
-        <Show
-          when={
-            props.plan.scope.download.kind === "files" &&
-            props.plan.scope.download
-          }
-          fallback={
-            <Show when={store.file()}>
-              {(file) => (
-                <DownloadDialog
-                  item={file()}
-                  name={props.plan.scope.name}
-                  open={store.downloading() ?? false}
-                  onOpenChange={store.setDownloading}
-                />
-              )}
-            </Show>
-          }
-        >
-          {(download) => (
-            <DownloadFilesDialog
-              title={download().title}
-              season={download().season}
-              name={props.plan.scope.name}
-              open={store.downloading() ?? false}
-              onOpenChange={store.setDownloading}
+      <Loading fallback={null}>
+        <Show when={store.downloading() !== null}>
+          <Show
+            when={
+              props.plan.scope.download.kind === "files" &&
+              props.plan.scope.download
+            }
+            fallback={
+              <Show when={store.file()}>
+                {(file) => (
+                  <DownloadDialog
+                    item={file()}
+                    name={props.plan.scope.name}
+                    open={store.downloading() ?? false}
+                    onOpenChange={store.setDownloading}
+                  />
+                )}
+              </Show>
+            }
+          >
+            {(download) => (
+              <DownloadFilesDialog
+                title={download().title}
+                season={download().season}
+                name={props.plan.scope.name}
+                open={store.downloading() ?? false}
+                onOpenChange={store.setDownloading}
+              />
+            )}
+          </Show>
+        </Show>
+        <Show when={store.identifying() && adminProvider() && fullTitle()}>
+          {(title) => (
+            <IdentifyDialog
+              title={title()}
+              providerName={adminProvider()?.name ?? ""}
+              open={store.identifying()}
+              onOpenChange={store.setIdentifying}
             />
           )}
         </Show>
-      </Show>
-      <Show when={adminProvider() && fullTitle()}>
-        {(title) => (
-          <IdentifyDialog
-            title={title()}
-            providerName={adminProvider()?.name ?? ""}
-            open={store.identifying()}
-            onOpenChange={store.setIdentifying}
-          />
-        )}
-      </Show>
-      <Show when={adminProvider() && owner()}>
-        {(title) => (
-          <RefreshDialog
-            title={title()}
-            target={props.plan.scope.refreshTarget}
-            name={props.plan.scope.name}
-            providerName={adminProvider()?.name ?? ""}
-            open={store.refreshing()}
-            onOpenChange={store.setRefreshing}
-          />
-        )}
-      </Show>
-      <Show when={props.plan.metadata && fullTitle()}>
-        {(title) => (
-          <Show when={props.plan.metadata}>
-            {(metadataOwner) => (
-              <MetadataEditorDialog
-                title={title()}
-                owner={metadataOwner()}
-                name={props.plan.scope.name}
-                open={store.editingMetadata()}
-                onOpenChange={store.setEditingMetadata}
-              />
-            )}
-          </Show>
-        )}
-      </Show>
-      <Show when={props.plan.images && fullTitle()}>
-        {(title) => (
-          <Show when={props.plan.images}>
-            {(images) => (
-              <ImageEditorDialog
-                title={title()}
-                owner={images()}
-                name={props.plan.scope.name}
-                open={store.editingImages()}
-                onOpenChange={store.setEditingImages}
-              />
-            )}
-          </Show>
-        )}
-      </Show>
-      <Show when={store.segmentsFile()}>
-        {(file) => (
-          <SegmentEditorDialog
-            item={file()}
-            name={props.plan.scope.name}
-            open={store.editingSegments()}
-            onOpenChange={store.setEditingSegments}
-          />
-        )}
-      </Show>
-      <Show when={store.linkFile()}>
-        {(file) => (
-          <FileLinkDialog
-            item={file()}
-            open={store.editingLink()}
-            onOpenChange={store.setEditingLink}
-          />
-        )}
-      </Show>
-      <Show when={props.plan.merge && fullTitle()}>
-        {(title) => (
-          <MergeVersionsDialog
-            title={title()}
-            open={store.mergingVersions()}
-            onOpenChange={store.setMergingVersions}
-          />
-        )}
-      </Show>
-      <Show when={props.plan.collection && owner()}>
-        {(title) => (
-          <AddToCollectionDialog
-            title={title()}
-            open={store.addingToCollection()}
-            onOpenChange={store.setAddingToCollection}
-          />
-        )}
-      </Show>
+        <Show when={store.refreshing() && adminProvider() && owner()}>
+          {(title) => (
+            <RefreshDialog
+              title={title()}
+              target={props.plan.scope.refreshTarget}
+              name={props.plan.scope.name}
+              providerName={adminProvider()?.name ?? ""}
+              open={store.refreshing()}
+              onOpenChange={store.setRefreshing}
+            />
+          )}
+        </Show>
+        <Show
+          when={store.editingMetadata() && props.plan.metadata && fullTitle()}
+        >
+          {(title) => (
+            <Show when={props.plan.metadata}>
+              {(metadataOwner) => (
+                <MetadataEditorDialog
+                  title={title()}
+                  owner={metadataOwner()}
+                  name={props.plan.scope.name}
+                  open={store.editingMetadata()}
+                  onOpenChange={store.setEditingMetadata}
+                />
+              )}
+            </Show>
+          )}
+        </Show>
+        <Show when={store.editingImages() && props.plan.images && fullTitle()}>
+          {(title) => (
+            <Show when={props.plan.images}>
+              {(images) => (
+                <ImageEditorDialog
+                  title={title()}
+                  owner={images()}
+                  name={props.plan.scope.name}
+                  open={store.editingImages()}
+                  onOpenChange={store.setEditingImages}
+                />
+              )}
+            </Show>
+          )}
+        </Show>
+        <Show when={store.editingSegments() && store.segmentsFile()}>
+          {(file) => (
+            <SegmentEditorDialog
+              item={file()}
+              name={props.plan.scope.name}
+              open={store.editingSegments()}
+              onOpenChange={store.setEditingSegments}
+            />
+          )}
+        </Show>
+        <Show when={store.editingLink() && store.linkFile()}>
+          {(file) => (
+            <FileLinkDialog
+              item={file()}
+              open={store.editingLink()}
+              onOpenChange={store.setEditingLink}
+            />
+          )}
+        </Show>
+        <Show when={store.mergingVersions() && props.plan.merge && fullTitle()}>
+          {(title) => (
+            <MergeVersionsDialog
+              title={title()}
+              open={store.mergingVersions()}
+              onOpenChange={store.setMergingVersions}
+            />
+          )}
+        </Show>
+        <Show
+          when={store.addingToCollection() && props.plan.collection && owner()}
+        >
+          {(title) => (
+            <AddToCollectionDialog
+              title={title()}
+              open={store.addingToCollection()}
+              onOpenChange={store.setAddingToCollection}
+            />
+          )}
+        </Show>
+      </Loading>
     </>
   )
 }

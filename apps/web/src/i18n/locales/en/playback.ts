@@ -10,9 +10,9 @@ export default defineMessages("playback", {
   // Subtitle modes: the label in the select, and the row's description.
   "playback.subtitles.mode.default.label": "As the file says",
   "playback.subtitles.mode.always.label": "Always",
-  "playback.subtitles.mode.foreign.label": "With foreign audio",
-  "playback.subtitles.mode.forced.label": "Forced only",
-  "playback.subtitles.mode.off.label": "Off",
+  "playback.subtitles.mode.smart.label": "With foreign audio",
+  "playback.subtitles.mode.onlyForced.label": "Forced only",
+  "playback.subtitles.mode.none.label": "Off",
   "playback.subtitles.language": "Subtitle language",
   // {language} is the browser's language, like "English".
   "playback.subtitles.deviceLanguage": "This device's ({language})",

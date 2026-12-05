@@ -1,10 +1,7 @@
 import { JobQueueId } from "@matinee/contracts"
 import { t } from "@matinee/contracts/schema"
-import { setting } from "@matinee/db"
-import { eq } from "drizzle-orm"
 
-import { db } from "../db"
-import { log } from "../log"
+import { defineSettingStore } from "../settings-store"
 import { allQueues, queueById } from "./queue"
 
 /*
@@ -12,26 +9,23 @@ import { allQueues, queueById } from "./queue"
  * without a saved number keeps the one its module picked.
  */
 
-const KEY = "jobs"
-
 const SavedJobs = t.object({
   concurrency: t.partialRecord(JobQueueId, t.number().int().min(1)).catch({}),
 })
 type SavedJobs = t.infer<typeof SavedJobs>
 
+const store = defineSettingStore<SavedJobs>({
+  key: "jobs",
+  label: "job",
+  schema: SavedJobs,
+  defaults: () => ({ concurrency: {} }),
+})
+
 let saved: SavedJobs = { concurrency: {} }
 
 /** Apply what was saved. Call once the queues are defined. */
 export async function loadJobSettings(): Promise<void> {
-  const [row] = await db.select().from(setting).where(eq(setting.key, KEY))
-  const parsed = SavedJobs.safeParse(row?.value ?? {})
-  if (!parsed.success) {
-    log.warn(
-      "Ignoring saved job settings that no longer validate",
-      parsed.error,
-    )
-  }
-  saved = parsed.success ? parsed.data : { concurrency: {} }
+  saved = await store.read()
   for (const queue of allQueues()) {
     const concurrency = saved.concurrency[queue.id]
     if (concurrency) queue.setConcurrency(concurrency)
@@ -57,12 +51,6 @@ export async function saveConcurrency(
     else concurrency[queue.id] = applied
   }
   const next: SavedJobs = { concurrency }
-  await db
-    .insert(setting)
-    .values({ key: KEY, value: next })
-    .onConflictDoUpdate({
-      target: setting.key,
-      set: { value: next, updatedAt: new Date() },
-    })
+  await store.save(next)
   saved = next
 }

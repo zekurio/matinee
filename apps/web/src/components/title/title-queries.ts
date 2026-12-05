@@ -1,12 +1,6 @@
-import type { Title } from "@matinee/contracts"
-import {
-  type QueryClient,
-  QueryObserver,
-  type QueryObserverResult,
-  useQueryClient,
-} from "@tanstack/solid-query"
-import { createMemo, from } from "solid-js"
+import type { QueryClient } from "@tanstack/solid-query"
 
+import { useLiveQuery } from "@/lib/live-query"
 import { orpc } from "@/lib/rpc"
 
 import { onlySeason } from "./seasons"
@@ -20,16 +14,7 @@ export function titleOptions(id: string) {
  * async data projection can restart on successive mutation invalidations.
  */
 export function useTitle(id: () => string) {
-  const queryClient = useQueryClient()
-  return createMemo(() => {
-    const options = titleOptions(id())
-    return from<QueryObserverResult<Title>>((next) => {
-      const observer = new QueryObserver(queryClient, options)
-      const unsubscribe = observer.subscribe(next)
-      next(observer.getCurrentResult())
-      return unsubscribe
-    })
-  })
+  return useLiveQuery(() => titleOptions(id()))
 }
 
 export function seasonItemsOptions(id: string, season: number | null) {

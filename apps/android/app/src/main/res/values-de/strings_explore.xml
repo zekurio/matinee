@@ -14,7 +14,6 @@
     <string name="explore_view_details">Details ansehen</string>
     <string name="explore_view_request">Anfrage ansehen</string>
     <string name="explore_quoted_note">„%1$s“</string>
-    <string name="explore_tap_for_details">Für Details tippen</string>
     <string name="explore_downloading">Wird geladen</string>
     <string name="explore_processing">In Bearbeitung</string>
     <string name="explore_processing_percent">In Bearbeitung · %1$d %%</string>
@@ -22,10 +21,6 @@
     <plurals name="explore_episodes_of">
         <item quantity="one">%1$d von %2$d Folge</item>
         <item quantity="other">%1$d von %2$d Folgen</item>
-    </plurals>
-    <plurals name="explore_episodes">
-        <item quantity="one">%1$d Folge</item>
-        <item quantity="other">%1$d Folgen</item>
     </plurals>
     <string name="explore_upcoming">Demnächst</string>
     <string name="explore_out_on">Ab %1$s</string>
@@ -65,7 +60,6 @@
     <string name="explore_why_declined">Ein Admin hat diesen Titel abgelehnt, deshalb kann man ihn nicht anfragen.</string>
     <string name="explore_season">Staffel %1$d</string>
     <string name="explore_seasons_range">Staffeln %1$d–%2$d</string>
-    <string name="explore_no_copy_found">Nicht auffindbar</string>
     <string name="explore_declined">Abgelehnt</string>
     <string name="explore_available">Verfügbar</string>
     <string name="explore_pending">Ausstehend</string>

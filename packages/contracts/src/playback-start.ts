@@ -265,7 +265,7 @@ export type MediaSegmentsResponse = t.infer<typeof MediaSegmentsResponse>
 
 /** Input for saving manual skip segments or resetting to automatic detection. */
 export const SetMediaSegmentsInput = t.object({
-  mediaItemId: t.uuid(),
+  itemId: t.uuid(),
   segments: t.array(MediaSegmentInput).max(50).optional(),
   reset: t.boolean().optional(),
 })

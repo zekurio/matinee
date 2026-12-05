@@ -21,27 +21,20 @@ export type Destination = typeof library.$inferSelect & {
   home: boolean
 }
 
-/**
- * The libraries of a kind the viewer can ask into, by name: they can see
- * it and it has a metadata provider. Each names the first connection
- * whose settings, anime fields, or override rules send titles of the
- * kind to a folder in it, if any does.
- */
-export async function destinations(
-  viewer: Viewer,
+export type ViewerDestinations = {
+  routing: Routing
+  visible: (typeof library.$inferSelect)[]
+  movie: Destination[]
+  show: Destination[]
+}
+
+function destinationsOfKind(
+  rows: readonly (typeof library.$inferSelect)[],
+  routing: Routing,
   kind: CatalogRef["kind"],
-  routing?: Routing,
-): Promise<Destination[]> {
-  const [routes, rows] = await Promise.all([
-    routing ?? loadRouting(),
-    db
-      .select()
-      .from(library)
-      .where(visibleLibraries(viewer))
-      .orderBy(asc(library.name), asc(library.id)),
-  ])
-  const reached = routes.reached(kind)
-  const home = routes.defaultLibrary(kind)?.id
+): Destination[] {
+  const reached = routing.reached(kind)
+  const home = routing.defaultLibrary(kind)?.id
   return rows.flatMap((row) => {
     if (
       !row.metadataProvider ||
@@ -56,6 +49,45 @@ export async function destinations(
       },
     ]
   })
+}
+
+/**
+ * Load routing and visible libraries once for a viewer, splitting eligible
+ * request destinations by kind so callers avoid repeating both queries.
+ */
+export async function allDestinations(
+  viewer: Viewer,
+  routing?: Routing,
+): Promise<ViewerDestinations> {
+  const [routes, visible] = await Promise.all([
+    routing ?? loadRouting(),
+    db
+      .select()
+      .from(library)
+      .where(visibleLibraries(viewer))
+      .orderBy(asc(library.name), asc(library.id)),
+  ])
+  return {
+    routing: routes,
+    visible,
+    movie: destinationsOfKind(visible, routes, "movie"),
+    show: destinationsOfKind(visible, routes, "show"),
+  }
+}
+
+/**
+ * The libraries of a kind the viewer can ask into, by name: they can see
+ * it and it has a metadata provider. Each names the first connection
+ * whose settings, anime fields, or override rules send titles of the
+ * kind to a folder in it, if any does.
+ */
+export async function destinations(
+  viewer: Viewer,
+  kind: CatalogRef["kind"],
+  routing?: Routing,
+): Promise<Destination[]> {
+  const all = await allDestinations(viewer, routing)
+  return all[kind]
 }
 
 /** A destination, and how a title is sent there, when it can be. */

@@ -20,8 +20,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.InputTransformation
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.TextObfuscationMode
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.outlined.Lock
@@ -31,10 +35,9 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedSecureTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -43,6 +46,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -51,7 +55,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import dev.matinee.core.Account
@@ -98,7 +101,7 @@ private class ProfileChoice(val id: String, val name: String, val avatarUrl: Str
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ProfileSwitchSheet(onDismiss: () -> Unit) {
-    val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val state = rememberExpandedSheetState()
     val account = Accounts.active
     LaunchedEffect(Unit) { Account.refreshProfiles() }
     val live = Account.profiles
@@ -179,18 +182,22 @@ fun ProfileSwitchSheet(onDismiss: () -> Unit) {
 @Composable
 fun PinDialog(name: String, onDismiss: () -> Unit, onSubmit: suspend (String) -> String?) {
     val scope = rememberCoroutineScope()
-    var pin by remember { mutableStateOf("") }
+    val pin = rememberTextFieldState()
     var problem by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+    LaunchedEffect(pin) {
+        snapshotFlow { pin.text.toString() }.collect { if (it.isNotEmpty()) problem = null }
+    }
     fun submit() {
-        if (busy || pin.length < 4) return
+        val entered = pin.text.toString()
+        if (busy || entered.length < 4) return
         busy = true
         scope.launch {
-            problem = onSubmit(pin)
+            problem = onSubmit(entered)
             busy = false
-            if (problem != null) pin = ""
+            if (problem != null) pin.clearText()
         }
     }
     AlertDialog(
@@ -200,11 +207,11 @@ fun PinDialog(name: String, onDismiss: () -> Unit, onSubmit: suspend (String) ->
             Column {
                 Text(stringResource(CoreR.string.profiles_enter_pin_for, name), style = MaterialTheme.typography.bodyMedium)
                 Spacer(Modifier.height(16.dp))
-                PinField(pin, onChange = { pin = it; problem = null }, problem = problem, onDone = ::submit, modifier = Modifier.focusRequester(focus))
+                PinField(pin, problem = problem, onDone = ::submit, modifier = Modifier.focusRequester(focus))
             }
         },
         confirmButton = {
-            TextButton(onClick = ::submit, enabled = pin.length >= 4 && !busy) { Text(stringResource(CoreR.string.profiles_unlock)) }
+            TextButton(onClick = ::submit, enabled = pin.text.length >= 4 && !busy) { Text(stringResource(CoreR.string.profiles_unlock)) }
         },
         dismissButton = { TextButton(onClick = onDismiss, enabled = !busy) { Text(stringResource(CoreR.string.common_cancel)) } },
     )
@@ -212,17 +219,19 @@ fun PinDialog(name: String, onDismiss: () -> Unit, onSubmit: suspend (String) ->
 
 /** A field for 4 to 8 digits, on the number pad, shown as dots. */
 @Composable
-private fun PinField(value: String, onChange: (String) -> Unit, problem: String?, onDone: () -> Unit, modifier: Modifier = Modifier) {
-    OutlinedTextField(
-        value = value,
-        onValueChange = { next -> onChange(next.filter(Char::isDigit).take(8)) },
+private fun PinField(state: TextFieldState, problem: String?, onDone: () -> Unit, modifier: Modifier = Modifier) {
+    OutlinedSecureTextField(
+        state = state,
         label = { Text(stringResource(CoreR.string.profiles_pin_label)) },
-        singleLine = true,
         isError = problem != null,
         supportingText = problem?.let { { Text(it) } },
-        visualTransformation = PasswordVisualTransformation(),
+        inputTransformation = InputTransformation {
+            val digits = asCharSequence().filter(Char::isDigit).take(8)
+            if (digits.toString() != asCharSequence().toString()) replace(0, length, digits)
+        },
+        textObfuscationMode = TextObfuscationMode.Hidden,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword, imeAction = ImeAction.Done),
-        keyboardActions = KeyboardActions(onDone = { onDone() }),
+        onKeyboardAction = { onDone() },
         modifier = modifier.fillMaxWidth(),
     )
 }
@@ -238,7 +247,7 @@ fun ProfileLockedScreen() {
     val profile = Account.activeProfile
     val cached: CachedProfile? = account?.profiles?.firstOrNull { it.id == (profile?.id ?: account.profileId) }
     val name = profile?.name ?: cached?.name ?: account?.shownName.orEmpty()
-    var pin by remember { mutableStateOf("") }
+    val pin = rememberTextFieldState()
     var problem by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     var switching by remember { mutableStateOf(false) }
@@ -247,17 +256,21 @@ fun ProfileLockedScreen() {
         runCatching { focus.requestFocus() }
         Account.ensure()
     }
+    LaunchedEffect(pin) {
+        snapshotFlow { pin.text.toString() }.collect { if (it.isNotEmpty()) problem = null }
+    }
 
     fun submit() {
         val id = profile?.id ?: account?.profileId ?: return
-        if (busy || pin.length < 4) return
+        val entered = pin.text.toString()
+        if (busy || entered.length < 4) return
         busy = true
         scope.launch {
-            attempt { Api.unlockProfile(id, pin) }
+            attempt { Api.unlockProfile(id, entered) }
                 .onSuccess { PhoneProfiles.enter(id) }
                 .onFailure {
                     problem = peopleMessage(it, AppText.get(CoreR.string.profiles_unlock_failed))
-                    pin = ""
+                    pin.clearText()
                 }
             busy = false
         }
@@ -280,9 +293,9 @@ fun ProfileLockedScreen() {
                 textAlign = TextAlign.Center,
             )
             Spacer(Modifier.height(24.dp))
-            PinField(pin, onChange = { pin = it; problem = null }, problem = problem, onDone = ::submit, modifier = Modifier.focusRequester(focus))
+            PinField(pin, problem = problem, onDone = ::submit, modifier = Modifier.focusRequester(focus))
             Spacer(Modifier.height(16.dp))
-            Button(onClick = ::submit, enabled = pin.length >= 4 && !busy, modifier = Modifier.fillMaxWidth()) {
+            Button(onClick = ::submit, enabled = pin.text.length >= 4 && !busy, modifier = Modifier.fillMaxWidth()) {
                 Text(stringResource(CoreR.string.profiles_unlock))
             }
             if (PhoneProfiles.canSwitch) {

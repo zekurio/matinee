@@ -11,7 +11,7 @@ import { saveArtwork } from "../media/artwork"
 import { hasTmdbApiKey } from "../metadata/settings"
 import type { PersonDetail } from "../metadata/tmdb/people"
 import { uniqueNames } from "../metadata/types"
-import { destinations, lookupLanguage } from "../requests/destinations"
+import { allDestinations, lookupLanguage } from "../requests/destinations"
 import { personProvider, personSearchProvider } from "./cache"
 import { catalogCards } from "./cards"
 
@@ -158,10 +158,8 @@ export async function tmdbPerson(
   input: { name: string; tmdbId?: string; titles: CreditedTitle[] },
 ): Promise<TmdbPerson | null> {
   if (!(await hasTmdbApiKey())) return null
-  const [movies, shows] = await Promise.all([
-    destinations(viewer, "movie"),
-    destinations(viewer, "show"),
-  ])
+  const dests = await allDestinations(viewer)
+  const { movie: movies, show: shows } = dests
   if (!movies.length && !shows.length) return null
   const language = lookupLanguage([...movies, ...shows])
   const id =
@@ -182,6 +180,7 @@ export async function tmdbPerson(
           viewer,
           kind,
           rows.filter((row) => row.kind === kind),
+          dests,
         ),
       ),
     )

@@ -25,6 +25,7 @@ import { events } from "../realtime/events"
 import { currentTranscoding } from "../transcode/capabilities"
 import { frameDecoderArgs } from "../transcode/pipeline"
 import { thumbnailFilters } from "../transcode/trickplay"
+import { type FileVersion, sameFile } from "./file-version"
 import { probeItem } from "./probe"
 import { processFailureKind, run, runProcess } from "./process"
 import { trickplaySettings } from "./trickplay-settings"
@@ -53,16 +54,7 @@ const root = join(env.dataDir, "trickplay")
 const workRoot = join(root, ".work")
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
-type FileVersion = Pick<MediaItemRow, "sizeBytes" | "modifiedAt">
-
 type TrickplayJob = FileVersion & { id: string; relativePath: string }
-
-function sameFile(a: FileVersion, b: FileVersion): boolean {
-  return (
-    a.sizeBytes === b.sizeBytes &&
-    a.modifiedAt.getTime() === b.modifiedAt.getTime()
-  )
-}
 
 /** Whether the images were made from the file as it is, with the settings. */
 function fits(
@@ -482,41 +474,6 @@ export function trickplayTileFile(
   tile: number,
 ): string {
   return join(root, itemId, key, `${tile}.jpg`)
-}
-
-/** Up to three decimals, as HLS durations go. */
-function seconds(value: number): string {
-  return String(Number(value.toFixed(3)))
-}
-
-/**
- * The images as an HLS image playlist (Apple's image media playlists, as
- * Roku reads them and Jellyfin writes them). Each entry is a tile, as long
- * as the thumbnails in it. Tile URLs are relative to the playlist's,
- * `trickplayPlaylistPath()`.
- */
-export function trickplayPlaylist(images: Trickplay): string {
-  const perTile = images.columns * images.rows
-  const tiles = Math.ceil(images.count / perTile)
-  const lines = [
-    "#EXTM3U",
-    "#EXT-X-VERSION:7",
-    // Jellyfin writes the tile count here; HLS wants the longest entry.
-    `#EXT-X-TARGETDURATION:${Math.ceil(Math.min(perTile, images.count) * images.intervalSeconds)}`,
-    "#EXT-X-MEDIA-SEQUENCE:0",
-    "#EXT-X-PLAYLIST-TYPE:VOD",
-    "#EXT-X-IMAGES-ONLY",
-  ]
-  for (let tile = 0; tile < tiles; tile++) {
-    const thumbnails = Math.min(perTile, images.count - tile * perTile)
-    lines.push(
-      `#EXTINF:${seconds(thumbnails * images.intervalSeconds)},`,
-      `#EXT-X-TILES:RESOLUTION=${images.width}x${images.height},LAYOUT=${images.columns}x${images.rows},DURATION=${seconds(images.intervalSeconds)}`,
-      `${images.key}/${tile}.jpg`,
-    )
-  }
-  lines.push("#EXT-X-ENDLIST", "")
-  return lines.join("\n")
 }
 
 /**

@@ -9,8 +9,8 @@ export default defineMessages("ui", {
   "ui.closeToast": "Close notification",
   "ui.pickColor": "Pick a color for {label}",
   "ui.colorArea": "{label} saturation and brightness",
+  "ui.colorValue": "{saturation}% saturation, {brightness}% brightness",
   "ui.colorHue": "{label} hue",
-  "ui.colorHex": "{label} hex value",
   // A chip's remove button, for the value it holds.
   "ui.remove": "Remove {label}",
   // The calendar.

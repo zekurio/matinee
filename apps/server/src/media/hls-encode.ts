@@ -1,6 +1,5 @@
 import { createHash } from "node:crypto"
 import { stat } from "node:fs/promises"
-import { join } from "node:path"
 
 import {
   PLAYBACK_QUALITIES,
@@ -8,7 +7,6 @@ import {
   type PlaybackQuality,
   type PlaybackQualityPreset,
   type TranscodeVideoCodec,
-  type TranscodingCapabilities,
   type VideoStream,
 } from "@matinee/contracts"
 import type { MediaItemRow } from "@matinee/db"
@@ -28,6 +26,7 @@ import type {
   VideoPipeline,
   VideoTarget,
 } from "../transcode/video/types"
+import { FFMPEG_BASE_ARGS, hevcTagArgs, hlsFmp4OutputArgs } from "./ffmpeg-args"
 import {
   keyframeIndex,
   segmentTimings,
@@ -56,8 +55,6 @@ const HLS_SEGMENT_S = 3
 const SHORT_TAIL = 0.05
 // Bump when the command changes in a way the arguments don't show.
 const FORMAT_VERSION = 3
-// FFmpeg 5 renamed -hls_ts_options.
-const SEGMENT_OPTIONS_MAJOR = 5
 
 export type HlsMode = "remux" | "transcode"
 
@@ -187,15 +184,6 @@ export function textBurnInOf(
   return { path: source.path, ass: source.ass, fontsDir: source.fontsDir }
 }
 
-export function segmentOptionsFlag(
-  capabilities: TranscodingCapabilities,
-): string {
-  const major = capabilities.versionNumbers?.[0]
-  return major !== undefined && major < SEGMENT_OPTIONS_MAJOR
-    ? "-hls_ts_options"
-    : "-hls_segment_options"
-}
-
 /**
  * The remux or encode for `request`, or null when the file can't be served
  * that way: unknown quality, burn-in with `original`, missing keyframe index
@@ -246,9 +234,13 @@ export async function encodeSpec(
     const maxDuration = Math.max(...segments.map((seg) => seg.duration))
     const targetDuration = Math.max(1, Math.ceil(maxDuration))
     const avgSeconds = Math.max(1, duration / segments.length)
-    // Safari wants HEVC in MP4 tagged hvc1.
-    const tag = video.codec === "hevc" ? ["-tag:v", "hvc1"] : []
-    const videoArgs = ["-map", `0:${video.index}`, "-c:v", "copy", ...tag]
+    const videoArgs = [
+      "-map",
+      `0:${video.index}`,
+      "-c:v",
+      "copy",
+      ...hevcTagArgs(video.codec),
+    ]
     const key = hlsEncodeKey({
       mode: "remux",
       ffmpeg: env.MATINEE_FFMPEG_PATH,
@@ -269,9 +261,7 @@ export async function encodeSpec(
       // lands on `start` without overshooting into `start + 1`.
       const seek = start > 0 ? startSeconds + 0.2 : 0
       return [
-        "-hide_banner",
-        "-loglevel",
-        "error",
+        ...FFMPEG_BASE_ARGS,
         ...(pauseKeys ? [] : ["-nostdin"]),
         ...(seek > 0 ? ["-noaccurate_seek", "-ss", seek.toFixed(6)] : []),
         "-i",
@@ -282,38 +272,16 @@ export async function encodeSpec(
         ...sound.args,
         "-map_metadata",
         "-1",
-        "-copyts",
-        "-start_at_zero",
-        "-avoid_negative_ts",
-        "disabled",
-        "-max_muxing_queue_size",
-        "2048",
-        "-f",
-        "hls",
-        "-max_delay",
-        "5000000",
-        // Cut at every source keyframe so any run starting on a keyframe
-        // produces the exact same segment boundaries as a run from 0.
-        "-hls_time",
-        "0.001",
-        "-hls_segment_type",
-        "fmp4",
-        "-hls_fmp4_init_filename",
-        `init-${runId}.mp4`,
-        "-start_number",
-        String(start),
-        "-hls_segment_filename",
-        join(dir, "%d.m4s"),
-        "-hls_flags",
-        "temp_file",
-        "-hls_playlist_type",
-        "event",
-        "-hls_list_size",
-        "0",
-        segmentOptionsFlag(capabilities),
-        "movflags=+frag_discont+skip_sidx",
-        "-y",
-        join(dir, `run-${runId}.m3u8`),
+        ...hlsFmp4OutputArgs({
+          dir,
+          // Cut at every source keyframe so any run starting on a keyframe
+          // produces the exact same segment boundaries as a run from 0.
+          hlsTime: "0.001",
+          initFilename: `init-${runId}.mp4`,
+          startNumber: start,
+          playlistFilename: `run-${runId}.m3u8`,
+          capabilities,
+        }),
       ]
     }
     return {
@@ -385,9 +353,7 @@ export async function encodeSpec(
       start === 0 ? template : build(segmentSeconds, startSeconds)
     const seek = Math.max(0, startSeconds - slack)
     return [
-      "-hide_banner",
-      "-loglevel",
-      "error",
+      ...FFMPEG_BASE_ARGS,
       // Throttling pauses and resumes ffmpeg through stdin.
       ...(pauseKeys ? [] : ["-nostdin"]),
       ...pipeline.inputArgs,
@@ -401,44 +367,14 @@ export async function encodeSpec(
       ...sound.args,
       "-map_metadata",
       "-1",
-      // Segments keep the file's times, so runs that start in different
-      // places fit together.
-      "-copyts",
-      "-start_at_zero",
-      "-avoid_negative_ts",
-      "disabled",
-      "-max_muxing_queue_size",
-      "2048",
-      "-f",
-      "hls",
-      "-max_delay",
-      "5000000",
-      // The nominal length: the muxer cuts at the first keyframe past each
-      // multiple of it, which is the boundary.
-      "-hls_time",
-      String(HLS_SEGMENT_S),
-      "-hls_segment_type",
-      "fmp4",
-      "-hls_fmp4_init_filename",
-      `init-${runId}.mp4`,
-      "-start_number",
-      String(start),
-      "-hls_segment_filename",
-      join(dir, "%d.m4s"),
-      // A segment appears under its name only once it is complete.
-      "-hls_flags",
-      "temp_file",
-      // Rewritten after every segment, so the server sees what's done.
-      "-hls_playlist_type",
-      "event",
-      "-hls_list_size",
-      "0",
-      // Keep absolute track times across runs. Audio priming is clipped
-      // above so frag_discont cannot write a negative tfdt. HLS needs no sidx.
-      segmentOptionsFlag(capabilities),
-      "movflags=+frag_discont+skip_sidx",
-      "-y",
-      join(dir, `run-${runId}.m3u8`),
+      ...hlsFmp4OutputArgs({
+        dir,
+        hlsTime: String(HLS_SEGMENT_S),
+        initFilename: `init-${runId}.mp4`,
+        startNumber: start,
+        playlistFilename: `run-${runId}.m3u8`,
+        capabilities,
+      }),
     ]
   }
 

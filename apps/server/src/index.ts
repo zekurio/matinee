@@ -17,6 +17,7 @@ import { loadJobSettings } from "./jobs/settings"
 import { TASKS } from "./jobs/tasks"
 import { startWatching, stopWatching } from "./library/watcher"
 import { log } from "./log"
+import { stopDownloads } from "./media/downloads"
 import { stopEncodes } from "./media/hls"
 import { loadMetadataSettings } from "./metadata/settings"
 import { networkRules } from "./network/settings"
@@ -78,6 +79,7 @@ function shutdown(signal: string) {
   // Open event streams would keep the server from closing.
   stopStreams()
   stopEncodes()
+  stopDownloads()
   // Jobs stop at their next check, a scan between files. Let them finish
   // before the pool closes.
   void Promise.all([stopWatching(), stopTasks(), stopQueues()])

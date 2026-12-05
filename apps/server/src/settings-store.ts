@@ -23,13 +23,10 @@ export async function upsertSetting(
   value: SettingValue,
   executor: SettingExecutor = db,
 ): Promise<void> {
-  await executor
-    .insert(setting)
-    .values({ key, value })
-    .onConflictDoUpdate({
-      target: setting.key,
-      set: { value, updatedAt: new Date() },
-    })
+  await executor.insert(setting).values({ key, value }).onConflictDoUpdate({
+    target: setting.key,
+    set: { value },
+  })
 }
 
 /** Delete a row from the `setting` table. */

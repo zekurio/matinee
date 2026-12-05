@@ -249,7 +249,7 @@ private fun ProfileList(profile: ProfileAnswer, stats: WatchStats?, onOpenTitle:
                         itemsIndexed(recent) { i, entry ->
                             ProfileRecentCard(
                                 entry,
-                                onClick = { onOpenTitle(entry.item.title.id) },
+                                onClick = { entry.item.title?.id?.let(onOpenTitle) },
                                 modifier = if (i == 0) Modifier.focusRequester(first) else Modifier,
                             )
                         }
@@ -499,9 +499,9 @@ private fun ProfileStatChip(text: String, icon: ImageVector? = null, subtle: Boo
 private fun ProfileRecentCard(entry: WatchedEntry, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val item = entry.item
     TvWideCard(
-        title = item.title.name,
+        title = item.title?.name ?: item.label?.title.orEmpty(),
         subtitle = listOfNotNull(episodeCode(item), profileWatchedWhen(entry.watchedAt)).joinToString(" · ").ifEmpty { null },
-        artwork = item.episode?.still ?: item.title.images.backdrop,
+        artwork = item.episode?.still ?: item.title?.images?.backdrop,
         progress = null,
         onClick = onClick,
         modifier = modifier,

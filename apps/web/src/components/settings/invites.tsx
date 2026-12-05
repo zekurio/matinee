@@ -20,12 +20,12 @@ import { Input } from "@/kit/input"
 import { List, ListItem } from "@/kit/list"
 import { Skeleton } from "@/kit/skeleton"
 import { toast } from "@/kit/toast"
+import { createDialogState } from "@/lib/dialog-state"
 import { createForm } from "@/lib/form"
 import { SubmitButton, TextField } from "@/lib/form-fields"
 import { formatDate, formatDateTime, formatRelative } from "@/lib/format"
 import { client, errorMessage, orpc } from "@/lib/rpc"
 import { useActionFeedback } from "@/lib/use-action-feedback"
-import { createSettingsInvitesStore } from "@/stores/settings-invites"
 
 import { formatList } from "./access-facts"
 import {
@@ -60,7 +60,7 @@ export function Invites(props: {
 }) {
   const queryClient = useQueryClient()
   const invites = useQuery(() => orpc.admin.invites.list.queryOptions())
-  const store = createSettingsInvitesStore()
+  const createDialog = createDialogState<CreatedInvite | null>(null)
   const refresh = () =>
     queryClient.invalidateQueries({ queryKey: orpc.admin.invites.key() })
   const offering = () => props.anySignInOn && props.mayCreate
@@ -100,7 +100,7 @@ export function Invites(props: {
           <Button
             variant="outline"
             disabled={!options.data}
-            onClick={() => store.start()}
+            onClick={() => createDialog.show(null)}
           >
             <Icon icon={UserPlus} />
             {tr("users.invites.create")}
@@ -156,15 +156,15 @@ export function Invites(props: {
       </Switch>
 
       <Dialog
-        open={store.creating()}
-        onOpenChange={(open) => store.setCreating(open)}
-        disablePointerDismissal={store.created() !== null}
+        open={createDialog.open()}
+        onOpenChange={createDialog.setOpen}
+        disablePointerDismissal={createDialog.value() !== null}
       >
         <FormDialogContent
-          width={store.created() || joinable().length > 0 ? "md" : "sm"}
+          width={createDialog.value() || joinable().length > 0 ? "md" : "sm"}
         >
           <Show
-            when={store.created()}
+            when={createDialog.value()}
             fallback={
               <Show when={options.data}>
                 {(loaded) => (
@@ -172,7 +172,7 @@ export function Invites(props: {
                     options={loaded()}
                     groups={joinable()}
                     onCreated={(invite) => {
-                      store.setCreated(invite)
+                      createDialog.setValue(invite)
                       void refresh()
                     }}
                   />
@@ -181,10 +181,7 @@ export function Invites(props: {
             }
           >
             {(created) => (
-              <CreatedLink
-                invite={created()}
-                onDone={() => store.setCreating(false)}
-              />
+              <CreatedLink invite={created()} onDone={createDialog.close} />
             )}
           </Show>
         </FormDialogContent>

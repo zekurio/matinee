@@ -26,7 +26,8 @@
     <string name="tv_settings_subtitles_forced">Only forced</string>
     <string name="tv_settings_subtitles_forced_detail">Just signs and foreign dialogue</string>
     <string name="tv_settings_subtitles_off">Off</string>
-    <string name="tv_settings_remember_tracks">Remember track choices</string>
+    <string name="tv_settings_remember_audio">Remember audio picks</string>
+    <string name="tv_settings_remember_subtitles">Remember subtitle picks</string>
     <string name="tv_settings_skip_back">Skip back</string>
     <string name="tv_settings_skip_forward">Skip forward</string>
     <string name="tv_settings_seconds_value">%1$d seconds</string>

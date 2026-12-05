@@ -73,11 +73,13 @@ function partOf(row: {
   role: MediaItemRole
   season: number | null
   episode: number | null
+  partNumber: number | null
 }): string {
   if (row.role !== "main" || !row.titleId) return row.itemId
-  if (row.kind === "movie") return row.titleId
+  const part = row.partNumber !== null ? `#${row.partNumber}` : ""
+  if (row.kind === "movie") return `${row.titleId}${part}`
   return row.season !== null && row.episode !== null
-    ? `${row.titleId}/${row.season}x${row.episode}`
+    ? `${row.titleId}/${row.season}x${row.episode}${part}`
     : row.itemId
 }
 
@@ -103,6 +105,7 @@ async function addMarkedPlays(
       role: mediaItem.role,
       season: mediaItem.seasonNumber,
       episode: mediaItem.episodeNumber,
+      partNumber: mediaItem.partNumber,
       runtime,
       position: watchProgress.positionSeconds,
       completed: watchProgress.completed,
@@ -247,4 +250,5 @@ export async function markUnwatched(
       )
   })
   queueRecommendations(profileId)
+  events.publish("playback", undefined)
 }

@@ -1,20 +1,11 @@
 import type { Session } from "@matinee/contracts"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/solid-query"
 import { LogOut } from "lucide"
-import { For, Match, Show, Switch } from "solid-js"
+import { createSignal, For, Match, Show, Switch } from "solid-js"
 
+import { ConfirmDialog } from "@/components/confirm-dialog"
 import { PlatformIcon } from "@/components/device-card"
 import { tr } from "@/i18n"
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/kit/alert-dialog"
 import { Badge } from "@/kit/badge"
 import { Button } from "@/kit/button"
 import { Icon } from "@/kit/icon"
@@ -22,9 +13,9 @@ import { List, ListItem } from "@/kit/list"
 import { Skeleton } from "@/kit/skeleton"
 import { toast } from "@/kit/toast"
 import { platformLabel, sessionLabel } from "@/lib/devices"
+import { createDialogState } from "@/lib/dialog-state"
 import { formatDate, formatRelative } from "@/lib/format"
 import { client, errorMessage, orpc } from "@/lib/rpc"
-import { createSettingsSessionsStore } from "@/stores/settings-sessions"
 
 import { LinkDeviceButton } from "./link-device"
 import { RowIcon, SettingsSubsection } from "./settings-panel"
@@ -40,7 +31,8 @@ const DEVICE_POLL_MS = 6000
 export function Sessions() {
   const queryClient = useQueryClient()
   const sessions = useQuery(() => orpc.account.sessions.list.queryOptions())
-  const store = createSettingsSessionsStore()
+  const revokeDialog = createDialogState<Session | null>(null)
+  const [revokingOthers, setRevokingOthers] = createSignal(false)
   const refresh = () =>
     queryClient.invalidateQueries({
       queryKey: orpc.account.sessions.list.key(),
@@ -89,7 +81,7 @@ export function Sessions() {
             <Button
               variant="outline"
               disabled={revokeOthers.isPending}
-              onClick={() => store.setRevokingOthers(true)}
+              onClick={() => setRevokingOthers(true)}
             >
               <Icon icon={LogOut} />
               {tr("account.sessions.signOutOthers")}
@@ -116,7 +108,7 @@ export function Sessions() {
                 {(session) => (
                   <SessionRow
                     session={session()}
-                    onSignOut={() => store.ask(session())}
+                    onSignOut={() => revokeDialog.show(session())}
                   />
                 )}
               </For>
@@ -126,12 +118,10 @@ export function Sessions() {
       </Switch>
 
       <SignOutDialog
-        open={store.open()}
-        onOpenChange={(open) => {
-          if (!open) store.close()
-        }}
+        open={revokeDialog.open()}
+        onOpenChange={revokeDialog.setOpen}
         title={(() => {
-          const revoking = store.revoking()
+          const revoking = revokeDialog.value()
           return revoking
             ? tr("account.sessions.signOutTitle", {
                 session: sessionLabel(revoking),
@@ -141,21 +131,21 @@ export function Sessions() {
         description={tr("account.sessions.signOutDescription")}
         confirmLabel={tr("account.sessions.signOut")}
         onConfirm={() => {
-          const revoking = store.revoking()
+          const revoking = revokeDialog.value()
           if (revoking) revoke.mutate(revoking)
-          store.close()
+          revokeDialog.close()
         }}
       />
 
       <SignOutDialog
-        open={store.revokingOthers()}
-        onOpenChange={(open) => store.setRevokingOthers(open)}
+        open={revokingOthers()}
+        onOpenChange={setRevokingOthers}
         title={tr("account.sessions.signOutOthersTitle")}
         description={tr("account.sessions.signOutOthersDescription")}
         confirmLabel={tr("account.sessions.signOutOthersConfirm")}
         onConfirm={() => {
           revokeOthers.mutate()
-          store.setRevokingOthers(false)
+          setRevokingOthers(false)
         }}
       />
     </SettingsSubsection>
@@ -172,26 +162,19 @@ function SignOutDialog(props: {
   onConfirm: () => void
 }) {
   return (
-    <AlertDialog
+    <ConfirmDialog
       open={props.open}
-      onOpenChange={(open) => props.onOpenChange(open)}
-    >
-      <AlertDialogContent>
-        <AlertDialogHeader>
-          <AlertDialogTitle>{props.title}</AlertDialogTitle>
-          <AlertDialogDescription>{props.description}</AlertDialogDescription>
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogCancel>{tr("account.cancel")}</AlertDialogCancel>
-          <AlertDialogAction
-            variant="destructive"
-            onClick={() => props.onConfirm()}
-          >
-            {props.confirmLabel}
-          </AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
+      title={props.title}
+      description={props.description}
+      confirmLabel={props.confirmLabel}
+      cancelLabel={tr("account.cancel")}
+      destructive
+      onConfirm={() => {
+        props.onConfirm()
+        props.onOpenChange(false)
+      }}
+      onClose={() => props.onOpenChange(false)}
+    />
   )
 }
 

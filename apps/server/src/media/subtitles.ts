@@ -10,7 +10,6 @@ import {
   writeFile,
 } from "node:fs/promises"
 import { basename, join } from "node:path"
-import { setTimeout as delay } from "node:timers/promises"
 import { fileURLToPath } from "node:url"
 
 import { MediaProbe } from "@matinee/contracts"
@@ -27,7 +26,7 @@ import {
   subtitleFile,
   type SubtitleFileRow,
 } from "@matinee/db"
-import { and, asc, eq, inArray } from "drizzle-orm"
+import { and, asc, eq, inArray, or, sql } from "drizzle-orm"
 
 import { db } from "../db"
 import { env } from "../env"
@@ -131,18 +130,27 @@ function embeddedTrack(
 
 /**
  * A file's subtitle tracks. Streams nothing can show, like teletext, are
- * listed too, so people can tell the file has them.
+ * listed too, so people can tell the file has them. Pass `knownProbe` when
+ * the caller already probed the file to avoid re-statting it.
  */
-export async function listSubtitles(item: MediaItemRow): Promise<Subtitles> {
-  const [files, info] = await Promise.all([
-    db
-      .select()
-      .from(subtitleFile)
-      .where(eq(subtitleFile.mediaItemId, item.id))
-      .orderBy(asc(subtitleFile.path)),
-    stat(item.path).catch(() => null),
-  ])
-  const probe = info?.isFile() ? await currentProbe(item, info) : null
+export async function listSubtitles(
+  item: MediaItemRow,
+  knownProbe?: MediaProbe | null,
+): Promise<Subtitles> {
+  const filesQuery = db
+    .select()
+    .from(subtitleFile)
+    .where(eq(subtitleFile.mediaItemId, item.id))
+    .orderBy(asc(subtitleFile.path))
+  const [files, probe] =
+    knownProbe !== undefined
+      ? [await filesQuery, knownProbe]
+      : await Promise.all([
+          filesQuery,
+          stat(item.path)
+            .catch(() => null)
+            .then((info) => (info?.isFile() ? currentProbe(item, info) : null)),
+        ])
   // The default audio plays first, else the first audio stream.
   const audio = probe?.audio.find((stream) => stream.default) ?? probe?.audio[0]
   return {
@@ -187,27 +195,48 @@ type Conversion = {
   indexedOnly?: boolean
 }
 
+const fileLocks = new Map<string, Promise<void>>()
+
+async function awaitTurn(file: string, signal?: AbortSignal): Promise<void> {
+  while (true) {
+    const active = fileLocks.get(file)
+    if (!active) return
+    if (signal?.aborted) throw signal.reason
+    if (!signal) {
+      await active
+      continue
+    }
+    await new Promise<void>((resolve, reject) => {
+      const onAbort = () => reject(signal.reason)
+      if (signal.aborted) {
+        onAbort()
+        return
+      }
+      signal.addEventListener("abort", onAbort, { once: true })
+      void active.finally(() => {
+        signal.removeEventListener("abort", onAbort)
+        resolve()
+      })
+    })
+  }
+}
+
 async function extract(
   job: Conversion,
   signal?: AbortSignal,
 ): Promise<boolean> {
   await mkdir(dir, { recursive: true })
-  const lock = `${job.file}.lock`
   while (true) {
     if (signal?.aborted) throw signal.reason
     if (await stat(job.file).catch(() => null)) return true
-    try {
-      await mkdir(lock)
-      break
-    } catch (cause) {
-      const locked = await stat(lock).catch(() => null)
-      if (!locked) throw cause
-      if (Date.now() - locked.mtimeMs > EXTRACT_TIMEOUT_MS * 2) {
-        await rm(lock, { recursive: true, force: true })
-      }
-      await delay(50, undefined, { signal })
-    }
+    if (!fileLocks.has(job.file)) break
+    await awaitTurn(job.file, signal)
   }
+  let release!: () => void
+  const lock = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  fileLocks.set(job.file, lock)
   const tmp = `${job.file}.${randomUUID()}.tmp`
   const indexed = `${tmp}.mkv`
   try {
@@ -277,7 +306,8 @@ async function extract(
     throw cause
   } finally {
     await rm(indexed, { force: true })
-    await rm(lock, { recursive: true, force: true })
+    if (fileLocks.get(job.file) === lock) fileLocks.delete(job.file)
+    release()
   }
   await removeStale(job.name, job.output, basename(job.file))
   return true
@@ -511,28 +541,23 @@ export async function prepareMissingSubtitles(
   } = {},
 ): Promise<void> {
   // ACCESS: Scheduled maintenance covers every library, not a viewer request.
-  const rows = (await db.select().from(mediaItem)).map((item) => ({
-    ...item,
-    probe: MediaProbe.safeParse(item.probe).data ?? null,
-  }))
+  const inventory = await db
+    .select({
+      id: mediaItem.id,
+      libraryId: mediaItem.libraryId,
+      modifiedAt: mediaItem.modifiedAt,
+      sizeBytes: mediaItem.sizeBytes,
+    })
+    .from(mediaItem)
   const present = new Set(await readdir(dir).catch(() => []))
-  const expected = new Set(
-    rows.flatMap((item) =>
-      textConversions(item).flatMap((job) => [job.key, `${job.key}.skip`]),
-    ),
-  )
-  const ids = new Map(rows.map((item) => [item.id, item]))
+  const ids = new Map(inventory.map((item) => [item.id, item]))
   // Keep current outputs and active writers. Sidecars and fonts have separate lifetimes.
   for (const name of present) {
-    if (
-      !/^[0-9a-f-]{36}-\d+-\d+-\d+\.(vtt|ass|sup)(\.skip)?$/i.test(name) ||
-      expected.has(name)
-    )
+    if (!/^[0-9a-f-]{36}-\d+-\d+-\d+\.(vtt|ass|sup)(\.skip)?$/i.test(name))
       continue
     const id = name.slice(0, 36)
     const item = ids.get(id)
     if (preparations.busy(id) || conversions.busy(id)) continue
-    // PGS outputs still belong to current media, even though we don't prepare them.
     if (
       item &&
       name.includes(`-${item.modifiedAt.getTime()}-${item.sizeBytes}.`)
@@ -596,14 +621,35 @@ export async function prepareMissingSubtitles(
     if (info && Date.now() - info.mtimeMs > EXTRACT_TIMEOUT_MS * 2)
       await rm(path, { force: true, recursive: true })
   }
+  const sidecarMediaIds = [...sidecarJobs.keys()]
+  const hasEmbeddedSubtitles = sql`jsonb_array_length(coalesce(${mediaItem.probe} -> 'subtitles', '[]'::jsonb)) > 0`
+  const candidateFilter = sidecarMediaIds.length
+    ? or(hasEmbeddedSubtitles, inArray(mediaItem.id, sidecarMediaIds))
+    : hasEmbeddedSubtitles
+  // ACCESS: Scheduled maintenance covers every library, not a viewer request.
+  const rows = (
+    await db
+      .select()
+      .from(mediaItem)
+      .where(
+        and(
+          options.libraryId
+            ? eq(mediaItem.libraryId, options.libraryId)
+            : undefined,
+          candidateFilter,
+        ),
+      )
+  ).map((item) => ({
+    ...item,
+    probe: MediaProbe.safeParse(item.probe).data ?? null,
+  }))
   const pending: Preparation[] = rows
     .filter(
       (item) =>
-        (!options.libraryId || item.libraryId === options.libraryId) &&
-        (Boolean(sidecarJobs.get(item.id)?.length) ||
-          textConversions(item).some(
-            (job) => !present.has(job.key) && !present.has(`${job.key}.skip`),
-          )),
+        Boolean(sidecarJobs.get(item.id)?.length) ||
+        textConversions(item).some(
+          (job) => !present.has(job.key) && !present.has(`${job.key}.skip`),
+        ),
     )
     .map((item) => ({ ...item, sidecars: sidecarJobs.get(item.id) }))
   let done = 0

@@ -146,18 +146,12 @@ export function SignInForm(props: { config: AuthConfig; target: string }) {
         </form>
       </Show>
 
-      <Show
-        when={
-          props.config.passkeys && (props.config.passwords || props.config.oidc)
-        }
-      >
-        <Show when={props.config.passwords}>
-          <div class="text-muted-foreground my-1 flex items-center gap-3 text-xs">
-            <Separator class="flex-1" />
-            {tr("auth.signIn.or")}
-            <Separator class="flex-1" />
-          </div>
-        </Show>
+      <Show when={props.config.passkeys && props.config.passwords}>
+        <div class="text-muted-foreground my-1 flex items-center gap-3 text-xs">
+          <Separator class="flex-1" />
+          {tr("auth.signIn.or")}
+          <Separator class="flex-1" />
+        </div>
       </Show>
 
       <Show when={props.config.passkeys}>

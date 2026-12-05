@@ -61,11 +61,10 @@ export function DrawerContent(
   return (
     <>
       <DrawerBackdrop class={cn("fixed inset-0", MODAL_OVERLAY_CLASS_NAME)} />
-      {/* The shared Base UI transform would compound ui-sdk’s translate. */}
       <DrawerPopup
         {...omit(props, "class")}
         class={cn(
-          "flex w-full max-h-[85dvh] flex-col overflow-hidden rounded-t-xl bg-popover text-popover-foreground ring-1 ring-foreground/10 outline-none transform-none!",
+          "flex w-full max-h-[85dvh] flex-col overflow-hidden rounded-t-xl bg-popover text-popover-foreground ring-1 ring-foreground/10 outline-none",
           props.class,
         )}
       />

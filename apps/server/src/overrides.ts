@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs"
+import { readFile } from "node:fs/promises"
 import { isDeepStrictEqual } from "node:util"
 
 import { log } from "./log"
@@ -44,4 +46,56 @@ export function logOverridden<T extends object>(
 /** Whether the environment sets the variable, directly or through a file. */
 export function variableSet(name: string): boolean {
   return Boolean(process.env[name] || process.env[`${name}_FILE`])
+}
+
+const SECRET_FILE_TTL_MS = 5_000
+const secretFileCache = new Map<string, { value: string; at: number }>()
+const refreshingSecretFiles = new Set<string>()
+
+/**
+ * Read a `*_FILE` secret with a short TTL and async background refresh so
+ * hot-reloaded secret files never stall the event loop per request.
+ */
+export function readSecretFile(path: string): string {
+  const now = Date.now()
+  const cached = secretFileCache.get(path)
+  if (cached) {
+    if (
+      now - cached.at >= SECRET_FILE_TTL_MS &&
+      !refreshingSecretFiles.has(path)
+    ) {
+      refreshingSecretFiles.add(path)
+      void readFile(path, "utf8")
+        .then((value) => {
+          secretFileCache.set(path, { value, at: Date.now() })
+        })
+        .catch(() => {
+          secretFileCache.delete(path)
+        })
+        .finally(() => {
+          refreshingSecretFiles.delete(path)
+        })
+    }
+    return cached.value
+  }
+  const value = readFileSync(path, "utf8")
+  secretFileCache.set(path, { value, at: now })
+  return value
+}
+
+/** Pre-populate the secret-file cache asynchronously when a `*_FILE` var is set. */
+export async function primeSecretFiles(names: Iterable<string>): Promise<void> {
+  const paths = [...names]
+    .map((name) => process.env[`${name}_FILE`]?.trim())
+    .filter((path): path is string => Boolean(path))
+  await Promise.all(
+    paths.map(async (path) => {
+      try {
+        const value = await readFile(path, "utf8")
+        secretFileCache.set(path, { value, at: Date.now() })
+      } catch {
+        secretFileCache.delete(path)
+      }
+    }),
+  )
 }

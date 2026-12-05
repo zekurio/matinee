@@ -32,8 +32,8 @@
     <string name="settings_subtitles_off_detail">Keine Untertitel, außer du schaltest sie ein</string>
     <string name="settings_subtitle_language">Untertitelsprache</string>
     <string name="settings_device_language">Gerätesprache</string>
-    <string name="settings_remember_tracks">Spurauswahl merken</string>
-    <string name="settings_remember_tracks_detail">Audio und Untertitel, die du wählst, gelten auch für die nächsten Folgen</string>
+    <string name="settings_remember_audio">Audioauswahl merken</string>
+    <string name="settings_remember_subtitles">Untertitelauswahl merken</string>
 
     <string name="settings_player">Player</string>
     <string name="settings_skip_back">Zurückspringen um</string>

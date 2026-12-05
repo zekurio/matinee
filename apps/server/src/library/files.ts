@@ -19,7 +19,7 @@ export type KnownFile = Pick<
   | "path"
   | "folderId"
   | "relativePath"
-  | "title"
+  | "name"
   | "container"
   | "sizeBytes"
   | "modifiedAt"
@@ -52,7 +52,7 @@ export function unchanged(known: KnownFile, folderId: string, file: FoundFile) {
     known.container === file.container &&
     known.sizeBytes === file.sizeBytes &&
     known.modifiedAt.getTime() === file.modifiedAt.getTime() &&
-    known.title === fileTitle(file)
+    known.name === fileTitle(file)
   )
 }
 
@@ -71,7 +71,7 @@ export async function flush(
         folderId,
         path: file.path,
         relativePath: file.relativePath,
-        title: fileTitle(file),
+        name: fileTitle(file),
         container: file.container,
         sizeBytes: file.sizeBytes,
         modifiedAt: file.modifiedAt,
@@ -84,7 +84,7 @@ export async function flush(
       set: {
         folderId: sql`excluded.folder_id`,
         relativePath: sql`excluded.relative_path`,
-        title: sql`excluded.title`,
+        name: sql`excluded.name`,
         container: sql`excluded.container`,
         sizeBytes: sql`excluded.size_bytes`,
         modifiedAt: sql`excluded.modified_at`,
@@ -114,7 +114,7 @@ async function moveFiles(
         folder_id = v.folder_id,
         path = v.path,
         relative_path = v.relative_path,
-        title = v.title,
+        name = v.name,
         container = v.container,
         size_bytes = v.size_bytes,
         modified_at = v.modified_at,
@@ -132,7 +132,7 @@ async function moveFiles(
         -- next scan regroup everything.
         title_id = case when ${mediaItem.linkLocked} then ${mediaItem.titleId} else null end
       from (values ${sql.join(values, sql`, `)})
-        as v(id, folder_id, path, relative_path, title, container, size_bytes,
+        as v(id, folder_id, path, relative_path, name, container, size_bytes,
           modified_at, file_created_at, changed)
       where ${mediaItem.id} = v.id
     `)
@@ -165,7 +165,7 @@ export async function loadKnown(
         path: mediaItem.path,
         folderId: mediaItem.folderId,
         relativePath: mediaItem.relativePath,
-        title: mediaItem.title,
+        name: mediaItem.name,
         container: mediaItem.container,
         sizeBytes: mediaItem.sizeBytes,
         modifiedAt: mediaItem.modifiedAt,

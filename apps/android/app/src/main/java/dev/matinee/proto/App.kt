@@ -57,6 +57,7 @@ import dev.matinee.core.Accounts
 import dev.matinee.core.CatalogPick
 import dev.matinee.core.CollectionSummary
 import dev.matinee.core.LibraryInfo
+import dev.matinee.core.OfflineProgressStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
@@ -136,9 +137,19 @@ fun Root() {
                 val context = LocalContext.current
                 LaunchedEffect(shown) {
                     Account.ensure()
+                    Account.identifyClient(context, "Matinee Android")
+                    OfflineProgressStore.syncActive()
                     if (!Account.locked) DownloadStore.resumeActive(context)
                 }
-                if (Account.locked) ProfileLockedScreen() else App()
+                when {
+                    Account.sessionExpired -> AddServerScreen(
+                        onBack = null,
+                        initialServer = Accounts.active?.url,
+                        onSignedIn = { Account.sessionExpired = false },
+                    )
+                    Account.locked -> ProfileLockedScreen()
+                    else -> App()
+                }
             }
         }
     }
@@ -233,7 +244,6 @@ fun App() {
                             padding,
                             onOpenTitle = { push(Route.TitlePage(it)) },
                             onOpenCatalog = { push(Route.CatalogTitle(it)) },
-                            onPlay = { push(Route.Player(it)) },
                             onPlayLocal = { push(Route.Player(it.itemId, local = it)) },
                             onSearch = { push(Route.Search(it)) },
                             onOpenCollection = { push(Route.Collection(it.id, it.name)) },
@@ -309,7 +319,6 @@ private fun TabContent(
     padding: PaddingValues,
     onOpenTitle: (String) -> Unit,
     onOpenCatalog: (CatalogPick) -> Unit,
-    onPlay: (String) -> Unit,
     onPlayLocal: (DownloadEntry) -> Unit,
     onSearch: (SearchScope) -> Unit,
     onOpenCollection: (CollectionSummary) -> Unit,
@@ -321,7 +330,6 @@ private fun TabContent(
         Tab.Home -> HomeScreen(
             contentPadding = padding,
             onOpenTitle = onOpenTitle,
-            onPlay = onPlay,
             onSearch = { onSearch(SearchScope.All) },
             onOpenLibrary = onOpenLibrary,
         )

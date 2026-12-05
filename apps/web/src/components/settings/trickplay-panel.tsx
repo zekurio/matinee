@@ -1,6 +1,5 @@
 import {
   type AdminTrickplaySettings,
-  type HardwareAcceleration,
   TRICKPLAY_INTERVALS,
   TRICKPLAY_WIDTHS,
   TrickplaySettings,
@@ -26,14 +25,6 @@ import { CapabilitySwitchField } from "./transcoding-controls"
 
 const INTERVALS = TRICKPLAY_INTERVALS.map(String)
 const WIDTHS = TRICKPLAY_WIDTHS.map(String)
-
-/** What each GPU decodes with, by the name its vendor gives it. */
-const DECODER_NAMES = new Map<HardwareAcceleration, string>([
-  ["vaapi", "VAAPI"],
-  ["qsv", "Quick Sync"],
-  ["nvenc", "NVDEC"],
-  ["videotoolbox", "VideoToolbox"],
-])
 
 /** The form. The selects hold their numbers as text. */
 type Draft = {
@@ -106,10 +97,9 @@ function TrickplayForm(props: { saved: AdminTrickplaySettings }) {
       form.reset()
     },
   })
-  const gpu = () => {
-    const accel = props.saved.hardwareAcceleration
-    return accel ? (DECODER_NAMES.get(accel) ?? null) : null
-  }
+  const hasHardwareDecoder = () =>
+    props.saved.hardwareAcceleration !== null &&
+    props.saved.hardwareAcceleration !== "none"
 
   return (
     <form class="contents" onSubmit={(event) => event.preventDefault()}>
@@ -154,7 +144,7 @@ function TrickplayForm(props: { saved: AdminTrickplaySettings }) {
             name="hardwareDecoding"
             title={tr("trickplay.hardwareDecoding")}
             unavailable={tr("trickplay.hardwareDecoding.unavailable")}
-            available={gpu() !== null}
+            available={hasHardwareDecoder()}
           />
         </SettingRows>
       </SettingsSubsection>

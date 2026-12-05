@@ -351,7 +351,6 @@ export const adminUsers = {
           .set({
             disabledAt: nextDisabledAt,
             expiresAt: nextExpiresAt,
-            updatedAt: now,
           })
           .where(eq(user.id, target.id))
           .returning()
@@ -426,7 +425,7 @@ export const adminUsers = {
       // applies to the user's next one.
       const [updated] = await tx
         .update(user)
-        .set({ role: input.role, updatedAt: new Date() })
+        .set({ role: input.role })
         .where(eq(user.id, target.id))
         .returning()
       if (!updated) throw notFound(USER_GONE)
@@ -468,7 +467,6 @@ export const adminUsers = {
           .set({
             accessOverride: Object.keys(override).length > 0 ? override : null,
             accessOverrideSource: "manual",
-            updatedAt: new Date(),
           })
           .where(eq(user.id, target.id))
           .returning()
@@ -498,18 +496,17 @@ export const adminUsers = {
       ) {
         throw badRequest(lastAdminMessage(target, context.user.id, "delete"))
       }
-      // Its profiles go with it; their pictures are files of their own.
+      // Every profile goes with the account; their uploaded pictures are files on disk.
       const pictures = await tx
         .select({ avatarId: profile.avatarId })
         .from(profile)
-        .where(and(eq(profile.userId, target.id), eq(profile.isPrimary, false)))
+        .where(eq(profile.userId, target.id))
       await tx.delete(user).where(eq(user.id, target.id))
       return { ...target, pictures }
     })
     // Its memberships went with it.
     forgetGroups()
     log.info(`${context.user.username} deleted ${removed.username}`)
-    await deleteAvatarFile(removed.avatarId)
     for (const picture of removed.pictures) {
       await deleteAvatarFile(picture.avatarId)
     }

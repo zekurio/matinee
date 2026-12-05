@@ -101,7 +101,6 @@ export async function runRecoverCli(args: readonly string[]): Promise<number> {
           role: "admin",
           disabledAt: null,
           ...(expired && { expiresAt: null }),
-          updatedAt: now,
         })
         .where(eq(user.id, target.id))
       process.stdout.write(
@@ -127,7 +126,7 @@ export async function runRecoverCli(args: readonly string[]): Promise<number> {
       const ended = await db.transaction(async (tx) => {
         await tx
           .update(user)
-          .set({ passwordHash, updatedAt: new Date() })
+          .set({ passwordHash })
           .where(eq(user.id, target.id))
         return deleteUserSessions(target.id, undefined, tx)
       })

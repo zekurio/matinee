@@ -1,3 +1,5 @@
+import { oc } from "@orpc/contract"
+
 import { CatalogRef } from "./catalog"
 import { get, put } from "./contract-routes"
 import { t } from "./schema"
@@ -60,7 +62,7 @@ export const HomeRecommendations = t.object({
   computedAt: t.date().nullable(),
 })
 
-export const recommendationsContract = {
+export const recommendationsContract = oc.tag("Recommendations").router({
   /** The recommendation rows Home shows, of titles in the viewer's libraries. */
   home: get("/recommendations/home", "recommendation.read").output(
     HomeRecommendations,
@@ -72,4 +74,4 @@ export const recommendationsContract = {
   dismiss: put("/recommendations/dismissed", "recommendation.update")
     .input(t.object({ ref: CatalogRef, dismissed: t.boolean() }))
     .output(t.void()),
-}
+})

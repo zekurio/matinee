@@ -10,6 +10,8 @@ import {
   type VideoStream,
 } from "@matinee/contracts"
 
+import { parseStoredPlayback } from "../auth/profile-rules"
+import { dynamicRangesOf } from "./display-probe"
 import { decidePlayback, snapPlayback, type StartFacts } from "./playback-start"
 import {
   matchSeriesAudioTrack,
@@ -17,8 +19,6 @@ import {
   resolveSubtitleSelectionMode,
   selectAudioTrack,
   selectSubtitleTrack,
-  selectionToSubtitleMode,
-  subtitleModeToSelection,
 } from "./playback-tracks"
 
 const enAudio: AudioTrack = {
@@ -127,40 +127,127 @@ const deDefaultSub: SubtitleTrack = {
 
 const allSubs = [enFullSub, enSdhSub, enForcedSub, deDefaultSub]
 
-test("SubtitleMode and SubtitleSelectionMode map bijectively and honor overrides", () => {
-  const pairs = [
+test("resolveSubtitleSelectionMode honors overrides and parseStoredPlayback normalizes legacy rows", () => {
+  assert.equal(resolveSubtitleSelectionMode({ subtitleMode: "smart" }), "smart")
+  assert.equal(
+    resolveSubtitleSelectionMode({ subtitleMode: "none" }, "onlyForced"),
+    "onlyForced",
+  )
+
+  const legacyPairs = [
     ["default", "default"],
     ["foreign", "smart"],
     ["always", "always"],
     ["forced", "onlyForced"],
     ["off", "none"],
   ] as const
-
-  for (const [legacy, modern] of pairs) {
-    assert.equal(subtitleModeToSelection(legacy), modern)
-    assert.equal(selectionToSubtitleMode(modern), legacy)
+  for (const [legacy, modern] of legacyPairs) {
+    const parsed = parseStoredPlayback({
+      ...DEFAULT_PLAYBACK_PREFERENCES,
+      subtitleMode: legacy,
+    })
+    assert.equal(parsed?.subtitleMode, modern)
   }
 
-  assert.equal(
-    resolveSubtitleSelectionMode({
-      subtitleMode: "foreign",
-      subtitleSelectionMode: undefined,
-    }),
-    "smart",
+  const prefersExplicit = parseStoredPlayback({
+    ...DEFAULT_PLAYBACK_PREFERENCES,
+    subtitleMode: "off",
+    subtitleSelectionMode: "onlyForced",
+  })
+  assert.equal(prefersExplicit?.subtitleMode, "onlyForced")
+})
+
+test("dynamicRangesOf lists Dolby Vision base layer fallbacks", () => {
+  const baseVideo: VideoStream = {
+    index: 0,
+    codec: "hevc",
+    codecTag: "hvc1",
+    profile: "Main 10",
+    level: 150,
+    width: 3840,
+    height: 2160,
+    frameRate: 23.976,
+    bitRate: 20_000_000,
+    pixelFormat: "yuv420p10le",
+    bitDepth: 10,
+    colorTransfer: "smpte2084",
+    colorPrimaries: "bt2020",
+    colorSpace: "bt2020nc",
+    colorRange: "tv",
+    interlaced: false,
+    hdr: null,
+    dolbyVisionProfile: null,
+    dolbyVision: null,
+    hdr10Plus: false,
+    masteringDisplay: true,
+    contentLightLevel: null,
+  }
+  assert.deepEqual(dynamicRangesOf(baseVideo), [])
+  assert.deepEqual(dynamicRangesOf({ ...baseVideo, hdr: "hdr10" }), ["HDR10"])
+  assert.deepEqual(
+    dynamicRangesOf({ ...baseVideo, hdr: "hdr10", hdr10Plus: true }),
+    ["HDR10+"],
   )
-  assert.equal(
-    resolveSubtitleSelectionMode({
-      subtitleMode: "off",
-      subtitleSelectionMode: "onlyForced",
+  assert.deepEqual(
+    dynamicRangesOf({
+      ...baseVideo,
+      hdr: "dolby-vision",
+      dolbyVision: {
+        profile: 8,
+        level: 6,
+        rpuPresent: true,
+        elPresent: false,
+        blPresent: true,
+        blCompatibilityId: 1,
+      },
     }),
-    "onlyForced",
+    ["Dolby Vision", "HDR10"],
   )
-  assert.equal(
-    resolveSubtitleSelectionMode(
-      { subtitleMode: "off", subtitleSelectionMode: "onlyForced" },
-      "always",
-    ),
-    "always",
+  assert.deepEqual(
+    dynamicRangesOf({
+      ...baseVideo,
+      hdr: "dolby-vision",
+      hdr10Plus: true,
+      dolbyVision: {
+        profile: 8,
+        level: 6,
+        rpuPresent: true,
+        elPresent: false,
+        blPresent: true,
+        blCompatibilityId: 6,
+      },
+    }),
+    ["Dolby Vision", "HDR10+"],
+  )
+  assert.deepEqual(
+    dynamicRangesOf({
+      ...baseVideo,
+      hdr: "dolby-vision",
+      dolbyVision: {
+        profile: 8,
+        level: 6,
+        rpuPresent: true,
+        elPresent: false,
+        blPresent: true,
+        blCompatibilityId: 4,
+      },
+    }),
+    ["Dolby Vision", "HLG"],
+  )
+  assert.deepEqual(
+    dynamicRangesOf({
+      ...baseVideo,
+      hdr: "dolby-vision",
+      dolbyVision: {
+        profile: 5,
+        level: 6,
+        rpuPresent: true,
+        elPresent: false,
+        blPresent: true,
+        blCompatibilityId: 0,
+      },
+    }),
+    ["Dolby Vision"],
   )
 })
 
@@ -377,8 +464,7 @@ test("decidePlayback burns in a text/ASS subtitle when burnSubtitles is requeste
     subtitles: [{ ...enFullSub, id: "stream-5" }],
     preferences: {
       ...DEFAULT_PLAYBACK_PREFERENCES,
-      subtitleMode: "foreign",
-      subtitleSelectionMode: "smart",
+      subtitleMode: "smart",
     },
     picks: { audio: null, subtitle: null },
     originalLanguage: "ja",

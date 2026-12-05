@@ -19,26 +19,6 @@ export const LanguageTag = t
 
 /**
  * Which subtitles a file starts with:
- * - `default`: the track the file marks default, or a forced track.
- * - `always`: a full track in the subtitle language.
- * - `foreign`: a full track in the subtitle language when the audio is in
- *   another one, else as `forced`.
- * - `forced`: only a forced track, which translates foreign dialogue and
- *   signs: one in the audio's language, else in the subtitle language.
- * - `off`: none.
- */
-export const SUBTITLE_MODES = [
-  "default",
-  "always",
-  "foreign",
-  "forced",
-  "off",
-] as const
-export const SubtitleMode = t.enum(SUBTITLE_MODES)
-export type SubtitleMode = t.infer<typeof SubtitleMode>
-
-/**
- * Jellyfin-compatible subtitle selection modes:
  * - `default`: default or forced tracks as flagged by the file.
  * - `smart`: preferred subtitle only when selected audio differs from preferred subtitle language, else `onlyForced`.
  * - `always`: always load preferred subtitle language (falling back to forced).
@@ -85,18 +65,16 @@ export const PlaybackPreferences = t.object({
    * track, plays the track the file marks default.
    */
   audioLanguage: AudioLanguage.nullable(),
-  subtitleMode: SubtitleMode,
-  /** Optional Jellyfin-style subtitle selection mode alias (`default`, `smart`, `always`, `onlyForced`, `none`). */
-  subtitleSelectionMode: SubtitleSelectionMode.optional(),
+  subtitleMode: SubtitleSelectionMode,
   /**
-   * For full tracks in `always` and `foreign`, and for forced tracks when
+   * For full tracks in `always` and `smart`, and for forced tracks when
    * none is in the audio's language. Null uses the device's language.
    */
   subtitleLanguage: LanguageTag.nullable(),
   /**
    * A subtitle pick in the player, a track or off, comes back when the file
    * plays again, and the closest match to it in the title's other files,
-   * ahead of `subtitleMode` and `subtitleLanguage`. See `playback.tracks`.
+   * ahead of `subtitleMode` and `subtitleLanguage`.
    */
   rememberSubtitles: t.boolean(),
   /** The same for audio picks, ahead of `audioLanguage`. */
@@ -172,10 +150,9 @@ export const PlaybackOptions = t.object({
   videoCodecs: t.array(TranscodeVideoCodec),
   /** The codecs a stream can convert audio to here, AAC always among them. */
   audioCodecs: t.array(TranscodeAudioCodec),
-  /**
-   * The languages of the audio tracks in the libraries the account opens,
-   * most files first.
-   */
+  /** Percent of runtime (50–99) past which a file counts as watched. */
+  watchedPercent: t.number().int(),
+  /** The languages of the audio tracks in the libraries the account opens, most files first. */
   audioLanguages: t.array(LanguageTag),
   /** The same for subtitle tracks. */
   subtitleLanguages: t.array(LanguageTag),

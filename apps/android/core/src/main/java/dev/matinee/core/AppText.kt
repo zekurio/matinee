@@ -17,10 +17,14 @@ import kotlin.math.roundToInt
  * device's). Each app calls [init] before anything reads it.
  */
 object AppText {
-    private lateinit var context: Context
+    internal var appContext: Context? = null
+        private set
+
+    private val context: Context
+        get() = checkNotNull(appContext) { "AppText.init must be called before reading resources." }
 
     fun init(context: Context) {
-        this.context = context.applicationContext
+        this.appContext = context.applicationContext
     }
 
     val resources: Resources get() = context.resources
@@ -124,13 +128,18 @@ fun episodeCode(item: MediaItem): String? {
 }
 
 /**
- * A season's name: the provider's own, like "Part 2", or the app's words
- * for "Season 3" when the provider only numbered it (it names them in
- * English, as the other clients assume).
+ * A season's name: "Specials" for season 0 or null, the provider's own name (like "Part 2"),
+ * or the localized "Season N" when the provider only numbered it.
  */
-fun seasonName(name: String?, number: Int): String =
-    name?.takeUnless { it.isBlank() || Regex("""Season\s+$number""", RegexOption.IGNORE_CASE).matches(it.trim()) }
+fun seasonName(name: String?, number: Int?): String {
+    if (number == null || number == 0) {
+        return name?.takeUnless {
+            it.isBlank() || Regex("""(Season\s+0|Specials)""", RegexOption.IGNORE_CASE).matches(it.trim())
+        } ?: AppText.get(R.string.title_specials)
+    }
+    return name?.takeUnless { it.isBlank() || Regex("""Season\s+$number""", RegexOption.IGNORE_CASE).matches(it.trim()) }
         ?: AppText.get(R.string.common_season, number)
+}
 
 /** A decimal with one place in the app's language: "7.5", "7,5". */
 fun oneDecimal(value: Double): String = String.format(AppLocale, "%.1f", value)
@@ -193,18 +202,7 @@ fun isoLanguageName(code: String?): String? {
 }
 
 /**
- * The picture's HDR formats, best first: Dolby Vision and what plays without it
- * ("HDR10"), or the one format, or none for SDR.
+ * The picture's HDR formats, best first, as sent by the server (`DisplayVideoStream.dynamicRanges`).
  */
-// TODO(contract): the server should send this list, as it does `dynamicRange`,
-// so the web app names the fallback too.
-fun dynamicRanges(video: VideoStream): List<String> {
-    val main = video.dynamicRange ?: return emptyList()
-    if (video.hdr != "dolby-vision") return listOf(main)
-    val base = when (video.dolbyVision?.blCompatibilityId) {
-        1, 6 -> if (video.hdr10Plus) "HDR10+" else "HDR10"
-        4 -> "HLG"
-        else -> null
-    }
-    return listOfNotNull(main, base)
-}
+fun dynamicRanges(video: VideoStream): List<String> =
+    video.dynamicRanges.ifEmpty { listOfNotNull(video.dynamicRange) }

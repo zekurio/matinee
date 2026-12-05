@@ -245,6 +245,62 @@ function streamAudioBitrate(
   }
 }
 
+/** Whether FLAC-in-MP4 requires `-strict -2` on this FFmpeg build (< 6). */
+function needsFlacStrict(
+  codec: string,
+  capabilities: TranscodingCapabilities,
+): boolean {
+  return (
+    codec === "flac" &&
+    capabilities.versionNumbers !== null &&
+    (capabilities.versionNumbers[0] ?? 0) < FLAC_IN_MP4_MAJOR
+  )
+}
+
+/** Downmix filters (stereo algorithm + boost, or 7.1 -> 5.1) when reducing channels. */
+function buildDownmixFilters(
+  stream: AudioStream,
+  source: number | null,
+  channels: number,
+  settings: TranscodingSettings,
+) {
+  const filters: string[] = []
+  let pan: string | undefined
+  if (source !== null && source > channels) {
+    const layout = layoutOf(stream)
+    if (channels === MAX_CHANNELS) {
+      pan = layout
+        ? DOWNMIX_FILTERS.get(settings.downMixStereoAlgorithm)?.get(layout)
+        : undefined
+      if (pan) filters.push(pan)
+      if (settings.downMixAudioBoost !== 1) {
+        filters.push(`volume=${settings.downMixAudioBoost}`)
+      }
+    } else if (channels === SURROUND_MAX_CHANNELS && layout === "7.1") {
+      pan = SEVEN_TO_FIVE
+      filters.push(pan)
+    }
+  }
+  return { filters, hasPan: pan !== undefined }
+}
+
+/** VBR/CBR rate arguments shared by live streams (`spec = "a"`) and downloads (`spec = "a:N"`). */
+function audioRateArgs(
+  encoder: string,
+  bitrate: number,
+  settings: TranscodingSettings,
+  spec: string,
+): string[] {
+  if (settings.enableAudioVbr && encoder === "libfdk_aac") {
+    // Jellyfin's mode for 96k a channel and up, which every rate here is.
+    return [`-vbr:${spec}`, "5"]
+  }
+  if (settings.enableAudioVbr && encoder === "aac_at") {
+    return [`-aac_at_mode:${spec}`, "2", `-b:${spec}`, String(bitrate)]
+  }
+  return [`-b:${spec}`, String(bitrate)]
+}
+
 /**
  * The arguments that copy or encode `stream` for a player that decodes
  * `decodes`. A track in `decodes` is copied; unsupported tracks convert
@@ -264,14 +320,13 @@ export function buildAudioPipeline(
   const filtersArgs = (filters: readonly string[]) =>
     filters.length > 0 ? ["-bsf:a", filters.join(",")] : []
   if (decodes.some((codec) => codec === stream.codec)) {
-    const oldFfmpeg =
-      capabilities.versionNumbers !== null &&
-      (capabilities.versionNumbers[0] ?? 0) < FLAC_IN_MP4_MAJOR
     return {
       args: [
         "-c:a",
         "copy",
-        ...(stream.codec === "flac" && oldFfmpeg ? ["-strict", "-2"] : []),
+        ...(needsFlacStrict(stream.codec, capabilities)
+          ? ["-strict", "-2"]
+          : []),
         // AAC from MPEG-TS has a header on every packet, which MP4 can't
         // hold. ffmpeg stops on it when it writes to a pipe. AAC from other
         // containers passes through the filter as it is.
@@ -295,39 +350,20 @@ export function buildAudioPipeline(
   const channels = streamAudioChannels(source, maxChannels)
   const bitrate = streamAudioBitrate(codec, channels)
 
-  const filters: string[] = []
-  let pan: string | undefined
-  if (source !== null && source > channels) {
-    const layout = layoutOf(stream)
-    if (channels === MAX_CHANNELS) {
-      pan = layout
-        ? DOWNMIX_FILTERS.get(settings.downMixStereoAlgorithm)?.get(layout)
-        : undefined
-      if (pan) filters.push(pan)
-      if (settings.downMixAudioBoost !== 1) {
-        filters.push(`volume=${settings.downMixAudioBoost}`)
-      }
-    } else if (channels === SURROUND_MAX_CHANNELS && layout === "7.1") {
-      pan = SEVEN_TO_FIVE
-      filters.push(pan)
-    }
-  }
-
-  // VBR as Jellyfin sets it; libopus is VBR already, and AC-3/E-AC-3 use CBR.
-  const rate =
-    settings.enableAudioVbr && encoder === "libfdk_aac"
-      ? // Jellyfin's mode for 96k a channel and up, which every rate here is.
-        ["-vbr:a", "5"]
-      : settings.enableAudioVbr && encoder === "aac_at"
-        ? ["-aac_at_mode:a", "2", "-b:a", String(bitrate)]
-        : ["-b:a", String(bitrate)]
+  const { filters, hasPan } = buildDownmixFilters(
+    stream,
+    source,
+    channels,
+    settings,
+  )
+  const rate = audioRateArgs(encoder, bitrate, settings, "a")
 
   return {
     args: [
       "-c:a",
       encoder,
       // A pan filter sets the channels itself.
-      ...(pan ? [] : ["-ac", String(channels)]),
+      ...(hasPan ? [] : ["-ac", String(channels)]),
       ...rate,
       ...(filters.length > 0 ? ["-af", filters.join(",")] : []),
       ...filtersArgs(bitstreamFilters),
@@ -377,14 +413,13 @@ export function buildDownloadAudio(
 ): DownloadAudioPipeline {
   const spec = `a:${output}`
   if (choice.mode === "copy") {
-    const oldFfmpeg =
-      capabilities.versionNumbers !== null &&
-      (capabilities.versionNumbers[0] ?? 0) < FLAC_IN_MP4_MAJOR
     return {
       args: [`-c:${spec}`, "copy"],
       filters: [],
       resamples: false,
-      global: stream.codec === "flac" && oldFfmpeg ? ["-strict", "-2"] : [],
+      global: needsFlacStrict(stream.codec, capabilities)
+        ? ["-strict", "-2"]
+        : [],
       codec: stream.codec,
       channels: stream.channels,
       bitrate: null,
@@ -398,36 +433,23 @@ export function buildDownloadAudio(
   const channels = Math.min(choice.channels, source ?? choice.channels)
   const bitrate = choice.bitrate ?? downloadAudioBitrate(choice.codec, channels)
 
-  const filters: string[] = []
-  let pan: string | undefined
-  if (source !== null && source > channels) {
-    const layout = layoutOf(stream)
-    if (channels === MAX_CHANNELS && layout) {
-      pan = DOWNMIX_FILTERS.get(settings.downMixStereoAlgorithm)?.get(layout)
-    } else if (channels === 6 && layout === "7.1") {
-      pan = SEVEN_TO_FIVE
-    }
-    if (pan) filters.push(pan)
-    if (channels === MAX_CHANNELS && settings.downMixAudioBoost !== 1) {
-      filters.push(`volume=${settings.downMixAudioBoost}`)
-    }
-  }
+  const { filters, hasPan } = buildDownmixFilters(
+    stream,
+    source,
+    channels,
+    settings,
+  )
   const resamples = encoder === "libopus"
   if (resamples) filters.push(`aresample=${OPUS_RATE}`)
 
-  const rate =
-    settings.enableAudioVbr && encoder === "libfdk_aac"
-      ? [`-vbr:${spec}`, "5"]
-      : settings.enableAudioVbr && encoder === "aac_at"
-        ? [`-aac_at_mode:${spec}`, "2", `-b:${spec}`, String(bitrate)]
-        : [`-b:${spec}`, String(bitrate)]
+  const rate = audioRateArgs(encoder, bitrate, settings, spec)
 
   return {
     args: [
       `-c:${spec}`,
       encoder,
       // A pan filter sets the channels itself.
-      ...(pan ? [] : [`-ac:${spec}`, String(channels)]),
+      ...(hasPan ? [] : [`-ac:${spec}`, String(channels)]),
       ...rate,
     ],
     filters,

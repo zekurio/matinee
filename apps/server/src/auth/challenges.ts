@@ -1,17 +1,14 @@
-import { authChallenge, type ChallengePayload } from "@matinee/db"
+import {
+  authChallenge,
+  type ChallengePayload,
+  type ChallengePurpose,
+} from "@matinee/db"
 import { and, eq, gt } from "drizzle-orm"
 
 import { db } from "../db"
 import { deleteSomeExpired } from "./expired"
 
-export type ChallengePurpose =
-  | "passkey-sign-in"
-  | "passkey-sign-up"
-  | "passkey-register"
-  | "passkey-recovery"
-  | "oidc"
-  | "oidc-pending-link"
-  | "app-authorize"
+export type { ChallengePurpose }
 
 export async function createChallenge(input: {
   purpose: ChallengePurpose

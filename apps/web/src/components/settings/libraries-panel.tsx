@@ -14,18 +14,10 @@ import {
 import { createSignal, For, Match, Show, Switch } from "solid-js"
 
 import { libraryIcons } from "@/components/app-shell"
+import { ConfirmDialog } from "@/components/confirm-dialog"
 import { LibraryDialog } from "@/components/library-dialog"
+import { RetryBanner } from "@/components/load-error"
 import { tr } from "@/i18n"
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/kit/alert-dialog"
 import { Button, buttonVariants } from "@/kit/button"
 import {
   DropdownMenu,
@@ -46,9 +38,9 @@ import { List, ListItem } from "@/kit/list"
 import { Skeleton } from "@/kit/skeleton"
 import { Spinner } from "@/kit/spinner"
 import { toast } from "@/kit/toast"
+import { createDialogState } from "@/lib/dialog-state"
 import { can } from "@/lib/permissions"
 import { client, errorMessage, orpc } from "@/lib/rpc"
-import { createSettingsLibrariesStore } from "@/stores/settings-libraries"
 
 import { RowIcon, SettingsSections, SettingsSubsection } from "./settings-panel"
 
@@ -58,7 +50,7 @@ const rowMenuButton = cn(
 )
 
 export function LibrariesPanel() {
-  const store = createSettingsLibrariesStore()
+  const editDialog = createDialogState<Library | undefined>(undefined)
   // Read the cached session instead of `/_authed` context so this panel
   // works in both Settings and `/setup`.
   const session = useQuery(() => orpc.auth.session.queryOptions())
@@ -83,7 +75,7 @@ export function LibrariesPanel() {
   // Outline beside the section's title, filled as an empty list's one action.
   const addButton = (variant: "default" | "outline") => (
     <Show when={mayAdd()}>
-      <Button variant={variant} onClick={() => store.edit()}>
+      <Button variant={variant} onClick={() => editDialog.show(undefined)}>
         <Icon icon={Plus} />
         {tr("libraries.add")}
       </Button>
@@ -102,20 +94,13 @@ export function LibrariesPanel() {
             <Skeleton class="h-32 rounded-xl" />
           </Match>
           <Match when={libraries.isError}>
-            <div class="flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-3">
-              <p class="text-muted-foreground text-sm">
-                {tr("libraries.loadFailed", {
-                  error: errorMessage(libraries.error),
-                })}
-              </p>
-              <Button
-                variant="outline"
-                onClick={() => void libraries.refetch()}
-              >
-                <Icon icon={RefreshCw} />
-                {tr("libraries.retry")}
-              </Button>
-            </div>
+            <RetryBanner
+              message={tr("libraries.loadFailed", {
+                error: errorMessage(libraries.error),
+              })}
+              retryLabel={tr("libraries.retry")}
+              onRetry={() => void libraries.refetch()}
+            />
           </Match>
           <Match when={list().length === 0}>
             <Empty class="border border-dashed">
@@ -135,7 +120,7 @@ export function LibrariesPanel() {
                   <LibraryRow
                     library={library()}
                     user={user()}
-                    onEdit={() => store.edit(library())}
+                    onEdit={() => editDialog.show(library())}
                   />
                 )}
               </For>
@@ -145,11 +130,9 @@ export function LibrariesPanel() {
       </SettingsSubsection>
 
       <LibraryDialog
-        library={store.library()}
-        open={store.open()}
-        onOpenChange={(open) => {
-          if (!open) store.close()
-        }}
+        library={editDialog.value()}
+        open={editDialog.open()}
+        onOpenChange={editDialog.setOpen}
       />
     </SettingsSections>
   )
@@ -323,32 +306,20 @@ function LibraryRow(props: {
         </DropdownMenuContent>
       </DropdownMenu>
 
-      <AlertDialog
+      <ConfirmDialog
         open={confirming()}
-        onOpenChange={(open) => setConfirming(open)}
-      >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>
-              {tr("libraries.remove.title", { name: props.library.name })}
-            </AlertDialogTitle>
-            <AlertDialogDescription>
-              {tr("libraries.remove.description")}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>
-              {tr("libraries.remove.cancel")}
-            </AlertDialogCancel>
-            <AlertDialogAction
-              variant="destructive"
-              onClick={() => remove.mutate()}
-            >
-              {tr("libraries.remove.confirm")}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+        title={tr("libraries.remove.title", { name: props.library.name })}
+        description={tr("libraries.remove.description")}
+        confirmLabel={tr("libraries.remove.confirm")}
+        cancelLabel={tr("libraries.remove.cancel")}
+        destructive
+        pending={remove.isPending}
+        onConfirm={() => {
+          remove.mutate()
+          setConfirming(false)
+        }}
+        onClose={() => setConfirming(false)}
+      />
     </ListItem>
   )
 }

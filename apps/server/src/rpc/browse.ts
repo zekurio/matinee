@@ -29,10 +29,15 @@ import {
 import type { Seer } from "../access/visible"
 import { visibleTitles } from "../access/visible"
 import { anyOf, db } from "../db"
+import { isMainFile, notSpecial, watchedAs } from "../media/items"
 import { escapeLike, looselyContains } from "./like"
 
 /** A viewer whose own watch state a list can filter by. */
-export type Watcher = Seer & { id: string; profile: { id: string } }
+export type Watcher = Seer & {
+  id: string
+  profile: { id: string }
+  showSpecials: boolean
+}
 
 /** The parts of a `TitleQuery` that pick titles, as opposed to pages. */
 export type TitleMatch = Pick<TitleQuery, "query" | "kind"> & {
@@ -48,18 +53,41 @@ export type RatingLimits = ReadonlyMap<TitleKind, readonly string[]>
 
 /**
  * Whether the viewer has started any of the title's files, and whether
- * they finished every one, as `TitleSummary.watched` says. Both run per
- * title row, through the indexes on `media_item.title_id` and on the
- * progress's profile and file.
+ * they finished every feature/episode (matching `viewerStates` in
+ * `media/items.ts`: multi-version aware, ignoring extras and hidden specials
+ * when main files exist).
  */
-export function watchFlags(profileId: string) {
+export function watchFlags(viewer: {
+  profile: { id: string }
+  showSpecials: boolean
+}) {
+  const profileId = viewer.profile.id
+  const hidesSpecials = !viewer.showSpecials
   const started = sql<boolean>`exists (select 1 from ${mediaItem} inner join ${watchProgress} on ${watchProgress.mediaItemId} = ${mediaItem.id} and ${watchProgress.profileId} = ${profileId} where ${mediaItem.titleId} = ${title.id})`
-  const finished = sql<boolean>`(exists (select 1 from ${mediaItem} where ${mediaItem.titleId} = ${title.id}) and not exists (select 1 from ${mediaItem} left join ${watchProgress} on ${watchProgress.mediaItemId} = ${mediaItem.id} and ${watchProgress.profileId} = ${profileId} where ${mediaItem.titleId} = ${title.id} and ${watchProgress.completed} is not true))`
+  const finished = sql<boolean>`coalesce((
+    select coalesce(
+      bool_and(part.done) filter (where part.main and (${!hidesSpecials} or part.not_special)),
+      bool_and(part.done) filter (where part.main),
+      bool_and(part.done)
+    )
+    from (
+      select
+        ${isMainFile} as main,
+        ${notSpecial} as not_special,
+        bool_or(coalesce(${watchProgress.completed}, false)) as done
+      from ${mediaItem}
+      left join ${watchProgress}
+        on ${watchProgress.mediaItemId} = ${mediaItem.id}
+        and ${watchProgress.profileId} = ${profileId}
+      where ${mediaItem.titleId} = ${title.id}
+      group by ${isMainFile}, ${notSpecial}, ${watchedAs}
+    ) as part
+  ), false)`
   return { started, finished }
 }
 
-function watchedWhere(state: WatchFilter, profileId: string): SQL {
-  const { started, finished } = watchFlags(profileId)
+function watchedWhere(state: WatchFilter, viewer: Watcher): SQL {
+  const { started, finished } = watchFlags(viewer)
   switch (state) {
     case "unwatched":
       return not(started)
@@ -126,9 +154,7 @@ export function titleWhere(
       ? eq(title.originalLanguage, filters.language)
       : undefined,
     ...[...limits].map(([kind, allowed]) => ratedWithin(kind, allowed)),
-    filters?.watched
-      ? watchedWhere(filters.watched, viewer.profile.id)
-      : undefined,
+    filters?.watched ? watchedWhere(filters.watched, viewer) : undefined,
     filters?.unmatched ? isNull(title.providerId) : undefined,
     query
       ? or(

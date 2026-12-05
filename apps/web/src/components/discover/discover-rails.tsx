@@ -27,6 +27,7 @@ import {
 } from "@/kit/empty"
 import { Icon } from "@/kit/icon"
 import { Skeleton } from "@/kit/skeleton"
+import { can } from "@/lib/permissions"
 import { useRailDismiss } from "@/stores/recommendations"
 import { useSendHeldOnLeave } from "@/stores/request-actions"
 
@@ -362,7 +363,8 @@ export function DiscoverOff() {
       icon={<Icon icon={Compass} />}
       title={tr("discover.off")}
       description={
-        context().user.role === "admin"
+        can(context().user, "library.create") ||
+        can(context().user, "library.update")
           ? tr("discover.offAdmin")
           : tr("discover.offHint")
       }

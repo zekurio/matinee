@@ -10,7 +10,11 @@ export const Route = createFileRoute("/_authed/_shell/shows")({
   // On a phone this is the Media tab, whose kind is one of its filters.
   beforeLoad: ({ search }) => {
     if (isPhone())
-      throw redirect({ to: "/media", search: { ...search, kind: "show" } })
+      throw redirect({
+        to: "/media",
+        search: { ...search, kind: "show" },
+        replace: true,
+      })
   },
   loaderDeps: ({ search }) => search,
   shouldReload: reloadOnEnter,

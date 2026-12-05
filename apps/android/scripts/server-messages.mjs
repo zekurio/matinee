@@ -10,7 +10,10 @@ import {
   parseCodegenArgs,
   syncGeneratedFiles,
 } from "../../../tools/codegen/lib.mjs"
-import { readCatalog } from "../../../tools/codegen/web-catalog.mjs"
+import {
+  listTranslatedLocales,
+  readCatalog,
+} from "../../../tools/codegen/web-catalog.mjs"
 
 const { check } = parseCodegenArgs(process.argv.slice(2), {
   command: "pnpm strings:android",
@@ -22,10 +25,24 @@ const res = "apps/android/core/src/main/res"
 const areas = ["server", "validation"]
 
 /**
+ * Convert a BCP 47 locale folder name (e.g. `de`, `pt-BR`, `zh-Hans`) into an
+ * Android resource directory qualifier (`de`, `pt-rBR`, `b+zh+Hans`).
+ *
+ * @param {string} tag
+ * @returns {string}
+ */
+function androidLocaleQualifier(tag) {
+  if (/^[a-z]{2,3}$/.test(tag)) return tag
+  const region = /^([a-z]{2,3})-([A-Z]{2})$/.exec(tag)
+  if (region) return `${region[1]}-r${region[2]}`
+  return `b+${tag.replaceAll("-", "+")}`
+}
+
+/**
  * Each English message the server can send, mapped to its translation.
  * Plural messages are left out: the server words those itself.
  *
- * @param {"de"} lang
+ * @param {string} lang
  * @returns {Map<string, string>}
  */
 function messages(lang) {
@@ -48,11 +65,17 @@ function messages(lang) {
 const json = (translations) =>
   `${JSON.stringify(Object.fromEntries(translations), null, 2)}\n`
 
-await syncGeneratedFiles(
-  [
-    // English needs no translating; the file is there so the lookup always finds one.
-    [`${res}/raw/server_messages.json`, json(new Map())],
-    [`${res}/raw-de/server_messages.json`, json(messages("de"))],
-  ],
-  { check, rerun: "pnpm strings:android" },
-)
+/** @type {Array<[string, string]>} */
+const outputs = [
+  // English needs no translating; the file is there so the lookup always finds one.
+  [`${res}/raw/server_messages.json`, json(new Map())],
+  ...listTranslatedLocales().map(
+    (lang) =>
+      /** @type {[string, string]} */ ([
+        `${res}/raw-${androidLocaleQualifier(lang)}/server_messages.json`,
+        json(messages(lang)),
+      ]),
+  ),
+]
+
+await syncGeneratedFiles(outputs, { check, rerun: "pnpm strings:android" })

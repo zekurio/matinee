@@ -1,6 +1,5 @@
 import {
   PLAYBACK_METHODS,
-  PLAYBACK_QUALITY_IDS,
   type PlaybackMethod,
   type PlaybackQuality,
   TITLE_KINDS,
@@ -11,19 +10,19 @@ import {
   boolean,
   check,
   doublePrecision,
+  foreignKey,
   index,
   integer,
   pgTable,
   primaryKey,
   text,
-  timestamp,
   uuid,
 } from "drizzle-orm/pg-core"
 
-import { createdAt, inValues, nullableInValues } from "./columns"
+import { createdAt, instant, inValues, nullableInValues } from "./columns"
 import { title } from "./library"
 import { mediaItem } from "./media"
-import { profile, user } from "./users"
+import { profile } from "./users"
 
 /** How much of a play's time is known; see `playbackSession.precision`. */
 export const PLAY_PRECISIONS = ["time", "day", "none"] as const
@@ -68,10 +67,10 @@ export const trackPick = pgTable(
       .references(() => mediaItem.id, { onDelete: "cascade" }),
     /** The audio stream's index in the file. */
     audioStreamIndex: integer(),
-    audioPickedAt: timestamp({ withTimezone: true }),
+    audioPickedAt: instant(),
     /** A subtitle track's id, as `media.subtitles` lists them. */
     subtitleTrackId: text(),
-    subtitlePickedAt: timestamp({ withTimezone: true }),
+    subtitlePickedAt: instant(),
   },
   (t) => [
     primaryKey({ columns: [t.profileId, t.mediaItemId] }),
@@ -160,13 +159,9 @@ export const playbackSession = pgTable(
   "playback_session",
   {
     id: uuid().primaryKey(),
-    userId: uuid()
-      .notNull()
-      .references(() => user.id, { onDelete: "cascade" }),
-    /** The viewing profile that played it; `userId` is its account. */
-    profileId: uuid()
-      .notNull()
-      .references(() => profile.id, { onDelete: "cascade" }),
+    userId: uuid().notNull(),
+    /** The viewing profile that played it; `(profileId, userId)` enforces ownership. */
+    profileId: uuid().notNull(),
     mediaItemId: uuid().references(() => mediaItem.id, {
       onDelete: "set null",
     }),
@@ -223,7 +218,7 @@ export const playbackSession = pgTable(
     startedAt: createdAt(),
     /** The last report or stream. */
     updatedAt: createdAt(),
-    endedAt: timestamp({ withTimezone: true }),
+    endedAt: instant(),
     /**
      * When the player's last `playback.presence` connection dropped. The
      * session stops counting as live a little after, unless a connection
@@ -231,16 +226,19 @@ export const playbackSession = pgTable(
      * open moves it to then. Null for players that never open one, which
      * go by reports alone.
      */
-    leftAt: timestamp({ withTimezone: true }),
+    leftAt: instant(),
   },
   (t) => [
+    foreignKey({
+      name: "playback_session_profile_user_fk",
+      columns: [t.profileId, t.userId],
+      foreignColumns: [profile.id, profile.userId],
+    }).onDelete("cascade"),
     // The server's statistics by time, and a person's by time for
     // profiles and the leaderboard.
     index("playback_session_started_idx").on(t.startedAt),
     index("playback_session_user_started_idx").on(t.userId, t.startedAt),
-    index("playback_session_user_updated_idx").on(t.userId, t.updatedAt),
     index("playback_session_profile_started_idx").on(t.profileId, t.startedAt),
-    index("playback_session_profile_updated_idx").on(t.profileId, t.updatedAt),
     // Deleting a file or title looks its sessions up by these.
     index("playback_session_item_idx")
       .on(t.mediaItemId)
@@ -248,15 +246,9 @@ export const playbackSession = pgTable(
     index("playback_session_title_idx")
       .on(t.titleId)
       .where(sql`${t.titleId} is not null`),
-    // What's playing now, on the server and for one person.
+    // Live sessions only. Leaving `updatedAt` out keeps player heartbeats on Postgres HOT updates.
     index("playback_session_open_idx")
-      .on(t.updatedAt)
-      .where(sql`${t.endedAt} is null`),
-    index("playback_session_open_user_idx")
-      .on(t.userId, t.updatedAt)
-      .where(sql`${t.endedAt} is null`),
-    index("playback_session_open_profile_idx")
-      .on(t.profileId, t.updatedAt)
+      .on(t.userId, t.profileId)
       .where(sql`${t.endedAt} is null`),
     check(
       "playback_session_title_kind_check",
@@ -269,10 +261,6 @@ export const playbackSession = pgTable(
     check(
       "playback_session_method_check",
       inValues(t.method, PLAYBACK_METHODS),
-    ),
-    check(
-      "playback_session_quality_check",
-      nullableInValues(t.quality, PLAYBACK_QUALITY_IDS),
     ),
     check(
       "playback_session_durations_check",
@@ -303,7 +291,7 @@ export const detachedWatchState = pgTable(
     positionSeconds: doublePrecision(),
     completed: boolean().notNull().default(false),
     /** When the progress last changed, to pick between rows. */
-    progressAt: timestamp({ withTimezone: true }),
+    progressAt: instant(),
     favorite: boolean().notNull().default(false),
     /** The file's plays, which point at no file until it comes back. */
     sessionIds: uuid()

@@ -1,5 +1,5 @@
 import type { PersonSummary } from "@matinee/contracts"
-import { credit, person, title, user } from "@matinee/db"
+import { credit, person, profile, title, user } from "@matinee/db"
 import { and, asc, desc, eq, ilike, or, sql } from "drizzle-orm"
 
 import { type Seer, visibleTitles } from "../access/visible"
@@ -94,13 +94,17 @@ export const search = {
         )
         .limit(limit),
       db
-        .select()
+        .select({ user, primary: profile })
         .from(user)
+        .innerJoin(
+          profile,
+          and(eq(profile.userId, user.id), eq(profile.isPrimary, true)),
+        )
         .where(
-          or(ilike(user.username, anywhere), ilike(user.displayName, anywhere)),
+          or(ilike(user.username, anywhere), ilike(profile.name, anywhere)),
         )
         .orderBy(
-          sql`(${user.username} ilike ${start} or coalesce(${user.displayName}, '') ilike ${start}) desc`,
+          sql`(${user.username} ilike ${start} or ${profile.name} ilike ${start}) desc`,
           asc(sql`lower(${user.username})`),
         )
         .limit(limit),
@@ -122,7 +126,9 @@ export const search = {
       titles: await toSummaries(shown, context.user),
       // In the order of each library's first title, its best match.
       libraries: [...new Set(shown.map((row) => row.libraryId))],
-      users: users.slice(0, input.limit).map(profileUser),
+      users: users
+        .slice(0, input.limit)
+        .map((entry) => profileUser(entry.user, entry.primary)),
       people: people.slice(0, input.limit),
       genres: genres.slice(0, input.limit),
       studios: studios.slice(0, input.limit),

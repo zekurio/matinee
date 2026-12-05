@@ -8,27 +8,16 @@ import {
   Password,
   Username,
 } from "@matinee/contracts"
-import type { JSX } from "@solidjs/web"
 import { useMutation } from "@tanstack/solid-query"
 import { Check, Copy } from "lucide"
 import { For, onSettled, Show } from "solid-js"
 
 import { tr } from "@/i18n"
-import {
-  AlertDialog,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/kit/alert-dialog"
 import { Button } from "@/kit/button"
 import { Dialog } from "@/kit/dialog"
 import { FieldGroup } from "@/kit/field"
 import { Icon } from "@/kit/icon"
 import { Input } from "@/kit/input"
-import { Spinner } from "@/kit/spinner"
 import { toast } from "@/kit/toast"
 import { createForm } from "@/lib/form"
 import { SubmitButton, TextField } from "@/lib/form-fields"
@@ -49,49 +38,6 @@ import {
 } from "./form-dialog"
 import { SwitchRow } from "./setting-controls"
 import { SettingNote, SettingRows } from "./settings-panel"
-
-/** Asks before an action on an account. A failure gets a toast. */
-export function ConfirmDialog(props: {
-  open: boolean
-  title: string
-  description: JSX.Element
-  confirmLabel: string
-  destructive?: boolean
-  pending: boolean
-  onConfirm: () => void
-  onClose: () => void
-}) {
-  return (
-    <AlertDialog
-      open={props.open}
-      onOpenChange={(next) => {
-        if (!next && !props.pending) props.onClose()
-      }}
-    >
-      <AlertDialogContent>
-        <AlertDialogHeader>
-          <AlertDialogTitle>{props.title}</AlertDialogTitle>
-          <AlertDialogDescription>{props.description}</AlertDialogDescription>
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogCancel disabled={props.pending}>
-            {tr("users.dialog.cancel")}
-          </AlertDialogCancel>
-          <Button
-            variant={props.destructive ? "destructive" : "default"}
-            disabled={props.pending}
-            onClick={() => props.onConfirm()}
-          >
-            <Show when={props.pending}>
-              <Spinner />
-            </Show>
-            {props.confirmLabel}
-          </Button>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
-  )
-}
 
 type ConfirmCopy = { title: string; description: string; confirmLabel: string }
 
@@ -280,7 +226,7 @@ function CreateUserForm(props: {
         if (!value.trim()) return undefined
         const parsed = parseExpiryDate(value)
         if (!parsed || parsed.getTime() <= Date.now()) {
-          return "Choose an expiration date in the future."
+          return tr("users.expiryFuture")
         }
         return undefined
       },

@@ -1,14 +1,16 @@
 package dev.matinee.proto
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.material3.ripple
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,46 +25,35 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.windowInsetsTopHeight
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.Button
-import androidx.compose.material3.ExpandedFullScreenSearchBar
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SearchBarDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.carousel.CarouselItemScope
 import androidx.compose.material3.carousel.CarouselState
 import androidx.compose.material3.carousel.HorizontalCenteredHeroCarousel
 import androidx.compose.material3.carousel.rememberCarouselState
-import androidx.compose.material3.rememberSearchBarState
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
-import androidx.compose.animation.togetherWith
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -75,23 +66,18 @@ import dev.matinee.core.LibraryInfo
 import dev.matinee.core.LibraryShelf
 import dev.matinee.core.MatineeMark
 import dev.matinee.core.MediaItem
-import dev.matinee.core.R as CoreR
 import dev.matinee.core.Shelves
 import dev.matinee.core.TitleSummary
 import dev.matinee.core.attempt
 import dev.matinee.core.cached
 import dev.matinee.core.episodeCode
+import dev.matinee.core.episodeRuntimeMinutes
 import dev.matinee.core.formatMinutes
-import dev.matinee.core.runtimeMinutes
 import dev.matinee.core.peopleMessage
 import dev.matinee.core.timeLeft
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.launch
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.put
+import dev.matinee.core.R as CoreR
 
 /** Everything Home shows, fetched together. */
 private data class HomeData(
@@ -106,7 +92,7 @@ private suspend fun loadHome(): HomeData = coroutineScope {
     val featured = async { Api.featured() }
     val resume = async { Api.continueWatching() }
     val next = async { Api.nextUp().map { it.item } }
-    val shelves = async { runCatching { Shelves.all() }.getOrDefault(emptyList()) }
+    val shelves = async { attempt { Shelves.all() }.getOrDefault(emptyList()) }
     HomeData(featured.await(), resume.await(), next.await(), shelves.await())
 }
 
@@ -115,7 +101,6 @@ private suspend fun loadHome(): HomeData = coroutineScope {
 fun HomeScreen(
     contentPadding: PaddingValues,
     onOpenTitle: (String) -> Unit,
-    onPlay: (itemId: String) -> Unit,
     onSearch: () -> Unit,
     onOpenLibrary: (LibraryInfo) -> Unit,
 ) {
@@ -130,11 +115,10 @@ fun HomeScreen(
         else -> 2
     }
     Box(Modifier.fillMaxSize()) {
-        androidx.compose.animation.AnimatedContent(
+        AnimatedContent(
             targetState = phase,
             transitionSpec = {
-                androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(260)) togetherWith
-                    androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(120))
+                fadeIn(tween(260)) togetherWith fadeOut(tween(120))
             },
             label = "home",
         ) { shown ->
@@ -147,7 +131,6 @@ fun HomeScreen(
                     contentPadding,
                     onSearch = onSearch,
                     onOpenTitle = onOpenTitle,
-                    onPlay = onPlay,
                     onOpenLibrary = onOpenLibrary,
                 )
             }
@@ -162,11 +145,10 @@ private fun HomeContent(
     contentPadding: PaddingValues,
     onSearch: () -> Unit,
     onOpenTitle: (String) -> Unit,
-    onPlay: (String) -> Unit,
     onOpenLibrary: (LibraryInfo) -> Unit,
 ) {
     val carousel = rememberCarouselState { data.featured.size }
-    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    val listState = rememberLazyListState()
     Box(Modifier.fillMaxSize()) {
     LazyColumn(
         state = listState,
@@ -182,7 +164,7 @@ private fun HomeContent(
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     items(data.continueWatching, key = { it.id }) { item ->
-                        WideCard(item, line = continueLine(item), onClick = { onOpenTitle(item.title.id) })
+                        WideCard(item, line = continueLine(item), onClick = { item.title?.id?.let(onOpenTitle) })
                     }
                 }
             }
@@ -198,7 +180,7 @@ private fun HomeContent(
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     items(data.nextUp, key = { it.id }) { item ->
-                        WideCard(item, line = nextLine(item), onClick = { onOpenTitle(item.title.id) })
+                        WideCard(item, line = nextLine(item), onClick = { item.title?.id?.let(onOpenTitle) })
                     }
                 }
             }
@@ -213,10 +195,8 @@ private fun HomeContent(
 private fun continueLine(item: MediaItem): String =
     listOfNotNull(episodeCode(item), item.minutesLeft?.let(::timeLeft)).joinToString(" · ")
 
-private fun nextLine(item: MediaItem): String {
-    val minutes = item.episode?.runtimeMinutes ?: item.durationSeconds?.takeIf { it > 0 }?.let(::runtimeMinutes)
-    return listOfNotNull(episodeCode(item), minutes?.let(::formatMinutes)).joinToString(" · ")
-}
+private fun nextLine(item: MediaItem): String =
+    listOfNotNull(episodeCode(item), episodeRuntimeMinutes(item)?.let(::formatMinutes)).joinToString(" · ")
 
 private fun heroMeta(title: TitleSummary): String = listOfNotNull(
     AppText.get(if (title.isShow) CoreR.string.common_series else CoreR.string.common_movie),
@@ -344,19 +324,19 @@ private fun WideCard(item: MediaItem, line: String, onClick: () -> Unit) {
     val press = remember { MutableInteractionSource() }
     Column(Modifier.width(264.dp).clickable(interactionSource = press, indication = null, onClick = onClick)) {
         Box(Modifier.size(264.dp, 148.dp).clip(RoundedCornerShape(16.dp)).indication(press, ripple())) {
-            ArtImage(item.episode?.still ?: item.title.images.backdrop, Modifier.fillMaxSize())
+            ArtImage(item.episode?.still ?: item.title?.images?.backdrop, Modifier.fillMaxSize())
             item.fraction?.let {
                 // A dark tail under the bar, so it reads on a bright still.
                 Box(
                     Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(56.dp)
-                        .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = .55f)))),
+                        .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = .55f)))),
                 )
                 WatchProgress(it, Modifier.align(Alignment.BottomCenter).padding(10.dp))
             }
         }
         Spacer(Modifier.height(8.dp))
         Text(
-            item.title.name,
+            item.title?.name ?: item.label?.title.orEmpty(),
             style = MaterialTheme.typography.titleSmall,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,

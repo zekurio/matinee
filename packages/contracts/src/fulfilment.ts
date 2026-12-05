@@ -1,3 +1,5 @@
+import { oc } from "@orpc/contract"
+
 import { SecretSource } from "./admin"
 import { get, post, put, del } from "./contract-routes"
 import { t } from "./schema"
@@ -239,7 +241,7 @@ export const FulfilmentRuleChoices = t.object({
 })
 export type FulfilmentRuleChoices = t.infer<typeof FulfilmentRuleChoices>
 
-export const adminFulfilmentContract = {
+export const adminFulfilmentContract = oc.tag("Fulfilment").router({
   sources: get("/admin/fulfilment/sources", "fulfilment.read").output(
     t.array(FulfilmentSourceDescription),
   ),
@@ -255,7 +257,7 @@ export const adminFulfilmentContract = {
   remove: del("/admin/fulfilment/connections/{id}", "fulfilment.delete")
     .input(t.object({ id: t.uuid() }))
     .output(t.void()),
-  test: post("/admin/fulfilment/test", "fulfilment.update")
+  test: post("/admin/fulfilment/connections/{id}/test", "fulfilment.update")
     .input(t.object({ id: t.uuid() }))
     .output(t.void()),
   // A read, but its settings are a record, which a query string can't carry.
@@ -314,4 +316,4 @@ export const adminFulfilmentContract = {
       }),
     )
     .output(t.array(FulfilmentKeyword)),
-}
+})

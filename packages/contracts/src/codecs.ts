@@ -104,20 +104,7 @@ export function audioFormatName(
 /**
  * `5.1` for ffprobe's `5.1(side)`, `Stereo` for `stereo`. A stream without
  * a layout ffmpeg names gets Jellyfin's guess from its channel count, so
- * seven channels read `6.1`. Null when the stream says neither.
- */
-export function channelLayoutName(
-  layout: string | null,
-  channels: number | null,
-): string | null {
-  const known = knownChannelLayout(layout, channels)
-  if (known || !channels || channels < 1) return known
-  return `${channels} channels`
-}
-
-/**
- * `channelLayoutName` without the English "8 channels" for a count no
- * layout fits, for a client that says that in its own language.
+ * seven channels read `6.1`. Null when no known layout fits.
  */
 export function knownChannelLayout(
   layout: string | null,

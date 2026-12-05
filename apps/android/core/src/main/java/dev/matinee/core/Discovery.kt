@@ -1,5 +1,7 @@
 package dev.matinee.core
 
+import android.content.Context
+import android.net.wifi.WifiManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -45,40 +47,51 @@ object Discovery {
      * at the timeout or as soon as the collector is cancelled.
      */
     fun scan(timeoutMs: Long = 2_000): Flow<DiscoveredServer> = flow {
-        DatagramSocket().use { socket ->
-            socket.broadcast = true
-            val probe = DISCOVERY_PROBE.toByteArray(Charsets.US_ASCII)
-            val buffer = ByteArray(DISCOVERY_MAX_BYTES + 1)
-            val seen = HashSet<String>()
-            val deadline = System.currentTimeMillis() + timeoutMs
-            var nextProbe = 0L
-            var sent = 0
-            while (true) {
-                currentCoroutineContext().ensureActive()
-                val now = System.currentTimeMillis()
-                if (now >= deadline) break
-                if (sent < PROBES && now >= nextProbe) {
-                    for (target in broadcastAddresses()) {
-                        // One interface that can't send (no route, gone down) shouldn't stop the rest.
-                        runCatching { socket.send(DatagramPacket(probe, probe.size, target, DISCOVERY_PORT)) }
-                    }
-                    sent++
-                    nextProbe = now + RESEND_MS
-                }
-                // Short waits, so cancellation and the next probe are never far off.
-                socket.soTimeout = minOf(200L, deadline - now).toInt().coerceAtLeast(1)
-                val packet = DatagramPacket(buffer, buffer.size)
-                try {
-                    socket.receive(packet)
-                } catch (_: SocketTimeoutException) {
-                    continue
-                } catch (_: IOException) {
-                    break
-                }
-                if (packet.length > DISCOVERY_MAX_BYTES) continue
-                val reply = parse(String(buffer, 0, packet.length, Charsets.UTF_8)) ?: continue
-                if (seen.add(reply.url)) emit(reply)
+        val lock = runCatching {
+            val wifi = AppText.appContext?.getSystemService(Context.WIFI_SERVICE) as? WifiManager
+            wifi?.createMulticastLock("matinee.discovery")?.apply {
+                setReferenceCounted(false)
+                acquire()
             }
+        }.getOrNull()
+        try {
+            DatagramSocket().use { socket ->
+                socket.broadcast = true
+                val probe = DISCOVERY_PROBE.toByteArray(Charsets.US_ASCII)
+                val buffer = ByteArray(DISCOVERY_MAX_BYTES + 1)
+                val seen = HashSet<String>()
+                val deadline = System.currentTimeMillis() + timeoutMs
+                var nextProbe = 0L
+                var sent = 0
+                while (true) {
+                    currentCoroutineContext().ensureActive()
+                    val now = System.currentTimeMillis()
+                    if (now >= deadline) break
+                    if (sent < PROBES && now >= nextProbe) {
+                        for (target in broadcastAddresses()) {
+                            // One interface that can't send (no route, gone down) shouldn't stop the rest.
+                            runCatching { socket.send(DatagramPacket(probe, probe.size, target, DISCOVERY_PORT)) }
+                        }
+                        sent++
+                        nextProbe = now + RESEND_MS
+                    }
+                    // Short waits, so cancellation and the next probe are never far off.
+                    socket.soTimeout = minOf(200L, deadline - now).toInt().coerceAtLeast(1)
+                    val packet = DatagramPacket(buffer, buffer.size)
+                    try {
+                        socket.receive(packet)
+                    } catch (_: SocketTimeoutException) {
+                        continue
+                    } catch (_: IOException) {
+                        break
+                    }
+                    if (packet.length > DISCOVERY_MAX_BYTES) continue
+                    val reply = parse(String(buffer, 0, packet.length, Charsets.UTF_8)) ?: continue
+                    if (seen.add(reply.url)) emit(reply)
+                }
+            }
+        } finally {
+            runCatching { if (lock?.isHeld == true) lock.release() }
         }
     }.flowOn(Dispatchers.IO)
 
@@ -98,7 +111,7 @@ object Discovery {
     }
 
     /** A reply the contract's `DiscoveryReply` accepts, trimmed; anything else is someone else's packet. */
-    private fun parse(text: String): DiscoveredServer? {
+    internal fun parse(text: String): DiscoveredServer? {
         val reply = runCatching { Server.json.decodeFromString<DiscoveredServer>(text) }.getOrNull() ?: return null
         val name = reply.name.trim()
         if (reply.version != 1 || name.isEmpty() || name.length > 64 || reply.url.length > 400) return null

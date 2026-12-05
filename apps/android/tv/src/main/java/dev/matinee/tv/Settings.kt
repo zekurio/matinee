@@ -430,9 +430,9 @@ private fun LazyListScope.languageSettings(
         val modes = listOf(
             TvSettingsChoice("default", stringResource(R.string.tv_settings_subtitles_default), stringResource(R.string.tv_settings_subtitles_default_detail)),
             TvSettingsChoice("always", stringResource(R.string.tv_settings_subtitles_always)),
-            TvSettingsChoice("foreign", stringResource(R.string.tv_settings_subtitles_foreign), stringResource(R.string.tv_settings_subtitles_foreign_detail)),
-            TvSettingsChoice("forced", stringResource(R.string.tv_settings_subtitles_forced), stringResource(R.string.tv_settings_subtitles_forced_detail)),
-            TvSettingsChoice("off", stringResource(R.string.tv_settings_subtitles_off)),
+            TvSettingsChoice("smart", stringResource(R.string.tv_settings_subtitles_foreign), stringResource(R.string.tv_settings_subtitles_foreign_detail)),
+            TvSettingsChoice("onlyForced", stringResource(R.string.tv_settings_subtitles_forced), stringResource(R.string.tv_settings_subtitles_forced_detail)),
+            TvSettingsChoice("none", stringResource(R.string.tv_settings_subtitles_off)),
         )
         TvSettingsRow(
             title = title,
@@ -450,16 +450,24 @@ private fun LazyListScope.languageSettings(
             title = title,
             value = prefs.subtitleLanguage?.let(::languageName) ?: stringResource(R.string.tv_settings_device_language),
             icon = Icons.Outlined.Language,
-            enabled = prefs.subtitleMode != "off",
+            enabled = prefs.subtitleMode != "none",
             onClick = { onPicker(TvSettingsPicker(title, choices, prefs.subtitleLanguage) { onSave(prefs.copy(subtitleLanguage = it)) }) },
         )
     }
-    item(key = "remember") {
+    item(key = "remember-audio") {
         TvSettingsToggle(
-            title = stringResource(R.string.tv_settings_remember_tracks),
+            title = stringResource(R.string.tv_settings_remember_audio),
             icon = Icons.Outlined.History,
-            checked = prefs.rememberAudio && prefs.rememberSubtitles,
-            onChange = { onSave(prefs.copy(rememberAudio = it, rememberSubtitles = it)) },
+            checked = prefs.rememberAudio,
+            onChange = { onSave(prefs.copy(rememberAudio = it)) },
+        )
+    }
+    item(key = "remember-subtitles") {
+        TvSettingsToggle(
+            title = stringResource(R.string.tv_settings_remember_subtitles),
+            icon = Icons.Outlined.History,
+            checked = prefs.rememberSubtitles,
+            onChange = { onSave(prefs.copy(rememberSubtitles = it)) },
         )
     }
 }

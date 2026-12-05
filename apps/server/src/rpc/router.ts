@@ -31,6 +31,7 @@ import { recommendations } from "./recommendations"
 import { requests } from "./requests"
 import { search } from "./search"
 import { stats } from "./stats"
+import { system } from "./system"
 import { titles } from "./titles"
 
 /**
@@ -40,6 +41,7 @@ import { titles } from "./titles"
  * adds.
  */
 export const procedures = {
+  system,
   recommendations,
   catalog,
   discover,

@@ -1,6 +1,5 @@
 import { createReadStream } from "node:fs"
 import { stat } from "node:fs/promises"
-import { Readable } from "node:stream"
 
 import {
   DEFAULT_PLAYBACK_AUDIO_CODECS,
@@ -10,10 +9,10 @@ import {
 } from "@matinee/contracts"
 import { t } from "@matinee/contracts/schema"
 import { type MediaItemRow } from "@matinee/db"
-import { Hono } from "hono"
+import { type Context, Hono } from "hono"
 
-import { encodeAllowed } from "../access/media"
-import { can, readViewer } from "../access/viewer"
+import { encodeAllowed, type StreamingAccess } from "../access/media"
+import { can, readViewer, type Viewer } from "../access/viewer"
 import { itemFor } from "../access/visible"
 import type { SessionUser } from "../auth/session"
 import { log } from "../log"
@@ -34,6 +33,7 @@ import {
   type SessionOwner,
   trackStream,
 } from "../stats/sessions"
+import { fileByteStream, toByteStream } from "../streams"
 import {
   hasSegment,
   initPath,
@@ -51,11 +51,7 @@ import { mayStreamOriginal, openPlayback } from "./playback"
 import { itemFonts } from "./subtitle-fonts"
 import { burnInSource, openSubtitle } from "./subtitles"
 import { thumbnailFor } from "./thumbnails"
-import {
-  trickplayPlaylist,
-  trickplayStatus,
-  trickplayTileFile,
-} from "./trickplay"
+import { trickplayTileFile } from "./trickplay"
 
 const RANGE = /^bytes=(\d*)-(\d*)$/
 
@@ -78,73 +74,72 @@ function parseRange(header: string, size: number): ByteRange | null {
   return { start, end }
 }
 
+const UUID_RE = /^[0-9a-f-]{36}$/i
+
+async function requirePlayItem(
+  c: Context,
+): Promise<
+  | { ok: true; viewer: Viewer; id: string; item: MediaItemRow }
+  | { ok: false; response: Response }
+> {
+  const viewer = await readViewer(c, "media.play", c.req.query("session"))
+  if (!viewer) return { ok: false, response: c.body(null, 401) }
+  const id = c.req.param("id")
+  if (!id || !UUID_RE.test(id))
+    return { ok: false, response: c.body(null, 404) }
+  const item = await itemFor(viewer, id)
+  if (!item) return { ok: false, response: c.body(null, 404) }
+  return { ok: true, viewer, id, item }
+}
+
+async function canStreamQuality(
+  access: StreamingAccess,
+  item: MediaItemRow,
+  quality: PlaybackQuality,
+): Promise<boolean> {
+  return quality === "original"
+    ? mayStreamOriginal(access, item)
+    : encodeAllowed(access, quality)
+}
+
 /**
  * Direct play: the file goes to the client as-is, with range support so
- * players can seek. Transcoding will sit beside this route.
+ * players can seek. Transcoding sits beside this route.
  */
 export const streamRoutes = new Hono()
 
 streamRoutes.get("/:id/thumbnail", async (c) => {
-  const viewer = await readViewer(c, "media.play", c.req.query("session"))
-  if (!viewer) return c.body(null, 401)
-  const id = c.req.param("id")
-  if (!/^[0-9a-f-]{36}$/i.test(id)) return c.body(null, 404)
+  const resolved = await requirePlayItem(c)
+  if (!resolved.ok) return resolved.response
   const size = c.req.query("size") === "large" ? "large" : "small"
-
-  const item = await itemFor(viewer, id)
-  if (!item) return c.body(null, 404)
-  const file = await thumbnailFor(item, size)
+  const file = await thumbnailFor(resolved.item, size)
   if (!file) return c.body(null, 404)
   const info = await stat(file)
-  return c.body(
-    // SAFETY: A file read stream without an encoding yields Buffers, which
-    // are Uint8Arrays.
-    Readable.toWeb(createReadStream(file)) as ReadableStream<Uint8Array>,
-    200,
-    {
-      "Content-Type": "image/jpeg",
-      "Content-Length": String(info.size),
-      // The URL doesn't change when the file does, so don't cache forever.
-      "Cache-Control": "private, max-age=86400",
-    },
-  )
+  return c.body(fileByteStream(file), 200, {
+    "Content-Type": "image/jpeg",
+    "Content-Length": String(info.size),
+    // The URL doesn't change when the file does, so don't cache forever.
+    "Cache-Control": "private, max-age=86400",
+  })
 })
 
 const TILE_NAME = /^(\d{1,5})\.jpg$/
 
-/** Trickplay images as an HLS image playlist; see `trickplayPlaylistPath`. */
-streamRoutes.get("/:id/trickplay/tiles.m3u8", async (c) => {
-  const viewer = await readViewer(c, "media.play", c.req.query("session"))
-  if (!viewer) return c.body(null, 401)
-  const id = c.req.param("id")
-  if (!/^[0-9a-f-]{36}$/i.test(id)) return c.body(null, 404)
-  const item = await itemFor(viewer, id)
-  if (!item) return c.body(null, 404)
-  // Queues the images when they're missing, as the status does.
-  const status = await trickplayStatus(item)
-  if (status.status !== "ready") return c.body(null, 404)
-  return c.body(trickplayPlaylist(status.images), 200, {
-    "Content-Type": "application/vnd.apple.mpegurl",
-    // The images can be made again, with new tile URLs.
-    "Cache-Control": "private, no-cache",
-  })
-})
-
 /** A tile of trickplay images; see `trickplayTilePath`. */
 streamRoutes.get("/:id/trickplay/:key/:name", async (c) => {
-  const viewer = await readViewer(c, "media.play", c.req.query("session"))
-  if (!viewer) return c.body(null, 401)
-  const id = c.req.param("id")
   const key = c.req.param("key")
   const name = TILE_NAME.exec(c.req.param("name"))
-  if (!/^[0-9a-f-]{36}$/i.test(id) || !/^[0-9a-f]{32}$/.test(key) || !name) {
-    return c.body(null, 404)
-  }
-  if (!(await itemFor(viewer, id))) return c.body(null, 404)
-  const path = trickplayTileFile(id.toLowerCase(), key, Number(name[1]))
+  const resolved = await requirePlayItem(c)
+  if (!resolved.ok) return resolved.response
+  if (!/^[0-9a-f]{32}$/.test(key) || !name) return c.body(null, 404)
+  const path = trickplayTileFile(
+    resolved.id.toLowerCase(),
+    key,
+    Number(name[1]),
+  )
   const info = await stat(path).catch(() => null)
   if (!info?.isFile()) return c.body(null, 404)
-  return c.body(fileBody(path), 200, {
+  return c.body(fileByteStream(path), 200, {
     "Content-Type": "image/jpeg",
     "Content-Length": String(info.size),
     // A key names one set of images for good.
@@ -239,20 +234,12 @@ async function refusedStream(
 
 /** One audio track, the video copied or encoded; see `mediaPlaybackPath`. */
 streamRoutes.get("/:id/play", async (c) => {
-  const viewer = await readViewer(c, "media.play", c.req.query("session"))
-  if (!viewer) return c.body(null, 401)
-  const id = c.req.param("id")
-  if (!/^[0-9a-f-]{36}$/i.test(id)) return c.body(null, 404)
+  const resolved = await requirePlayItem(c)
+  if (!resolved.ok) return resolved.response
+  const { viewer, item } = resolved
   const query = PlayQuery.safeParse(c.req.query())
   if (!query.success) return c.body(null, 400)
-
-  const item = await itemFor(viewer, id)
-  if (!item) return c.body(null, 404)
-  if (
-    query.data.quality === "original"
-      ? !(await mayStreamOriginal(viewer.access, item))
-      : !encodeAllowed(viewer.access, query.data.quality)
-  )
+  if (!(await canStreamQuality(viewer.access, item, query.data.quality)))
     return c.body(null, 403)
   const sessionId = query.data.session ?? null
   if (sessionId) {
@@ -374,18 +361,11 @@ function watcherFor(
   }
 }
 
-function fileBody(path: string): ReadableStream<Uint8Array> {
-  // SAFETY: A file read stream without an encoding yields Buffers, which
-  // are Uint8Arrays.
-  return Readable.toWeb(createReadStream(path)) as ReadableStream<Uint8Array>
-}
-
 /** A remux or encode as HLS; see `mediaHlsPath`. */
 streamRoutes.get("/:id/hls/main.m3u8", async (c) => {
-  const viewer = await readViewer(c, "media.play", c.req.query("session"))
-  if (!viewer) return c.body(null, 401)
-  const id = c.req.param("id")
-  if (!/^[0-9a-f-]{36}$/i.test(id)) return c.body(null, 404)
+  const resolved = await requirePlayItem(c)
+  if (!resolved.ok) return resolved.response
+  const { viewer, item } = resolved
   const query = HlsQuery.safeParse(c.req.query())
   if (
     !query.success ||
@@ -401,13 +381,7 @@ streamRoutes.get("/:id/hls/main.m3u8", async (c) => {
       connectionOf(c, await networkRules()),
     )
   }
-  const item = await itemFor(viewer, id)
-  if (!item) return c.body(null, 404)
-  if (
-    query.data.quality === "original"
-      ? !(await mayStreamOriginal(viewer.access, item))
-      : !encodeAllowed(viewer.access, query.data.quality)
-  )
+  if (!(await canStreamQuality(viewer.access, item, query.data.quality)))
     return c.body(null, 403)
   const request = await hlsRequest(item, query.data)
   if (request === "missing") return c.body(null, 404)
@@ -436,14 +410,12 @@ const SEGMENT_NAME = /^(?:init\.mp4|(\d{1,6})\.m4s)$/
 
 /** One segment of an encode, or its init segment. */
 streamRoutes.get("/:id/hls/:key/:name", async (c) => {
-  const viewer = await readViewer(c, "media.play", c.req.query("session"))
-  if (!viewer) return c.body(null, 401)
-  const id = c.req.param("id")
   const key = c.req.param("key")
   const name = SEGMENT_NAME.exec(c.req.param("name"))
-  if (!/^[0-9a-f-]{36}$/i.test(id) || !/^[0-9a-f]{32}$/.test(key) || !name) {
-    return c.body(null, 404)
-  }
+  const resolved = await requirePlayItem(c)
+  if (!resolved.ok) return resolved.response
+  const { viewer, item } = resolved
+  if (!/^[0-9a-f]{32}$/.test(key) || !name) return c.body(null, 404)
   const query = HlsQuery.safeParse(c.req.query())
   if (
     !query.success ||
@@ -453,14 +425,7 @@ streamRoutes.get("/:id/hls/:key/:name", async (c) => {
   }
   if (query.data.session && isSessionTerminated(query.data.session))
     return c.body(null, 410)
-
-  const item = await itemFor(viewer, id)
-  if (!item) return c.body(null, 404)
-  if (
-    query.data.quality === "original"
-      ? !(await mayStreamOriginal(viewer.access, item))
-      : !encodeAllowed(viewer.access, query.data.quality)
-  )
+  if (!(await canStreamQuality(viewer.access, item, query.data.quality)))
     return c.body(null, 403)
   const signal = c.req.raw.signal
   if (signal.aborted) return c.body(null, 204)
@@ -476,11 +441,7 @@ streamRoutes.get("/:id/hls/:key/:name", async (c) => {
   }
   if (job.spec.itemId !== item.id) return c.body(null, 404)
   // A cached key names the actual remux/encode, not the quality in a hand-written query.
-  if (
-    job.spec.plan.quality === "original"
-      ? !(await mayStreamOriginal(viewer.access, item))
-      : !encodeAllowed(viewer.access, job.spec.plan.quality)
-  )
+  if (!(await canStreamQuality(viewer.access, item, job.spec.plan.quality)))
     return c.body(null, 403)
   if (signal.aborted) return c.body(null, 204)
 
@@ -499,7 +460,7 @@ streamRoutes.get("/:id/hls/:key/:name", async (c) => {
   const info = await stat(path).catch(() => null)
   // Deleted behind the players, with segment deletion on.
   if (!info) return c.body(null, 404)
-  return c.body(fileBody(path), 200, {
+  return c.body(fileByteStream(path), 200, {
     "Content-Type": "video/mp4",
     "Content-Length": String(info.size),
     "Cache-Control": "private, max-age=3600",
@@ -507,12 +468,9 @@ streamRoutes.get("/:id/hls/:key/:name", async (c) => {
 })
 
 streamRoutes.get("/:id/fonts/:index?", async (c) => {
-  const viewer = await readViewer(c, "media.play", c.req.query("session"))
-  if (!viewer) return c.body(null, 401)
-  const id = c.req.param("id")
-  if (!/^[0-9a-f-]{36}$/i.test(id)) return c.body(null, 404)
-  const item = await itemFor(viewer, id)
-  if (!item) return c.body(null, 404)
+  const resolved = await requirePlayItem(c)
+  if (!resolved.ok) return resolved.response
+  const { id, item } = resolved
   const result = await itemFonts(item)
   const headers = {
     "Cache-Control": "private, no-cache",
@@ -531,7 +489,7 @@ streamRoutes.get("/:id/fonts/:index?", async (c) => {
       headers,
     )
   }
-  if (!/^\d{1,2}$/.test(index)) return c.body(null, 404)
+  if (!/^\d+$/.test(index)) return c.body(null, 404)
   const font = result.fonts[Number(index)]
   return font
     ? c.body(Uint8Array.from(font), 200, {
@@ -542,15 +500,10 @@ streamRoutes.get("/:id/fonts/:index?", async (c) => {
 })
 
 streamRoutes.get("/:id/subtitles/:trackId", async (c) => {
-  const viewer = await readViewer(c, "media.play", c.req.query("session"))
-  if (!viewer) return c.body(null, 401)
-  const id = c.req.param("id")
-  if (!/^[0-9a-f-]{36}$/i.test(id)) return c.body(null, 404)
-
-  const item = await itemFor(viewer, id)
-  if (!item) return c.body(null, 404)
+  const resolved = await requirePlayItem(c)
+  if (!resolved.ok) return resolved.response
   const track = await openSubtitle(
-    item,
+    resolved.item,
     c.req.param("trackId"),
     c.req.query("delivery") === "ass",
   )
@@ -573,7 +526,7 @@ streamRoutes.get("/:id/subtitles/:trackId", async (c) => {
   }
   const info = await stat(content.path).catch(() => null)
   if (!info?.isFile()) return c.body(null, 404)
-  return c.body(fileBody(content.path), 200, {
+  return c.body(fileByteStream(content.path), 200, {
     ...headers,
     // PGS has no media type of its own.
     "Content-Type":
@@ -654,11 +607,5 @@ streamRoutes.on(["GET", "HEAD"], "/:id/stream", async (c) => {
     end: span.end,
     highWaterMark: 256 * 1024,
   })
-  return c.body(
-    // SAFETY: A file read stream without an encoding yields Buffers, which
-    // are Uint8Arrays.
-    Readable.toWeb(stream) as ReadableStream<Uint8Array>,
-    status,
-    headers,
-  )
+  return c.body(toByteStream(stream), status, headers)
 })

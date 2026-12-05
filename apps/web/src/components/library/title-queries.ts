@@ -44,7 +44,7 @@ const pages = {
 
 /** A library's titles; shared by the route's preload and the grid. */
 export function libraryTitlesOptions(libraryId: string, list: TitleListInput) {
-  return orpc.titles.list.infiniteOptions({
+  return orpc.titles.browse.infiniteOptions({
     input: (offset: number) => ({
       libraryId,
       filters: list.filters,

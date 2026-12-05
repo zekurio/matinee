@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto"
 import {
   mkdir,
   readFile,
@@ -9,8 +10,9 @@ import {
 } from "node:fs/promises"
 import { join } from "node:path"
 
-import type { MediaItemRow } from "@matinee/db"
+import { mediaItem, type MediaItemRow } from "@matinee/db"
 
+import { db } from "../db"
 import { env } from "../env"
 import { defineQueue } from "../jobs/queue"
 import { matroskaFonts } from "./matroska-subtitles"
@@ -23,13 +25,14 @@ const fonts = defineQueue<{ key: string; path: string }, void>({
     "Extract Matroska font attachments without reading video blocks.",
   concurrency: 1,
   key: (job) => job.key,
+  group: (job) => job.key.slice(0, 36),
   label: (job) => job.key,
   run: async (job) => {
     await mkdir(dir, { recursive: true })
     const data = await matroskaFonts(job.path)
     // One atomic cache file bounds the cache entry and avoids partial manifests.
     const file = join(dir, job.key)
-    const tmp = `${file}.${process.pid}.tmp`
+    const tmp = `${file}.${randomUUID()}.tmp`
     const header = Buffer.alloc(4 + 4 * data.length)
     header.writeUInt32BE(data.length)
     data.forEach((font, i) => header.writeUInt32BE(font.length, 4 + i * 4))
@@ -79,7 +82,7 @@ export async function itemFontsDir(item: MediaItemRow): Promise<string | null> {
   const target = join(dir, `${result.key}.d`)
   const ready = join(target, ".ready")
   if (await stat(ready).catch(() => null)) return target
-  const tmp = `${target}.${process.pid}.${Date.now()}.tmp`
+  const tmp = `${target}.${randomUUID()}.tmp`
   await mkdir(tmp, { recursive: true })
   try {
     await Promise.all(
@@ -100,4 +103,44 @@ export async function itemFontsDir(item: MediaItemRow): Promise<string | null> {
     throw cause
   }
   return target
+}
+
+const FONT_ENTRY = /^([0-9a-f-]{36})-(\d+)-(\d+)(?:\.d)?$/i
+const STALE_TMP_MS = 60 * 60 * 1000
+
+/** Remove cached font bundles/dirs for deleted or replaced media items. */
+export async function sweepSubtitleFonts(): Promise<void> {
+  const entries = await readdir(dir).catch(() => [])
+  if (entries.length === 0) return
+  // ACCESS: Scheduled maintenance sweeps fonts for deleted or modified items.
+  const rows = await db
+    .select({
+      id: mediaItem.id,
+      modifiedAt: mediaItem.modifiedAt,
+      sizeBytes: mediaItem.sizeBytes,
+    })
+    .from(mediaItem)
+  const current = new Map(
+    rows.map((row) => [
+      row.id,
+      `${row.id}-${Math.floor(row.modifiedAt.getTime())}-${row.sizeBytes}`,
+    ]),
+  )
+  for (const name of entries) {
+    if (name.endsWith(".tmp")) {
+      const path = join(dir, name)
+      const info = await stat(path).catch(() => null)
+      if (info && Date.now() - info.mtimeMs > STALE_TMP_MS) {
+        await rm(path, { recursive: true, force: true })
+      }
+      continue
+    }
+    const match = FONT_ENTRY.exec(name)
+    if (!match?.[1]) continue
+    const itemId = match[1].toLowerCase()
+    if (fonts.busy(itemId)) continue
+    const expected = current.get(itemId)
+    if (expected && (name === expected || name === `${expected}.d`)) continue
+    await rm(join(dir, name), { recursive: true, force: true })
+  }
 }

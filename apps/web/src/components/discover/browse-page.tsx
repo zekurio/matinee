@@ -21,7 +21,6 @@ import {
   createEffect,
   createMemo,
   createSignal,
-  For,
   from,
   Match,
   onSettled,
@@ -45,19 +44,12 @@ import {
   posterGrid,
   PosterGridSkeleton,
 } from "@/components/library/library-states"
-import { SortMenu } from "@/components/library/list-controls"
+import { SortMenu, SortSelect } from "@/components/library/list-controls"
 import { PageHeader, useDocumentTitle } from "@/components/page-header"
 import { WindowedGrid } from "@/components/windowed-grid"
 import { tr } from "@/i18n"
 import { Button } from "@/kit/button"
 import { Icon } from "@/kit/icon"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/kit/select"
 import { Skeleton } from "@/kit/skeleton"
 import { errorMessage, orpc } from "@/lib/rpc"
 import { isPhone } from "@/lib/viewport"
@@ -484,41 +476,5 @@ function Note(props: { icon?: JSX.Element; children: JSX.Element }) {
       {props.icon}
       {props.children}
     </p>
-  )
-}
-
-/** The sort as a select with its words in place, from `sm` up. */
-function SortSelect<T extends string>(props: {
-  options: { value: T; label: string }[]
-  value: T
-  onChange: (value: T) => void
-}) {
-  const label = () =>
-    props.options.find((option) => option.value === props.value)?.label
-  return (
-    <Select
-      value={props.value}
-      onValueChange={(next) => {
-        const choice = props.options.find((option) => option.value === next)
-        if (choice) props.onChange(choice.value)
-      }}
-    >
-      <SelectTrigger
-        aria-label={tr("library.sort")}
-        class="min-w-44 shrink-0 justify-between gap-1"
-      >
-        <span class="text-muted-foreground">{tr("library.sortPrefix")}</span>
-        <SelectValue>{label()}</SelectValue>
-      </SelectTrigger>
-      <SelectContent>
-        <For each={props.options} keyed={(option) => option.value}>
-          {(option) => (
-            <SelectItem value={option().value} label={option().label}>
-              {option().label}
-            </SelectItem>
-          )}
-        </For>
-      </SelectContent>
-    </Select>
   )
 }

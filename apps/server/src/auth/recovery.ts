@@ -1,9 +1,10 @@
 import { type CreatedRecoveryLink, recoverPagePath } from "@matinee/contracts"
-import { recoveryLink, user, type UserRow } from "@matinee/db"
-import { and, eq, gt, isNull, lt, lte, sql } from "drizzle-orm"
+import { profile, recoveryLink, user, type UserRow } from "@matinee/db"
+import { and, eq, gt, lt, lte, sql } from "drizzle-orm"
 
 import { db } from "../db"
 import { env } from "../env"
+import { displayNameOf } from "./profiles"
 import { randomToken, sha256 } from "./tokens"
 import type { Tx } from "./users"
 
@@ -37,43 +38,54 @@ export async function createRecoveryLink(
 }
 
 /** Look up an unused, unexpired recovery link without consuming it. */
-export async function findRecoveryLink(
-  token: string,
-): Promise<{ id: string; expiresAt: Date; user: UserRow } | null> {
+export async function findRecoveryLink(token: string): Promise<{
+  id: string
+  expiresAt: Date
+  user: UserRow
+  displayName: string | null
+} | null> {
   const [row] = await db
     .select({
       id: recoveryLink.id,
       expiresAt: recoveryLink.expiresAt,
       user,
+      primaryName: profile.name,
     })
     .from(recoveryLink)
     .innerJoin(user, eq(user.id, recoveryLink.userId))
+    .innerJoin(
+      profile,
+      and(eq(profile.userId, user.id), eq(profile.isPrimary, true)),
+    )
     .where(
       and(
         eq(recoveryLink.tokenHash, sha256(token)),
-        isNull(recoveryLink.usedAt),
         gt(recoveryLink.expiresAt, new Date()),
       ),
     )
     .limit(1)
-  return row ?? null
+  if (!row) return null
+  return {
+    id: row.id,
+    expiresAt: row.expiresAt,
+    user: row.user,
+    displayName: displayNameOf(row.primaryName, row.user.username),
+  }
 }
 
 /**
- * Atomically mark an unused, unexpired recovery link as used. Returns null if
- * the token was already consumed, expired, or never existed.
+ * Atomically consume an unexpired recovery link by deleting it. Returns null
+ * if the token was already consumed, expired, or never existed.
  */
 export async function consumeRecoveryLink(
   tx: Tx,
   token: string,
 ): Promise<{ id: string; userId: string } | null> {
   const [row] = await tx
-    .update(recoveryLink)
-    .set({ usedAt: sql`now()` })
+    .delete(recoveryLink)
     .where(
       and(
         eq(recoveryLink.tokenHash, sha256(token)),
-        isNull(recoveryLink.usedAt),
         gt(recoveryLink.expiresAt, sql`now()`),
       ),
     )

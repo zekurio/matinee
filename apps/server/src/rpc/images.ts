@@ -24,7 +24,6 @@ import { localName } from "../library/titles"
 import { log } from "../log"
 import {
   artworkId,
-  dropUnusedUploads,
   placeholders,
   prepareArtwork,
   saveArtwork,
@@ -32,6 +31,7 @@ import {
   toArtwork,
   uploadedArtwork,
 } from "../media/artwork"
+import { dropUnusedUploads } from "../media/artwork-sweep"
 import { TITLE_IMAGE_COLUMNS } from "../metadata/choices"
 import { refreshTitleNow, sourceFor } from "../metadata/refresh"
 import { loadMetadataSettings } from "../metadata/settings"
@@ -600,7 +600,13 @@ export const titleImages = {
       chosen: false,
     })
     if (match) {
-      await refreshTitleNow(row, lib).catch((cause: unknown) =>
+      const refreshScope: Parameters<typeof refreshTitleNow>[2] =
+        scope.kind === "season"
+          ? { mode: "images", season: scope.season }
+          : scope.kind === "episode"
+            ? { mode: "images", season: scope.season, episode: scope.episode }
+            : { mode: "images" }
+      await refreshTitleNow(row, lib, refreshScope).catch((cause: unknown) =>
         providerFailure(match.source.name, cause),
       )
     }

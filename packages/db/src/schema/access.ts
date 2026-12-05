@@ -2,6 +2,7 @@ import {
   ACCESS_SOURCES,
   type AccessSource,
   type ManagedAccess,
+  MIN_BITRATE_LIMIT,
   type ParentalPolicy,
   REQUEST_MODES,
   type RequestLimit,
@@ -71,14 +72,14 @@ export const accessGroup = pgTable(
     updatedAt: createdAt(),
   },
   (t) => [
-    uniqueIndex("access_group_name_lower").on(sql`lower(${t.name})`),
-    uniqueIndex("access_group_everyone")
+    uniqueIndex("access_group_name_lower_uidx").on(sql`lower(${t.name})`),
+    uniqueIndex("access_group_everyone_uidx")
       .on(t.everyone)
       .where(sql`${t.everyone}`),
     check("access_group_requests_check", inValues(t.requests, REQUEST_MODES)),
     check(
       "access_group_limits_check",
-      sql`(${t.maxBitrate} is null or ${t.maxBitrate} > 0) and (${t.maxStreams} is null or ${t.maxStreams} > 0)`,
+      sql`(${t.maxBitrate} is null or ${t.maxBitrate} >= ${sql.raw(String(MIN_BITRATE_LIMIT))}) and (${t.maxStreams} is null or ${t.maxStreams} > 0)`,
     ),
     check("access_group_max_profiles_check", sql`${t.maxProfiles} >= 0`),
   ],

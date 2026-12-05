@@ -7,10 +7,10 @@ Hono + oRPC API server, media scanner, metadata pipeline, transcoding/download e
 ### Add an RPC procedure
 
 1. Define input/output schemas with `t` in `packages/contracts/src/` and attach the route and required permission from `PERMISSIONS` (`packages/contracts/src/permissions.ts`) in the matching `contract-*.ts` file.
-2. Add any new shared output model to `commonSchemas` in `apps/server/src/rpc/openapi.ts` so generated clients get a named type for it.
+2. Export any shared model from `packages/contracts/src/index.ts`. `apps/server/src/rpc/openapi-spec.ts` collects every reachable exported `t` schema into OpenAPI `components.schemas` automatically (error-only payloads go in `KEPT_SCHEMAS`).
 3. Implement the handler under `apps/server/src/rpc/`. Check capabilities via `can(viewer, permission)` from `src/access/viewer.ts`, never by inspecting `role`.
 4. Filter every request-path read of `library`, `title`, or `mediaItem` using `visibleLibraries`, `visibleTitles`, `visibleItems`, `inLibraries`, or `inLibrariesArg` (enforced by `matinee/require-access-filter`). Add an `// ACCESS:` comment only when deriving from an already verified visible row.
-5. Run `pnpm verify`. The Android app's models are written by hand, so update `Api.kt` or `Playback.kt` in `apps/android` if it reads what changed.
+5. Run `pnpm codegen && pnpm verify`. `pnpm contract:android` syncs API paths and shared enum constants into `apps/android/core/src/main/java/dev/matinee/core/GeneratedContract.kt`; update `Models.kt`, `Api.kt`, or `Playback.kt` in `apps/android/core` when response fields change.
 
 ### Change the database schema
 
