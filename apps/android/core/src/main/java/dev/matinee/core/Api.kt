@@ -549,6 +549,31 @@ data class VideoPreset(val height: Int, val bitrate: Long) {
         }
 }
 
+/** One way `titles.downloadScope` offers to download a show's episodes: "device", "preset", or "original". */
+@Serializable
+data class DownloadScopeOption(val kind: String, val preset: VideoPreset? = null)
+
+/**
+ * One file a season holds, for the season and show download sheet. [bytes] matches
+ * [DownloadScope.options] index for index, null where that way can't make it. A file the
+ * server hasn't probed yet ([probed] false) has no sizes but the original's.
+ */
+@Serializable
+data class DownloadScopeFile(
+    val item: MediaItem,
+    val watched: Boolean = false,
+    val probed: Boolean = true,
+    val originalPlays: Boolean = true,
+    val bytes: List<Long?> = emptyList(),
+)
+
+@Serializable
+data class DownloadScopeSeason(val number: Int? = null, val hidden: Boolean = false, val files: List<DownloadScopeFile> = emptyList())
+
+/** What the server would download of a show for this device, season by season. */
+@Serializable
+data class DownloadScope(val options: List<DownloadScopeOption> = emptyList(), val seasons: List<DownloadScopeSeason> = emptyList())
+
 /**
  * The signed-in account, fetched once and shared by every screen that shows the avatar,
  * with its viewing profiles and how this session may act.
@@ -826,6 +851,16 @@ object Api {
     suspend fun me(): Me? = Server.get<SessionInfo>("/auth/session").user
 
     suspend fun playbackOptions(): PlaybackOptions = Server.get("/playback/options")
+
+    /** Every season of [titleId] and what each way of downloading it comes to on this device. */
+    suspend fun downloadScope(titleId: String, device: JsonObject, wishes: JsonObject): DownloadScope =
+        Server.post(
+            "/titles/$titleId/download-scope",
+            buildJsonObject {
+                put("device", device)
+                put("wishes", wishes)
+            },
+        )
 
     /** Ends [account]'s session on its own server, whichever account shows. */
     suspend fun signOut(account: ServerAccount) {

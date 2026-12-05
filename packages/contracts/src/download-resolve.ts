@@ -93,7 +93,11 @@ export const DownloadOffline = t.object({
 })
 export type DownloadOffline = t.infer<typeof DownloadOffline>
 
-/** Resolve up to 100 files in one read. Results preserve order and duplicates. */
+/**
+ * Resolve up to 100 files in one read. Results preserve order and
+ * duplicates. For a season or a whole show, `downloads.scope` lists the
+ * files to send and the options to choose between.
+ */
 export const DownloadResolveInput = t.object({
   /** Media item ids, usually the files of a season. */
   ids: t.array(t.uuid()).min(1).max(100),

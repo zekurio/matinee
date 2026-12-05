@@ -110,7 +110,7 @@ class DownloadUndo(private val context: Context, val host: SnackbarHostState, pr
                 ) == SnackbarResult.ActionPerformed
             } finally {
                 // Also when the app goes away mid-snackbar: what was deleted stays deleted.
-                if (undone) DownloadStore.restore(keys) else keys.forEach { DownloadStore.remove(context, it) }
+                if (undone) DownloadStore.restore(keys) else DownloadStore.remove(context, keys)
             }
         }
     }
@@ -154,7 +154,7 @@ fun DownloadsScreen(
         }
         item(key = "storage") { StorageLine(storage, Modifier.padding(top = 4.dp, bottom = 8.dp)) }
 
-        unfinished(active, failed, undo)
+        unfinished(active, failed, undo, all, onOpenShow)
 
         if (titles.isNotEmpty()) {
             // A heading only when there's something else to tell it from.
@@ -174,7 +174,7 @@ fun DownloadsScreen(
                 } else {
                     // A film downloaded in two versions keeps both rows, each saying which it is.
                     val versions = title.entries.size > 1
-                    items(title.entries, key = { "film-${it.itemId}" }) { entry ->
+                    items(title.entries, key = { "film-${it.key}" }) { entry ->
                         SwipeToRemove(onRemove = { undo.remove(listOf(entry.key)) }, Modifier.animateItem()) {
                             DownloadRow(
                                 art = entry.art,
@@ -212,7 +212,8 @@ fun DownloadedShowScreen(
 
     val mine = DownloadStore.activeEntries.filter { it.titleId == titleId && it.key !in DownloadStore.leaving }
     val active = mine.filter { it.isArriving }
-    val failed = mine.filter { it.state == DownloadStore.FAILED }
+        .sortedWith(compareBy<DownloadEntry>({ it.state != DownloadStore.DOWNLOADING }, { it.queuedAt }).then(EpisodeOrder))
+    val failed = mine.filter { it.state == DownloadStore.FAILED }.sortedWith(EpisodeOrder)
     val done = mine.filter { it.state == DownloadStore.DONE }.sortedWith(EpisodeOrder)
     val seasons = done.groupBy { it.season }
 
@@ -257,12 +258,24 @@ fun DownloadedShowScreen(
             state = list,
             contentPadding = PaddingValues(top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding() + 24.dp),
         ) {
-            unfinished(active, failed, undo)
+            // One show's page: its episodes stay rows of their own.
+            unfinished(active, failed, undo, mine, onOpenShow = null)
             seasons.forEach { (season, episodes) ->
                 if (season != null) {
-                    item(key = "season-$season") { SectionHeader(seasonName(null, season), Modifier.animateItem()) }
+                    item(key = "season-$season") {
+                        Row(Modifier.animateItem(), verticalAlignment = Alignment.CenterVertically) {
+                            SectionHeader(seasonName(null, season), Modifier.weight(1f))
+                            IconButton(onClick = { undo.remove(episodes.map { it.key }) }, modifier = Modifier.padding(end = 4.dp)) {
+                                Icon(
+                                    Icons.Outlined.Delete,
+                                    contentDescription = stringResource(R.string.downloads_delete_season),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
                 }
-                items(episodes, key = { "episode-${it.itemId}" }) { entry ->
+                items(episodes, key = { "episode-${it.key}" }) { entry ->
                     SwipeToRemove(onRemove = { undo.remove(listOf(entry.key)) }, Modifier.animateItem()) {
                         DownloadRow(
                             art = entry.art,
@@ -288,14 +301,39 @@ fun DownloadedShowScreen(
     }
 }
 
-/** What's still arriving and what didn't finish, each under its own heading. */
-private fun LazyListScope.unfinished(active: List<DownloadEntry>, failed: List<DownloadEntry>, undo: DownloadUndo) {
+/**
+ * What's still arriving and what didn't finish, each under its own heading. With [onOpenShow], a
+ * show with several episodes in either takes one row that opens it, so a whole season queued
+ * doesn't fill the tab; [mine] are all the profile's downloads, to count the batch against.
+ */
+private fun LazyListScope.unfinished(
+    active: List<DownloadEntry>,
+    failed: List<DownloadEntry>,
+    undo: DownloadUndo,
+    mine: List<DownloadEntry>,
+    onOpenShow: ((titleId: String, name: String) -> Unit)?,
+) {
     if (active.isNotEmpty()) {
         item(key = "active-header") {
             SectionHeader(stringResource(R.string.downloads_section_downloading), Modifier.animateItem())
         }
-        items(active, key = { "active-${it.itemId}" }) { entry ->
-            ActiveRow(entry, onRemove = { undo.remove(listOf(entry.key)) }, Modifier.animateItem())
+        grouped(active, onOpenShow != null).forEach { group ->
+            if (group.size > 1 && onOpenShow != null) {
+                val first = group.first()
+                item(key = "active-show-${first.titleId}") {
+                    ActiveGroupRow(
+                        arriving = group,
+                        done = mine.filter { it.titleId == first.titleId && it.state == DownloadStore.DONE },
+                        onOpen = { onOpenShow(first.titleId, first.name) },
+                        onStop = { undo.remove(group.map { it.key }) },
+                        modifier = Modifier.animateItem(),
+                    )
+                }
+            } else {
+                items(group, key = { "active-${it.key}" }) { entry ->
+                    ActiveRow(entry, onRemove = { undo.remove(listOf(entry.key)) }, Modifier.animateItem())
+                }
+            }
         }
     }
     if (failed.isNotEmpty()) {
@@ -303,16 +341,46 @@ private fun LazyListScope.unfinished(active: List<DownloadEntry>, failed: List<D
             Spacer(Modifier.height(8.dp))
             SectionHeader(stringResource(R.string.downloads_section_failed), Modifier.animateItem())
         }
-        items(failed, key = { "failed-${it.itemId}" }) { entry ->
-            val context = LocalContext.current
-            FailedRow(
-                entry = entry,
-                onRetry = { DownloadStore.retry(context, entry.key) },
-                onRemove = { undo.remove(listOf(entry.key)) },
-                modifier = Modifier.animateItem(),
-            )
+        grouped(failed, onOpenShow != null).forEach { group ->
+            if (group.size > 1 && onOpenShow != null) {
+                val first = group.first()
+                item(key = "failed-show-${first.titleId}") {
+                    val context = LocalContext.current
+                    FailedGroupRow(
+                        entries = group,
+                        onOpen = { onOpenShow(first.titleId, first.name) },
+                        onRetry = { DownloadStore.retry(context, group.map { it.key }) },
+                        onRemove = { undo.remove(group.map { it.key }) },
+                        modifier = Modifier.animateItem(),
+                    )
+                }
+            } else {
+                items(group, key = { "failed-${it.key}" }) { entry ->
+                    val context = LocalContext.current
+                    FailedRow(
+                        entry = entry,
+                        onRetry = { DownloadStore.retry(context, entry.key) },
+                        onRemove = { undo.remove(listOf(entry.key)) },
+                        modifier = Modifier.animateItem(),
+                    )
+                }
+            }
         }
     }
+}
+
+/**
+ * [entries] in runs to show: a show's episodes together where its first one stands, a film on
+ * its own. Without [byShow], each entry is a run of one.
+ */
+private fun grouped(entries: List<DownloadEntry>, byShow: Boolean): List<List<DownloadEntry>> {
+    if (!byShow) return entries.map { listOf(it) }
+    val runs = LinkedHashMap<String, MutableList<DownloadEntry>>()
+    entries.forEach { entry ->
+        val isEpisode = entry.season != null || entry.episode != null || entry.subtitle != null
+        runs.getOrPut(if (isEpisode) "show:${entry.titleId}" else "film:${entry.key}") { mutableListOf() }.add(entry)
+    }
+    return runs.values.map { run -> run.sortedWith(EpisodeOrder) }
 }
 
 // ---- The top ----
@@ -430,13 +498,85 @@ private fun ActiveRow(entry: DownloadEntry, onRemove: () -> Unit, modifier: Modi
     }
 }
 
+/**
+ * A show's episodes on their way, as one row: the one in hand, a bar for the whole batch, and
+ * how far the batch has come. Tapping opens the show's page; the cross stops them all.
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun ActiveGroupRow(
+    arriving: List<DownloadEntry>,
+    done: List<DownloadEntry>,
+    onOpen: () -> Unit,
+    onStop: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val moving = arriving.firstOrNull { it.state == DownloadStore.DOWNLOADING }
+    val current = moving ?: arriving.minByOrNull { it.queuedAt } ?: arriving.first()
+    // The batch: what's on its way, and what came in since the oldest of it was asked for.
+    val since = arriving.minOf { it.queuedAt }
+    val finished = done.filter { it.queuedAt >= since }
+    val count = finished.size + arriving.size
+    val fraction = ((finished.size + arriving.sumOf { (it.fraction ?: 0f).toDouble() }) / count).toFloat().coerceIn(0f, 1f)
+    val have = finished.sumOf { it.bytes } + arriving.sumOf { it.bytes }
+    val total = finished.sumOf { it.bytes } + arriving.sumOf { maxOf(it.expectedBytes ?: it.estimatedBytes, it.bytes) }
+    val line = listOfNotNull(
+        pluralStringResource(R.plurals.downloads_group_count, count, finished.size, count),
+        when {
+            moving != null && total > 0 -> stringResource(R.string.downloads_bytes_of, bytesText(have), bytesText(total))
+            moving != null -> bytesText(have)
+            DevicePrefs.downloadWifiOnly -> stringResource(R.string.downloads_waiting_for_wifi)
+            else -> stringResource(R.string.downloads_queued)
+        },
+    ).joinToString(" · ")
+    Row(
+        modifier.fillMaxWidth()
+            .clickable(onClickLabel = stringResource(R.string.downloads_open_show), onClick = onOpen)
+            .padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(96.dp, 54.dp).clip(RoundedCornerShape(12.dp))) {
+            ArtImage(current.titleArt ?: current.art, Modifier.matchParentSize(), size = "thumb")
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(current.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            current.subtitle?.let {
+                Text(it, style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            Spacer(Modifier.height(8.dp))
+            if (moving != null) {
+                LinearWavyProgressIndicator(
+                    progress = { fraction },
+                    modifier = Modifier.fillMaxWidth().height(WavyProgressIndicatorDefaults.LinearContainerHeight),
+                    color = scheme.primary,
+                    trackColor = scheme.surfaceContainerHighest,
+                )
+            } else {
+                LinearProgressIndicator(
+                    progress = { fraction },
+                    modifier = Modifier.fillMaxWidth().height(4.dp),
+                    color = scheme.outline,
+                    trackColor = scheme.surfaceContainerHighest,
+                    strokeCap = StrokeCap.Round,
+                    gapSize = 3.dp,
+                )
+            }
+            Spacer(Modifier.height(6.dp))
+            Text(line, style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
+        }
+        IconButton(onClick = onStop) { Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.downloads_stop)) }
+    }
+}
+
 private fun progressLine(entry: DownloadEntry): String {
     val fraction = entry.fraction
     val total = entry.expectedBytes
     return when {
         entry.state == "queued" && entry.bytes > 0 && fraction != null ->
             AppText.get(R.string.downloads_waiting_to_resume, percent(fraction))
-        entry.state == "queued" && entry.wifiOnly -> AppText.get(R.string.downloads_waiting_for_wifi)
+        entry.state == "queued" && DevicePrefs.downloadWifiOnly -> AppText.get(R.string.downloads_waiting_for_wifi)
         entry.state == "queued" -> AppText.get(R.string.downloads_queued)
         fraction == null -> bytesText(entry.bytes)
         total == null -> AppText.get(R.string.downloads_progress_size, percent(fraction), bytesText(entry.bytes))
@@ -485,6 +625,52 @@ private fun FailedRow(entry: DownloadEntry, onRetry: () -> Unit, onRemove: () ->
     }
 }
 
+/** A show's episodes that didn't finish, as one row: how many, the first reason, and both ways out. */
+@Composable
+private fun FailedGroupRow(
+    entries: List<DownloadEntry>,
+    onOpen: () -> Unit,
+    onRetry: () -> Unit,
+    onRemove: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val first = entries.first()
+    Column(
+        modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(scheme.surfaceContainerLow)
+            .clickable(onClickLabel = stringResource(R.string.downloads_open_show), onClick = onOpen)
+            .padding(start = 12.dp, top = 12.dp, end = 8.dp, bottom = 4.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(72.dp, 40.dp).clip(RoundedCornerShape(10.dp))) {
+                ArtImage(first.titleArt ?: first.art, Modifier.matchParentSize(), size = "thumb")
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(first.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    pluralStringResource(R.plurals.downloads_failed_count, entries.size, entries.size),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = scheme.onSurfaceVariant,
+                )
+                // The first reason, since it likely says what's wrong with the rest.
+                Text(
+                    entries.firstNotNullOfOrNull { it.error } ?: stringResource(R.string.downloads_failed),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = scheme.error,
+                    modifier = Modifier.padding(top = 2.dp),
+                )
+            }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+            TextButton(onClick = onRemove) { Text(stringResource(R.string.downloads_remove)) }
+            TextButton(onClick = onRetry) { Text(stringResource(CoreR.string.common_try_again)) }
+        }
+    }
+}
+
 // ---- Here ----
 
 private val DownloadEntry.isArriving: Boolean
@@ -505,21 +691,6 @@ private fun byTitle(done: List<DownloadEntry>): List<TitleDownloads> {
     done.forEach { entry -> order.getOrPut(entry.titleId) { mutableListOf() }.add(entry) }
     return order.map { (titleId, entries) -> TitleDownloads(titleId, entries.first().name, entries.sortedWith(EpisodeOrder)) }
 }
-
-/**
- * The code in a subtitle from before the entry kept its numbers: "S3 E10", or
- * "S3 F10" in German, with the no-break space the app puts between the halves.
- */
-private val CODE = Regex("S(\\d+)[\\s\u00A0]+[EF](\\d+)")
-
-private val DownloadEntry.season: Int?
-    get() = seasonNumber ?: subtitle?.let { CODE.find(it) }?.groupValues?.get(1)?.toIntOrNull()
-
-private val DownloadEntry.episode: Int?
-    get() = episodeNumber ?: subtitle?.let { CODE.find(it) }?.groupValues?.get(2)?.toIntOrNull()
-
-/** S3 E10 after S3 E9, which a compare of the text gets wrong; specials (season 0) first. */
-private val EpisodeOrder = compareBy<DownloadEntry>({ it.season ?: Int.MAX_VALUE }, { it.episode ?: Int.MAX_VALUE })
 
 /** "4. Low Tide" under its season's heading; the code when there's no name. */
 private val DownloadEntry.episodeTitle: String
@@ -703,7 +874,7 @@ private const val MB = KB * 1024
 private const val GB = MB * 1024
 
 /** 612 MB, 1.4 GB: a decimal until the number is big enough not to need one. */
-private fun bytesText(bytes: Long): String {
+internal fun bytesText(bytes: Long): String {
     val value = bytes.coerceAtLeast(0).toDouble()
     return when {
         value >= GB -> size(value / GB, R.string.downloads_gb)

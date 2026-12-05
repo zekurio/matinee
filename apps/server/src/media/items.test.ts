@@ -8,7 +8,13 @@ import { itemLabel } from "./title"
 
 // The module prepares its queries on import; these tests never connect.
 process.env.DATABASE_URL ??= "postgres://localhost/matinee-test"
-const { episodeNeighbours, playedFiles, toItem } = await import("./items")
+const {
+  downloadEpisodes,
+  episodeNeighbours,
+  playedFiles,
+  toItem,
+  watchedEpisodes,
+} = await import("./items")
 
 const at = new Date("2024-01-01T00:00:00Z")
 
@@ -384,4 +390,59 @@ test("toItem exposes episodeEndNumber, partNumber, linkLocked and formats multi-
   assert.equal(doubleEp.linkLocked, true)
   assert.equal(doubleEp.label.code, "S01E01-E02")
   assert.equal(doubleEp.label.shortCode, "E01-E02")
+})
+
+test("downloads take one file per episode and drop extras", () => {
+  assert.deepEqual(ids(downloadEpisodes(files)), ["s0e1", "e1hd", "e2hd", "e3"])
+})
+
+test("downloads keep to the folder of the version picked before", () => {
+  const hd = (id: string, n: number) =>
+    file(id, `Show/1080p/S01E0${n}.mkv`, 1, n)
+  const uhd = (id: string, n: number) =>
+    file(id, `Show/2160p/S01E0${n}.mkv`, 1, n)
+  // Only the 2160p folder has the first episode; the 1080p versions of the
+  // rest come first, but the pick stays in 2160p.
+  const list = [
+    uhd("u1", 1),
+    hd("h2", 2),
+    uhd("u2", 2),
+    hd("h3", 3),
+    uhd("u3", 3),
+  ]
+  assert.deepEqual(ids(downloadEpisodes(list)), ["u1", "u2", "u3"])
+  // With nothing picked before, the first version goes.
+  assert.deepEqual(ids(downloadEpisodes([hd("h1", 1), uhd("u1", 1)])), ["h1"])
+})
+
+test("downloads keep every stacked part of an episode", () => {
+  const p1 = file(
+    "p1",
+    "Show/Season 1/S01E01 - Part 1.mkv",
+    1,
+    1,
+    "main",
+    null,
+    {
+      part: 1,
+    },
+  )
+  const p2 = file(
+    "p2",
+    "Show/Season 1/S01E01 - Part 2.mkv",
+    1,
+    1,
+    "main",
+    null,
+    {
+      part: 2,
+    },
+  )
+  const e2 = file("e2", "Show/Season 1/S01E02.mkv", 1, 2)
+  assert.deepEqual(ids(downloadEpisodes([p1, p2, e2])), ["p1", "p2", "e2"])
+})
+
+test("an episode is watched when any version of it is, and extras never count", () => {
+  const watched = watchedEpisodes(files, new Set(["e1uhd", "extra"]))
+  assert.deepEqual([...watched], ["1x1"])
 })

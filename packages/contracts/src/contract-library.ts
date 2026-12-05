@@ -2,6 +2,7 @@ import { eventIterator, oc } from "@orpc/contract"
 
 import { del, get, patch, post, put } from "./contract-routes"
 import { DownloadResolveInput, DownloadResolution } from "./download-resolve"
+import { DownloadScope, DownloadScopeInput } from "./download-scope"
 import { Download, DownloadPlan, DownloadSpecInput } from "./downloads"
 import { RemoteImagesInput } from "./images"
 import { Person, PersonInput, PersonPhotoUploadInput } from "./people"
@@ -340,6 +341,15 @@ export const downloadsContract = oc.tag("Downloads").router({
   resolve: post("/downloads/resolve", "media.download")
     .input(DownloadResolveInput)
     .output(t.array(DownloadResolution)),
+  /**
+   * A show's seasons for downloading a season or the whole show: one
+   * version of each episode, whether the profile watched it, and about
+   * how big each of `options` makes it. Resolve the files to fetch with
+   * `resolve`, sending the chosen option's preset.
+   */
+  scope: post("/titles/{id}/download-scope", "media.download")
+    .input(DownloadScopeInput)
+    .output(DownloadScope),
   /**
    * What a download with `spec` would hold, and about how big it is, for
    * a dialog to show before it starts. Fails with a message to show when

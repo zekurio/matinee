@@ -22,7 +22,7 @@ import {
 } from "./playback-start"
 
 /** Downloads use device facts but never the streaming bit rate limit. */
-type DownloadFacts = Omit<
+export type DownloadFacts = Omit<
   StartFacts,
   "access" | "sizeBytes" | "durationSeconds"
 > & {
@@ -105,6 +105,35 @@ function language(tag: string | null): string | null {
   }
 }
 
+/**
+ * Whether the device plays the file as it is: its container, its video,
+ * and the audio it would pick, which must be the default track unless the
+ * device can switch tracks.
+ */
+export function originalPlays(
+  device: PlaybackDevice,
+  facts: Pick<
+    DownloadFacts,
+    | "probe"
+    | "container"
+    | "audio"
+    | "preferences"
+    | "picks"
+    | "originalLanguage"
+  >,
+): boolean {
+  const { audio: preferred } = playbackAudio({ device }, facts)
+  const primary = facts.audio.find((track) => track.primary) ?? facts.audio[0]
+  return (
+    (device.containers.includes("*") ||
+      device.containers.includes(facts.container)) &&
+    (!facts.probe.video || decodesVideo(device, facts.probe.video)) &&
+    (!preferred ||
+      (decodesAudio(device, preferred.codec) &&
+        (device.selectAudio || preferred.index === primary?.index)))
+  )
+}
+
 /** No filesystem or database work. The existing planner validates the returned spec. */
 export function resolveDownload(
   device: PlaybackDevice,
@@ -115,14 +144,6 @@ export function resolveDownload(
     throw new DownloadSpecError("Only videos can be downloaded this way.")
   const choices = downloadChoices(device, wishes, facts)
   const { audio: preferred } = playbackAudio({ device }, facts)
-  const primary = facts.audio.find((track) => track.primary) ?? facts.audio[0]
-  const originalPlays =
-    (device.containers.includes("*") ||
-      device.containers.includes(facts.container)) &&
-    (!facts.probe.video || decodesVideo(device, facts.probe.video)) &&
-    (!preferred ||
-      (decodesAudio(device, preferred.codec) &&
-        (device.selectAudio || preferred.index === primary?.index)))
   const selected =
     wishes.audio === "all"
       ? preferred
@@ -201,5 +222,5 @@ export function resolveDownload(
     subtitles,
     burnIn: null,
   }
-  return { originalPlays, choices, spec }
+  return { originalPlays: originalPlays(device, facts), choices, spec }
 }

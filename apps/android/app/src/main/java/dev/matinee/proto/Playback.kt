@@ -9,6 +9,7 @@ import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import dev.matinee.core.EpisodeInfo
 import dev.matinee.core.LocalMediaSource
 import dev.matinee.core.MediaItem
+import dev.matinee.core.Segment
 import dev.matinee.core.TitleSummary
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -20,9 +21,19 @@ class DownloadSource(private val entry: DownloadEntry) : LocalMediaSource {
     override val item: MediaItem = MediaItem(
         id = entry.itemId,
         title = TitleSummary(id = entry.titleId, kind = if (entry.subtitle != null) "show" else "movie", name = entry.name),
-        episode = entry.subtitle?.let { EpisodeInfo(name = it) },
+        // The numbers too, so the player names an offline episode as it does a streamed one.
+        seasonNumber = entry.season,
+        episodeNumber = entry.episode,
+        episode = (entry.episodeName ?: entry.subtitle)?.let { EpisodeInfo(name = it) },
         durationSeconds = entry.durationSeconds,
+        partNumber = entry.partNumber,
     )
+
+    override val segments: List<Segment> = entry.segments
+
+    override fun previous(): LocalMediaSource? = DownloadStore.neighbour(entry, -1)?.let(::DownloadSource)
+
+    override fun next(): LocalMediaSource? = DownloadStore.neighbour(entry, +1)?.let(::DownloadSource)
 
     override val uri: Uri = Uri.fromFile(File(entry.path))
 

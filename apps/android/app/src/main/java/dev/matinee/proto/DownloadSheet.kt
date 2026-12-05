@@ -3,6 +3,29 @@ package dev.matinee.proto
 import android.content.Context
 import android.Manifest
 import android.os.Build
+import android.os.StatFs
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.Switch
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import dev.matinee.core.DownloadScopeFile
+import dev.matinee.core.DownloadScopeOption
+import dev.matinee.core.DownloadScopeSeason
+import dev.matinee.core.R as CoreR
+import dev.matinee.core.seasonName
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -62,39 +85,12 @@ import dev.matinee.core.seasonEpisode
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
-import kotlinx.serialization.Serializable
-import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
-import kotlinx.serialization.json.putJsonObject
 import java.io.IOException
-
-// ---- What `downloads.resolve` answers: only what the sheet shows or hands on ----
-
-@Serializable
-private data class Resolution(
-    val status: String,
-    val message: String? = null,
-    /** Whether this phone can play the file as it is. */
-    val originalPlays: Boolean = false,
-    /** Handed to the download as it came, never rebuilt here. */
-    val spec: JsonObject? = null,
-    val plan: ResolvedPlan? = null,
-    val choices: ResolvedChoices? = null,
-)
-
-@Serializable
-private data class ResolvedPlan(val estimatedBytes: Long = 0, val video: ResolvedVideo? = null)
-
-@Serializable
-private data class ResolvedVideo(val mode: String = "copy", val height: Int? = null, val bitrate: Long? = null)
-
-/** The presets the server can make of this file: its list, cut to what fits the source. */
-@Serializable
-private data class ResolvedChoices(val presets: List<VideoPreset> = emptyList())
 
 /** Asks the server what it would make of [itemId] at [preset]; null lets it pick for this phone. */
 private suspend fun resolve(context: Context, itemId: String, preset: VideoPreset?): Resolution =
@@ -103,20 +99,7 @@ private suspend fun resolve(context: Context, itemId: String, preset: VideoPrese
         buildJsonObject {
             putJsonArray("ids") { add(itemId) }
             put("device", Device.json(context))
-            putJsonObject("wishes") {
-                // Segments are what let a stopped download carry on; they come as MP4.
-                put("container", "mp4")
-                if (preset == null) {
-                    put("preset", JsonNull)
-                } else {
-                    putJsonObject("preset") {
-                        put("height", preset.height)
-                        put("bitrate", preset.bitrate)
-                    }
-                }
-                put("audio", "preferred")
-                put("subtitles", "used")
-            }
+            put("wishes", wishesJson(preset))
         },
     ).firstOrNull() ?: throw IOException(AppText.get(R.string.downloads_nothing_to_download))
 
@@ -148,6 +131,9 @@ private data class QualityOption(
     val kind: String,
     val spec: JsonObject?,
     val pending: Boolean = false,
+    /** What the wishes ask for, so the queue can resolve it again when the spec goes stale. */
+    val preset: VideoPreset? = null,
+    val offline: DownloadOfflineInfo? = null,
 )
 
 /**
@@ -186,6 +172,7 @@ fun DownloadSheet(item: MediaItem, onDismiss: () -> Unit) {
             bytes = chosen.sizeBytes,
             kind = "original",
             spec = null,
+            offline = base.offline,
         )
         if (base.status != "ready" || base.spec == null) {
             problem = base.message?.let(ServerText::translate) ?: AppText.get(R.string.downloads_cant_make_version)
@@ -207,10 +194,11 @@ fun DownloadSheet(item: MediaItem, onDismiss: () -> Unit) {
             bytes = base.plan?.estimatedBytes,
             kind = "device",
             spec = base.spec,
+            offline = base.offline,
         ).takeIf { pickPreset == null }
         options = listOfNotNull(device) + presets.map { preset ->
             if (preset == pickPreset) {
-                QualityOption(preset.id, preset.label, best, base.plan?.estimatedBytes, "device", base.spec)
+                QualityOption(preset.id, preset.label, best, base.plan?.estimatedBytes, "device", base.spec, preset = preset, offline = base.offline)
             } else {
                 QualityOption(preset.id, preset.label, null, null, "device", null, pending = true)
             }
@@ -222,10 +210,12 @@ fun DownloadSheet(item: MediaItem, onDismiss: () -> Unit) {
             presets.filter { it != pickPreset }.map { preset -> async { preset to attempt { resolve(context, chosen.id, preset) }.getOrNull() } }.awaitAll()
         }.toMap()
         options = listOfNotNull(device) + presets.mapNotNull { preset ->
-            if (preset == pickPreset) return@mapNotNull QualityOption(preset.id, preset.label, best, base.plan?.estimatedBytes, "device", base.spec)
+            if (preset == pickPreset) {
+                return@mapNotNull QualityOption(preset.id, preset.label, best, base.plan?.estimatedBytes, "device", base.spec, preset = preset, offline = base.offline)
+            }
             val answer = sized[preset]
             if (answer?.status != "ready" || answer.spec == null) return@mapNotNull null
-            QualityOption(preset.id, preset.label, null, answer.plan?.estimatedBytes, "device", answer.spec)
+            QualityOption(preset.id, preset.label, null, answer.plan?.estimatedBytes, "device", answer.spec, preset = preset, offline = answer.offline)
         } + original
         if (options?.none { it.key == picked } == true) picked = pickPreset?.id ?: "device"
     }
@@ -246,6 +236,8 @@ fun DownloadSheet(item: MediaItem, onDismiss: () -> Unit) {
                 estimatedBytes = option.bytes ?: 0,
                 quality = option.title,
                 version = if (versions.size > 1) versionName(chosen) else null,
+                wishes = wishesJson(option.preset),
+                offline = option.offline,
             ),
         )
         onDismiss()
@@ -389,6 +381,440 @@ private fun ChoiceGroup(choices: List<Choice>, selected: String?, onSelect: (Str
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = alpha),
                             )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ---- A season, or the whole show ----
+
+/** A season's chip: its number's name, Specials for season 0, and "Other" for files with none. */
+private fun scopeSeasonName(season: DownloadScopeSeason): String = when (val number = season.number) {
+    null -> AppText.get(R.string.downloads_season_other)
+    0 -> AppText.get(CoreR.string.title_specials)
+    else -> seasonName(null, number)
+}
+
+/** The seasons ticked first: the one asked for, else every one the show doesn't hide (or all, if it hides them all). */
+private fun firstSeasons(seasons: List<DownloadScopeSeason>, season: Int?): Set<Int> {
+    if (season != null) {
+        val at = seasons.indexOfFirst { it.number == season }
+        if (at >= 0) return setOf(at)
+    }
+    val shown = seasons.indices.filter { !seasons[it].hidden }
+    return (shown.ifEmpty { seasons.indices.toList() }).toSet()
+}
+
+/** One way to download the picked episodes, summed over the files it can make. */
+private class ScopeChoice(
+    val index: Int,
+    val option: DownloadScopeOption,
+    val title: String,
+    /** The files this way can make; a file the server hasn't probed yet counts until it says otherwise. */
+    val usable: List<DownloadScopeFile>,
+    val bytes: Long,
+    /** Probed files this way can't make. */
+    val unavailable: Int,
+    /** Files without a size yet, left out of [bytes]. */
+    val unsized: Int,
+    val mayNotPlay: Boolean,
+) {
+    val original: Boolean get() = option.kind == "original"
+}
+
+private fun scopeChoice(index: Int, option: DownloadScopeOption, files: List<DownloadScopeFile>): ScopeChoice {
+    val usable = files.filter { !it.probed || it.bytes.getOrNull(index) != null }
+    // The file as it is has its own size even before the server has probed it.
+    fun sizeOf(file: DownloadScopeFile): Long? = file.bytes.getOrNull(index) ?: file.item.sizeBytes.takeIf { option.kind == "original" }
+    return ScopeChoice(
+        index = index,
+        option = option,
+        title = when (option.kind) {
+            "original" -> AppText.get(R.string.downloads_original)
+            "preset" -> option.preset?.label ?: AppText.get(R.string.downloads_for_this_phone)
+            else -> AppText.get(R.string.downloads_for_this_phone)
+        },
+        usable = usable,
+        bytes = usable.sumOf { sizeOf(it) ?: 0L },
+        unavailable = files.count { it.probed && it.bytes.getOrNull(index) == null },
+        unsized = usable.count { sizeOf(it) == null },
+        mayNotPlay = option.kind == "original" && usable.any { !it.originalPlays },
+    )
+}
+
+/** "About 4.2 GB" for a version the server makes, which is its guess; "4.2 GB" for the files as they are. */
+private fun scopeSize(choice: ScopeChoice): String =
+    if (choice.original) bytesText(choice.bytes) else AppText.get(R.string.downloads_about_size, bytesText(choice.bytes))
+
+/** Where the quality the Settings ask for first falls among the server's ways. */
+private fun defaultScopeChoice(options: List<DownloadScopeOption>): Int {
+    val pick = defaultPick(options.mapNotNull { it.preset })
+    val at = options.indexOfFirst { option ->
+        when (pick) {
+            "device", "original" -> option.kind == pick
+            else -> option.kind == "preset" && option.preset?.id == pick
+        }
+    }
+    return at.takeIf { it >= 0 } ?: options.indexOfFirst { it.kind == "device" }.coerceAtLeast(0)
+}
+
+/**
+ * Downloads a season, or several, at once. The server says what each season holds and what each
+ * way of downloading comes to for this phone; the sheet leaves out what's here already, and can
+ * leave out what's been watched. Each episode joins the queue with the wishes alone, and the
+ * queue asks the server for its plan when its turn comes.
+ */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class, ExperimentalLayoutApi::class)
+@Composable
+fun ShowDownloadSheet(titleId: String, name: String, season: Int?, onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    var attempt by remember { mutableIntStateOf(0) }
+    val loaded by load("scope:$titleId:$attempt") { Api.downloadScope(titleId, Device.json(context), wishesJson(null)) }
+    val scope = loaded?.getOrNull()
+    val seasons = scope?.seasons.orEmpty()
+    val options = scope?.options.orEmpty()
+
+    var picked by remember(scope) { mutableStateOf<Set<Int>?>(null) }
+    val firstPicked = remember(scope, season) { firstSeasons(seasons, season) }
+    val chosen = picked ?: firstPicked
+    var unwatchedOnly by rememberSaveable { mutableStateOf(false) }
+    var optionPick by remember(scope) { mutableStateOf<Int?>(null) }
+
+    // Episodes this profile already has, or has on its way, by which episode they are.
+    val have = DownloadStore.activeEntries
+        .filter { it.titleId == titleId && it.state != DownloadStore.FAILED && it.key !in DownloadStore.leaving }
+        .map { it.episodeKey }
+        .toSet()
+    val files = seasons.filterIndexed { index, _ -> index in chosen }.flatMap { it.files }.distinctBy { it.item.episodeKey }
+    val already = files.count { it.item.episodeKey in have }
+    val missing = files.filter { it.item.episodeKey !in have }
+    val watched = missing.count { it.watched }
+    val candidates = if (unwatchedOnly) missing.filterNot { it.watched } else missing
+
+    val choices = options.mapIndexed { index, option -> scopeChoice(index, option, candidates) }
+    val firstChoice = remember(scope) { defaultScopeChoice(options) }
+    val wanted = optionPick ?: firstChoice
+    // A way that can make none of the picked episodes can't be the one picked.
+    val selected = choices.getOrNull(wanted)?.takeIf { it.usable.isNotEmpty() } ?: choices.firstOrNull { it.usable.isNotEmpty() }
+
+    val free = remember { runCatching { StatFs(context.filesDir.absolutePath).availableBytes }.getOrDefault(Long.MAX_VALUE) }
+    val tooBig = selected != null && selected.bytes > free
+
+    val askNotifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    fun startDownloads() {
+        val choice = selected ?: return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+        val wishes = wishesJson(choice.option.preset)
+        DownloadStore.startAll(
+            context,
+            choice.usable.map { file ->
+                DownloadRequest(
+                    item = file.item,
+                    kind = if (choice.original) "original" else "device",
+                    spec = null,
+                    estimatedBytes = file.bytes.getOrNull(choice.index) ?: file.item.sizeBytes ?: 0L,
+                    quality = choice.title,
+                    version = null,
+                    wishes = wishes,
+                )
+            },
+        )
+        onDismiss()
+    }
+
+    val summary = when {
+        scope == null -> null
+        files.isEmpty() -> AppText.get(R.string.downloads_nothing_selected)
+        missing.isEmpty() -> AppText.get(R.string.downloads_everything_here)
+        already > 0 -> listOf(
+            AppText.plural(R.plurals.downloads_new_count, missing.size, missing.size),
+            AppText.plural(R.plurals.downloads_already_count, already, already),
+        ).joinToString(" · ")
+        else -> AppText.plural(R.plurals.downloads_episode_count, missing.size, missing.size)
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+    ) {
+        Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 24.dp)) {
+            Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+                Text(stringResource(R.string.downloads_sheet_title), style = MaterialTheme.typography.headlineSmall)
+                Text(
+                    listOfNotNull(name, summary).joinToString(" · "),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+
+                val state = loaded
+                when {
+                    state == null -> Row(
+                        Modifier.fillMaxWidth().height(160.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        LoadingIndicator(Modifier.size(40.dp))
+                    }
+                    state.isFailure -> Column(Modifier.fillMaxWidth().padding(top = 24.dp)) {
+                        Text(
+                            peopleMessage(state.exceptionOrNull(), AppText.get(R.string.downloads_scope_failed)),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                        TextButton(onClick = { attempt++ }, modifier = Modifier.padding(top = 4.dp)) {
+                            Text(stringResource(CoreR.string.common_try_again))
+                        }
+                    }
+                    seasons.isEmpty() || options.isEmpty() -> Text(
+                        stringResource(R.string.downloads_scope_empty),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 24.dp),
+                    )
+                    else -> {
+                        if (seasons.size > 1) {
+                            SheetLabel(stringResource(R.string.downloads_seasons))
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                seasons.forEachIndexed { index, item ->
+                                    val on = index in chosen
+                                    FilterChip(
+                                        selected = on,
+                                        onClick = { picked = if (on) chosen - index else chosen + index },
+                                        label = { Text(scopeSeasonName(item)) },
+                                        leadingIcon = if (on) {
+                                            { Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(FilterChipDefaults.IconSize)) }
+                                        } else {
+                                            null
+                                        },
+                                    )
+                                }
+                            }
+                        }
+
+                        if (missing.any { it.watched }) {
+                            Spacer(Modifier.height(12.dp))
+                            Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+                                Row(
+                                    Modifier.fillMaxWidth()
+                                        .heightIn(min = 64.dp)
+                                        .toggleable(value = unwatchedOnly, role = Role.Switch) { unwatchedOnly = it }
+                                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text(stringResource(R.string.downloads_unwatched_only), style = MaterialTheme.typography.bodyLarge)
+                                        Text(
+                                            pluralStringResource(R.plurals.downloads_skips_watched, watched, watched),
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                    Spacer(Modifier.width(12.dp))
+                                    Switch(checked = unwatchedOnly, onCheckedChange = null)
+                                }
+                            }
+                        }
+
+                        SheetLabel(stringResource(R.string.downloads_quality))
+                        ChoiceGroup(
+                            choices.map { choice ->
+                                Choice(
+                                    key = choice.index.toString(),
+                                    title = choice.title,
+                                    detail = listOfNotNull(
+                                        scopeSize(choice).takeIf { choice.usable.isNotEmpty() && (choice.bytes > 0 || choice.unsized == 0) },
+                                        if (choice.unsized > 0) {
+                                            pluralStringResource(R.plurals.downloads_unsized_count, choice.unsized, choice.unsized)
+                                        } else {
+                                            null
+                                        },
+                                        if (choice.unavailable > 0) {
+                                            pluralStringResource(R.plurals.downloads_unavailable_count, choice.unavailable, choice.unavailable)
+                                        } else {
+                                            null
+                                        },
+                                        stringResource(R.string.downloads_some_may_not_play).takeIf { choice.mayNotPlay },
+                                    ).joinToString(" · "),
+                                    enabled = choice.usable.isNotEmpty(),
+                                )
+                            },
+                            selected = selected?.index?.toString(),
+                            onSelect = { optionPick = it.toInt() },
+                        )
+
+                        Text(
+                            if (tooBig) stringResource(R.string.downloads_not_enough_space, bytesText(free)) else stringResource(R.string.downloads_free_space, bytesText(free)),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = if (tooBig) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(start = 4.dp, top = 12.dp),
+                        )
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(16.dp))
+            val count = selected?.usable?.size ?: 0
+            Button(
+                onClick = ::startDownloads,
+                enabled = selected != null && count > 0 && !tooBig,
+                modifier = Modifier.fillMaxWidth().height(56.dp),
+            ) {
+                Icon(Icons.Filled.Download, contentDescription = null, modifier = Modifier.size(20.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    when {
+                        selected == null || count == 0 -> stringResource(R.string.downloads_start)
+                        selected.bytes > 0 -> pluralStringResource(R.plurals.downloads_start_episodes_size, count, count, scopeSize(selected))
+                        else -> pluralStringResource(R.plurals.downloads_start_episodes, count, count)
+                    },
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (DevicePrefs.downloadWifiOnly) {
+                Text(
+                    stringResource(R.string.downloads_wifi_only_note),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
+                )
+            }
+        }
+    }
+}
+
+// ---- What's here of a show ----
+
+/**
+ * What to do with a show's or a season's downloads: how many are here, on their way, or stuck,
+ * and a row for each thing that can be done about them. Deleting goes through the undo snackbar.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ManageDownloadsSheet(
+    title: String,
+    entries: List<DownloadEntry>,
+    canDownloadMore: Boolean,
+    onDownloadMore: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val context = LocalContext.current
+    val undo = LocalDownloadUndo.current
+    val done = entries.filter { it.state == DownloadStore.DONE }
+    val arriving = entries.filter { it.state == DownloadStore.QUEUED || it.state == DownloadStore.DOWNLOADING }
+    val failed = entries.filter { it.state == DownloadStore.FAILED }
+    // Everything went (from here, or the Downloads tab): nothing left to manage.
+    LaunchedEffect(entries.isEmpty()) { if (entries.isEmpty()) onDismiss() }
+
+    val summary = listOfNotNull(
+        done.size.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.downloads_summary_done, it, it) },
+        arriving.size.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.downloads_summary_arriving, it, it) },
+        failed.size.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.downloads_summary_failed, it, it) },
+    ).joinToString(" · ")
+
+    val actions = buildList {
+        if (canDownloadMore) {
+            add(
+                ManageAction(Icons.Filled.Download, AppText.get(R.string.downloads_download_more), null) {
+                    onDismiss()
+                    onDownloadMore()
+                },
+            )
+        }
+        if (failed.isNotEmpty()) {
+            add(
+                ManageAction(Icons.Filled.Refresh, AppText.get(CoreR.string.common_try_again), AppText.plural(R.plurals.downloads_episode_count, failed.size, failed.size)) {
+                    DownloadStore.retry(context, failed.map { it.key })
+                    onDismiss()
+                },
+            )
+            add(
+                ManageAction(Icons.Outlined.ErrorOutline, AppText.get(R.string.downloads_remove_failed), AppText.plural(R.plurals.downloads_episode_count, failed.size, failed.size)) {
+                    undo.remove(failed.map { it.key })
+                    onDismiss()
+                },
+            )
+        }
+        if (arriving.isNotEmpty()) {
+            add(
+                ManageAction(Icons.Filled.Close, AppText.get(R.string.downloads_stop), AppText.plural(R.plurals.downloads_episode_count, arriving.size, arriving.size)) {
+                    undo.remove(arriving.map { it.key })
+                    onDismiss()
+                },
+            )
+        }
+        if (done.isNotEmpty()) {
+            add(
+                ManageAction(
+                    Icons.Outlined.Delete,
+                    AppText.get(R.string.downloads_delete_downloads),
+                    listOf(AppText.plural(R.plurals.downloads_episode_count, done.size, done.size), bytesText(done.sumOf { it.bytes })).joinToString(" · "),
+                    destructive = true,
+                ) {
+                    undo.remove(done.map { it.key })
+                    onDismiss()
+                },
+            )
+        }
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+    ) {
+        Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 24.dp).verticalScroll(rememberScrollState())) {
+            Text(title, style = MaterialTheme.typography.headlineSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (summary.isNotEmpty()) {
+                Text(summary, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Spacer(Modifier.height(20.dp))
+            ActionGroup(actions)
+        }
+    }
+}
+
+private class ManageAction(
+    val icon: ImageVector,
+    val title: String,
+    val detail: String?,
+    val destructive: Boolean = false,
+    val onClick: () -> Unit,
+)
+
+/** Action rows in one rounded group, shaped like [ChoiceGroup]'s. */
+@Composable
+private fun ActionGroup(actions: List<ManageAction>) {
+    val scheme = MaterialTheme.colorScheme
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        actions.forEachIndexed { index, action ->
+            val top = if (index == 0) 20.dp else 4.dp
+            val bottom = if (index == actions.lastIndex) 20.dp else 4.dp
+            val tint = if (action.destructive) scheme.error else scheme.onSurface
+            Surface(
+                shape = RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom),
+                color = scheme.surfaceContainerHigh,
+            ) {
+                Row(
+                    Modifier.fillMaxWidth()
+                        .heightIn(min = 64.dp)
+                        .clickable(role = Role.Button, onClick = action.onClick)
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(action.icon, contentDescription = null, tint = if (action.destructive) scheme.error else scheme.onSurfaceVariant)
+                    Spacer(Modifier.width(16.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(action.title, style = MaterialTheme.typography.bodyLarge, color = tint)
+                        action.detail?.let {
+                            Text(it, style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant)
                         }
                     }
                 }

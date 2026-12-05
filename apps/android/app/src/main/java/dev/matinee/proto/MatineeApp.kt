@@ -14,8 +14,9 @@ class MatineeApp : Application(), SingletonImageLoader.Factory {
         super.onCreate()
         AppText.init(this)
         Accounts.init(this, BuildConfig.MATINEE_URL, BuildConfig.MATINEE_TOKEN)
-        DownloadStore.init(this)
+        // First: the download queue reads Wi-Fi only from it.
         DevicePrefs.init(this)
+        DownloadStore.init(this)
     }
 
     override fun newImageLoader(context: PlatformContext): ImageLoader = createMatineeImageLoader(context)

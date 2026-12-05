@@ -95,7 +95,11 @@ function primaryAudio(probe: MediaProbe): AudioStream | undefined {
 
 export async function listAudio(item: MediaItemRow): Promise<AudioTrack[]> {
   const probe = await probeOf(item)
-  if (!probe) return []
+  return probe ? audioTracksOf(probe) : []
+}
+
+/** A probe's audio tracks, as `listAudio` lists them, without reading the file. */
+export function audioTracksOf(probe: MediaProbe): AudioTrack[] {
   const primary = primaryAudio(probe)
   return probe.audio.map((stream, position) => {
     const language = languageTag(stream.language ?? "")
