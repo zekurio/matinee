@@ -41,7 +41,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.DownloadDone
-import androidx.compose.material.icons.filled.Downloading
+import androidx.compose.material.icons.filled.DownloadForOffline
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.ui.semantics.contentDescription
@@ -90,6 +90,7 @@ import dev.matinee.core.cached
 import dev.matinee.core.dynamicRanges
 import dev.matinee.core.episodeCode
 import dev.matinee.core.formatMinutes
+import dev.matinee.core.runtimeMinutes
 import dev.matinee.core.isoLanguageName
 import dev.matinee.core.oneDecimal
 import dev.matinee.core.peopleMessage
@@ -818,7 +819,7 @@ private fun EpisodeRow(
 ) {
     val scheme = MaterialTheme.colorScheme
     val progress = episode.fraction
-    val minutes = episode.episode?.runtimeMinutes ?: episode.durationSeconds?.div(60)?.toInt()
+    val minutes = episode.episode?.runtimeMinutes ?: episode.durationSeconds?.takeIf { it > 0 }?.let(::runtimeMinutes)
     val name = episode.episode?.name ?: episode.label?.title ?: androidx.compose.ui.res.stringResource(R.string.title_untitled)
 
     Row(modifier.clickable(onClick = onClick).padding(contentPadding), verticalAlignment = Alignment.Top) {
@@ -1182,7 +1183,8 @@ internal fun markOf(entries: List<DownloadEntry>, total: Int, countable: (Downlo
 
 /**
  * The download button's face: an arrow to start, a ring around it while files come in, a
- * half-way arrow when some are here, and a tick once it's all on the phone. [removes] says a tap
+ * still filled badge when some are here and nothing moves, so it never looks busier than a real
+ * download, and a tick once it's all on the phone. [removes] says a tap
  * takes a single file off again; a show's or a season's button opens what can be done instead.
  */
 @Composable
@@ -1213,14 +1215,14 @@ internal fun DownloadMark(state: DownloadMarkState, removes: Boolean = true, sea
         Icon(
             when (state) {
                 DownloadMarkState.Done -> Icons.Filled.DownloadDone
-                DownloadMarkState.Partial -> Icons.Filled.Downloading
+                DownloadMarkState.Partial -> Icons.Filled.DownloadForOffline
                 else -> Icons.Filled.Download
             },
             contentDescription = when {
                 state == DownloadMarkState.None && season -> androidx.compose.ui.res.stringResource(R.string.title_download_season)
                 state == DownloadMarkState.None -> androidx.compose.ui.res.stringResource(R.string.title_download)
                 removes && arriving -> androidx.compose.ui.res.stringResource(R.string.title_cancel_download)
-                removes -> androidx.compose.ui.res.stringResource(R.string.title_remove_download)
+                removes -> androidx.compose.ui.res.stringResource(R.string.title_delete_download)
                 else -> androidx.compose.ui.res.stringResource(R.string.title_manage_downloads)
             },
             modifier = Modifier.size(if (arriving) 18.dp else 24.dp),

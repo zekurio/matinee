@@ -27,6 +27,12 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material3.TextButton
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -106,7 +112,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.SliderState
@@ -189,6 +194,7 @@ import dev.matinee.core.attempt
 import dev.matinee.core.deltaText
 import dev.matinee.core.episodeCode
 import dev.matinee.core.formatMinutes
+import dev.matinee.core.runtimeMinutes
 import dev.matinee.core.formatTime
 import dev.matinee.core.load
 import dev.matinee.core.peopleMessage
@@ -269,9 +275,10 @@ private fun pipParams(ratio: Rational, autoEnter: Boolean): PictureInPicturePara
     return builder.build()
 }
 
-/** Which side sheet is up. [Tracks] opens on its tab: 0 subtitles, 1 audio, 2 quality. */
+/** Which panel is up over the picture: audio and subtitles, quality, speed, or the episodes. */
 private sealed interface Sheet {
-    data class Tracks(val tab: Int) : Sheet
+    data object Tracks : Sheet
+    data object Quality : Sheet
     data object Speed : Sheet
     data object Episodes : Sheet
 }
@@ -493,8 +500,6 @@ private fun PlayerChrome(
     val duration = controller.duration.toFloat().coerceAtLeast(1f)
     var controlsVisible by remember { mutableStateOf(true) }
     var sheet by remember { mutableStateOf<Sheet?>(null) }
-    // The sheet that slid out last, so its exit animation still has something to draw.
-    var lastSheet by remember { mutableStateOf<Sheet>(Sheet.Speed) }
     var locked by remember { mutableStateOf(false) }
     var unlockShown by remember { mutableStateOf(false) }
     var unlockTick by remember { mutableIntStateOf(0) }
@@ -594,7 +599,6 @@ private fun PlayerChrome(
     BackHandler { if (sheet != null) sheet = null else onBack() }
 
     fun openSheet(next: Sheet) {
-        lastSheet = next
         sheet = next
         touched++
     }
@@ -751,7 +755,7 @@ private fun PlayerChrome(
             LoadingIndicator(Modifier.align(Alignment.Center))
         }
 
-        // A side sheet takes the screen's attention, so the controls step back under it.
+        // A panel takes the screen's attention, so the controls step back under it.
         AnimatedVisibility(
             visible = controlsVisible && !scrubbing && swipeSeek == null && !locked && !inPip && !sheetOpen,
             enter = fadeIn(motion.fastEffectsSpec()),
@@ -786,7 +790,11 @@ private fun PlayerChrome(
                 } else {
                     null
                 },
-                onAudioSubtitles = { openSheet(Sheet.Tracks(0)) },
+                onAudioSubtitles = { openSheet(Sheet.Tracks) },
+                // A download plays the file it saved; there's no other quality to ask the server for.
+                onQuality = if (offline) null else {
+                    { openSheet(Sheet.Quality) }
+                },
                 onPrevious = if (start.previous != null) {
                     {
                         controller.playPrevious()
@@ -942,49 +950,76 @@ private fun PlayerChrome(
             )
         }
 
-        AnimatedVisibility(visible = sheetOpen, enter = fadeIn(motion.fastEffectsSpec()), exit = fadeOut(motion.fastEffectsSpec())) {
+        // Episodes and quality, short lists, slide in from the right over a dimmed picture. Audio
+        // and subtitles take the whole screen, and speed rises from the bottom so the picture stays
+        // in view while it changes.
+        val episodesOpen = sheet == Sheet.Episodes && !inPip
+        val qualityOpen = sheet == Sheet.Quality && !inPip
+        AnimatedVisibility(visible = episodesOpen || qualityOpen, enter = fadeIn(motion.fastEffectsSpec()), exit = fadeOut(motion.fastEffectsSpec())) {
             Box(
                 Modifier.fillMaxSize().background(Color.Black.copy(alpha = .5f))
                     .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { sheet = null },
             )
         }
         AnimatedVisibility(
-            visible = sheetOpen,
+            visible = episodesOpen,
             modifier = Modifier.align(Alignment.CenterEnd),
             enter = slideInHorizontally(motion.defaultSpatialSpec()) { it } + fadeIn(),
             exit = slideOutHorizontally(motion.defaultSpatialSpec()) { it } + fadeOut(),
         ) {
-            when (val open = sheet ?: lastSheet) {
-                is Sheet.Tracks -> TrackSheet(
-                    start = start,
-                    serverSubtitle = controller.serverSubtitle,
-                    serverAudio = controller.serverAudio,
-                    initialTab = open.tab,
-                    // A download plays the file it saved; there's no other quality to ask the server for.
-                    withQuality = !offline,
-                    onChoose = { choice ->
-                        controller.choose(choice)
-                        sheet = null
-                    },
-                    onClose = { sheet = null },
-                )
-                Sheet.Speed -> SpeedSheet(
-                    speed = speed,
-                    onSpeed = { picked ->
-                        speed = picked
-                        runCatching { controller.player.setPlaybackSpeed(picked) }
-                    },
-                    onClose = { sheet = null },
-                )
-                Sheet.Episodes -> EpisodesSheet(
-                    start = start,
-                    onPlay = { id ->
-                        controller.playItem(id)
-                        sheet = null
-                    },
-                    onClose = { sheet = null },
-                )
-            }
+            EpisodesSheet(
+                start = start,
+                onPlay = { id ->
+                    controller.playItem(id)
+                    sheet = null
+                },
+                onClose = { sheet = null },
+            )
+        }
+        AnimatedVisibility(
+            visible = qualityOpen,
+            modifier = Modifier.align(Alignment.CenterEnd),
+            enter = slideInHorizontally(motion.defaultSpatialSpec()) { it } + fadeIn(),
+            exit = slideOutHorizontally(motion.defaultSpatialSpec()) { it } + fadeOut(),
+        ) {
+            QualitySheet(
+                start = start,
+                onChoose = { choice ->
+                    controller.choose(choice)
+                    sheet = null
+                },
+                onClose = { sheet = null },
+            )
+        }
+        AnimatedVisibility(
+            visible = sheet == Sheet.Tracks && !inPip,
+            enter = fadeIn(motion.defaultEffectsSpec()),
+            exit = fadeOut(motion.fastEffectsSpec()),
+        ) {
+            TrackPanel(
+                start = start,
+                serverSubtitle = controller.serverSubtitle,
+                serverAudio = controller.serverAudio,
+                onChoose = { choice ->
+                    controller.choose(choice)
+                    sheet = null
+                },
+                onClose = { sheet = null },
+            )
+        }
+        AnimatedVisibility(
+            visible = sheet == Sheet.Speed && !inPip,
+            enter = slideInVertically(motion.defaultSpatialSpec()) { it / 4 } + fadeIn(motion.defaultEffectsSpec()),
+            exit = slideOutVertically(motion.defaultSpatialSpec()) { it / 4 } + fadeOut(motion.fastEffectsSpec()),
+        ) {
+            SpeedPanel(
+                speed = speed,
+                onSpeed = { picked ->
+                    speed = picked
+                    runCatching { controller.player.setPlaybackSpeed(picked) }
+                },
+                onClose = { sheet = null },
+            )
         }
     }
 }
@@ -1006,6 +1041,7 @@ private fun ControlsLayer(
     onLock: () -> Unit,
     onEpisodes: (() -> Unit)?,
     onAudioSubtitles: () -> Unit,
+    onQuality: (() -> Unit)?,
     onPrevious: (() -> Unit)?,
     onNext: (() -> Unit)?,
 ) {
@@ -1100,7 +1136,8 @@ private fun ControlsLayer(
             Text(formatTime(duration.roundToInt()), style = numbers, color = Color.White, maxLines = 1)
         }
 
-        // Under the seek bar, named so they need no guessing: speed, lock, episodes, audio and subtitles.
+        // Under the seek bar, named so they need no guessing: speed, lock, episodes, audio and
+        // subtitles, and quality.
         Row(
             Modifier.align(Alignment.BottomCenter).fillMaxWidth()
                 .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
@@ -1113,6 +1150,7 @@ private fun ControlsLayer(
             ActionButton(Icons.Outlined.Lock, stringResource(R.string.player_lock), onLock)
             onEpisodes?.let { ActionButton(Icons.Outlined.VideoLibrary, stringResource(R.string.player_episodes), it) }
             ActionButton(Icons.Outlined.ClosedCaption, stringResource(R.string.player_audio_subtitles), onAudioSubtitles)
+            onQuality?.let { ActionButton(Icons.Outlined.HighQuality, stringResource(R.string.player_quality_button, qualityLabel(start)), it) }
         }
     }
 }
@@ -1797,9 +1835,7 @@ private fun TrickplayFrame(itemId: String, images: TrickplayImages, seconds: Dou
     }
 }
 
-private data class SheetRow(val label: String, val detail: String?, val selected: Boolean, val serverPick: Boolean, val choice: TrackChoice)
-
-/** The sheet that slides in from the right. Tracks, speed and episodes all share its frame. */
+/** The sheet that slides in from the right, for the episodes: a list that suits a tall, narrow frame. */
 @Composable
 private fun SideSheet(title: String, onClose: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     val scheme = MaterialTheme.colorScheme
@@ -1818,73 +1854,164 @@ private fun SideSheet(title: String, onClose: () -> Unit, content: @Composable C
     }
 }
 
-/** Subtitles and audio as the server offers them. A pick asks the server again from here. */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+/** One choice in a track column. [pick] makes it in a choice, and it's the one on when that changes nothing. */
+private class TrackOption(val label: String, val detail: String?, val serverPick: Boolean, val pick: (TrackChoice) -> TrackChoice)
+
+/** What's playing now, as the choice a pick changes. */
+private fun PlaybackStart.trackChoice() = TrackChoice(
+    audio = audio?.index,
+    subtitleId = subtitle?.id,
+    subtitlesOff = subtitle == null,
+    quality = quality,
+)
+
+/**
+ * Audio and subtitles side by side over the dimmed picture, each column scrolling on its own,
+ * so the screen's width goes to the lists. Picks wait for Apply: each one asks the server for
+ * the stream again, and changing both should cost one restart.
+ */
 @Composable
-private fun TrackSheet(
+private fun TrackPanel(
     start: PlaybackStart,
     serverSubtitle: String?,
     serverAudio: Int?,
-    initialTab: Int,
-    withQuality: Boolean,
     onChoose: (TrackChoice) -> Unit,
     onClose: () -> Unit,
 ) {
-    var tab by remember(initialTab) { mutableIntStateOf(initialTab) }
-    val tabs = listOfNotNull(
-        stringResource(R.string.player_subtitles),
-        stringResource(R.string.player_audio),
-        if (withQuality) stringResource(R.string.player_quality) else null,
-    )
-    val current = TrackChoice(
-        audio = start.audio?.index,
-        subtitleId = start.subtitle?.id,
-        subtitlesOff = start.subtitle == null,
-        quality = start.quality,
-    )
-
-    val rows = when (tab) {
-        0 -> listOf(SheetRow(stringResource(R.string.player_off), stringResource(R.string.player_no_subtitles), start.subtitle == null, serverSubtitle == null, current.copy(subtitleId = null, subtitlesOff = true))) +
-            start.subtitleTracks.map { t ->
-                SheetRow(
-                    t.label,
-                    listOfNotNull(t.format, if (t.forced) stringResource(R.string.player_forced) else null).joinToString(" · ").ifEmpty { null },
-                    start.subtitle?.id == t.id,
-                    serverSubtitle == t.id,
-                    current.copy(subtitleId = t.id, subtitlesOff = false),
-                )
-            }
-        1 -> start.audioTracks.map { t ->
-            SheetRow(t.label, t.language, start.audio?.index == t.index, serverAudio == t.index, current.copy(audio = t.index))
-        }
-        else -> qualityRows(start, current)
+    val current = remember(start) { start.trackChoice() }
+    var draft by remember(current) { mutableStateOf(current) }
+    val audio = start.audioTracks.map { t ->
+        TrackOption(t.label, t.language, serverAudio == t.index) { it.copy(audio = t.index) }
+    }
+    val forced = stringResource(R.string.player_forced)
+    val subtitles = listOf(
+        TrackOption(stringResource(R.string.player_off), stringResource(R.string.player_no_subtitles), serverSubtitle == null) {
+            it.copy(subtitleId = null, subtitlesOff = true)
+        },
+    ) + start.subtitleTracks.map { t ->
+        TrackOption(
+            t.label,
+            listOfNotNull(t.format, if (t.forced) forced else null).joinToString(" · ").ifEmpty { null },
+            serverSubtitle == t.id,
+        ) { it.copy(subtitleId = t.id, subtitlesOff = false) }
     }
 
-    SideSheet(stringResource(R.string.player_audio_subtitles), onClose) {
-        Spacer(Modifier.height(6.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)) {
-            tabs.forEachIndexed { index, label ->
-                ToggleButton(
-                    checked = tab == index,
-                    onCheckedChange = { tab = index },
-                    shapes = when (index) {
-                        0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
-                        tabs.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
-                        else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
-                    },
-                    contentPadding = PaddingValues(horizontal = 8.dp),
-                    modifier = Modifier.weight(1f),
-                ) { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+    Box(
+        Modifier.fillMaxSize().background(Color.Black.copy(alpha = .88f))
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
+            .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
+            .padding(start = SeekBarSide, end = SeekBarSide, top = 20.dp, bottom = 12.dp),
+        contentAlignment = Alignment.TopCenter,
+    ) {
+        // Two lists across a whole wide screen drift apart; held to a readable width in the
+        // middle, they read as one panel with its buttons under them.
+        Column(Modifier.widthIn(max = 640.dp).fillMaxWidth().fillMaxHeight()) {
+            Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(48.dp)) {
+                val columnModifier = Modifier.weight(1f).fillMaxHeight()
+                if (audio.isNotEmpty()) TrackColumn(stringResource(R.string.player_audio), audio, draft, { draft = it }, columnModifier)
+                TrackColumn(stringResource(R.string.player_subtitles), subtitles, draft, { draft = it }, columnModifier)
+            }
+            Row(
+                Modifier.fillMaxWidth().padding(top = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                TextButton(onClick = onClose, colors = ButtonDefaults.textButtonColors(contentColor = Color.White)) {
+                    Text(stringResource(CoreR.string.common_cancel))
+                }
+                Button(onClick = { onChoose(draft) }, enabled = draft != current) { Text(stringResource(R.string.player_apply)) }
             }
         }
-        Spacer(Modifier.height(8.dp))
-        ChoiceRows(rows, onChoose)
     }
 }
 
+/** A column's heading and its choices, a check on the one that's on. */
+@Composable
+private fun TrackColumn(title: String, options: List<TrackOption>, draft: TrackChoice, onPick: (TrackChoice) -> Unit, modifier: Modifier) {
+    // Open on the pick with one row above it, so a long list never starts with what's on hidden.
+    val listState = rememberLazyListState(
+        initialFirstVisibleItemIndex = (options.indexOfFirst { it.pick(draft) == draft } - 1).coerceAtLeast(0),
+    )
+    Column(modifier) {
+        Text(
+            title,
+            style = MaterialTheme.typography.titleMedium,
+            color = Color.White,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(start = TrackLabelInset, bottom = 4.dp),
+        )
+        LazyColumn(state = listState, modifier = Modifier.fillMaxWidth().weight(1f).selectableGroup()) {
+            items(options) { option ->
+                val selected = option.pick(draft) == draft
+                TrackRow(option, selected) { onPick(option.pick(draft)) }
+            }
+        }
+    }
+}
+
+/** One choice: a check when it's on, the name with the server's pick marked, and its detail under it. */
+@Composable
+private fun TrackRow(option: TrackOption, selected: Boolean, onClick: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    Row(
+        Modifier.fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
+            .padding(horizontal = 4.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) {
+            if (selected) Icon(Icons.Filled.Check, contentDescription = null, tint = scheme.primary, modifier = Modifier.size(20.dp))
+        }
+        Spacer(Modifier.width(8.dp))
+        // The column scrolls, so a long track name wraps rather than losing its end.
+        Column(Modifier.weight(1f)) {
+            // The badge follows the name rather than the column's far edge, which on a
+            // wide screen sits too far off to read as belonging to it.
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    option.label,
+                    style = MaterialTheme.typography.bodyLarge.copy(fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal),
+                    color = if (selected) Color.White else Color.White.copy(alpha = .75f),
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                if (option.serverPick) {
+                    Spacer(Modifier.width(8.dp))
+                    Box(Modifier.background(scheme.secondaryContainer, RoundedCornerShape(6.dp)).padding(horizontal = 8.dp, vertical = 2.dp)) {
+                        Text(stringResource(R.string.player_default), style = MaterialTheme.typography.labelSmall, color = scheme.onSecondaryContainer)
+                    }
+                }
+            }
+            option.detail?.let {
+                Text(it, style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = .55f))
+            }
+        }
+    }
+}
+
+/** Quality on its own: one pick, so it takes effect as soon as it's made. */
+@Composable
+private fun QualitySheet(start: PlaybackStart, onChoose: (TrackChoice) -> Unit, onClose: () -> Unit) {
+    val current = remember(start) { start.trackChoice() }
+    val options = qualityOptions(start)
+    SideSheet(stringResource(R.string.player_quality), onClose) {
+        Spacer(Modifier.height(6.dp))
+        LazyColumn(Modifier.fillMaxWidth().weight(1f).selectableGroup()) {
+            items(options) { option ->
+                val selected = option.pick(current) == current
+                TrackRow(option, selected) { if (!selected) onChoose(option.pick(current)) }
+            }
+        }
+    }
+}
+
+/** How far a column's heading sits in, so it lines up with the labels past the check. */
+private val TrackLabelInset = 36.dp
+
 /** The file as it is, or one of the encodes the server offers for a slow connection. */
 @Composable
-private fun qualityRows(start: PlaybackStart, current: TrackChoice): List<SheetRow> {
+private fun qualityOptions(start: PlaybackStart): List<TrackOption> {
     val video = start.item.probe?.video
     val fileAsIs = stringResource(R.string.player_file_as_is)
     val original = listOfNotNull(
@@ -1892,107 +2019,94 @@ private fun qualityRows(start: PlaybackStart, current: TrackChoice): List<SheetR
         video?.dynamicRange?.takeIf { it != "SDR" },
         video?.format,
     ).joinToString(" · ").ifEmpty { fileAsIs }
-    return listOf(SheetRow(stringResource(R.string.player_original), original, start.quality == "original", false, current.copy(quality = "original"))) +
+    return listOf(TrackOption(stringResource(R.string.player_original), original, false) { it.copy(quality = "original") }) +
         start.qualities.map { q ->
-            SheetRow("${q.height}p", "%.0f Mbps".format(q.bitrate / 1_000_000.0), start.quality == q.id, false, current.copy(quality = q.id))
+            TrackOption("${q.height}p", "%.0f Mbps".format(q.bitrate / 1_000_000.0), false) { it.copy(quality = q.id) }
         }
 }
 
-/** One radio row per choice; picking the one that's on does nothing. */
-@Composable
-private fun ColumnScope.ChoiceRows(rows: List<SheetRow>, onChoose: (TrackChoice) -> Unit) {
-    val scheme = MaterialTheme.colorScheme
-    Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-        rows.forEach { row ->
-            Row(
-                Modifier.fillMaxWidth()
-                    .clickable { if (!row.selected) onChoose(row.choice) }
-                    .padding(vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                RadioButton(selected = row.selected, onClick = null)
-                Spacer(Modifier.width(8.dp))
-                // The sheet scrolls, so a long track name wraps rather than losing its end.
-                Column(Modifier.weight(1f)) {
-                    Text(row.label, style = MaterialTheme.typography.bodyMedium)
-                    row.detail?.let {
-                        Text(it, style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
-                    }
-                }
-                if (row.serverPick) {
-                    Box(Modifier.background(scheme.secondaryContainer, RoundedCornerShape(6.dp)).padding(horizontal = 8.dp, vertical = 2.dp)) {
-                        Text(stringResource(R.string.player_default), style = MaterialTheme.typography.labelSmall, color = scheme.onSecondaryContainer)
-                    }
-                }
-            }
-        }
-    }
-}
-
-/** Speed as a dial: the big number, a fine slider, and the usual presets in one button group. */
+/**
+ * Speed along the bottom, with the picture left in view above to judge it by: the number, a fine
+ * slider, and the usual presets in one row. A tap above it closes it.
+ */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalMaterial3Api::class)
 @Composable
-private fun SpeedSheet(speed: Float, onSpeed: (Float) -> Unit, onClose: () -> Unit) {
+private fun SpeedPanel(speed: Float, onSpeed: (Float) -> Unit, onClose: () -> Unit) {
     var current by remember { mutableFloatStateOf(speed) }
     val sliderState = rememberSliderState(value = speed, steps = 34, trackRange = MIN_SPEED..MAX_SPEED)
 
-    SideSheet(stringResource(R.string.player_speed), onClose) {
-        Spacer(Modifier.height(16.dp))
-        Text(speedLabel(current), style = MaterialTheme.typography.displaySmall)
-        Spacer(Modifier.height(8.dp))
-        Slider(
-            state = sliderState,
-            onValueChange = { value ->
-                // The steps are 0.05 apart; land on them exactly so the label never reads 1.2500001.
-                val snapped = (value * 20f).roundToInt() / 20f
-                sliderState.value = snapped
-                if (snapped != current) {
-                    current = snapped
-                    onSpeed(snapped)
+    Box(
+        Modifier.fillMaxSize().clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClose),
+        contentAlignment = Alignment.BottomCenter,
+    ) {
+        Column(
+            Modifier.fillMaxWidth()
+                .background(Brush.verticalGradient(0f to Color.Transparent, .3f to Color.Black.copy(alpha = .7f), 1f to Color.Black.copy(alpha = .9f)))
+                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
+                .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
+                .padding(start = SeekBarSide, end = SeekBarSide, top = 40.dp, bottom = 16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Column(Modifier.widthIn(max = 720.dp).fillMaxWidth()) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        stringResource(R.string.player_speed),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = Color.White.copy(alpha = .75f),
+                        modifier = Modifier.alignByBaseline(),
+                    )
+                    Spacer(Modifier.width(12.dp))
+                    Text(
+                        speedLabel(current),
+                        style = MaterialTheme.typography.headlineMedium.copy(fontFeatureSettings = "tnum"),
+                        color = Color.White,
+                        modifier = Modifier.alignByBaseline().weight(1f),
+                    )
+                    IconButton(onClick = onClose) {
+                        Icon(Icons.Filled.Close, contentDescription = stringResource(CoreR.string.common_close), tint = Color.White)
+                    }
                 }
-            },
-            modifier = Modifier.fillMaxWidth(),
-            // 34 steps make a row of dots; the presets below already mark the usual speeds.
-            track = { state -> SliderDefaults.Track(sliderState = state, drawTick = { _, _ -> }) },
-        )
-        Spacer(Modifier.height(16.dp))
-        // One row of six when "0.75×" fits a sixth of the sheet; with a large font, two rows of three.
-        BoxWithConstraints(Modifier.fillMaxWidth()) {
-            val gap = ButtonGroupDefaults.ConnectedSpaceBetween
-            val padding = 4.dp
-            val measurer = androidx.compose.ui.text.rememberTextMeasurer()
-            val labelStyle = MaterialTheme.typography.labelLarge
-            val density = LocalDensity.current
-            val widest = remember(labelStyle, density) {
-                with(density) { SPEED_PRESETS.maxOf { measurer.measure(speedLabel(it), labelStyle, softWrap = false).size.width }.toDp() }
-            }
-            val perRow = if (widest + padding * 2 <= (maxWidth - gap * (SPEED_PRESETS.size - 1)) / SPEED_PRESETS.size) SPEED_PRESETS.size else 3
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                SPEED_PRESETS.chunked(perRow).forEach { row ->
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
-                        row.forEachIndexed { index, preset ->
-                            ToggleButton(
-                                checked = abs(current - preset) < .001f,
-                                onCheckedChange = { checked ->
-                                    if (checked) {
-                                        current = preset
-                                        sliderState.value = preset
-                                        onSpeed(preset)
-                                    }
-                                },
-                                shapes = when (index) {
-                                    0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
-                                    row.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
-                                    else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
-                                },
-                                contentPadding = PaddingValues(horizontal = padding),
-                                colors = ToggleButtonDefaults.colors(
-                                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                    contentColor = MaterialTheme.colorScheme.onSurface,
-                                ),
-                                modifier = Modifier.weight(1f),
-                            ) { Text(speedLabel(preset), maxLines = 1, softWrap = false) }
+                Slider(
+                    state = sliderState,
+                    onValueChange = { value ->
+                        // The steps are 0.05 apart; land on them exactly so the label never reads 1.2500001.
+                        val snapped = (value * 20f).roundToInt() / 20f
+                        sliderState.value = snapped
+                        if (snapped != current) {
+                            current = snapped
+                            onSpeed(snapped)
                         }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    // 34 steps make a row of dots; the presets below already mark the usual speeds. No dot at
+                    // the track's end either, like the app's other bars.
+                    track = { state -> SliderDefaults.Track(sliderState = state, drawStopIndicator = null, drawTick = { _, _ -> }) },
+                )
+                Spacer(Modifier.height(8.dp))
+                // The screen's width holds all six even at the largest font, so they never wrap.
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)) {
+                    SPEED_PRESETS.forEachIndexed { index, preset ->
+                        ToggleButton(
+                            checked = abs(current - preset) < .001f,
+                            onCheckedChange = { checked ->
+                                if (checked) {
+                                    current = preset
+                                    sliderState.value = preset
+                                    onSpeed(preset)
+                                }
+                            },
+                            shapes = when (index) {
+                                0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+                                SPEED_PRESETS.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
+                                else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
+                            },
+                            contentPadding = PaddingValues(horizontal = 4.dp),
+                            colors = ToggleButtonDefaults.colors(
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                contentColor = MaterialTheme.colorScheme.onSurface,
+                            ),
+                            modifier = Modifier.weight(1f),
+                        ) { Text(speedLabel(preset), maxLines = 1, softWrap = false) }
                     }
                 }
             }
@@ -2129,7 +2243,7 @@ private fun ColumnScope.EpisodesBody(
 private fun EpisodeSheetRow(episode: MediaItem, playing: Boolean, onPlay: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
     val progress = episode.fraction
-    val minutes = episode.episode?.runtimeMinutes ?: episode.durationSeconds?.div(60)?.toInt()
+    val minutes = episode.episode?.runtimeMinutes ?: episode.durationSeconds?.takeIf { it > 0 }?.let(::runtimeMinutes)
     val name = episode.episode?.name ?: episode.label?.title ?: stringResource(R.string.player_untitled)
     val code = episode.episodeNumber?.let { AppText.get(R.string.player_episode_short, it) }
     val detail = when {

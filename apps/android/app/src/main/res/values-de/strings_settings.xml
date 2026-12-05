@@ -61,8 +61,8 @@
     <string name="settings_quality_cellular">Qualität mit mobilen Daten</string>
 
     <string name="settings_downloads">Downloads</string>
-    <string name="settings_download_device">Für dieses Handy</string>
-    <string name="settings_download_device_detail">Was der Server für das wählt, was dieses Handy abspielt</string>
+    <string name="settings_download_device">Für dieses Gerät</string>
+    <string name="settings_download_device_detail">Was der Server für das wählt, was dieses Gerät abspielt</string>
     <string name="settings_original_download_detail">Die Datei, wie sie ist, am größten</string>
     <string name="settings_quality">Qualität</string>
     <string name="settings_download_quality">Download-Qualität</string>
@@ -75,10 +75,10 @@
         <item quantity="one">%1$d Download · %2$s</item>
         <item quantity="other">%1$d Downloads · %2$s</item>
     </plurals>
-    <string name="settings_remove_all_downloads">Alle Downloads entfernen</string>
-    <string name="settings_remove_all_title">Alle Downloads entfernen?</string>
-    <string name="settings_remove_all_body">Um ohne Verbindung abzuspielen, musst du sie erneut herunterladen.</string>
-    <string name="settings_remove_all">Alle entfernen</string>
+    <string name="settings_delete_all_downloads">Alle Downloads löschen</string>
+    <string name="settings_delete_all_title">Alle Downloads löschen?</string>
+    <string name="settings_delete_all_body">Um ohne Verbindung abzuspielen, musst du sie erneut herunterladen.</string>
+    <string name="settings_delete_all">Alle löschen</string>
 
     <string name="settings_about">Über die App</string>
     <string name="settings_app_name">Matinee für Android</string>
@@ -87,7 +87,7 @@
 
     <string name="settings_sign_out_title">Von %1$s abmelden?</string>
     <string name="settings_sign_out_this_title">Von diesem Server abmelden?</string>
-    <string name="settings_sign_out_body_others">Dieses Handy vergisst den Server. Seine Downloads bleiben, bis du sie entfernst.</string>
+    <string name="settings_sign_out_body_others">Dieses Handy vergisst den Server. Seine Downloads bleiben, bis du sie löschst.</string>
     <string name="settings_sign_out_body_last">Dieses Handy vergisst den Server, und du musst dich erneut anmelden, um Matinee zu nutzen.</string>
     <string name="settings_sign_out">Abmelden</string>
 </resources>

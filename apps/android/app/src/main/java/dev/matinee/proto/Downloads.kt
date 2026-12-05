@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -77,7 +79,9 @@ import androidx.compose.ui.unit.min
 import dev.matinee.core.AppText
 import dev.matinee.core.Artwork
 import dev.matinee.core.R as CoreR
+import dev.matinee.core.formatMinutes
 import dev.matinee.core.oneDecimal
+import dev.matinee.core.runtimeMinutes
 import dev.matinee.core.seasonName
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
@@ -97,6 +101,10 @@ import kotlinx.coroutines.launch
 class DownloadUndo(private val context: Context, val host: SnackbarHostState, private val scope: CoroutineScope) {
     fun remove(keys: List<String>) {
         if (keys.isEmpty()) return
+        // Only ones still on their way: that stops them rather than deleting anything finished.
+        val wanted = keys.toSet()
+        val canceling = DownloadStore.activeEntries.filter { it.key in wanted }
+            .all { it.state == DownloadStore.QUEUED || it.state == DownloadStore.DOWNLOADING }
         DownloadStore.hide(keys)
         // A second delete settles the first at once rather than waiting behind it.
         host.currentSnackbarData?.dismiss()
@@ -104,7 +112,11 @@ class DownloadUndo(private val context: Context, val host: SnackbarHostState, pr
             var undone = false
             try {
                 undone = host.showSnackbar(
-                    message = AppText.plural(R.plurals.downloads_deleted, keys.size, keys.size),
+                    message = AppText.plural(
+                        if (canceling) R.plurals.downloads_canceled else R.plurals.downloads_deleted,
+                        keys.size,
+                        keys.size,
+                    ),
                     actionLabel = AppText.get(R.string.downloads_undo),
                     duration = SnackbarDuration.Long,
                 ) == SnackbarResult.ActionPerformed
@@ -343,7 +355,7 @@ private fun LazyListScope.unfinished(
                 }
             } else {
                 items(group, key = { "active-${it.key}" }) { entry ->
-                    ActiveRow(entry, onRemove = { undo.remove(listOf(entry.key)) }, Modifier.animateItem())
+                    ActiveRow(entry, inShow = onOpenShow == null, onRemove = { undo.remove(listOf(entry.key)) }, Modifier.animateItem())
                 }
             }
         }
@@ -371,6 +383,7 @@ private fun LazyListScope.unfinished(
                     val context = LocalContext.current
                     FailedRow(
                         entry = entry,
+                        inShow = onOpenShow == null,
                         onRetry = { DownloadStore.retry(context, entry.key) },
                         onRemove = { undo.remove(listOf(entry.key)) },
                         modifier = Modifier.animateItem(),
@@ -421,17 +434,18 @@ private fun storageSummary(context: Context, matinee: Long): StorageSummary {
     return StorageSummary(total, free, matinee.coerceIn(0, (total - free).coerceAtLeast(0)))
 }
 
-/** One line and a thin bar: Matinee's share, everything else, and what's free. */
+/**
+ * A thin bar and its key: Matinee's share, other apps', and what's free, each named beside a dot
+ * of its color, in the bar's order.
+ */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun StorageLine(storage: StorageSummary, modifier: Modifier = Modifier) {
     val scheme = MaterialTheme.colorScheme
+    val matineeColor = scheme.primary
+    val otherColor = scheme.onSurfaceVariant.copy(alpha = .45f)
+    val freeColor = scheme.surfaceContainerHighest
     Column(modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-        Text(
-            stringResource(R.string.downloads_storage_line, bytesText(storage.matinee), bytesText(storage.free)),
-            style = MaterialTheme.typography.bodyMedium,
-            color = scheme.onSurfaceVariant,
-        )
-        Spacer(Modifier.height(8.dp))
         BoxWithConstraints(Modifier.fillMaxWidth().height(6.dp)) {
             val total = storage.total.coerceAtLeast(1).toFloat()
             val gap = 2.dp
@@ -439,11 +453,26 @@ private fun StorageLine(storage: StorageSummary, modifier: Modifier = Modifier) 
             val matinee = if (storage.matinee > 0) maxOf(maxWidth * (storage.matinee / total), 6.dp) else 0.dp
             val other = min(maxWidth * (storage.other / total), maxWidth - matinee - gap * 3)
             Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(gap)) {
-                if (storage.matinee > 0) Bar(Modifier.width(matinee), scheme.primary)
-                Bar(Modifier.width(other.coerceAtLeast(0.dp)), scheme.onSurfaceVariant.copy(alpha = .45f))
-                Bar(Modifier.weight(1f), scheme.surfaceContainerHighest)
+                if (storage.matinee > 0) Bar(Modifier.width(matinee), matineeColor)
+                Bar(Modifier.width(other.coerceAtLeast(0.dp)), otherColor)
+                Bar(Modifier.weight(1f), freeColor)
             }
         }
+        Spacer(Modifier.height(8.dp))
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            StorageKey(matineeColor, stringResource(R.string.downloads_storage_matinee, bytesText(storage.matinee)))
+            StorageKey(otherColor, stringResource(R.string.downloads_storage_other, bytesText(storage.other)))
+            StorageKey(freeColor, stringResource(R.string.downloads_storage_free, bytesText(storage.free)))
+        }
+    }
+}
+
+@Composable
+private fun StorageKey(color: androidx.compose.ui.graphics.Color, text: String) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(8.dp).clip(RoundedCornerShape(999.dp)).background(color))
+        Spacer(Modifier.width(6.dp))
+        Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -474,6 +503,9 @@ private fun ArrivingBar(fraction: Float, moving: Boolean) {
                 color = scheme.primary,
                 trackColor = scheme.surfaceContainerHighest,
                 stopSize = 0.dp,
+                // The default lies flat under 10 % and past 95 %, which looks stuck on a batch's
+                // first episodes; while bytes move, the bar waves.
+                amplitude = { 1f },
             )
         } else {
             LinearProgressIndicator(
@@ -489,10 +521,13 @@ private fun ArrivingBar(fraction: Float, moving: Boolean) {
     }
 }
 
-/** A transfer, or one waiting for its turn: wavy while bytes move, flat while nothing does. */
+/**
+ * A transfer, or one waiting for its turn: wavy while bytes move, flat while nothing does. [inShow]
+ * is the show's own page, already titled with its name, so the row leads with the episode.
+ */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun ActiveRow(entry: DownloadEntry, onRemove: () -> Unit, modifier: Modifier = Modifier) {
+private fun ActiveRow(entry: DownloadEntry, inShow: Boolean, onRemove: () -> Unit, modifier: Modifier = Modifier) {
     val scheme = MaterialTheme.colorScheme
     val fraction = entry.fraction ?: 0f
     Row(
@@ -504,16 +539,7 @@ private fun ActiveRow(entry: DownloadEntry, onRemove: () -> Unit, modifier: Modi
         }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(entry.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            entry.subtitle?.let {
-                Text(
-                    it,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = scheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
+            RowHeading(entry, inShow)
             Spacer(Modifier.height(8.dp))
             ArrivingBar(fraction, moving = entry.state == "downloading")
             Spacer(Modifier.height(6.dp))
@@ -524,7 +550,7 @@ private fun ActiveRow(entry: DownloadEntry, onRemove: () -> Unit, modifier: Modi
                 color = scheme.onSurfaceVariant,
             )
         }
-        IconButton(onClick = onRemove) { Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.downloads_stop)) }
+        IconButton(onClick = onRemove) { Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.downloads_cancel)) }
     }
 }
 
@@ -552,7 +578,8 @@ private fun ActiveGroupRow(
     val have = finished.sumOf { it.bytes } + arriving.sumOf { it.bytes }
     val total = finished.sumOf { it.bytes } + arriving.sumOf { maxOf(it.expectedBytes ?: it.estimatedBytes, it.bytes) }
     val line = listOfNotNull(
-        pluralStringResource(R.plurals.downloads_group_count, count, finished.size, count),
+        // The one in hand, or the next to go: never "0 of 4" while the first comes in.
+        stringResource(R.string.downloads_group_position, finished.size + 1, count),
         when {
             moving != null && total > 0 -> stringResource(R.string.downloads_bytes_of, bytesText(have), bytesText(total))
             moving != null -> bytesText(have)
@@ -580,7 +607,31 @@ private fun ActiveGroupRow(
             Spacer(Modifier.height(6.dp))
             Text(line, style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
         }
-        IconButton(onClick = onStop) { Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.downloads_stop)) }
+        IconButton(onClick = onStop) { Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.downloads_cancel_all)) }
+    }
+}
+
+/**
+ * What an unfinished row leads with: the title and, for an episode, its code and name under it.
+ * On the show's own page, the episode alone, as the finished rows there have it.
+ */
+@Composable
+private fun RowHeading(entry: DownloadEntry, inShow: Boolean) {
+    val subtitle = entry.subtitle
+    Text(
+        if (inShow && subtitle != null) subtitle else entry.name,
+        style = MaterialTheme.typography.titleSmall,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+    )
+    if (subtitle != null && !inShow) {
+        Text(
+            subtitle,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
@@ -600,7 +651,7 @@ private fun progressLine(entry: DownloadEntry): String {
 }
 
 @Composable
-private fun FailedRow(entry: DownloadEntry, onRetry: () -> Unit, onRemove: () -> Unit, modifier: Modifier = Modifier) {
+private fun FailedRow(entry: DownloadEntry, inShow: Boolean, onRetry: () -> Unit, onRemove: () -> Unit, modifier: Modifier = Modifier) {
     val scheme = MaterialTheme.colorScheme
     Column(
         modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
@@ -614,16 +665,7 @@ private fun FailedRow(entry: DownloadEntry, onRetry: () -> Unit, onRemove: () ->
             }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                Text(entry.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                entry.subtitle?.let {
-                    Text(
-                        it,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = scheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
+                RowHeading(entry, inShow)
                 // The whole reason, since it says what to do next.
                 Text(
                     entry.error ?: stringResource(R.string.downloads_failed),
@@ -634,7 +676,7 @@ private fun FailedRow(entry: DownloadEntry, onRetry: () -> Unit, onRemove: () ->
             }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-            TextButton(onClick = onRemove) { Text(stringResource(R.string.downloads_remove)) }
+            TextButton(onClick = onRemove) { Text(stringResource(R.string.downloads_delete_short)) }
             TextButton(onClick = onRetry) { Text(stringResource(CoreR.string.common_try_again)) }
         }
     }
@@ -680,7 +722,7 @@ private fun FailedGroupRow(
             }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-            TextButton(onClick = onRemove) { Text(stringResource(R.string.downloads_remove)) }
+            TextButton(onClick = onRemove) { Text(stringResource(R.string.downloads_delete_short)) }
             TextButton(onClick = onRetry) { Text(stringResource(CoreR.string.common_try_again)) }
         }
     }
@@ -723,12 +765,10 @@ private val DownloadEntry.episodeTitle: String
         }
     }
 
-/** "23 min · 153 MB · 360p": the same order for a film and an episode. */
+/** "23m · 153 MB · 720p": the same order for a film and an episode, the length as the title pages write it. */
 private fun detailLine(entry: DownloadEntry, withVersion: Boolean): String {
-    val length = entry.durationSeconds?.takeIf { it > 0 }?.let(::minutesText)
-    // The bitrate in "360p · 800 kbps" says nothing more once it's on the phone.
-    val quality = entry.quality?.substringBefore(" · ")
-    return listOfNotNull(entry.version.takeIf { withVersion }, length, bytesText(entry.bytes), quality).joinToString(" · ")
+    val length = entry.durationSeconds?.takeIf { it > 0 }?.let { formatMinutes(runtimeMinutes(it)) }
+    return listOfNotNull(entry.version.takeIf { withVersion }, length, bytesText(entry.bytes), entry.resolution).joinToString(" · ")
 }
 
 /** A row that plays or opens on tap, with its menu or a chevron at the end. */
@@ -908,16 +948,4 @@ private fun size(value: Double, unit: Int): String =
 
 /** Rounded down, so 99.6 % of a transfer doesn't read as done. */
 private fun percent(fraction: Float): Int = (fraction * 100).toInt()
-
-/** 141 becomes "2 h 21 min", 41 becomes "41 min". */
-private fun minutesText(seconds: Double): String {
-    val minutes = (seconds / 60).roundToInt().coerceAtLeast(1)
-    val hours = minutes / 60
-    val rest = minutes % 60
-    return when {
-        hours == 0 -> AppText.get(R.string.downloads_minutes, rest)
-        rest == 0 -> AppText.get(R.string.downloads_hours, hours)
-        else -> AppText.get(R.string.downloads_hours_minutes, hours, rest)
-    }
-}
 

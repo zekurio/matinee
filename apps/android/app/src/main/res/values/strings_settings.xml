@@ -61,8 +61,8 @@
     <string name="settings_quality_cellular">Quality on mobile data</string>
 
     <string name="settings_downloads">Downloads</string>
-    <string name="settings_download_device">For this phone</string>
-    <string name="settings_download_device_detail">What the server picks for what this phone plays</string>
+    <string name="settings_download_device">For this device</string>
+    <string name="settings_download_device_detail">What the server picks for what this device plays</string>
     <string name="settings_original_download_detail">The file as it is, the largest</string>
     <string name="settings_quality">Quality</string>
     <string name="settings_download_quality">Download quality</string>
@@ -75,10 +75,10 @@
         <item quantity="one">%1$d download · %2$s</item>
         <item quantity="other">%1$d downloads · %2$s</item>
     </plurals>
-    <string name="settings_remove_all_downloads">Remove all downloads</string>
-    <string name="settings_remove_all_title">Remove all downloads?</string>
-    <string name="settings_remove_all_body">They\'ll need to download again to play without a connection.</string>
-    <string name="settings_remove_all">Remove all</string>
+    <string name="settings_delete_all_downloads">Delete all downloads</string>
+    <string name="settings_delete_all_title">Delete all downloads?</string>
+    <string name="settings_delete_all_body">They\'ll need to download again to play without a connection.</string>
+    <string name="settings_delete_all">Delete all</string>
 
     <string name="settings_about">About</string>
     <string name="settings_app_name">Matinee for Android</string>
@@ -87,7 +87,7 @@
 
     <string name="settings_sign_out_title">Sign out of %1$s?</string>
     <string name="settings_sign_out_this_title">Sign out of this server?</string>
-    <string name="settings_sign_out_body_others">This phone forgets the server. Its downloads stay until you remove them.</string>
+    <string name="settings_sign_out_body_others">This phone forgets the server. Its downloads stay until you delete them.</string>
     <string name="settings_sign_out_body_last">This phone forgets the server, and you\'ll need to sign in again to use Matinee.</string>
     <string name="settings_sign_out">Sign out</string>
 </resources>

@@ -579,6 +579,8 @@ private fun ExploreRequestCard(request: ExploreRequest, onClick: () -> Unit) {
                                 modifier = Modifier.fillMaxWidth(),
                                 color = badge.color,
                                 trackColor = scheme.surfaceContainerHighest,
+                                // No dot at the track's end, like the app's other bars.
+                                stopSize = 0.dp,
                             )
                         } else {
                             LinearWavyProgressIndicator(
@@ -814,6 +816,7 @@ internal fun RequestState(availability: ExploreAvailability) {
                 modifier = Modifier.fillMaxWidth(),
                 color = scheme.tertiary,
                 trackColor = scheme.surfaceContainerHighest,
+                stopSize = 0.dp,
             )
             Spacer(Modifier.height(6.dp))
             Text(

@@ -10,27 +10,35 @@
         <item quantity="one">%1$d episode</item>
         <item quantity="other">%1$d episodes</item>
     </plurals>
-    <!-- What Matinee takes and what's left: "450 MB used by Matinee · 42 GB free". -->
-    <string name="downloads_storage_line">%1$s used by Matinee · %2$s free</string>
+    <!-- The storage bar's key, one per part, in the bar's order: "450 MB used by Matinee". -->
+    <string name="downloads_storage_matinee">%1$s used by Matinee</string>
+    <string name="downloads_storage_other">%1$s by other apps</string>
+    <string name="downloads_storage_free">%1$s free</string>
     <string name="downloads_open_show">Show episodes</string>
     <string name="downloads_open_title">Go to title</string>
+    <!-- Taking files off the device is always "Delete"; stopping one on its way is always "Cancel". -->
     <string name="downloads_delete">Delete download</string>
+    <string name="downloads_delete_short">Delete</string>
     <string name="downloads_delete_all">Delete all</string>
     <plurals name="downloads_deleted">
         <item quantity="one">Download deleted</item>
         <item quantity="other">%1$d downloads deleted</item>
     </plurals>
+    <plurals name="downloads_canceled">
+        <item quantity="one">Download canceled</item>
+        <item quantity="other">%1$d downloads canceled</item>
+    </plurals>
     <string name="downloads_undo">Undo</string>
     <string name="downloads_browse">Browse media</string>
-    <string name="downloads_stop">Stop downloading</string>
-    <string name="downloads_waiting_to_resume">Waiting to carry on · %1$d%%</string>
+    <string name="downloads_cancel">Cancel download</string>
+    <string name="downloads_cancel_all">Cancel downloads</string>
+    <string name="downloads_waiting_to_resume">Waiting to resume · %1$d%%</string>
     <string name="downloads_waiting_for_wifi">Waiting for Wi-Fi</string>
     <string name="downloads_queued">Queued</string>
     <!-- Percent done, bytes so far, and the bytes it comes to. -->
     <string name="downloads_progress">%1$d%% · %2$s of %3$s</string>
     <string name="downloads_progress_size">%1$d%% · %2$s</string>
     <string name="downloads_failed">The download didn\'t finish.</string>
-    <string name="downloads_remove">Remove</string>
     <string name="downloads_play_offline">Play offline</string>
     <string name="downloads_empty_title">No downloads yet</string>
     <string name="downloads_empty_body">Tap the download button on any movie or episode to watch it offline.</string>
@@ -39,20 +47,19 @@
     <string name="downloads_mb">%1$s MB</string>
     <string name="downloads_kb">%1$s KB</string>
     <string name="downloads_b">%1$s B</string>
-    <!-- A download's length: "2 h 21 min". -->
-    <string name="downloads_minutes">%1$d min</string>
-    <string name="downloads_hours">%1$d h</string>
-    <string name="downloads_hours_minutes">%1$d h %2$d min</string>
 
     <!-- The sheet -->
     <string name="downloads_sheet_title">Download</string>
     <string name="downloads_version">Version</string>
     <string name="downloads_quality">Quality</string>
     <string name="downloads_original">Original</string>
-    <string name="downloads_may_not_play">May not play on this phone</string>
-    <string name="downloads_best_for_phone">Best for this phone</string>
-    <string name="downloads_for_this_phone">For this phone</string>
-    <string name="downloads_picture_as_is">The picture as it is</string>
+    <string name="downloads_may_not_play">May not play on this device</string>
+    <string name="downloads_best_for_device">Best for this device</string>
+    <string name="downloads_for_this_device">For this device</string>
+    <!-- Under "For this device" when there's no one file to describe, as Settings says it. -->
+    <string name="downloads_device_detail">What the server picks for what this device plays</string>
+    <!-- The server's pick keeps the video untouched and may only convert the sound. -->
+    <string name="downloads_original_video">Original video quality</string>
     <string name="downloads_about_size">About %1$s</string>
     <string name="downloads_start">Download</string>
     <string name="downloads_start_with_size">Download · %1$s</string>
@@ -63,11 +70,8 @@
 
     <!-- Several at once: the Downloads tab's grouped rows -->
     <string name="downloads_delete_season">Delete season</string>
-    <!-- Episodes done of the batch: "2 of 12 episodes". -->
-    <plurals name="downloads_group_count">
-        <item quantity="one">%1$d of %2$d episode</item>
-        <item quantity="other">%1$d of %2$d episodes</item>
-    </plurals>
+    <!-- Which of the batch is in hand, or goes next: "Episode 3 of 12". -->
+    <string name="downloads_group_position">Episode %1$d of %2$d</string>
     <!-- Bytes so far of the whole: "1.1 GB of 6.4 GB". -->
     <string name="downloads_bytes_of">%1$s of %2$s</string>
     <plurals name="downloads_failed_count">
@@ -83,6 +87,11 @@
         <item quantity="one">Skips %1$d watched episode</item>
         <item quantity="other">Skips %1$d watched episodes</item>
     </plurals>
+    <!-- The same, while the switch is off. -->
+    <plurals name="downloads_includes_watched">
+        <item quantity="one">Includes %1$d watched episode</item>
+        <item quantity="other">Includes %1$d watched episodes</item>
+    </plurals>
     <plurals name="downloads_new_count">
         <item quantity="one">%1$d new</item>
         <item quantity="other">%1$d new</item>
@@ -94,17 +103,17 @@
     <string name="downloads_everything_here">Everything selected is already downloaded</string>
     <string name="downloads_nothing_selected">No season selected</string>
     <plurals name="downloads_unavailable_count">
-        <item quantity="one">%1$d episode can\'t be made this way</item>
-        <item quantity="other">%1$d episodes can\'t be made this way</item>
+        <item quantity="one">%1$d episode isn\'t available in this quality</item>
+        <item quantity="other">%1$d episodes aren\'t available in this quality</item>
     </plurals>
     <plurals name="downloads_unsized_count">
-        <item quantity="one">%1$d not sized yet</item>
-        <item quantity="other">%1$d not sized yet</item>
+        <item quantity="one">Size unknown for %1$d episode</item>
+        <item quantity="other">Size unknown for %1$d episodes</item>
     </plurals>
-    <string name="downloads_some_may_not_play">Some may not play on this phone</string>
-    <string name="downloads_free_space">%1$s free on this phone</string>
-    <string name="downloads_not_enough_space">Not enough space: %1$s free on this phone</string>
-    <!-- The button: how many, and what they come to ("About 4.2 GB", or "4.2 GB" for originals). -->
+    <string name="downloads_some_may_not_play">Some may not play on this device</string>
+    <string name="downloads_free_space">%1$s free on this device</string>
+    <string name="downloads_not_enough_space">Not enough space: %1$s free on this device</string>
+    <!-- The button: how many, and what they come to ("4.2 GB"). -->
     <plurals name="downloads_start_episodes_size">
         <item quantity="one">Download %1$d episode · %2$s</item>
         <item quantity="other">Download %1$d episodes · %2$s</item>
@@ -130,7 +139,7 @@
         <item quantity="other">%1$d didn\'t finish</item>
     </plurals>
     <string name="downloads_download_more">Download more</string>
-    <string name="downloads_remove_failed">Remove the ones that didn\'t finish</string>
+    <string name="downloads_delete_failed">Delete unfinished downloads</string>
     <string name="downloads_delete_downloads">Delete downloads</string>
 
     <!-- The jobs and their notification -->
@@ -142,7 +151,7 @@
     <string name="downloads_error_connection">The connection kept dropping. Try again.</string>
     <string name="downloads_error_not_allowed">You can\'t download this.</string>
     <string name="downloads_error_gone">This file isn\'t on the server anymore.</string>
-    <string name="downloads_error_no_spec">This download has nothing to make. Download it again.</string>
+    <string name="downloads_error_no_spec">This download can\'t continue. Download it again.</string>
     <string name="downloads_error_keeps_changing">The server\'s copy keeps changing. Try again later.</string>
     <string name="downloads_error_server_cant_make">The server can\'t make this download.</string>
     <!-- Under the notification's title: how many wait behind the one in hand. -->

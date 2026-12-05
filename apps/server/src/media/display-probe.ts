@@ -14,7 +14,7 @@ const HDR_LABELS = {
 } satisfies Record<HdrFormat, string>
 
 /** Cropped wide films keep the label of their full-width frame. */
-function resolutionLabel(width: number, height: number): string {
+export function resolutionLabel(width: number, height: number): string {
   if (width >= 3200 || height >= 2000) return "4K"
   if (width >= 2400 || height >= 1400) return "1440p"
   if (width >= 1800 || height >= 1000) return "1080p"

@@ -555,7 +555,7 @@ fun SettingsScreen(onBack: () -> Unit, onAddServer: () -> Unit) {
                     {
                         SettingRow(
                             icon = Icons.Outlined.DeleteSweep,
-                            title = stringResource(R.string.settings_remove_all_downloads),
+                            title = stringResource(R.string.settings_delete_all_downloads),
                             value = null,
                             enabled = DownloadStore.activeEntries.isNotEmpty(),
                             destructive = true,
@@ -598,13 +598,13 @@ fun SettingsScreen(onBack: () -> Unit, onAddServer: () -> Unit) {
     if (confirmClear) {
         AlertDialog(
             onDismissRequest = { confirmClear = false },
-            title = { Text(stringResource(R.string.settings_remove_all_title)) },
-            text = { Text(stringResource(R.string.settings_remove_all_body)) },
+            title = { Text(stringResource(R.string.settings_delete_all_title)) },
+            text = { Text(stringResource(R.string.settings_delete_all_body)) },
             confirmButton = {
                 TextButton(onClick = {
                     DownloadStore.remove(context, DownloadStore.activeEntries.map { it.key })
                     confirmClear = false
-                }) { Text(stringResource(R.string.settings_remove_all)) }
+                }) { Text(stringResource(R.string.settings_delete_all)) }
             },
             dismissButton = { TextButton(onClick = { confirmClear = false }) { Text(stringResource(CoreR.string.common_cancel)) } },
         )

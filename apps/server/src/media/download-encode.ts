@@ -32,6 +32,7 @@ import {
 } from "../transcode/pipeline"
 import { softwareEncoderName } from "../transcode/video/encoders"
 import type { VideoPipeline } from "../transcode/video/types"
+import { resolutionLabel } from "./display-probe"
 import {
   encodeBitrate,
   estimateDownloadBytes,
@@ -303,6 +304,7 @@ export async function buildDownload(
       codec: video.codec,
       width: video.width,
       height: video.height,
+      resolution: resolutionLabel(video.width, video.height),
       bitrate: video.bitRate,
       hdr: video.hdr,
       toneMapped: false,
@@ -356,6 +358,7 @@ export async function buildDownload(
       codec: wanted.codec,
       width: template.width,
       height: template.height,
+      resolution: resolutionLabel(template.width, template.height),
       bitrate,
       hdr: template.hdr ? hdrOf(video) : null,
       toneMapped: video.hdr !== null && !template.hdr,

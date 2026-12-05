@@ -173,6 +173,11 @@ export const DownloadPlan = t.object({
     codec: t.string(),
     width: t.number().int(),
     height: t.number().int(),
+    /**
+     * The picture's size in words, like `1080p` or `4K`, named the way
+     * `probe.video.resolution` names a file's.
+     */
+    resolution: t.string(),
     /** Bits per second: the encode's aim, or the source's when it says. */
     bitrate: t.number().int().int64().nullable(),
     /** What the download has. Null for SDR. */

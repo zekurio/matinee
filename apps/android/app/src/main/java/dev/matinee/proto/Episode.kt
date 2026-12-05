@@ -40,6 +40,7 @@ import dev.matinee.core.Cache
 import dev.matinee.core.MediaItem
 import dev.matinee.core.cached
 import dev.matinee.core.formatMinutes
+import dev.matinee.core.runtimeMinutes
 import dev.matinee.core.peopleMessage
 import dev.matinee.core.seasonEpisode
 import dev.matinee.core.timeLeft
@@ -99,7 +100,7 @@ private fun BoxScope.EpisodeContent(item: MediaItem, onBack: () -> Unit, onPlay:
     }
     // Marked watched by hand here, it starts over rather than resuming.
     val resuming = item.fraction != null && !marks.watched
-    val runtime = item.episode?.runtimeMinutes ?: item.durationSeconds?.div(60)?.toInt()
+    val runtime = item.episode?.runtimeMinutes ?: item.durationSeconds?.takeIf { it > 0 }?.let(::runtimeMinutes)
 
     Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(bottom = navBottom + 32.dp)) {
         TitleHero(

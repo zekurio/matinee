@@ -27,7 +27,9 @@
     <string name="player_forced">forced</string>
     <string name="player_file_as_is">The file as it is</string>
     <string name="player_quality">Quality</string>
+    <string name="player_quality_button">Quality (%1$s)</string>
     <string name="player_default">Default</string>
+    <string name="player_apply">Apply</string>
     <string name="player_speed">Playback speed</string>
     <string name="player_episodes_failed">Couldn\'t load the episodes.</string>
     <string name="player_specials">Specials</string>

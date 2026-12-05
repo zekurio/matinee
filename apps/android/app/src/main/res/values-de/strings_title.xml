@@ -23,7 +23,7 @@
     <string name="title_favorite">Favorit</string>
     <string name="title_download">Herunterladen</string>
     <string name="title_cancel_download">Download abbrechen</string>
-    <string name="title_remove_download">Download entfernen</string>
+    <string name="title_delete_download">Download löschen</string>
     <string name="title_download_season">Staffel herunterladen</string>
     <string name="title_manage_downloads">Downloads verwalten</string>
     <string name="title_downloaded">Heruntergeladen</string>

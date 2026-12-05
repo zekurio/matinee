@@ -111,8 +111,11 @@ data class DownloadEntry(
     val profileId: String? = null,
     val kind: String = "device",
     val spec: JsonObject? = null,
-    /** What was picked, for the list: "1080p · 10 Mbps", "Original", "For this device". */
-    val quality: String? = null,
+    /**
+     * The picture's size as the server names it, "1080p" or "4K": the file's own for an original,
+     * the plan's for a version it makes. Null until the server has said, and on older entries.
+     */
+    val resolution: String? = null,
     /** Which file of the title, when it has several: "4K · Dolby Vision". */
     val version: String? = null,
     val segment: Int = -1,
@@ -187,7 +190,8 @@ class DownloadRequest(
     val kind: String,
     val spec: JsonObject?,
     val estimatedBytes: Long,
-    val quality: String,
+    /** The server's name for the picture's size, when the sheet knows it already; else the queue learns it. */
+    val resolution: String?,
     val version: String?,
     val wishes: JsonObject? = null,
     val offline: DownloadOfflineInfo? = null,
@@ -217,7 +221,13 @@ internal data class ResolvedPlan(
 )
 
 @Serializable
-internal data class ResolvedVideo(val mode: String = "copy", val height: Int? = null, val bitrate: Long? = null)
+internal data class ResolvedVideo(
+    val mode: String = "copy",
+    val height: Int? = null,
+    val bitrate: Long? = null,
+    /** "1080p", "4K": the server's name for what the download will hold. */
+    val resolution: String? = null,
+)
 
 /** The presets the server can make of this file: its list, cut to what fits the source. */
 @Serializable
@@ -435,7 +445,7 @@ object DownloadStore {
                 profileId = account.profileId,
                 kind = request.kind,
                 spec = request.spec,
-                quality = request.quality,
+                resolution = request.resolution,
                 version = request.version,
                 seasonNumber = item.seasonNumber,
                 episodeNumber = item.episodeNumber,
@@ -847,6 +857,7 @@ object DownloadStore {
                     estimatedBytes = plan?.estimatedBytes?.takeIf { b -> b > 0 } ?: it.estimatedBytes,
                     durationSeconds = plan?.durationSeconds ?: it.durationSeconds,
                     segmentSeconds = plan?.segmentSeconds?.takeIf { s -> s > 0 } ?: it.segmentSeconds,
+                    resolution = plan?.video?.resolution ?: it.resolution,
                     segments = answer.offline?.segments ?: it.segments,
                     resolvedAt = now,
                 )
@@ -913,6 +924,7 @@ object DownloadStore {
                             estimatedBytes = started.plan?.estimatedBytes?.takeIf { b -> b > 0 } ?: it.estimatedBytes,
                             durationSeconds = started.plan?.durationSeconds ?: it.durationSeconds,
                             segmentSeconds = started.plan?.segmentSeconds?.takeIf { s -> s > 0 } ?: it.segmentSeconds,
+                            resolution = started.plan?.video?.resolution ?: it.resolution,
                         )
                     }
                     save()
@@ -1296,7 +1308,12 @@ object DownloadStore {
     }
 
     @Serializable
-    private data class DownloadPlanInfo(val estimatedBytes: Long = 0, val durationSeconds: Double? = null, val segmentSeconds: Double? = null)
+    private data class DownloadPlanInfo(
+        val estimatedBytes: Long = 0,
+        val durationSeconds: Double? = null,
+        val segmentSeconds: Double? = null,
+        val video: ResolvedVideo? = null,
+    )
 
     @Serializable
     private data class DownloadStarted(val id: String, val plan: DownloadPlanInfo? = null)

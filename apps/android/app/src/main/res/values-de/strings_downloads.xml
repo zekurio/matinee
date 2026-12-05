@@ -8,25 +8,32 @@
         <item quantity="one">%1$d Folge</item>
         <item quantity="other">%1$d Folgen</item>
     </plurals>
-    <string name="downloads_storage_line">%1$s von Matinee · %2$s frei</string>
+    <string name="downloads_storage_matinee">%1$s von Matinee belegt</string>
+    <string name="downloads_storage_other">%1$s von anderen Apps</string>
+    <string name="downloads_storage_free">%1$s frei</string>
     <string name="downloads_open_show">Folgen anzeigen</string>
     <string name="downloads_open_title">Zur Titelseite</string>
     <string name="downloads_delete">Download löschen</string>
+    <string name="downloads_delete_short">Löschen</string>
     <string name="downloads_delete_all">Alle löschen</string>
     <plurals name="downloads_deleted">
         <item quantity="one">Download gelöscht</item>
         <item quantity="other">%1$d Downloads gelöscht</item>
     </plurals>
+    <plurals name="downloads_canceled">
+        <item quantity="one">Download abgebrochen</item>
+        <item quantity="other">%1$d Downloads abgebrochen</item>
+    </plurals>
     <string name="downloads_undo">Rückgängig</string>
     <string name="downloads_browse">Zu den Medien</string>
-    <string name="downloads_stop">Download abbrechen</string>
+    <string name="downloads_cancel">Download abbrechen</string>
+    <string name="downloads_cancel_all">Downloads abbrechen</string>
     <string name="downloads_waiting_to_resume">Wartet auf Fortsetzung · %1$d %%</string>
     <string name="downloads_waiting_for_wifi">Wartet auf WLAN</string>
     <string name="downloads_queued">In der Warteschlange</string>
     <string name="downloads_progress">%1$d %% · %2$s von %3$s</string>
     <string name="downloads_progress_size">%1$d %% · %2$s</string>
     <string name="downloads_failed">Der Download ist nicht fertig geworden.</string>
-    <string name="downloads_remove">Entfernen</string>
     <string name="downloads_play_offline">Offline abspielen</string>
     <string name="downloads_empty_title">Noch keine Downloads</string>
     <string name="downloads_empty_body">Tippe bei einem Film oder einer Folge auf den Download-Button, um sie offline zu schauen.</string>
@@ -34,18 +41,16 @@
     <string name="downloads_mb">%1$s MB</string>
     <string name="downloads_kb">%1$s KB</string>
     <string name="downloads_b">%1$s B</string>
-    <string name="downloads_minutes">%1$d Min.</string>
-    <string name="downloads_hours">%1$d Std.</string>
-    <string name="downloads_hours_minutes">%1$d Std. %2$d Min.</string>
 
     <string name="downloads_sheet_title">Herunterladen</string>
     <string name="downloads_version">Version</string>
     <string name="downloads_quality">Qualität</string>
     <string name="downloads_original">Original</string>
-    <string name="downloads_may_not_play">Spielt auf diesem Handy vielleicht nicht</string>
-    <string name="downloads_best_for_phone">Am besten für dieses Handy</string>
-    <string name="downloads_for_this_phone">Für dieses Handy</string>
-    <string name="downloads_picture_as_is">Das Bild unverändert</string>
+    <string name="downloads_may_not_play">Spielt auf diesem Gerät vielleicht nicht</string>
+    <string name="downloads_best_for_device">Am besten für dieses Gerät</string>
+    <string name="downloads_for_this_device">Für dieses Gerät</string>
+    <string name="downloads_device_detail">Was der Server für das wählt, was dieses Gerät abspielt</string>
+    <string name="downloads_original_video">Originale Videoqualität</string>
     <string name="downloads_about_size">ca. %1$s</string>
     <string name="downloads_start">Herunterladen</string>
     <string name="downloads_start_with_size">Herunterladen · %1$s</string>
@@ -55,10 +60,7 @@
     <string name="downloads_cant_make_version">Der Server kann von dieser Datei keine Version erstellen.</string>
 
     <string name="downloads_delete_season">Staffel löschen</string>
-    <plurals name="downloads_group_count">
-        <item quantity="one">%1$d von %2$d Folge</item>
-        <item quantity="other">%1$d von %2$d Folgen</item>
-    </plurals>
+    <string name="downloads_group_position">Folge %1$d von %2$d</string>
     <string name="downloads_bytes_of">%1$s von %2$s</string>
     <plurals name="downloads_failed_count">
         <item quantity="one">%1$d Folge ist nicht fertig geworden</item>
@@ -72,6 +74,10 @@
         <item quantity="one">Lässt %1$d gesehene Folge aus</item>
         <item quantity="other">Lässt %1$d gesehene Folgen aus</item>
     </plurals>
+    <plurals name="downloads_includes_watched">
+        <item quantity="one">Mit %1$d gesehenen Folge</item>
+        <item quantity="other">Mit %1$d gesehenen Folgen</item>
+    </plurals>
     <plurals name="downloads_new_count">
         <item quantity="one">%1$d neue</item>
         <item quantity="other">%1$d neue</item>
@@ -83,16 +89,16 @@
     <string name="downloads_everything_here">Alles Ausgewählte ist schon heruntergeladen</string>
     <string name="downloads_nothing_selected">Keine Staffel ausgewählt</string>
     <plurals name="downloads_unavailable_count">
-        <item quantity="one">%1$d Folge kann so nicht erstellt werden</item>
-        <item quantity="other">%1$d Folgen können so nicht erstellt werden</item>
+        <item quantity="one">%1$d Folge gibt es in dieser Qualität nicht</item>
+        <item quantity="other">%1$d Folgen gibt es in dieser Qualität nicht</item>
     </plurals>
     <plurals name="downloads_unsized_count">
-        <item quantity="one">%1$d noch ohne Größe</item>
-        <item quantity="other">%1$d noch ohne Größe</item>
+        <item quantity="one">Größe für %1$d Folge unbekannt</item>
+        <item quantity="other">Größe für %1$d Folgen unbekannt</item>
     </plurals>
-    <string name="downloads_some_may_not_play">Manche spielen auf diesem Handy vielleicht nicht</string>
-    <string name="downloads_free_space">%1$s frei auf diesem Handy</string>
-    <string name="downloads_not_enough_space">Nicht genug Platz: %1$s frei auf diesem Handy</string>
+    <string name="downloads_some_may_not_play">Manche spielen auf diesem Gerät vielleicht nicht</string>
+    <string name="downloads_free_space">%1$s frei auf diesem Gerät</string>
+    <string name="downloads_not_enough_space">Nicht genug Platz: %1$s frei auf diesem Gerät</string>
     <plurals name="downloads_start_episodes_size">
         <item quantity="one">%1$d Folge herunterladen · %2$s</item>
         <item quantity="other">%1$d Folgen herunterladen · %2$s</item>
@@ -117,7 +123,7 @@
         <item quantity="other">%1$d nicht fertig geworden</item>
     </plurals>
     <string name="downloads_download_more">Mehr herunterladen</string>
-    <string name="downloads_remove_failed">Nicht fertige entfernen</string>
+    <string name="downloads_delete_failed">Nicht fertige Downloads löschen</string>
     <string name="downloads_delete_downloads">Downloads löschen</string>
 
     <string name="downloads_channel">Downloads</string>
@@ -128,7 +134,7 @@
     <string name="downloads_error_connection">Die Verbindung ist immer wieder abgebrochen. Versuch es noch einmal.</string>
     <string name="downloads_error_not_allowed">Du darfst das nicht herunterladen.</string>
     <string name="downloads_error_gone">Diese Datei ist nicht mehr auf dem Server.</string>
-    <string name="downloads_error_no_spec">Für diesen Download gibt es nichts zu erstellen. Lade ihn noch einmal herunter.</string>
+    <string name="downloads_error_no_spec">Dieser Download kann nicht weiterlaufen. Lade ihn noch einmal herunter.</string>
     <string name="downloads_error_keeps_changing">Die Kopie auf dem Server ändert sich ständig. Versuch es später noch einmal.</string>
     <string name="downloads_error_server_cant_make">Der Server kann diesen Download nicht erstellen.</string>
     <plurals name="downloads_more_queued">
