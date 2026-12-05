@@ -366,8 +366,11 @@ function inFlight() {
   return and(ne(request.status, "declined"), sql`not (${arrived()})`)
 }
 
-/** UTC day in Postgres, matching `utcDay()` in JS. */
-const sqlToday = sql`to_char(now() at time zone 'UTC', 'YYYY-MM-DD')`
+/**
+ * UTC day in Postgres, matching `utcDay()` in JS. A `date`, since release
+ * dates are `date` columns and Postgres has no `date > text` operator.
+ */
+const sqlToday = sql`(now() at time zone 'UTC')::date`
 
 /**
  * Whether an approved request is waiting for release, matching `isUpcoming`.
