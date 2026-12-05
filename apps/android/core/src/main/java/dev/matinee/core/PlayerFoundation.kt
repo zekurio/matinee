@@ -1,6 +1,7 @@
 package dev.matinee.core
 
 import android.graphics.BitmapFactory
+import android.view.SurfaceView
 import android.view.accessibility.CaptioningManager
 import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.Composable
@@ -9,6 +10,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -161,32 +163,86 @@ fun TrickplayFrame(
 }
 
 /**
+ * Hosts libmpv's OpenGL ES [SurfaceView] for [controller] when running on [PlayerBackend.MPV].
+ * Detaches the surface cleanly on disposal so rotation and PiP transitions never race EGL.
+ */
+@UnstableApi
+@Composable
+fun MpvVideoSurface(
+    controller: PlaybackController,
+    fill: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val mpv = controller.mpvEngine ?: return
+    var surfaceView by remember(controller) { mutableStateOf<SurfaceView?>(null) }
+
+    LaunchedEffect(controller, fill) {
+        controller.setFill(fill)
+    }
+
+    DisposableEffect(mpv, surfaceView) {
+        val view = surfaceView
+        if (view != null) mpv.bindSurfaceView(view)
+        onDispose {
+            if (view != null) mpv.unbindSurfaceView(view)
+        }
+    }
+
+    AndroidView(
+        factory = { ctx ->
+            SurfaceView(ctx).also { view ->
+                surfaceView = view
+                mpv.bindSurfaceView(view)
+            }
+        },
+        update = { view ->
+            if (surfaceView !== view) {
+                surfaceView = view
+                mpv.bindSurfaceView(view)
+            }
+        },
+        modifier = modifier,
+    )
+}
+
+/**
  * Listener-driven Compose snapshot of [PlaybackController] state, shared by phone and TV
- * players instead of duplicating manual polling loops.
+ * players across both Media3 and libmpv backends.
  */
 @UnstableApi
 class PlayerSnapshot(private val controller: PlaybackController) {
-    var isPlaying by mutableStateOf(controller.player.isPlaying)
+    var isPlaying by mutableStateOf(controller.isPlaying)
         internal set
-    var buffering by mutableStateOf(controller.player.playbackState == Player.STATE_BUFFERING)
+    var playWhenReady by mutableStateOf(controller.playWhenReady)
         internal set
-    var ended by mutableStateOf(controller.player.playbackState == Player.STATE_ENDED)
+    var buffering by mutableStateOf(controller.buffering)
+        internal set
+    var ended by mutableStateOf(controller.ended)
         internal set
     var position by mutableDoubleStateOf(controller.filePosition)
         internal set
+    var buffered by mutableDoubleStateOf(controller.bufferedPosition)
+        internal set
     var duration by mutableDoubleStateOf(controller.duration)
         internal set
-    var speed by mutableFloatStateOf(controller.player.playbackParameters.speed)
+    var speed by mutableFloatStateOf(controller.playbackSpeed)
+        internal set
+    var videoWidth by mutableIntStateOf(controller.videoWidth)
+        internal set
+    var videoHeight by mutableIntStateOf(controller.videoHeight)
         internal set
 
     fun sync() {
-        val p = controller.player
-        isPlaying = p.isPlaying
-        buffering = p.playbackState == Player.STATE_BUFFERING
-        ended = p.playbackState == Player.STATE_ENDED
+        isPlaying = controller.isPlaying
+        playWhenReady = controller.playWhenReady
+        buffering = controller.buffering
+        ended = controller.ended
         position = controller.filePosition
+        buffered = controller.bufferedPosition
         duration = controller.duration
-        speed = p.playbackParameters.speed
+        speed = controller.playbackSpeed
+        videoWidth = controller.videoWidth
+        videoHeight = controller.videoHeight
     }
 }
 
@@ -195,14 +251,9 @@ class PlayerSnapshot(private val controller: PlaybackController) {
 fun rememberPlayerSnapshot(controller: PlaybackController): PlayerSnapshot {
     val snapshot = remember(controller) { PlayerSnapshot(controller) }
     DisposableEffect(controller) {
-        val listener = object : Player.Listener {
-            override fun onEvents(player: Player, events: Player.Events) {
-                snapshot.sync()
-            }
-        }
-        controller.player.addListener(listener)
+        val remove = controller.addStateListener { snapshot.sync() }
         snapshot.sync()
-        onDispose { controller.player.removeListener(listener) }
+        onDispose(remove)
     }
     LaunchedEffect(controller) {
         while (isActive) {

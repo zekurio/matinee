@@ -223,6 +223,11 @@ class CoreUnitTests {
         val failed = attempt { throw IOException("boom") }
         assertTrue(failed.isFailure)
 
+        assertEquals(PlayerBackend.MEDIA3, PlayerBackend.fromId(null))
+        assertEquals(PlayerBackend.MEDIA3, PlayerBackend.fromId("unknown"))
+        assertEquals(PlayerBackend.MEDIA3, PlayerBackend.fromId("media3"))
+        assertEquals(PlayerBackend.MPV, PlayerBackend.fromId("mpv"))
+
         var rethrown = false
         try {
             attempt { throw CancellationException("cancelled") }

@@ -15,10 +15,11 @@
     kotlinx.serialization.KSerializer serializer(...);
 }
 
-# Keep Media3 FFmpeg JNI bridge classes, WorkManager workers, and Room databases.
+# Keep Media3 FFmpeg JNI bridge classes, libmpv JNI callbacks, WorkManager workers, and Room databases.
 # Room 2.6's consumer rule keeps RoomDatabase subclasses without `<init>()`,
 # which R8 full mode strips (breaking WorkManager's WorkDatabase_Impl at startup).
 -keep class androidx.media3.decoder.ffmpeg.** { *; }
+-keep class dev.jdtech.mpv.** { *; }
 -keep class * extends androidx.work.ListenableWorker {
     public <init>(android.content.Context, androidx.work.WorkerParameters);
 }

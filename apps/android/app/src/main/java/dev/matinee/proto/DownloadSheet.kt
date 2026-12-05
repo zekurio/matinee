@@ -101,7 +101,7 @@ private suspend fun resolve(context: Context, itemId: String, preset: VideoPrese
         ApiPaths.DOWNLOADS_RESOLVE,
         buildJsonObject {
             putJsonArray("ids") { add(itemId) }
-            put("device", Device.json(context))
+            put("device", Device.json(context, DevicePrefs.playerBackend))
             put("wishes", wishesJson(preset))
         },
     ).firstOrNull() ?: throw IOException(AppText.get(R.string.downloads_nothing_to_download))
@@ -528,7 +528,7 @@ private fun defaultScopeChoice(options: List<DownloadScopeOption>): Int {
 fun ShowDownloadSheet(titleId: String, name: String, season: Int?, onDismiss: () -> Unit) {
     val context = LocalContext.current
     var attempt by remember { mutableIntStateOf(0) }
-    val loaded by load("scope:$titleId:$attempt") { Api.downloadScope(titleId, Device.json(context), wishesJson(null)) }
+    val loaded by load("scope:$titleId:$attempt") { Api.downloadScope(titleId, Device.json(context, DevicePrefs.playerBackend), wishesJson(null)) }
     val scope = loaded?.getOrNull()
     val seasons = scope?.seasons.orEmpty()
     val options = scope?.options.orEmpty()

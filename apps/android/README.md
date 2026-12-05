@@ -99,11 +99,12 @@ In `core/src/main/java/dev/matinee/core`:
   keeping the sign-in.
 - `Discovery.kt`: finding servers on the LAN, as
   `packages/contracts/src/discovery.ts` defines it.
-- `Playback.kt`, `PlayerFoundation.kt`, `OfflineProgress.kt`: `playback.start`,
-  the device's codecs, `PlaybackController` (Media3 playback, SSE presence,
-  progress reporting, offline local track selection), shared trickplay tile
-  caching and subtitle/track helpers, and queued offline playback progress
-  syncing.
+- `Playback.kt`, `Media3Engine.kt`, `MpvEngine.kt`, `PlayerFoundation.kt`,
+  `OfflineProgress.kt`: `playback.start`, the device's codecs,
+  `PlaybackController` (Media3 by default with an optional embedded libmpv
+  engine selectable in Settings on both phone and TV, SSE presence, progress
+  reporting, offline local track selection), shared trickplay tile caching and
+  subtitle/track helpers, and queued offline playback progress syncing.
 - `LibraryPager.kt`, `Formatters.kt`: shared library/collection paging state
   and bitrate/runtime formatting used by both `:app` and `:tv`.
 - `AppText.kt`: words and numbers outside composition, and `ServerText`:

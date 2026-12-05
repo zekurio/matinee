@@ -147,10 +147,12 @@ import dev.matinee.core.Cache
 import dev.matinee.core.Chapter
 import dev.matinee.core.MatineePalette
 import dev.matinee.core.MediaItem
+import dev.matinee.core.MpvVideoSurface
 import dev.matinee.core.PlaybackControlEvent
 import dev.matinee.core.PlaybackControlKinds
 import dev.matinee.core.PlaybackController
 import dev.matinee.core.PlaybackStart
+import dev.matinee.core.PlaybackStats
 import dev.matinee.core.Segment
 import dev.matinee.core.ServerText
 import dev.matinee.core.TrackChoice
@@ -256,29 +258,19 @@ private class PlayerWatch {
     var buffering by mutableStateOf(false)
     var ended by mutableStateOf(false)
     var speed by mutableFloatStateOf(1f)
-    var videoSize by mutableStateOf(VideoSize.UNKNOWN)
-    var videoFormat by mutableStateOf<Format?>(null)
-    var audioFormat by mutableStateOf<Format?>(null)
-    var dropped by mutableIntStateOf(0)
+    var stats by mutableStateOf(PlaybackStats())
 
     @AndroidOptIn(UnstableApi::class)
     fun read(controller: PlaybackController) {
-        val player = controller.player
-        val now = controller.filePosition
-        position = now
-        // The stream's time starts at the file's offset; the buffer is in the stream's time.
-        val offset = now - player.currentPosition.coerceAtLeast(0) / 1000.0
-        buffered = offset + player.bufferedPosition.coerceAtLeast(0) / 1000.0
+        position = controller.filePosition
+        buffered = controller.bufferedPosition
         duration = controller.duration
-        playing = player.isPlaying
-        playWhenReady = player.playWhenReady
-        buffering = player.playbackState == Player.STATE_BUFFERING
-        ended = player.playbackState == Player.STATE_ENDED
-        speed = player.playbackParameters.speed
-        videoSize = player.videoSize
-        videoFormat = player.videoFormat
-        audioFormat = player.audioFormat
-        dropped = player.videoDecoderCounters?.droppedBufferCount ?: 0
+        playing = controller.isPlaying
+        playWhenReady = controller.playWhenReady
+        buffering = controller.buffering
+        ended = controller.ended
+        speed = controller.playbackSpeed
+        stats = controller.stats()
     }
 }
 
@@ -302,6 +294,7 @@ fun PlayerScreen(itemId: String, startFromBeginning: Boolean, onBack: () -> Unit
             firstItemId = itemId,
             streamingQuality = { TvPrefs.streamingQuality.takeIf { it != TvPrefs.ORIGINAL } },
             startFromBeginning = startFromBeginning,
+            preferredBackend = TvPrefs.playerBackend,
         )
     }
     DisposableEffect(controller) {
@@ -319,11 +312,11 @@ fun PlayerScreen(itemId: String, startFromBeginning: Boolean, onBack: () -> Unit
     LaunchedEffect(Unit) { Account.ensure() }
 
     // A page over the player, or the TV's home button, pauses it.
-    LaunchedEffect(active) { if (!active) controller.player.pause() }
+    LaunchedEffect(active) { if (!active) controller.pause() }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     DisposableEffect(lifecycle, controller) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_STOP) controller.player.pause()
+            if (event == Lifecycle.Event.ON_STOP) controller.pause()
         }
         lifecycle.addObserver(observer)
         onDispose { lifecycle.removeObserver(observer) }
@@ -337,22 +330,28 @@ fun PlayerScreen(itemId: String, startFromBeginning: Boolean, onBack: () -> Unit
         }
     }
     DisposableEffect(controller) {
-        val listener = object : Player.Listener {
-            override fun onEvents(player: Player, events: Player.Events) = watch.read(controller)
-        }
-        controller.player.addListener(listener)
-        onDispose { controller.player.removeListener(listener) }
+        val remove = controller.addStateListener { watch.read(controller) }
+        onDispose(remove)
     }
 
     var fill by remember { mutableStateOf(false) }
     val start = controller.start
     val error = controller.error
+    val exoPlayer = controller.exoPlayer
     Box(Modifier.fillMaxSize().background(Color.Black)) {
-        ContentFrame(
-            player = controller.player,
-            modifier = Modifier.fillMaxSize(),
-            contentScale = if (fill) ContentScale.Crop else ContentScale.Fit,
-        )
+        if (exoPlayer != null) {
+            ContentFrame(
+                player = exoPlayer,
+                modifier = Modifier.fillMaxSize(),
+                contentScale = if (fill) ContentScale.Crop else ContentScale.Fit,
+            )
+        } else {
+            MpvVideoSurface(
+                controller = controller,
+                fill = fill,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
         if (start != null) {
             PlayerChrome(
                 controller = controller,
@@ -507,13 +506,13 @@ private fun PlayerChrome(
 
     fun play() {
         if (watch.ended) controller.seekTo(0.0)
-        controller.player.play()
+        controller.play()
     }
 
     /** Plays or pauses; true when it plays now. */
     fun togglePlay(): Boolean =
-        if (controller.player.playWhenReady && !watch.ended) {
-            controller.player.pause()
+        if (controller.playWhenReady && !watch.ended) {
+            controller.pause()
             false
         } else {
             play()
@@ -621,7 +620,7 @@ private fun PlayerChrome(
                 flashFor(true)
             }
             Key.MediaPause -> if (first) {
-                controller.player.pause()
+                controller.pause()
                 flashFor(false)
                 if (drawer == null) showOsd(playFocus)
             }
@@ -840,7 +839,14 @@ private fun PlayerChrome(
                 .onPreviewKeyEvent { restKey(it, handleOk = true) }
                 .focusable(),
         )
-        Subtitles(controller.player, lift = subtitleLift)
+        val exoPlayer = controller.exoPlayer
+        if (exoPlayer != null) {
+            Subtitles(exoPlayer, lift = subtitleLift)
+        } else {
+            LaunchedEffect(controller, subtitleLift > 0.dp) {
+                controller.setSubtitleLift(subtitleLift > 0.dp)
+            }
+        }
         AnimatedVisibility(bottomShown, enter = fadeIn(tween(220)), exit = fadeOut(tween(360))) { Scrims() }
         if (watch.buffering && !osd && !scrubbing) TvLoading()
 
@@ -1061,7 +1067,7 @@ private fun PlayerChrome(
                 }
                 PlayerDrawer.Speed -> SideDrawer(stringResource(R.string.tv_player_speed), trapped) {
                     SpeedDrawer(watch.speed, speeds) { speed ->
-                        controller.player.setPlaybackSpeed(speed)
+                        controller.setPlaybackSpeed(speed)
                         watch.speed = speed
                         closeDrawer()
                     }
@@ -1550,30 +1556,30 @@ private fun BufferingRing(modifier: Modifier) {
 
 // ---- Stats for nerds ----
 
-private fun codecName(mime: String?): String? = when (mime) {
+private fun codecName(raw: String?): String? = when (raw?.lowercase()) {
     null -> null
-    "video/avc" -> "H.264"
-    "video/hevc" -> "HEVC"
-    "video/av01" -> "AV1"
-    "video/x-vnd.on2.vp9" -> "VP9"
-    "video/x-vnd.on2.vp8" -> "VP8"
+    "video/avc", "h264", "avc" -> "H.264"
+    "video/hevc", "hevc", "h265" -> "HEVC"
+    "video/av01", "av1" -> "AV1"
+    "video/x-vnd.on2.vp9", "vp9" -> "VP9"
+    "video/x-vnd.on2.vp8", "vp8" -> "VP8"
     "video/dolby-vision" -> "Dolby Vision"
-    "video/mpeg2" -> "MPEG-2"
-    "audio/mp4a-latm" -> "AAC"
-    "audio/ac3" -> "AC-3"
-    "audio/eac3" -> "E-AC-3"
+    "video/mpeg2", "mpeg2video" -> "MPEG-2"
+    "audio/mp4a-latm", "aac" -> "AAC"
+    "audio/ac3", "ac3" -> "AC-3"
+    "audio/eac3", "eac3" -> "E-AC-3"
     "audio/eac3-joc" -> "E-AC-3 Atmos"
-    "audio/ac4" -> "AC-4"
-    "audio/true-hd" -> "TrueHD"
-    "audio/vnd.dts" -> "DTS"
+    "audio/ac4", "ac4" -> "AC-4"
+    "audio/true-hd", "truehd" -> "TrueHD"
+    "audio/vnd.dts", "dts" -> "DTS"
     "audio/vnd.dts.hd" -> "DTS-HD"
-    "audio/opus" -> "Opus"
-    "audio/vorbis" -> "Vorbis"
-    "audio/flac" -> "FLAC"
-    "audio/alac" -> "ALAC"
-    "audio/mpeg" -> "MP3"
+    "audio/opus", "opus" -> "Opus"
+    "audio/vorbis", "vorbis" -> "Vorbis"
+    "audio/flac", "flac" -> "FLAC"
+    "audio/alac", "alac" -> "ALAC"
+    "audio/mpeg", "mp3" -> "MP3"
     "audio/raw" -> "PCM"
-    else -> mime.substringAfter('/').uppercase()
+    else -> raw.substringAfter('/').uppercase()
 }
 
 private fun channelLayout(channels: Int): String = when (channels) {
@@ -1589,35 +1595,33 @@ private fun fpsText(fps: Float): String? =
 
 @Composable
 private fun StatsCard(start: PlaybackStart, watch: PlayerWatch, method: String, duration: Double) {
-    val video = watch.videoFormat
-    val audio = watch.audioFormat
-    val size = watch.videoSize
+    val s = watch.stats
     val preset = start.qualities.firstOrNull { it.id == start.quality }
     val rows = buildList {
         add(stringResource(R.string.tv_player_stats_method) to (method + (preset?.let { " · ${it.height}p" } ?: "")))
         (start.item.container ?: if (start.hls) "HLS" else null)?.let { add(stringResource(R.string.tv_player_stats_container) to it.uppercase()) }
-        if (size.width > 0 && size.height > 0) {
-            add(stringResource(R.string.tv_player_stats_resolution) to listOfNotNull("${size.width}×${size.height}", video?.frameRate?.let(::fpsText)?.let { "$it fps" }).joinToString(" @ "))
+        if (s.videoWidth > 0 && s.videoHeight > 0) {
+            add(stringResource(R.string.tv_player_stats_resolution) to listOfNotNull("${s.videoWidth}×${s.videoHeight}", fpsText(s.fps)?.let { "$it fps" }).joinToString(" @ "))
         }
-        val videoCodec = codecName(video?.sampleMimeType)
+        val videoCodec = codecName(s.videoCodec)
         if (videoCodec != null) {
             val range = start.item.probe?.video?.dynamicRange?.takeIf { preset == null && it != "SDR" }
             add(stringResource(R.string.tv_player_stats_video) to listOfNotNull(videoCodec, range).joinToString(" · "))
         }
-        val audioCodec = codecName(audio?.sampleMimeType)
-        if (audio != null && audioCodec != null) {
+        val audioCodec = codecName(s.audioCodec)
+        if (audioCodec != null) {
             add(
                 stringResource(R.string.tv_player_stats_audio) to listOfNotNull(
                     audioCodec,
-                    audio.channelCount.takeIf { it > 0 }?.let(::channelLayout),
-                    audio.sampleRate.takeIf { it > 0 }?.let { "${it / 1000} kHz" },
+                    s.audioChannels.takeIf { it > 0 }?.let(::channelLayout),
+                    s.audioSampleRate.takeIf { it > 0 }?.let { "${it / 1000} kHz" },
                 ).joinToString(" · "),
             )
         }
-        val bitrate = video?.bitrate?.takeIf { it > 0 }?.toLong() ?: preset?.bitrate?.takeIf { it > 0 }
+        val bitrate = s.videoBitrate.takeIf { it > 0L } ?: preset?.bitrate?.takeIf { it > 0L }
         if (bitrate != null) add(stringResource(R.string.tv_player_stats_bitrate) to String.format(AppLocale, "%.1f Mbps", bitrate / 1_000_000.0))
         add(stringResource(R.string.tv_player_stats_buffer) to String.format(AppLocale, "%.1f s", (watch.buffered - watch.position).coerceAtLeast(0.0)))
-        add(stringResource(R.string.tv_player_stats_dropped) to watch.dropped.toString())
+        add(stringResource(R.string.tv_player_stats_dropped) to s.droppedFrames.toString())
     }
     val mono = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace, fontSize = 13.sp, lineHeight = 19.sp)
     val shape = RoundedCornerShape(12.dp)

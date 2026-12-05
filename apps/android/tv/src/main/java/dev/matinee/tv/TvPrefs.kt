@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import dev.matinee.core.PlayerBackend
 
 /**
  * What this TV keeps for itself, outside the account: how it streams, the
@@ -17,6 +18,7 @@ object TvPrefs {
     private const val KEY_QUALITY = "playback.quality"
     private const val KEY_AUTOPLAY = "playback.autoPlayNext"
     private const val KEY_STATS = "playback.stats"
+    private const val KEY_BACKEND = "playback.backend"
     private const val KEY_RECENT = "search.recent"
     private const val KEY_ASK_PROFILE = "profiles.askOnLaunch"
 
@@ -26,6 +28,7 @@ object TvPrefs {
     private var quality by mutableStateOf(ORIGINAL)
     private var autoPlay by mutableStateOf(true)
     private var stats by mutableStateOf(false)
+    private var backend by mutableStateOf(PlayerBackend.MEDIA3)
     private var askProfile by mutableStateOf(true)
 
     fun init(app: Context) {
@@ -33,6 +36,7 @@ object TvPrefs {
         quality = prefs.getString(KEY_QUALITY, ORIGINAL) ?: ORIGINAL
         autoPlay = prefs.getBoolean(KEY_AUTOPLAY, true)
         stats = prefs.getBoolean(KEY_STATS, false)
+        backend = PlayerBackend.fromId(prefs.getString(KEY_BACKEND, null))
         askProfile = prefs.getBoolean(KEY_ASK_PROFILE, true)
         recentSearches = prefs.getString(KEY_RECENT, null)?.split('\n')?.filter { it.isNotBlank() }.orEmpty()
     }
@@ -59,6 +63,14 @@ object TvPrefs {
         set(value) {
             stats = value
             prefs.edit().putBoolean(KEY_STATS, value).apply()
+        }
+
+    /** Which video engine plays media on this TV (Media3 by default, or embedded libmpv). */
+    var playerBackend: PlayerBackend
+        get() = backend
+        set(value) {
+            backend = value
+            prefs.edit().putString(KEY_BACKEND, value.id).apply()
         }
 
     /** Whether "Who's watching?" opens when the app starts and there's more than one profile to pick. */

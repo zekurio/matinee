@@ -234,7 +234,7 @@ internal object DownloadEngine {
             "/api/v1${ApiPaths.DOWNLOADS_RESOLVE}",
             buildJsonObject {
                 putJsonArray("ids") { add(entry.itemId) }
-                put("device", Device.json(context))
+                put("device", Device.json(context, DevicePrefs.playerBackend))
                 put("wishes", entry.wishes ?: wishesJson(null))
             },
         ).firstOrNull() ?: throw Refused(AppText.get(R.string.downloads_nothing_to_download))

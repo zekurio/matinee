@@ -43,6 +43,7 @@ import androidx.compose.material.icons.outlined.AutoAwesomeMotion
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.Gavel
+import androidx.compose.material.icons.outlined.PlayCircle
 import androidx.compose.material.icons.outlined.SdStorage
 import androidx.compose.material.icons.outlined.SignalCellularAlt
 import androidx.compose.material.icons.outlined.Subtitles
@@ -90,6 +91,7 @@ import dev.matinee.core.Cache
 import dev.matinee.core.Display
 import dev.matinee.core.LibraryPrefs
 import dev.matinee.core.PlaybackPrefs
+import dev.matinee.core.PlayerBackend
 import dev.matinee.core.QualityPreset
 import dev.matinee.core.R as CoreR
 import dev.matinee.core.ServerAccount
@@ -128,6 +130,16 @@ object DevicePrefs {
         downloadQuality = prefs.getString("download.quality", "device") ?: "device"
         downloadWifiOnly = prefs.getBoolean("download.wifiOnly", false)
         wallpaperColors = prefs.getBoolean("theme.wallpaper", false)
+        playerBackend = PlayerBackend.fromId(prefs.getString("playback.backend", null))
+    }
+
+    /** Which video engine plays media on this phone (Media3 by default, or embedded libmpv). */
+    var playerBackend by mutableStateOf(PlayerBackend.MEDIA3)
+        private set
+
+    fun pickPlayerBackend(backend: PlayerBackend) {
+        playerBackend = backend
+        prefs.edit().putString("playback.backend", backend.id).apply()
     }
 
     /** Material You: the app takes its colors from the wallpaper instead of Matinee's. */
@@ -454,6 +466,25 @@ fun SettingsScreen(onBack: () -> Unit, onAddServer: () -> Unit) {
                         )
                     },
                     {
+                        val backendTitle = stringResource(CoreR.string.player_backend_title)
+                        val media3Label = stringResource(CoreR.string.player_backend_media3)
+                        val mpvLabel = stringResource(CoreR.string.player_backend_mpv)
+                        val backendOptions = listOf(
+                            Triple<String?, String, String?>(PlayerBackend.MEDIA3.id, media3Label, stringResource(CoreR.string.player_backend_media3_detail)),
+                            Triple<String?, String, String?>(PlayerBackend.MPV.id, mpvLabel, stringResource(CoreR.string.player_backend_mpv_detail)),
+                        )
+                        SettingRow(
+                            icon = Icons.Outlined.PlayCircle,
+                            title = backendTitle,
+                            value = if (DevicePrefs.playerBackend == PlayerBackend.MPV) mpvLabel else media3Label,
+                            onClick = {
+                                picker = Picker(backendTitle, backendOptions, DevicePrefs.playerBackend.id) {
+                                    DevicePrefs.pickPlayerBackend(PlayerBackend.fromId(it))
+                                }
+                            },
+                        )
+                    },
+                    {
                         SettingRow(
                             icon = Icons.Outlined.ClosedCaption,
                             title = stringResource(R.string.settings_caption_style),
@@ -656,7 +687,8 @@ fun SettingsScreen(onBack: () -> Unit, onAddServer: () -> Unit) {
                     "Red Hat Display and Red Hat Text: SIL Open Font License 1.1\n" +
                         "Jetpack Compose, Material 3, Media3: Apache License 2.0\n" +
                         "OkHttp, Coil, kotlinx.serialization: Apache License 2.0\n" +
-                        "Jellyfin's FFmpeg decoder for Media3: FFmpeg's license (LGPL or GPL)",
+                        "Jellyfin's FFmpeg decoder for Media3: FFmpeg's license (LGPL or GPL)\n" +
+                        "libmpv (mpv, FFmpeg, libass, libplacebo): GPL / LGPL",
                     style = MaterialTheme.typography.bodyMedium,
                 )
             },
