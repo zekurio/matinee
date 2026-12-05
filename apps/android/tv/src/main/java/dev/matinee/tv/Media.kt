@@ -100,26 +100,26 @@ import dev.matinee.core.R as CoreR
 
 /** The Media tab's categories: every title, one kind, or the collections. */
 private enum class MediaCategory(@StringRes val label: Int, val kind: String?) {
-    All(R.string.media_all, null),
-    Movies(R.string.media_movies, "movie"),
-    Shows(R.string.media_shows, "show"),
-    Collections(R.string.media_collections, null),
+    All(R.string.tv_media_all, null),
+    Movies(R.string.tv_media_movies, "movie"),
+    Shows(R.string.tv_media_shows, "show"),
+    Collections(R.string.tv_media_collections, null),
 }
 
 /** The server's sort keys, in the order the dialog lists them. */
 private enum class MediaSortKey(@StringRes val label: Int, val value: String) {
-    Recent(R.string.media_sort_recent, "recent"),
-    Name(R.string.media_sort_name, "name"),
-    Year(R.string.media_sort_year, "year"),
-    Rating(R.string.media_sort_rating, "score"),
+    Recent(R.string.tv_media_sort_recent, "recent"),
+    Name(R.string.tv_media_sort_name, "name"),
+    Year(R.string.tv_media_sort_year, "year"),
+    Rating(R.string.tv_media_sort_rating, "score"),
 }
 
 /** The server's watched filter, with null for every title. */
 private enum class MediaWatchedKey(@StringRes val label: Int, val value: String?) {
-    Any(R.string.media_watched_any, null),
-    Unwatched(R.string.media_watched_unwatched, "unwatched"),
-    InProgress(R.string.media_watched_in_progress, "inProgress"),
-    Watched(R.string.media_watched_watched, "watched"),
+    Any(R.string.tv_media_watched_any, null),
+    Unwatched(R.string.tv_media_watched_unwatched, "unwatched"),
+    InProgress(R.string.tv_media_watched_in_progress, "inProgress"),
+    Watched(R.string.tv_media_watched_watched, "watched"),
 }
 
 private const val MEDIA_PAGE = 60
@@ -187,7 +187,7 @@ private class MediaPager(val key: MediaListKey) {
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (failure: Exception) {
-            error = peopleMessage(failure, AppText.get(R.string.media_load_failed))
+            error = peopleMessage(failure, AppText.get(R.string.tv_media_load_failed))
         } finally {
             loading = false
             loadedOnce = true
@@ -241,7 +241,7 @@ fun MediaScreen(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             MediaHeading(
-                title = stringResource(R.string.media_heading),
+                title = stringResource(R.string.tv_media_heading),
                 count = if (collections) null else mediaCount(settled),
                 modifier = Modifier.weight(1f),
             )
@@ -296,10 +296,10 @@ fun MediaScreen(
                 when {
                     state == null -> TvLoading()
                     list == null -> TvErrorState(
-                        message = peopleMessage(state.exceptionOrNull(), stringResource(R.string.media_collections_failed)),
+                        message = peopleMessage(state.exceptionOrNull(), stringResource(R.string.tv_media_collections_failed)),
                         onRetry = { collectionsAttempt++ },
                     )
-                    list.isEmpty() -> TvEmptyState(icon = Icons.Outlined.CollectionsBookmark, title = stringResource(R.string.media_no_collections))
+                    list.isEmpty() -> TvEmptyState(icon = Icons.Outlined.CollectionsBookmark, title = stringResource(R.string.tv_media_no_collections))
                     else -> MediaCollectionGrid(list, onOpenCollection)
                 }
             } else {
@@ -391,7 +391,7 @@ private fun MediaHeading(title: String, count: Int?, modifier: Modifier = Modifi
         )
         if (count != null) {
             Text(
-                pluralStringResource(R.plurals.media_title_count, count, count),
+                pluralStringResource(R.plurals.tv_media_title_count, count, count),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
@@ -434,7 +434,7 @@ private fun MediaActions(
         }
         if (onShuffle != null) {
             IconButton(onClick = onShuffle, modifier = Modifier.tvFocusMemory()) {
-                Icon(Icons.Filled.Shuffle, contentDescription = stringResource(R.string.media_shuffle_hint))
+                Icon(Icons.Filled.Shuffle, contentDescription = stringResource(R.string.tv_media_shuffle_hint))
             }
         }
     }
@@ -442,7 +442,7 @@ private fun MediaActions(
     when (dialog) {
         "sort" -> if (sort != null) {
             MediaChoiceDialog(
-                title = stringResource(R.string.media_sort_by),
+                title = stringResource(R.string.tv_media_sort_by),
                 options = MediaSortKey.entries,
                 selected = sort,
                 label = { it.label },
@@ -455,7 +455,7 @@ private fun MediaActions(
         }
         "watched" -> if (watched != null) {
             MediaChoiceDialog(
-                title = stringResource(R.string.media_filter),
+                title = stringResource(R.string.tv_media_filter),
                 options = MediaWatchedKey.entries,
                 selected = watched,
                 label = { it.label },
@@ -565,7 +565,7 @@ private fun MediaTitleGrid(
     when {
         pager.titles.isEmpty() && error != null -> TvErrorState(message = error, onRetry = retry)
         pager.titles.isEmpty() && (!pager.loadedOnce || pager.loading) -> TvLoading()
-        pager.titles.isEmpty() -> TvEmptyState(icon = Icons.Outlined.VideoLibrary, title = stringResource(R.string.media_no_titles))
+        pager.titles.isEmpty() -> TvEmptyState(icon = Icons.Outlined.VideoLibrary, title = stringResource(R.string.tv_media_no_titles))
         else -> LazyVerticalGrid(
             columns = GridCells.Adaptive(MediaPosterMin),
             state = gridState,
@@ -652,7 +652,7 @@ private fun MediaCollectionCard(collection: CollectionSummary, onClick: () -> Un
             modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
         )
         Text(
-            pluralStringResource(R.plurals.media_title_count, collection.itemCount, collection.itemCount),
+            pluralStringResource(R.plurals.tv_media_title_count, collection.itemCount, collection.itemCount),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
@@ -694,8 +694,8 @@ private fun mediaCollectionFacts(detail: CollectionDetail): String {
     val missing = detail.missing
     val years = items.mapNotNull { it.title.year } + missing.mapNotNull { it.year }
     val span = years.takeIf { it.isNotEmpty() }?.let { if (it.min() == it.max()) "${it.min()}" else "${it.min()}–${it.max()}" }
-    val count = AppText.plural(R.plurals.media_title_count, items.size, items.size)
-    val absent = missing.takeIf { it.isNotEmpty() }?.let { AppText.plural(R.plurals.media_missing_count, it.size, it.size) }
+    val count = AppText.plural(R.plurals.tv_media_title_count, items.size, items.size)
+    val absent = missing.takeIf { it.isNotEmpty() }?.let { AppText.plural(R.plurals.tv_media_missing_count, it.size, it.size) }
     val runtimes = items.mapNotNull { entry -> entry.title.runtimeMinutes?.takeIf { entry.title.kind == "movie" && it > 0 } }
     val runtime = if (missing.isEmpty() && items.isNotEmpty() && runtimes.size == items.size) formatMinutes(runtimes.sum()) else null
     return listOfNotNull(span, count, runtime, absent).joinToString(" · ")
@@ -738,7 +738,7 @@ fun CollectionScreen(
             loaded == null -> Column(Modifier.fillMaxSize()) {
                 MediaCollectionHeader(name = name, facts = null, overview = null, detail = null, onBack = onBack)
                 TvErrorState(
-                    message = peopleMessage(detail?.exceptionOrNull(), stringResource(R.string.media_collection_failed)),
+                    message = peopleMessage(detail?.exceptionOrNull(), stringResource(R.string.tv_media_collection_failed)),
                     onRetry = { reload++ },
                     modifier = Modifier.weight(1f),
                 )
@@ -765,7 +765,7 @@ fun CollectionScreen(
                 if (shown.isEmpty()) {
                     item(key = "empty", span = { GridItemSpan(maxLineSpan) }) {
                         Text(
-                            stringResource(R.string.media_collection_empty),
+                            stringResource(R.string.tv_media_collection_empty),
                             style = MaterialTheme.typography.bodyLarge,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(vertical = 16.dp),
@@ -811,9 +811,9 @@ private fun MediaMissingCard(part: ExploreSummary, modifier: Modifier, onClick: 
     var focused by remember { mutableStateOf(false) }
     val availability = part.availability
     val note = when (availability.state) {
-        "asked" -> stringResource(R.string.explore_requested)
-        "coming" -> stringResource(R.string.explore_processing)
-        "unavailable" -> stringResource(R.string.explore_not_available)
+        "asked" -> stringResource(R.string.tv_explore_requested)
+        "coming" -> stringResource(R.string.tv_explore_processing)
+        "unavailable" -> stringResource(R.string.tv_explore_not_available)
         else -> null
     }
     TvPosterCard(
@@ -821,7 +821,7 @@ private fun MediaMissingCard(part: ExploreSummary, modifier: Modifier, onClick: 
         subtitle = listOfNotNull(part.year?.toString(), note).joinToString(" · ").ifEmpty { null },
         artwork = part.poster,
         width = Dp.Unspecified,
-        badge = stringResource(R.string.media_collection_missing),
+        badge = stringResource(R.string.tv_media_collection_missing),
         modifier = modifier
             .onFocusChanged { focused = it.hasFocus }
             .graphicsLayer { alpha = if (focused) 1f else .55f },

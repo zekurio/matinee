@@ -87,9 +87,9 @@ import dev.matinee.core.R as CoreR
 
 /** Where a search looks: your library, the catalog, or both. */
 private enum class SearchScopeOption(@StringRes val label: Int) {
-    All(R.string.search_scope_all),
-    Library(R.string.search_scope_library),
-    Catalog(R.string.search_scope_catalog),
+    All(R.string.tv_search_scope_all),
+    Library(R.string.tv_search_scope_library),
+    Catalog(R.string.tv_search_scope_catalog),
 }
 
 /** How long an answer to the same words is shown again without asking. */
@@ -157,7 +157,7 @@ fun SearchScreen(onOpenTitle: (String) -> Unit, onOpenCatalog: (CatalogPick) -> 
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                stringResource(R.string.search_title),
+                stringResource(R.string.tv_search_title),
                 style = MaterialTheme.typography.headlineMedium,
                 color = MaterialTheme.colorScheme.onSurface,
             )
@@ -166,9 +166,9 @@ fun SearchScreen(onOpenTitle: (String) -> Unit, onOpenCatalog: (CatalogPick) -> 
                 state = query,
                 placeholder = stringResource(
                     when (shownScope) {
-                        SearchScopeOption.All -> R.string.search_placeholder_all
-                        SearchScopeOption.Library -> R.string.search_placeholder_library
-                        SearchScopeOption.Catalog -> R.string.search_placeholder_catalog
+                        SearchScopeOption.All -> R.string.tv_search_placeholder_all
+                        SearchScopeOption.Library -> R.string.tv_search_placeholder_library
+                        SearchScopeOption.Catalog -> R.string.tv_search_placeholder_catalog
                     },
                 ),
                 onSubmit = { TvPrefs.rememberSearch(query.text.toString()) },
@@ -256,10 +256,10 @@ private fun SearchResults(
         if (showLibrary && !(showCatalog && libraryHits?.isSuccess == true && libraryShown.isEmpty())) {
             item(key = "library") {
                 SearchSection(
-                    heading = stringResource(R.string.search_heading_library),
+                    heading = stringResource(R.string.tv_search_heading_library),
                     result = libraryHits,
                     shown = libraryShown,
-                    failure = stringResource(R.string.search_library_failed),
+                    failure = stringResource(R.string.tv_search_library_failed),
                     onRetry = onRetry,
                     key = { it.id },
                 ) { title, cardModifier ->
@@ -280,10 +280,10 @@ private fun SearchResults(
         if (showCatalog && !(showLibrary && catalogHits?.isSuccess == true && catalogShown.isEmpty())) {
             item(key = "catalog") {
                 SearchSection(
-                    heading = stringResource(R.string.search_heading_catalog),
+                    heading = stringResource(R.string.tv_search_heading_catalog),
                     result = catalogHits,
                     shown = catalogShown,
-                    failure = stringResource(R.string.search_catalog_failed),
+                    failure = stringResource(R.string.tv_search_catalog_failed),
                     onRetry = onRetry,
                     key = { "${it.ref.provider}:${it.ref.providerId}" },
                 ) { found, cardModifier ->
@@ -310,12 +310,12 @@ private fun SearchResults(
 /** Where a catalog title stands, in a word for its poster's corner; null when it's free to request. */
 @Composable
 private fun searchAvailabilityWord(availability: ExploreAvailability): String? = when {
-    availability.libraryTitleId != null || availability.state == "here" -> stringResource(R.string.search_in_library)
-    availability.state == "asked" -> stringResource(R.string.explore_requested)
-    availability.state == "coming" -> availability.progress?.let { stringResource(R.string.explore_processing_percent, (it * 100).roundToInt()) }
-        ?: stringResource(R.string.explore_processing)
-    availability.state == "release" -> stringResource(R.string.explore_soon)
-    availability.state == "unavailable" -> stringResource(R.string.explore_not_available)
+    availability.libraryTitleId != null || availability.state == "here" -> stringResource(R.string.tv_search_in_library)
+    availability.state == "asked" -> stringResource(R.string.tv_explore_requested)
+    availability.state == "coming" -> availability.progress?.let { stringResource(R.string.tv_explore_processing_percent, (it * 100).roundToInt()) }
+        ?: stringResource(R.string.tv_explore_processing)
+    availability.state == "release" -> stringResource(R.string.tv_explore_soon)
+    availability.state == "unavailable" -> stringResource(R.string.tv_explore_not_available)
     else -> null
 }
 
@@ -455,13 +455,13 @@ private fun SearchIdle(onPick: (String) -> Unit) {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    stringResource(R.string.search_recent),
+                    stringResource(R.string.tv_search_recent),
                     style = MaterialTheme.typography.titleLarge,
                     color = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.weight(1f),
                 )
                 OutlinedButton(onClick = { TvPrefs.clearSearches() }, modifier = Modifier.tvFocusMemory()) {
-                    Text(stringResource(R.string.search_clear_recent))
+                    Text(stringResource(R.string.tv_search_clear_recent))
                 }
             }
             LazyRow(
@@ -550,7 +550,7 @@ private fun SearchNoMatches(text: String, offerCatalog: Boolean, onSearchCatalog
                 modifier = Modifier.size(44.dp),
             )
             Text(
-                stringResource(R.string.search_no_matches, text),
+                stringResource(R.string.tv_search_no_matches, text),
                 style = MaterialTheme.typography.titleLarge,
                 color = MaterialTheme.colorScheme.onSurface,
                 textAlign = TextAlign.Center,
@@ -559,7 +559,7 @@ private fun SearchNoMatches(text: String, offerCatalog: Boolean, onSearchCatalog
             if (offerCatalog) {
                 // Not focused on its own: the keyboard may still be up.
                 Button(onClick = onSearchCatalog, modifier = Modifier.padding(top = 24.dp).tvFocusMemory()) {
-                    Text(stringResource(R.string.search_placeholder_catalog))
+                    Text(stringResource(R.string.tv_search_placeholder_catalog))
                 }
             }
         }

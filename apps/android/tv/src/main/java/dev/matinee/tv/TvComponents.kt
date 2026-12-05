@@ -654,10 +654,10 @@ fun TvTrackSummaryLine(probe: Probe, modifier: Modifier = Modifier) {
     val subtitles = languages(probe.subtitles.map { it.language })
     fun summary(names: List<String>): String =
         if (names.size <= 2) names.joinToString(", ")
-        else names.take(2).joinToString(", ") + " " + AppText.get(R.string.title_tracks_more, names.size - 2)
+        else names.take(2).joinToString(", ") + " " + AppText.get(R.string.tv_title_tracks_more, names.size - 2)
     val words = buildList {
-        if (audio.isNotEmpty()) add(stringResource(R.string.title_track_audio) + " " + summary(audio))
-        if (subtitles.isNotEmpty()) add(stringResource(R.string.title_track_subtitles) + " " + summary(subtitles))
+        if (audio.isNotEmpty()) add(stringResource(R.string.tv_title_track_audio) + " " + summary(audio))
+        if (subtitles.isNotEmpty()) add(stringResource(R.string.tv_title_track_subtitles) + " " + summary(subtitles))
     }
     Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         badges.forEach { (text, accent) -> TvTechBadge(text, accent) }

@@ -2,21 +2,21 @@
 <!-- Finding a server and signing in to it. :core's strings_signin.xml has the errors AuthClient
   raises (wrong password, unreachable, ...). -->
 <resources>
-    <string name="signin_welcome">Willkommen bei Matinee</string>
-    <string name="signin_title">Bei Matinee anmelden</string>
-    <string name="signin_searching">Dein Netzwerk wird durchsucht …</string>
-    <string name="signin_discovered">Gefundene Server</string>
-    <string name="signin_none_found">In diesem Netzwerk hat kein Server geantwortet.</string>
-    <string name="signin_search_again">Erneut suchen</string>
-    <string name="signin_enter_address">Serveradresse</string>
-    <string name="signin_address_placeholder">matinee.example.com</string>
-    <string name="signin_address_invalid">Das sieht nicht nach einer Serveradresse aus.</string>
-    <string name="signin_connect">Verbinden</string>
-    <string name="signin_connecting">Verbindung wird hergestellt …</string>
-    <string name="signin_change_server">Server wechseln</string>
-    <string name="signin_add_server">Server hinzufügen</string>
-    <string name="signin_scan_phone">Zum Anmelden scannen</string>
-    <string name="signin_code_waiting">Warte auf Bestätigung …</string>
-    <string name="signin_code_failed">QR-Code konnte nicht geladen werden. Versuch es noch einmal.</string>
-    <string name="signin_signing_in_to">Anmeldung bei %1$s</string>
+    <string name="tv_signin_welcome">Willkommen bei Matinee</string>
+    <string name="tv_signin_title">Bei Matinee anmelden</string>
+    <string name="tv_signin_searching">Dein Netzwerk wird durchsucht …</string>
+    <string name="tv_signin_discovered">Gefundene Server</string>
+    <string name="tv_signin_none_found">In diesem Netzwerk hat kein Server geantwortet.</string>
+    <string name="tv_signin_search_again">Erneut suchen</string>
+    <string name="tv_signin_enter_address">Serveradresse</string>
+    <string name="tv_signin_address_placeholder">matinee.example.com</string>
+    <string name="tv_signin_address_invalid">Das sieht nicht nach einer Serveradresse aus.</string>
+    <string name="tv_signin_connect">Verbinden</string>
+    <string name="tv_signin_connecting">Verbindung wird hergestellt …</string>
+    <string name="tv_signin_change_server">Server wechseln</string>
+    <string name="tv_signin_add_server">Server hinzufügen</string>
+    <string name="tv_signin_scan_phone">Zum Anmelden scannen</string>
+    <string name="tv_signin_code_waiting">Warte auf Bestätigung …</string>
+    <string name="tv_signin_code_failed">QR-Code konnte nicht geladen werden. Versuch es noch einmal.</string>
+    <string name="tv_signin_signing_in_to">Anmeldung bei %1$s</string>
 </resources>

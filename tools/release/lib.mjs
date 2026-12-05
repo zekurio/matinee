@@ -56,6 +56,24 @@ export function versionCode(version) {
 }
 
 /**
+ * Escape a value for Java `java.util.Properties.load()`.
+ * Escapes backslashes, control characters, and leading spaces so passwords
+ * with special characters are never mangled or split across lines.
+ *
+ * @param {string} value
+ * @returns {string}
+ */
+export function escapePropertiesValue(value) {
+  return value
+    .replaceAll("\\", "\\\\")
+    .replaceAll("\n", "\\n")
+    .replaceAll("\r", "\\r")
+    .replaceAll("\t", "\\t")
+    .replaceAll("\f", "\\f")
+    .replace(/^ +/, (spaces) => spaces.replaceAll(" ", "\\ "))
+}
+
+/**
  * Compare dotted numeric version strings (e.g. Android build-tools "36.0.0")
  * in ascending numeric order.
  *

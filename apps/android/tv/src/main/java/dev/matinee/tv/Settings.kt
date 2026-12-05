@@ -67,6 +67,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -108,11 +109,11 @@ import dev.matinee.core.R as CoreR
 
 /** The left pane's categories, top to bottom. */
 private enum class TvSettingsSection(@StringRes val label: Int, val icon: ImageVector) {
-    Servers(R.string.settings_servers_accounts, Icons.Outlined.Dns),
-    Languages(R.string.settings_languages_subtitles, Icons.Outlined.Subtitles),
-    Playback(R.string.settings_playback, Icons.Outlined.PlayCircle),
-    Library(R.string.settings_library, Icons.Outlined.VideoLibrary),
-    About(R.string.settings_about, Icons.Outlined.Info),
+    Servers(R.string.tv_settings_servers_accounts, Icons.Outlined.Dns),
+    Languages(R.string.tv_settings_languages_subtitles, Icons.Outlined.Subtitles),
+    Playback(R.string.tv_settings_playback, Icons.Outlined.PlayCircle),
+    Library(R.string.tv_settings_library, Icons.Outlined.VideoLibrary),
+    About(R.string.tv_settings_about, Icons.Outlined.Info),
 }
 
 /** One option in a picker: what it saves, what it reads, and a line about it. */
@@ -141,7 +142,7 @@ fun SettingsScreen(onAddServer: () -> Unit) {
     var picker by remember { mutableStateOf<TvSettingsPicker?>(null) }
     var signingOut by remember { mutableStateOf<ServerAccount?>(null) }
     var showLicenses by remember { mutableStateOf(false) }
-    val saveFailed = stringResource(R.string.settings_save_failed)
+    val saveFailed = stringResource(R.string.tv_settings_save_failed)
     val sectionFocus = remember { TvSettingsSection.entries.associateWith { FocusRequester() } }
 
     val prefs = me?.playback ?: PlaybackPrefs()
@@ -193,7 +194,7 @@ fun SettingsScreen(onAddServer: () -> Unit) {
                 .focusGroup(),
         ) {
             Text(
-                stringResource(R.string.settings_title),
+                stringResource(R.string.tv_settings_title),
                 style = MaterialTheme.typography.headlineMedium,
                 color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.padding(start = 12.dp, top = 4.dp, bottom = 16.dp),
@@ -275,10 +276,10 @@ fun SettingsScreen(onAddServer: () -> Unit) {
     signingOut?.let { leaving ->
         TvModalDialog(
             onDismiss = { signingOut = null },
-            title = stringResource(R.string.settings_sign_out_confirm_title, leaving.host),
+            title = stringResource(R.string.tv_settings_sign_out_confirm_title, leaving.host),
         ) {
             TvDialogButtons(
-                confirmLabel = stringResource(R.string.settings_sign_out),
+                confirmLabel = stringResource(R.string.tv_settings_sign_out),
                 onConfirm = {
                     signingOut = null
                     scope.launch {
@@ -297,7 +298,7 @@ fun SettingsScreen(onAddServer: () -> Unit) {
     if (showLicenses) {
         TvModalDialog(
             onDismiss = { showLicenses = false },
-            title = stringResource(R.string.settings_licenses),
+            title = stringResource(R.string.tv_settings_licenses),
             maxWidth = 720.dp,
         ) {
             listOf(
@@ -323,7 +324,7 @@ fun SettingsScreen(onAddServer: () -> Unit) {
 // ---- The categories ----
 
 private fun LazyListScope.accountSettings(onAddServer: () -> Unit, onSignOut: (ServerAccount) -> Unit) {
-    item(key = "head") { TvSettingsHeader(stringResource(R.string.settings_servers_accounts)) }
+    item(key = "head") { TvSettingsHeader(stringResource(R.string.tv_settings_servers_accounts)) }
     items(Accounts.all, key = { "account:" + it.id }) { account ->
         val showing = account.id == Accounts.activeId
         TvSettingsRow(
@@ -338,7 +339,7 @@ private fun LazyListScope.accountSettings(onAddServer: () -> Unit, onSignOut: (S
                 }
             },
             trailing = if (showing) {
-                { Icon(Icons.Filled.CheckCircle, contentDescription = stringResource(R.string.settings_showing_now), modifier = Modifier.size(24.dp)) }
+                { Icon(Icons.Filled.CheckCircle, contentDescription = stringResource(R.string.tv_settings_showing_now), modifier = Modifier.size(24.dp)) }
             } else {
                 null
             },
@@ -363,13 +364,13 @@ private fun LazyListScope.accountSettings(onAddServer: () -> Unit, onSignOut: (S
         }
     }
     item(key = "add") {
-        TvSettingsRow(title = stringResource(R.string.settings_add_server), icon = Icons.Outlined.Add, onClick = onAddServer)
+        TvSettingsRow(title = stringResource(R.string.tv_settings_add_server), icon = Icons.Outlined.Add, onClick = onAddServer)
     }
     item(key = "sign-out") {
         val showing = Accounts.active
         if (showing != null) {
             TvSettingsRow(
-                title = stringResource(R.string.settings_sign_out),
+                title = stringResource(R.string.tv_settings_sign_out),
                 icon = Icons.AutoMirrored.Outlined.Logout,
                 onClick = { onSignOut(showing) },
             )
@@ -406,18 +407,18 @@ private fun LazyListScope.languageSettings(
     onPicker: (TvSettingsPicker) -> Unit,
     onSave: (PlaybackPrefs) -> Unit,
 ) {
-    item(key = "head") { TvSettingsHeader(stringResource(R.string.settings_languages_subtitles)) }
+    item(key = "head") { TvSettingsHeader(stringResource(R.string.tv_settings_languages_subtitles)) }
     item(key = "audio") {
-        val title = stringResource(R.string.settings_audio_language)
+        val title = stringResource(R.string.tv_settings_audio_language)
         val choices = listOf(
-            TvSettingsChoice(null, stringResource(R.string.settings_file_default)),
-            TvSettingsChoice("original", stringResource(R.string.settings_original_language)),
+            TvSettingsChoice(null, stringResource(R.string.tv_settings_file_default)),
+            TvSettingsChoice("original", stringResource(R.string.tv_settings_original_language)),
         ) + audioLanguages.map { TvSettingsChoice(it, languageName(it)) }
         TvSettingsRow(
             title = title,
             value = when (val language = prefs.audioLanguage) {
-                null -> stringResource(R.string.settings_file_default)
-                "original" -> stringResource(R.string.settings_original_language)
+                null -> stringResource(R.string.tv_settings_file_default)
+                "original" -> stringResource(R.string.tv_settings_original_language)
                 else -> languageName(language)
             },
             icon = Icons.Outlined.Audiotrack,
@@ -425,13 +426,13 @@ private fun LazyListScope.languageSettings(
         )
     }
     item(key = "subtitles") {
-        val title = stringResource(R.string.settings_subtitles)
+        val title = stringResource(R.string.tv_settings_subtitles)
         val modes = listOf(
-            TvSettingsChoice("default", stringResource(R.string.settings_subtitles_default), stringResource(R.string.settings_subtitles_default_detail)),
-            TvSettingsChoice("always", stringResource(R.string.settings_subtitles_always)),
-            TvSettingsChoice("foreign", stringResource(R.string.settings_subtitles_foreign), stringResource(R.string.settings_subtitles_foreign_detail)),
-            TvSettingsChoice("forced", stringResource(R.string.settings_subtitles_forced), stringResource(R.string.settings_subtitles_forced_detail)),
-            TvSettingsChoice("off", stringResource(R.string.settings_subtitles_off)),
+            TvSettingsChoice("default", stringResource(R.string.tv_settings_subtitles_default), stringResource(R.string.tv_settings_subtitles_default_detail)),
+            TvSettingsChoice("always", stringResource(R.string.tv_settings_subtitles_always)),
+            TvSettingsChoice("foreign", stringResource(R.string.tv_settings_subtitles_foreign), stringResource(R.string.tv_settings_subtitles_foreign_detail)),
+            TvSettingsChoice("forced", stringResource(R.string.tv_settings_subtitles_forced), stringResource(R.string.tv_settings_subtitles_forced_detail)),
+            TvSettingsChoice("off", stringResource(R.string.tv_settings_subtitles_off)),
         )
         TvSettingsRow(
             title = title,
@@ -441,13 +442,13 @@ private fun LazyListScope.languageSettings(
         )
     }
     item(key = "subtitle-language") {
-        val title = stringResource(R.string.settings_subtitle_language)
+        val title = stringResource(R.string.tv_settings_subtitle_language)
         val choices = listOf(
-            TvSettingsChoice(null, stringResource(R.string.settings_device_language), languageName(Locale.getDefault().language)),
+            TvSettingsChoice(null, stringResource(R.string.tv_settings_device_language), languageName(Locale.getDefault().language)),
         ) + subtitleLanguages.map { TvSettingsChoice(it, languageName(it)) }
         TvSettingsRow(
             title = title,
-            value = prefs.subtitleLanguage?.let(::languageName) ?: stringResource(R.string.settings_device_language),
+            value = prefs.subtitleLanguage?.let(::languageName) ?: stringResource(R.string.tv_settings_device_language),
             icon = Icons.Outlined.Language,
             enabled = prefs.subtitleMode != "off",
             onClick = { onPicker(TvSettingsPicker(title, choices, prefs.subtitleLanguage) { onSave(prefs.copy(subtitleLanguage = it)) }) },
@@ -455,7 +456,7 @@ private fun LazyListScope.languageSettings(
     }
     item(key = "remember") {
         TvSettingsToggle(
-            title = stringResource(R.string.settings_remember_tracks),
+            title = stringResource(R.string.tv_settings_remember_tracks),
             icon = Icons.Outlined.History,
             checked = prefs.rememberAudio && prefs.rememberSubtitles,
             onChange = { onSave(prefs.copy(rememberAudio = it, rememberSubtitles = it)) },
@@ -470,13 +471,13 @@ private fun LazyListScope.playbackSettings(
     onPicker: (TvSettingsPicker) -> Unit,
     onSave: (PlaybackPrefs) -> Unit,
 ) {
-    item(key = "head") { TvSettingsHeader(stringResource(R.string.settings_playback)) }
+    item(key = "head") { TvSettingsHeader(stringResource(R.string.tv_settings_playback)) }
     item(key = "skip-back") {
-        val title = stringResource(R.string.settings_skip_back)
-        val choices = skipSteps.map { TvSettingsChoice(it.toString(), stringResource(R.string.settings_seconds_value, it)) }
+        val title = stringResource(R.string.tv_settings_skip_back)
+        val choices = skipSteps.map { TvSettingsChoice(it.toString(), stringResource(R.string.tv_settings_seconds_value, it)) }
         TvSettingsRow(
             title = title,
-            value = stringResource(R.string.settings_seconds_value, prefs.skipBackSeconds),
+            value = stringResource(R.string.tv_settings_seconds_value, prefs.skipBackSeconds),
             icon = Icons.Outlined.FastRewind,
             onClick = {
                 onPicker(TvSettingsPicker(title, choices, prefs.skipBackSeconds.toString()) {
@@ -486,11 +487,11 @@ private fun LazyListScope.playbackSettings(
         )
     }
     item(key = "skip-forward") {
-        val title = stringResource(R.string.settings_skip_forward)
-        val choices = skipSteps.map { TvSettingsChoice(it.toString(), stringResource(R.string.settings_seconds_value, it)) }
+        val title = stringResource(R.string.tv_settings_skip_forward)
+        val choices = skipSteps.map { TvSettingsChoice(it.toString(), stringResource(R.string.tv_settings_seconds_value, it)) }
         TvSettingsRow(
             title = title,
-            value = stringResource(R.string.settings_seconds_value, prefs.skipForwardSeconds),
+            value = stringResource(R.string.tv_settings_seconds_value, prefs.skipForwardSeconds),
             icon = Icons.Outlined.FastForward,
             onClick = {
                 onPicker(TvSettingsPicker(title, choices, prefs.skipForwardSeconds.toString()) {
@@ -500,8 +501,8 @@ private fun LazyListScope.playbackSettings(
         )
     }
     item(key = "quality") {
-        val title = stringResource(R.string.settings_streaming_quality)
-        val original = stringResource(R.string.settings_quality_original)
+        val title = stringResource(R.string.tv_settings_streaming_quality)
+        val original = stringResource(R.string.tv_settings_quality_original)
         val choices = listOf(TvSettingsChoice(TvPrefs.ORIGINAL, original)) + qualities.map { TvSettingsChoice(it.id, tvSettingsQualityName(it)) }
         val current = TvPrefs.streamingQuality
         TvSettingsRow(
@@ -513,7 +514,7 @@ private fun LazyListScope.playbackSettings(
     }
     item(key = "autoplay") {
         TvSettingsToggle(
-            title = stringResource(R.string.settings_autoplay_next),
+            title = stringResource(R.string.tv_settings_autoplay_next),
             icon = Icons.Outlined.SkipNext,
             checked = TvPrefs.autoPlayNext,
             onChange = { TvPrefs.autoPlayNext = it },
@@ -521,7 +522,7 @@ private fun LazyListScope.playbackSettings(
     }
     item(key = "stats") {
         TvSettingsToggle(
-            title = stringResource(R.string.settings_show_stats),
+            title = stringResource(R.string.tv_settings_show_stats),
             icon = Icons.Outlined.QueryStats,
             checked = TvPrefs.showPlaybackStats,
             onChange = { TvPrefs.showPlaybackStats = it },
@@ -530,10 +531,10 @@ private fun LazyListScope.playbackSettings(
 }
 
 private fun LazyListScope.librarySettings(showSpecials: Boolean, onShowSpecials: (Boolean) -> Unit) {
-    item(key = "head") { TvSettingsHeader(stringResource(R.string.settings_library)) }
+    item(key = "head") { TvSettingsHeader(stringResource(R.string.tv_settings_library)) }
     item(key = "specials") {
         TvSettingsToggle(
-            title = stringResource(R.string.settings_show_specials),
+            title = stringResource(R.string.tv_settings_show_specials),
             icon = Icons.Outlined.AutoAwesomeMotion,
             checked = showSpecials,
             onChange = onShowSpecials,
@@ -542,11 +543,17 @@ private fun LazyListScope.librarySettings(showSpecials: Boolean, onShowSpecials:
 }
 
 private fun LazyListScope.aboutSettings(onLicenses: () -> Unit) {
-    item(key = "head") { TvSettingsHeader(stringResource(R.string.settings_about)) }
+    item(key = "head") { TvSettingsHeader(stringResource(R.string.tv_settings_about)) }
     item(key = "version") {
+        val context = LocalContext.current
+        val versionName = remember(context) {
+            runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }
+                .getOrNull()
+                .orEmpty()
+        }
         TvSettingsRow(
-            title = stringResource(R.string.settings_version),
-            value = stringResource(R.string.settings_app_version, BuildConfig.VERSION_NAME),
+            title = stringResource(R.string.tv_settings_version),
+            value = stringResource(R.string.tv_settings_app_version, versionName),
             icon = Icons.Outlined.Tv,
             onClick = {},
         )
@@ -555,7 +562,7 @@ private fun LazyListScope.aboutSettings(onLicenses: () -> Unit) {
         val showing = Accounts.active
         if (showing != null) {
             TvSettingsRow(
-                title = stringResource(R.string.settings_server),
+                title = stringResource(R.string.tv_settings_server),
                 value = listOfNotNull(showing.host, showing.displayName ?: showing.userName).joinToString(" · "),
                 icon = Icons.Outlined.Dns,
                 onClick = {},
@@ -564,7 +571,7 @@ private fun LazyListScope.aboutSettings(onLicenses: () -> Unit) {
     }
     item(key = "licenses") {
         TvSettingsRow(
-            title = stringResource(R.string.settings_licenses),
+            title = stringResource(R.string.tv_settings_licenses),
             icon = Icons.Outlined.Gavel,
             onClick = onLicenses,
         )

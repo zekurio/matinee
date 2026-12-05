@@ -146,7 +146,7 @@ fun TitleScreen(
     when {
         result == null -> TvLoading()
         result.isFailure -> TvErrorState(
-            message = peopleMessage(result.exceptionOrNull(), stringResource(R.string.title_load_failed)),
+            message = peopleMessage(result.exceptionOrNull(), stringResource(R.string.tv_title_load_failed)),
             onRetry = { reload++ },
         )
         else -> result.getOrNull()?.let { TitleContent(it, onBack, onPlay, onOpenPerson) }
@@ -196,7 +196,7 @@ private fun TitleContent(
                 .onSuccess {
                     forgetAnswers()
                     episodesRefresh++
-                    toast.show(AppText.get(if (on) R.string.title_watched else R.string.tv_unwatched))
+                    toast.show(AppText.get(if (on) R.string.tv_title_watched else R.string.tv_unwatched))
                 }
                 .onFailure {
                     watched = !on
@@ -292,24 +292,24 @@ private fun TitleContent(
                         if (playItem != null) {
                             PlayButton(detail.isShow, playItem, onClick = { onPlay(playItem.id, false) }, modifier = Modifier.focusRequester(first))
                             if (playItem.fraction != null) {
-                                DetailIconAction(Icons.Filled.Replay, stringResource(R.string.title_start_over), onClick = { onPlay(playItem.id, true) })
+                                DetailIconAction(Icons.Filled.Replay, stringResource(R.string.tv_title_start_over), onClick = { onPlay(playItem.id, true) })
                             }
                         }
                         DetailIconAction(
                             icon = if (watched) Icons.Filled.CheckCircle else Icons.Outlined.CheckCircle,
-                            label = stringResource(if (watched) R.string.title_mark_unwatched else R.string.title_mark_watched),
+                            label = stringResource(if (watched) R.string.tv_title_mark_unwatched else R.string.tv_title_mark_watched),
                             onClick = toggleWatched,
                             tint = if (watched) MaterialTheme.colorScheme.primary else null,
                             modifier = if (playItem == null) Modifier.focusRequester(first) else Modifier,
                         )
                         DetailIconAction(
                             icon = if (favorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
-                            label = stringResource(if (favorite) R.string.title_remove_favorite else R.string.title_add_favorite),
+                            label = stringResource(if (favorite) R.string.tv_title_remove_favorite else R.string.tv_title_add_favorite),
                             onClick = toggleFavorite,
                             tint = if (favorite) Brand.Dusk else null,
                         )
                         if (versions.size > 1) {
-                            DetailIconAction(Icons.Outlined.Layers, stringResource(R.string.title_versions), onClick = { choosingVersion = true })
+                            DetailIconAction(Icons.Outlined.Layers, stringResource(R.string.tv_title_versions), onClick = { choosingVersion = true })
                         }
                     },
                 )
@@ -332,7 +332,7 @@ private fun TitleContent(
             if (cast.isNotEmpty()) {
                 item(key = "cast") {
                     Column(Modifier.padding(top = TvSectionSpacing).detailSnapOnFocus(listState, if (hasEpisodes) 2 else 1, scope)) {
-                        TvSectionHeader(stringResource(R.string.title_cast_crew))
+                        TvSectionHeader(stringResource(R.string.tv_title_cast_crew))
                         DetailCastRow(cast, onOpenPerson)
                     }
                 }
@@ -372,8 +372,8 @@ private fun PlayButton(isShow: Boolean, item: MediaItem, onClick: () -> Unit, mo
     val resumed = item.fraction != null
     val code = if (isShow) episodeCode(item) ?: item.label?.code else null
     val label = when {
-        code.isNullOrEmpty() -> stringResource(if (resumed) R.string.title_resume else R.string.title_play)
-        else -> stringResource(if (resumed) R.string.title_resume_episode else R.string.title_play_episode, code)
+        code.isNullOrEmpty() -> stringResource(if (resumed) R.string.tv_title_resume else R.string.tv_title_play)
+        else -> stringResource(if (resumed) R.string.tv_title_resume_episode else R.string.tv_title_play_episode, code)
     }
     val left = if (resumed) item.minutesLeft?.let(::timeLeft) else null
     Button(
@@ -412,10 +412,10 @@ private fun EpisodesSection(
     val number = choice.season.number
     Column(modifier.fillMaxWidth().padding(top = TvSectionSpacing)) {
         Row(Modifier.padding(horizontal = TvHorizontalPadding), verticalAlignment = Alignment.Bottom) {
-            Text(stringResource(R.string.title_episodes), style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurface)
+            Text(stringResource(R.string.tv_title_episodes), style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurface)
             if (choice.season.itemCount > 0) {
                 Text(
-                    stringResource(R.string.title_watched_of, choice.season.watchedCount, choice.season.itemCount),
+                    stringResource(R.string.tv_title_watched_of, choice.season.watchedCount, choice.season.itemCount),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(start = 12.dp, bottom = 3.dp),
@@ -470,7 +470,7 @@ private fun SeasonEpisodes(detail: TitleDetail, number: Int, refresh: Int, onPla
     when {
         state == null -> DetailRowLoading(cardWidth = 216.dp, aspectRatio = 16f / 9f, count = 5)
         episodes == null -> DetailInlineError(
-            message = peopleMessage(state.exceptionOrNull(), stringResource(R.string.title_episodes_failed)),
+            message = peopleMessage(state.exceptionOrNull(), stringResource(R.string.tv_title_episodes_failed)),
             onRetry = { retry++ },
         )
         else -> {
@@ -509,8 +509,8 @@ private fun SeasonEpisodes(detail: TitleDetail, number: Int, refresh: Int, onPla
 
 @Composable
 private fun episodeTitle(episode: MediaItem): String {
-    val name = episode.episode?.name?.takeIf { it.isNotBlank() } ?: episode.label?.title ?: stringResource(R.string.title_untitled)
-    return episode.episodeNumber?.let { stringResource(R.string.title_episode_numbered, it, name) } ?: name
+    val name = episode.episode?.name?.takeIf { it.isNotBlank() } ?: episode.label?.title ?: stringResource(R.string.tv_title_untitled)
+    return episode.episodeNumber?.let { stringResource(R.string.tv_title_episode_numbered, it, name) } ?: name
 }
 
 private fun episodeMinutes(episode: MediaItem): Int? =
@@ -536,7 +536,7 @@ private fun EpisodePreview(episode: MediaItem) {
                     Text(it, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, maxLines = 1)
                 }
                 Text(
-                    shown.episode?.name?.takeIf { it.isNotBlank() } ?: shown.label?.title ?: stringResource(R.string.title_untitled),
+                    shown.episode?.name?.takeIf { it.isNotBlank() } ?: shown.label?.title ?: stringResource(R.string.tv_title_untitled),
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
@@ -571,8 +571,8 @@ private fun EpisodePreview(episode: MediaItem) {
 private fun VersionsDialog(versions: List<MediaItem>, selectedId: String?, onPick: (MediaItem) -> Unit, onDismiss: () -> Unit) {
     TvModalDialog(
         onDismiss = onDismiss,
-        title = stringResource(R.string.title_choose_version),
-        subtitle = pluralStringResource(R.plurals.title_version_count, versions.size, versions.size),
+        title = stringResource(R.string.tv_title_choose_version),
+        subtitle = pluralStringResource(R.plurals.tv_title_version_count, versions.size, versions.size),
         maxWidth = 640.dp,
     ) {
         LazyColumn(Modifier.fillMaxWidth().heightIn(max = 340.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -600,7 +600,7 @@ private fun VersionsDialog(versions: List<MediaItem>, selectedId: String?, onPic
 private fun versionTitle(item: MediaItem): String {
     val video = item.probe?.video
     val parts = listOfNotNull(item.edition, video?.resolution, video?.let { dynamicRanges(it).firstOrNull() })
-    return parts.joinToString(" · ").ifEmpty { item.label?.title ?: item.container?.uppercase() ?: AppText.get(R.string.title_untitled) }
+    return parts.joinToString(" · ").ifEmpty { item.label?.title ?: item.container?.uppercase() ?: AppText.get(R.string.tv_title_untitled) }
 }
 
 private fun versionDetail(item: MediaItem): String? {
@@ -626,8 +626,8 @@ private fun creditOrder(kind: String): Int = when (kind) {
 @Composable
 internal fun creditRole(credit: Credit): String? = when (credit.kind) {
     "actor" -> credit.role?.takeIf { it.isNotBlank() }
-    "director" -> stringResource(R.string.title_person_directing)
-    "writer" -> stringResource(R.string.title_person_writing)
+    "director" -> stringResource(R.string.tv_title_person_directing)
+    "writer" -> stringResource(R.string.tv_title_person_writing)
     else -> credit.role?.takeIf { it.isNotBlank() }
 }
 

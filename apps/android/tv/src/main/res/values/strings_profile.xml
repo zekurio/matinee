@@ -1,32 +1,32 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- The Profile tab. -->
 <resources>
-    <string name="profile_last_30_days">Last 30 days</string>
-    <string name="profile_30_days_ago">30 days ago</string>
-    <string name="profile_today">Today</string>
-    <plurals name="profile_streak_days">
+    <string name="tv_profile_last_30_days">Last 30 days</string>
+    <string name="tv_profile_30_days_ago">30 days ago</string>
+    <string name="tv_profile_today">Today</string>
+    <plurals name="tv_profile_streak_days">
         <item quantity="one">%1$d-day streak</item>
         <item quantity="other">%1$d-day streak</item>
     </plurals>
-    <plurals name="profile_movies">
+    <plurals name="tv_profile_movies">
         <item quantity="one">%1$d movie</item>
         <item quantity="other">%1$d movies</item>
     </plurals>
-    <plurals name="profile_episodes">
+    <plurals name="tv_profile_episodes">
         <item quantity="one">%1$d episode</item>
         <item quantity="other">%1$d episodes</item>
     </plurals>
-    <plurals name="profile_shows">
+    <plurals name="tv_profile_shows">
         <item quantity="one">%1$d show</item>
         <item quantity="other">%1$d shows</item>
     </plurals>
-    <plurals name="profile_plays">
+    <plurals name="tv_profile_plays">
         <item quantity="one">%1$d play</item>
         <item quantity="other">%1$d plays</item>
     </plurals>
-    <string name="profile_most_watched">Most watched</string>
-    <string name="profile_recently_watched">Recently watched</string>
-    <string name="profile_favorites">Favorites</string>
-    <string name="profile_no_activity">Nothing watched yet.</string>
-    <string name="profile_load_failed">Couldn\'t load your profile.</string>
+    <string name="tv_profile_most_watched">Most watched</string>
+    <string name="tv_profile_recently_watched">Recently watched</string>
+    <string name="tv_profile_favorites">Favorites</string>
+    <string name="tv_profile_no_activity">Nothing watched yet.</string>
+    <string name="tv_profile_load_failed">Couldn\'t load your profile.</string>
 </resources>

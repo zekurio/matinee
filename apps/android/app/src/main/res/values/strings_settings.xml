@@ -82,7 +82,7 @@
 
     <string name="settings_about">About</string>
     <string name="settings_app_name">Matinee for Android</string>
-    <string name="settings_version">Version %1$s · prototype</string>
+    <string name="settings_version">Version %1$s</string>
     <string name="settings_licenses">Open-source licenses</string>
 
     <string name="settings_sign_out_title">Sign out of %1$s?</string>

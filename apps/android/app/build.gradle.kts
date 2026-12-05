@@ -6,10 +6,10 @@ plugins {
     id("org.jetbrains.kotlin.plugin.serialization")
 }
 
-// A build needs a server address, and can take a token for it, from
-// apps/android/local.properties (gitignored) or the environment. With a
-// token, a fresh install starts signed in to that server. See
-// apps/android/README.md.
+// A build can optionally pre-configure a server address and token from
+// apps/android/local.properties (gitignored) or the environment. With both,
+// a fresh install starts signed in to that server; without them, it opens
+// on the sign-in screen. See apps/android/README.md.
 val localProperties = Properties().apply {
     val file = rootProject.layout.projectDirectory.file("local.properties")
     providers.fileContents(file).asText.orNull?.let { load(it.reader()) }
@@ -37,8 +37,7 @@ val releaseSigning: ReleaseSigning? =
         ReleaseSigning(properties, File(store).let { if (it.isAbsolute) it else File(file.absoluteFile.parentFile, store) })
     }
 
-val matineeUrl: String = setting("matinee.url", "MATINEE_URL")?.trim()?.takeIf { it.isNotEmpty() }
-    ?: throw GradleException("Set matinee.url in apps/android/local.properties, or MATINEE_URL, to your server's address")
+val matineeUrl: String = setting("matinee.url", "MATINEE_URL")?.trim().orEmpty()
 val matineeToken: String = setting("matinee.token", "MATINEE_TOKEN")?.trim().orEmpty()
 
 // Every part of Matinee has the version in the repository's root
@@ -65,7 +64,7 @@ android {
     compileSdk = 37
     compileSdkMinor = 1
     defaultConfig {
-        applicationId = "dev.matinee.proto"
+        applicationId = "io.github.zekurio.matinee"
         minSdk = 29
         targetSdk = 36
         versionCode = matineeVersionCode
@@ -105,6 +104,18 @@ android {
         compose = true
         buildConfig = true
     }
+    // A release builds an APK for each ABI beside the universal one that runs
+    // on all of them. Debug builds stay one APK. A bundle splits by ABI itself,
+    // and with splits on AGP fails to shrink its resources.
+    splits {
+        abi {
+            val tasks = gradle.startParameter.taskNames.map { it.lowercase() }
+            isEnable = tasks.any { "release" in it } && tasks.none { "bundle" in it }
+            reset()
+            include("arm64-v8a", "armeabi-v7a", "x86", "x86_64")
+            isUniversalApk = true
+        }
+    }
     // The canonical adaptive icon and its themed layer, from brand/.
     sourceSets.getByName("main").res.directories.add(rootProject.file("../../brand/android/res").path)
     compileOptions {
@@ -119,6 +130,9 @@ dependencies {
     // The server client, accounts, brand, and player; it brings Compose UI,
     // serialization, OkHttp, Coil, and Media3 with it.
     implementation(project(":core"))
+    // The Android TV interface (Material 3 for TV), launched via LEANBACK_LAUNCHER
+    // or on TV devices. Kept in its own module so phone Material 3 never leaks in.
+    implementation(project(":tv"))
     implementation("androidx.activity:activity-compose:1.13.0")
     implementation("androidx.browser:browser:1.8.0")
     implementation("androidx.work:work-runtime-ktx:2.10.1")

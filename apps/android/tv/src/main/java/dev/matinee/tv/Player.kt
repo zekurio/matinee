@@ -465,9 +465,9 @@ private fun currentChoice(start: PlaybackStart) = TrackChoice(
 @Composable
 private fun methodLabel(method: String): String = stringResource(
     when (method) {
-        "direct" -> R.string.player_direct_play
-        "remux" -> R.string.player_remux
-        else -> R.string.player_transcode
+        "direct" -> R.string.tv_player_direct_play
+        "remux" -> R.string.tv_player_remux
+        else -> R.string.tv_player_transcode
     },
 )
 
@@ -841,7 +841,7 @@ private fun PlayerChrome(
     val clock = timeFormat.format(java.util.Date(now))
     val endsAt = if (duration > 0) {
         val left = ((duration - pos) / watch.speed.coerceAtLeast(.1f)).coerceAtLeast(0.0)
-        stringResource(R.string.player_ends_at, timeFormat.format(java.util.Date(now + (left * 1000).toLong())))
+        stringResource(R.string.tv_player_ends_at, timeFormat.format(java.util.Date(now + (left * 1000).toLong())))
     } else {
         null
     }
@@ -921,7 +921,7 @@ private fun PlayerChrome(
                 Row(Modifier.fillMaxWidth().focusGroup(), verticalAlignment = Alignment.CenterVertically) {
                     OsdButton(
                         icon = if (playingNow) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                        label = stringResource(if (playingNow) R.string.player_pause else R.string.player_play),
+                        label = stringResource(if (playingNow) R.string.tv_player_pause else R.string.tv_player_play),
                         onClick = { togglePlay() },
                         modifier = Modifier.focusRequester(playFocus),
                         primary = true,
@@ -931,14 +931,14 @@ private fun PlayerChrome(
                     Spacer(Modifier.width(18.dp))
                     OsdButton(
                         icon = null,
-                        label = stringResource(R.string.player_skip_back, skipBackSeconds),
+                        label = stringResource(R.string.tv_player_skip_back, skipBackSeconds),
                         onClick = { skipBy(-skipBackSeconds) },
                         glyph = { TvSkipGlyph(skipBackSeconds, forward = false, Modifier.size(it)) },
                     )
                     Spacer(Modifier.width(12.dp))
                     OsdButton(
                         icon = null,
-                        label = stringResource(R.string.player_skip_forward, skipForwardSeconds),
+                        label = stringResource(R.string.tv_player_skip_forward, skipForwardSeconds),
                         onClick = { skipBy(skipForwardSeconds) },
                         glyph = { TvSkipGlyph(skipForwardSeconds, forward = true, Modifier.size(it)) },
                     )
@@ -946,7 +946,7 @@ private fun PlayerChrome(
                         Spacer(Modifier.width(12.dp))
                         OsdButton(
                             icon = Icons.Filled.SkipNext,
-                            label = stringResource(R.string.player_next_episode),
+                            label = stringResource(R.string.tv_player_next_episode),
                             onClick = { controller.playNext() },
                         )
                     }
@@ -955,7 +955,7 @@ private fun PlayerChrome(
                     if (showEpisodes) {
                         OsdButton(
                             icon = Icons.Outlined.VideoLibrary,
-                            label = stringResource(R.string.player_episodes),
+                            label = stringResource(R.string.tv_player_episodes),
                             onClick = { openDrawer(PlayerDrawer.Episodes) },
                             modifier = Modifier.focusRequester(drawerFocus.getValue(PlayerDrawer.Episodes)),
                         )
@@ -964,7 +964,7 @@ private fun PlayerChrome(
                     if (chapters.isNotEmpty()) {
                         OsdButton(
                             icon = Icons.AutoMirrored.Outlined.List,
-                            label = stringResource(R.string.player_chapters),
+                            label = stringResource(R.string.tv_player_chapters),
                             onClick = { openDrawer(PlayerDrawer.Chapters) },
                             modifier = Modifier.focusRequester(drawerFocus.getValue(PlayerDrawer.Chapters)),
                         )
@@ -972,7 +972,7 @@ private fun PlayerChrome(
                     }
                     OsdButton(
                         icon = Icons.Outlined.ClosedCaption,
-                        label = stringResource(R.string.player_audio_subtitles),
+                        label = stringResource(R.string.tv_player_audio_subtitles),
                         onClick = { openDrawer(PlayerDrawer.Tracks) },
                         modifier = Modifier.focusRequester(drawerFocus.getValue(PlayerDrawer.Tracks)),
                         active = start.subtitle != null,
@@ -980,8 +980,8 @@ private fun PlayerChrome(
                     Spacer(Modifier.width(gap))
                     OsdButton(
                         icon = Icons.Outlined.HighQuality,
-                        label = stringResource(R.string.player_quality),
-                        value = preset?.let { "${it.height}p" } ?: stringResource(R.string.player_original),
+                        label = stringResource(R.string.tv_player_quality),
+                        value = preset?.let { "${it.height}p" } ?: stringResource(R.string.tv_player_original),
                         onClick = { openDrawer(PlayerDrawer.Quality) },
                         modifier = Modifier.focusRequester(drawerFocus.getValue(PlayerDrawer.Quality)),
                         active = preset != null,
@@ -990,7 +990,7 @@ private fun PlayerChrome(
                     val speedChanged = abs(watch.speed - 1f) > .01f
                     OsdButton(
                         icon = Icons.Outlined.Speed,
-                        label = stringResource(R.string.player_speed_short),
+                        label = stringResource(R.string.tv_player_speed_short),
                         value = speedLabel(watch.speed),
                         onClick = { openDrawer(PlayerDrawer.Speed) },
                         modifier = Modifier.focusRequester(drawerFocus.getValue(PlayerDrawer.Speed)),
@@ -999,14 +999,14 @@ private fun PlayerChrome(
                     Spacer(Modifier.width(gap))
                     OsdButton(
                         icon = if (fill) Icons.Outlined.FitScreen else Icons.Outlined.Fullscreen,
-                        label = stringResource(R.string.player_picture),
-                        value = stringResource(if (fill) R.string.player_fill else R.string.player_fit),
+                        label = stringResource(R.string.tv_player_picture),
+                        value = stringResource(if (fill) R.string.tv_player_fill else R.string.tv_player_fit),
                         onClick = {
                             val filled = !fill
                             onFill(filled)
                             note = Note(
                                 icon = if (filled) Icons.Outlined.Fullscreen else Icons.Outlined.FitScreen,
-                                title = context.getString(if (filled) R.string.player_fill else R.string.player_fit),
+                                title = context.getString(if (filled) R.string.tv_player_fill else R.string.tv_player_fit),
                                 id = (note?.id ?: 0) + 1,
                             )
                         },
@@ -1028,7 +1028,7 @@ private fun PlayerChrome(
             val shown = lastSegment.value
             if (shown != null) {
                 SkipPill(
-                    label = stringResource(if (shown.kind == "recap") R.string.player_skip_recap else R.string.player_skip_intro),
+                    label = stringResource(if (shown.kind == "recap") R.string.tv_player_skip_recap else R.string.tv_player_skip_intro),
                     focusRequester = skipFocus,
                     onKey = { restKey(it, handleOk = false) },
                     onClick = {
@@ -1084,27 +1084,27 @@ private fun PlayerChrome(
         ) {
             val trapped = { drawer != null }
             when (drawer ?: lastDrawer) {
-                PlayerDrawer.Tracks -> SideDrawer(stringResource(R.string.player_audio_subtitles), trapped) {
+                PlayerDrawer.Tracks -> SideDrawer(stringResource(R.string.tv_player_audio_subtitles), trapped) {
                     TracksDrawer(start, controller.serverSubtitle, controller.serverAudio, choose)
                 }
-                PlayerDrawer.Quality -> SideDrawer(stringResource(R.string.player_quality), trapped) {
+                PlayerDrawer.Quality -> SideDrawer(stringResource(R.string.tv_player_quality), trapped) {
                     QualityDrawer(start, choose)
                 }
-                PlayerDrawer.Speed -> SideDrawer(stringResource(R.string.player_speed), trapped) {
+                PlayerDrawer.Speed -> SideDrawer(stringResource(R.string.tv_player_speed), trapped) {
                     SpeedDrawer(watch.speed) { speed ->
                         controller.player.setPlaybackSpeed(speed)
                         watch.speed = speed
                         closeDrawer()
                     }
                 }
-                PlayerDrawer.Chapters -> SideDrawer(stringResource(R.string.player_chapters), trapped) {
+                PlayerDrawer.Chapters -> SideDrawer(stringResource(R.string.tv_player_chapters), trapped) {
                     ChaptersDrawer(item.id, chapters, controller.trickplay, pos) { chapter ->
                         controller.seekTo(chapter.startSeconds)
                         watch.position = chapter.startSeconds
                         closeDrawer()
                     }
                 }
-                PlayerDrawer.Episodes -> SideDrawer(stringResource(R.string.player_episodes), trapped, width = 480.dp) {
+                PlayerDrawer.Episodes -> SideDrawer(stringResource(R.string.tv_player_episodes), trapped, width = 480.dp) {
                     EpisodesDrawer(start) { id ->
                         closeDrawer()
                         controller.playItem(id)
@@ -1310,7 +1310,7 @@ private fun BottomBlock(
 }
 
 private fun chapterTitle(chapter: Chapter, index: Int): String =
-    chapter.title?.takeIf { it.isNotBlank() } ?: AppText.get(R.string.player_chapter_numbered, index + 1)
+    chapter.title?.takeIf { it.isNotBlank() } ?: AppText.get(R.string.tv_player_chapter_numbered, index + 1)
 
 /**
  * The seek bar, for the remote: it thickens and glows while focused, shows
@@ -1643,20 +1643,20 @@ private fun StatsCard(start: PlaybackStart, watch: PlayerWatch, method: String, 
     val size = watch.videoSize
     val preset = start.qualities.firstOrNull { it.id == start.quality }
     val rows = buildList {
-        add(stringResource(R.string.player_stats_method) to (method + (preset?.let { " · ${it.height}p" } ?: "")))
-        (start.item.container ?: if (start.hls) "HLS" else null)?.let { add(stringResource(R.string.player_stats_container) to it.uppercase()) }
+        add(stringResource(R.string.tv_player_stats_method) to (method + (preset?.let { " · ${it.height}p" } ?: "")))
+        (start.item.container ?: if (start.hls) "HLS" else null)?.let { add(stringResource(R.string.tv_player_stats_container) to it.uppercase()) }
         if (size.width > 0 && size.height > 0) {
-            add(stringResource(R.string.player_stats_resolution) to listOfNotNull("${size.width}×${size.height}", video?.frameRate?.let(::fpsText)?.let { "$it fps" }).joinToString(" @ "))
+            add(stringResource(R.string.tv_player_stats_resolution) to listOfNotNull("${size.width}×${size.height}", video?.frameRate?.let(::fpsText)?.let { "$it fps" }).joinToString(" @ "))
         }
         val videoCodec = codecName(video?.sampleMimeType)
         if (videoCodec != null) {
             val range = start.item.probe?.video?.dynamicRange?.takeIf { preset == null && it != "SDR" }
-            add(stringResource(R.string.player_stats_video) to listOfNotNull(videoCodec, range).joinToString(" · "))
+            add(stringResource(R.string.tv_player_stats_video) to listOfNotNull(videoCodec, range).joinToString(" · "))
         }
         val audioCodec = codecName(audio?.sampleMimeType)
         if (audio != null && audioCodec != null) {
             add(
-                stringResource(R.string.player_stats_audio) to listOfNotNull(
+                stringResource(R.string.tv_player_stats_audio) to listOfNotNull(
                     audioCodec,
                     audio.channelCount.takeIf { it > 0 }?.let(::channelLayout),
                     audio.sampleRate.takeIf { it > 0 }?.let { "${it / 1000} kHz" },
@@ -1664,9 +1664,9 @@ private fun StatsCard(start: PlaybackStart, watch: PlayerWatch, method: String, 
             )
         }
         val bitrate = video?.bitrate?.takeIf { it > 0 }?.toLong() ?: preset?.bitrate?.takeIf { it > 0 }
-        if (bitrate != null) add(stringResource(R.string.player_stats_bitrate) to String.format(AppLocale, "%.1f Mbps", bitrate / 1_000_000.0))
-        add(stringResource(R.string.player_stats_buffer) to String.format(AppLocale, "%.1f s", (watch.buffered - watch.position).coerceAtLeast(0.0)))
-        add(stringResource(R.string.player_stats_dropped) to watch.dropped.toString())
+        if (bitrate != null) add(stringResource(R.string.tv_player_stats_bitrate) to String.format(AppLocale, "%.1f Mbps", bitrate / 1_000_000.0))
+        add(stringResource(R.string.tv_player_stats_buffer) to String.format(AppLocale, "%.1f s", (watch.buffered - watch.position).coerceAtLeast(0.0)))
+        add(stringResource(R.string.tv_player_stats_dropped) to watch.dropped.toString())
     }
     val mono = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace, fontSize = 13.sp, lineHeight = 19.sp)
     val shape = RoundedCornerShape(12.dp)
@@ -1677,7 +1677,7 @@ private fun StatsCard(start: PlaybackStart, watch: PlayerWatch, method: String, 
             .border(1.dp, Color.White.copy(alpha = .12f), shape)
             .padding(horizontal = 16.dp, vertical = 12.dp),
     ) {
-        Text(stringResource(R.string.player_stats), style = MaterialTheme.typography.labelLarge, color = Color.White, modifier = Modifier.padding(bottom = 8.dp))
+        Text(stringResource(R.string.tv_player_stats), style = MaterialTheme.typography.labelLarge, color = Color.White, modifier = Modifier.padding(bottom = 8.dp))
         rows.forEach { (label, value) ->
             Row(Modifier.fillMaxWidth()) {
                 Text(label, style = mono, color = Color.White.copy(alpha = .6f), maxLines = 1, modifier = Modifier.width(120.dp))
@@ -1760,7 +1760,7 @@ private fun UpNextCard(
         }
         Column(Modifier.weight(1f).padding(start = 16.dp)) {
             Text(
-                stringResource(R.string.player_up_next).uppercase(),
+                stringResource(R.string.tv_player_up_next).uppercase(),
                 style = MaterialTheme.typography.labelMedium.copy(letterSpacing = 1.4.sp),
                 color = MaterialTheme.colorScheme.primary,
             )
@@ -1774,7 +1774,7 @@ private fun UpNextCard(
             )
             if (countdown != null) {
                 Text(
-                    stringResource(R.string.player_up_next_in, countdown),
+                    stringResource(R.string.tv_player_up_next_in, countdown),
                     style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = Tabular),
                     color = Color.White.copy(alpha = .7f),
                     modifier = Modifier.padding(top = 2.dp),
@@ -1784,9 +1784,9 @@ private fun UpNextCard(
                 Button(onClick = onPlay, modifier = Modifier.focusRequester(playFocus)) {
                     Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(20.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text(stringResource(R.string.player_play_now))
+                    Text(stringResource(R.string.tv_player_play_now))
                 }
-                OutlinedButton(onClick = onCancel) { Text(stringResource(R.string.player_cancel)) }
+                OutlinedButton(onClick = onCancel) { Text(stringResource(R.string.tv_player_cancel)) }
             }
         }
     }
@@ -1892,7 +1892,7 @@ private fun PlayerError(message: String, onRetry: () -> Unit, onBack: () -> Unit
                 Icon(Icons.Outlined.ErrorOutline, contentDescription = null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(36.dp))
             }
             Text(
-                stringResource(R.string.player_error),
+                stringResource(R.string.tv_player_error),
                 style = MaterialTheme.typography.headlineSmall,
                 color = Color.White,
                 textAlign = TextAlign.Center,
@@ -1911,7 +1911,7 @@ private fun PlayerError(message: String, onRetry: () -> Unit, onBack: () -> Unit
                 Button(onClick = onRetry, modifier = Modifier.focusRequester(retry)) {
                     Icon(Icons.Filled.Replay, contentDescription = null, modifier = Modifier.size(20.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text(stringResource(R.string.player_retry))
+                    Text(stringResource(R.string.tv_player_retry))
                 }
                 OutlinedButton(onClick = onBack) { Text(stringResource(CoreR.string.common_back)) }
             }
@@ -2063,10 +2063,10 @@ private fun ColumnScope.TracksDrawer(
     var tab by remember { mutableIntStateOf(0) }
     var touched by remember { mutableStateOf(false) }
     val current = currentChoice(start)
-    val defaultLabel = stringResource(R.string.player_default)
-    val forcedLabel = stringResource(R.string.player_forced)
+    val defaultLabel = stringResource(R.string.tv_player_default)
+    val forcedLabel = stringResource(R.string.tv_player_forced)
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        listOf(R.string.player_subtitles, R.string.player_audio).forEachIndexed { index, label ->
+        listOf(R.string.tv_player_subtitles, R.string.tv_player_audio).forEachIndexed { index, label ->
             FilterChip(
                 selected = tab == index,
                 onClick = {
@@ -2089,8 +2089,8 @@ private fun ColumnScope.TracksDrawer(
         listOf(
             Choice(
                 key = "off",
-                title = stringResource(R.string.player_off),
-                detail = stringResource(R.string.player_no_subtitles),
+                title = stringResource(R.string.tv_player_off),
+                detail = stringResource(R.string.tv_player_no_subtitles),
                 selected = start.subtitle == null,
                 badge = defaultLabel.takeIf { serverSubtitle == null },
                 onPick = { onChoose(current.copy(subtitleId = null, subtitlesOff = true)) },
@@ -2131,7 +2131,7 @@ private fun ColumnScope.QualityDrawer(start: PlaybackStart, onChoose: (TrackChoi
     val choices = listOf(
         Choice(
             key = "original",
-            title = stringResource(R.string.player_original),
+            title = stringResource(R.string.tv_player_original),
             detail = original,
             selected = start.qualities.none { it.id == start.quality },
             onPick = { onChoose(current.copy(quality = "original")) },
@@ -2150,7 +2150,7 @@ private fun ColumnScope.QualityDrawer(start: PlaybackStart, onChoose: (TrackChoi
 
 @Composable
 private fun ColumnScope.SpeedDrawer(speed: Float, onSpeed: (Float) -> Unit) {
-    val normal = stringResource(R.string.player_speed_normal)
+    val normal = stringResource(R.string.tv_player_speed_normal)
     val choices = SPEEDS.map { s ->
         Choice(
             key = s.toString(),
@@ -2172,7 +2172,7 @@ private fun ColumnScope.ChaptersDrawer(
     onSeek: (Chapter) -> Unit,
 ) {
     val activeIndex = chapters.indexOfLast { position >= it.startSeconds }
-    val playing = stringResource(R.string.player_playing)
+    val playing = stringResource(R.string.tv_player_playing)
     val choices = chapters.mapIndexed { index, chapter ->
         Choice(
             key = "c:$index",
@@ -2298,12 +2298,12 @@ private fun ColumnScope.EpisodesBody(detail: TitleDetail, start: PlaybackStart, 
 @Composable
 private fun EpisodeRow(episode: MediaItem, playing: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val progress = episode.fraction
-    val name = episode.episode?.name?.takeIf { it.isNotBlank() } ?: episode.label?.title ?: stringResource(R.string.player_untitled)
-    val code = episode.episodeNumber?.let { stringResource(R.string.player_episode_short, it) }
+    val name = episode.episode?.name?.takeIf { it.isNotBlank() } ?: episode.label?.title ?: stringResource(R.string.tv_player_untitled)
+    val code = episode.episodeNumber?.let { stringResource(R.string.tv_player_episode_short, it) }
     val minutes = episode.episode?.runtimeMinutes ?: episode.durationSeconds?.div(60)?.toInt()
     val detail = when {
-        playing -> stringResource(R.string.player_playing)
-        episode.watched -> stringResource(R.string.player_watched)
+        playing -> stringResource(R.string.tv_player_playing)
+        episode.watched -> stringResource(R.string.tv_player_watched)
         else -> episode.minutesLeft?.takeIf { progress != null }?.let(::timeLeft) ?: minutes?.let(::formatMinutes)
     }
     Surface(

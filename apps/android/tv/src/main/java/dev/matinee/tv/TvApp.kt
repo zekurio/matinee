@@ -90,12 +90,12 @@ import kotlinx.coroutines.flow.collectLatest
 
 /** The drawer's destinations, top to bottom. */
 enum class TvTab(@StringRes val label: Int, val icon: ImageVector, val selectedIcon: ImageVector) {
-    Search(R.string.nav_search, Icons.Outlined.Search, Icons.Filled.Search),
-    Home(R.string.nav_home, Icons.Outlined.Home, Icons.Filled.Home),
-    Media(R.string.nav_media, Icons.Outlined.VideoLibrary, Icons.Filled.VideoLibrary),
-    Explore(R.string.nav_explore, Icons.Outlined.Explore, Icons.Filled.Explore),
-    Profile(R.string.nav_profile, Icons.Outlined.Person, Icons.Filled.Person),
-    Settings(R.string.nav_settings, Icons.Outlined.Settings, Icons.Filled.Settings),
+    Search(R.string.tv_nav_search, Icons.Outlined.Search, Icons.Filled.Search),
+    Home(R.string.tv_nav_home, Icons.Outlined.Home, Icons.Filled.Home),
+    Media(R.string.tv_nav_media, Icons.Outlined.VideoLibrary, Icons.Filled.VideoLibrary),
+    Explore(R.string.tv_nav_explore, Icons.Outlined.Explore, Icons.Filled.Explore),
+    Profile(R.string.tv_nav_profile, Icons.Outlined.Person, Icons.Filled.Person),
+    Settings(R.string.tv_nav_settings, Icons.Outlined.Settings, Icons.Filled.Settings),
 }
 
 /** A full-screen page opened over the tabs. */

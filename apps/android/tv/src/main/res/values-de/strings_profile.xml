@@ -1,32 +1,32 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- The Profile tab. -->
 <resources>
-    <string name="profile_last_30_days">Letzte 30 Tage</string>
-    <string name="profile_30_days_ago">Vor 30 Tagen</string>
-    <string name="profile_today">Heute</string>
-    <plurals name="profile_streak_days">
+    <string name="tv_profile_last_30_days">Letzte 30 Tage</string>
+    <string name="tv_profile_30_days_ago">Vor 30 Tagen</string>
+    <string name="tv_profile_today">Heute</string>
+    <plurals name="tv_profile_streak_days">
         <item quantity="one">%1$d-Tag-Serie</item>
         <item quantity="other">%1$d-Tage-Serie</item>
     </plurals>
-    <plurals name="profile_movies">
+    <plurals name="tv_profile_movies">
         <item quantity="one">%1$d Film</item>
         <item quantity="other">%1$d Filme</item>
     </plurals>
-    <plurals name="profile_episodes">
+    <plurals name="tv_profile_episodes">
         <item quantity="one">%1$d Folge</item>
         <item quantity="other">%1$d Folgen</item>
     </plurals>
-    <plurals name="profile_shows">
+    <plurals name="tv_profile_shows">
         <item quantity="one">%1$d Serie</item>
         <item quantity="other">%1$d Serien</item>
     </plurals>
-    <plurals name="profile_plays">
+    <plurals name="tv_profile_plays">
         <item quantity="one">%1$d Wiedergabe</item>
         <item quantity="other">%1$d Wiedergaben</item>
     </plurals>
-    <string name="profile_most_watched">Meistgesehen</string>
-    <string name="profile_recently_watched">Zuletzt geschaut</string>
-    <string name="profile_favorites">Favoriten</string>
-    <string name="profile_no_activity">Noch nichts geschaut.</string>
-    <string name="profile_load_failed">Dein Profil konnte nicht geladen werden.</string>
+    <string name="tv_profile_most_watched">Meistgesehen</string>
+    <string name="tv_profile_recently_watched">Zuletzt geschaut</string>
+    <string name="tv_profile_favorites">Favoriten</string>
+    <string name="tv_profile_no_activity">Noch nichts geschaut.</string>
+    <string name="tv_profile_load_failed">Dein Profil konnte nicht geladen werden.</string>
 </resources>

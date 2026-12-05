@@ -73,7 +73,7 @@ fun PersonScreen(
     when {
         result == null -> TvLoading()
         result.isFailure -> TvErrorState(
-            message = peopleMessage(result.exceptionOrNull(), stringResource(R.string.title_person_load_failed)),
+            message = peopleMessage(result.exceptionOrNull(), stringResource(R.string.tv_title_person_load_failed)),
             onRetry = { reload++ },
         )
         else -> result.getOrNull()?.let { PersonContent(it, onBack, onOpenTitle, onOpenCatalog) }
@@ -140,7 +140,7 @@ private fun PersonContent(
             if (library.isNotEmpty()) {
                 item(key = "library") {
                     Column(Modifier.padding(top = TvSectionSpacing)) {
-                        TvSectionHeader(stringResource(R.string.title_person_in_library))
+                        TvSectionHeader(stringResource(R.string.tv_title_person_in_library))
                         LazyRow(
                             modifier = Modifier.tvRowFocusEntry(libraryFirst),
                             contentPadding = PaddingValues(horizontal = TvHorizontalPadding, vertical = 8.dp),
@@ -165,7 +165,7 @@ private fun PersonContent(
             if (catalog.isNotEmpty()) {
                 item(key = "catalog") {
                     Column(Modifier.padding(top = TvSectionSpacing)) {
-                        TvSectionHeader(stringResource(R.string.title_person_also_known_for))
+                        TvSectionHeader(stringResource(R.string.tv_title_person_also_known_for))
                         LazyRow(
                             modifier = Modifier.tvRowFocusEntry(catalogFirst),
                             contentPadding = PaddingValues(horizontal = TvHorizontalPadding, vertical = 8.dp),
@@ -197,7 +197,7 @@ private fun PersonContent(
             if (library.isEmpty() && catalog.isEmpty()) {
                 item(key = "empty") {
                     Box(Modifier.fillMaxWidth().height(220.dp)) {
-                        TvEmptyState(icon = Icons.Outlined.Movie, title = stringResource(R.string.title_person_no_credits))
+                        TvEmptyState(icon = Icons.Outlined.Movie, title = stringResource(R.string.tv_title_person_no_credits))
                     }
                 }
             }
@@ -234,7 +234,7 @@ private fun PersonHeader(person: Person, modifier: Modifier = Modifier) {
             profile?.biography?.takeIf { it.isNotBlank() }?.let {
                 DetailOverview(
                     it,
-                    dialogTitle = stringResource(R.string.title_person_biography),
+                    dialogTitle = stringResource(R.string.tv_title_person_biography),
                     maxLines = 3,
                     modifier = Modifier.padding(top = 8.dp).fillMaxWidth(.86f),
                 )
@@ -268,27 +268,27 @@ private fun personFacts(profile: PersonProfile): List<String> {
     val born = profile.birthday?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
     val died = profile.deathday?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
     return buildList {
-        profile.knownFor?.let(::departmentWord)?.let { add(AppText.get(R.string.title_person_known_for, it)) }
-        born?.let { add(AppText.get(R.string.title_person_born_on, it.format(formatter))) }
-        died?.let { add(AppText.get(R.string.title_person_died_on, it.format(formatter))) }
+        profile.knownFor?.let(::departmentWord)?.let { add(AppText.get(R.string.tv_title_person_known_for, it)) }
+        born?.let { add(AppText.get(R.string.tv_title_person_born_on, it.format(formatter))) }
+        died?.let { add(AppText.get(R.string.tv_title_person_died_on, it.format(formatter))) }
         born?.let {
             val age = Period.between(it, died ?: LocalDate.now()).years
-            if (age >= 0) add(AppText.plural(R.plurals.title_person_age, age, age))
+            if (age >= 0) add(AppText.plural(R.plurals.tv_title_person_age, age, age))
         }
     }
 }
 
 private fun departmentWord(department: String): String? = when (department) {
-    "acting" -> AppText.get(R.string.title_person_acting)
-    "directing" -> AppText.get(R.string.title_person_directing)
-    "writing" -> AppText.get(R.string.title_person_writing)
+    "acting" -> AppText.get(R.string.tv_title_person_acting)
+    "directing" -> AppText.get(R.string.tv_title_person_directing)
+    "writing" -> AppText.get(R.string.tv_title_person_writing)
     else -> null
 }
 
 /** The character for an acting credit, else what they did on it. */
 private fun personCreditWord(kind: String, role: String?): String? = when (kind) {
-    "actor" -> role?.takeIf { it.isNotBlank() } ?: AppText.get(R.string.title_person_acting)
-    "director" -> AppText.get(R.string.title_person_directing)
-    "writer" -> AppText.get(R.string.title_person_writing)
+    "actor" -> role?.takeIf { it.isNotBlank() } ?: AppText.get(R.string.tv_title_person_acting)
+    "director" -> AppText.get(R.string.tv_title_person_directing)
+    "writer" -> AppText.get(R.string.tv_title_person_writing)
     else -> role?.takeIf { it.isNotBlank() }
 }

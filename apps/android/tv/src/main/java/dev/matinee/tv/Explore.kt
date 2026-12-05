@@ -96,14 +96,14 @@ fun ExploreScreen(onOpenTitle: (String) -> Unit, onOpenCatalog: (CatalogPick) ->
     when {
         loaded == null -> TvLoading()
         catalogue == null -> TvErrorState(
-            message = peopleMessage(loaded.exceptionOrNull(), stringResource(R.string.explore_unreachable)),
+            message = peopleMessage(loaded.exceptionOrNull(), stringResource(R.string.tv_explore_unreachable)),
             onRetry = { reload++ },
         )
         !catalogue.enabled -> TvEmptyState(
             icon = Icons.Outlined.Explore,
-            title = stringResource(R.string.explore_off_title),
+            title = stringResource(R.string.tv_explore_off_title),
             // Something to press, so focus has somewhere to land on this tab.
-            actionLabel = if (onOpenSearch != null) stringResource(R.string.explore_open_search) else null,
+            actionLabel = if (onOpenSearch != null) stringResource(R.string.tv_explore_open_search) else null,
             onAction = onOpenSearch,
         )
         else -> ExploreFeed(
@@ -133,7 +133,7 @@ private fun ExploreFeed(
     ) {
         item(key = "header") {
             Text(
-                stringResource(R.string.explore_title),
+                stringResource(R.string.tv_explore_title),
                 style = MaterialTheme.typography.headlineMedium,
                 color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.padding(start = TvHorizontalPadding, end = TvHorizontalPadding, bottom = 10.dp),
@@ -143,10 +143,10 @@ private fun ExploreFeed(
         if (requests?.isFailure == true || requestItems.isNotEmpty()) {
             item(key = "requests") {
                 Column(Modifier.fillMaxWidth().padding(bottom = TvSectionSpacing - 8.dp)) {
-                    TvSectionHeader(stringResource(R.string.explore_your_requests))
+                    TvSectionHeader(stringResource(R.string.tv_explore_your_requests))
                     if (requests?.isFailure == true) {
                         DetailInlineError(
-                            message = peopleMessage(requests.exceptionOrNull(), stringResource(R.string.explore_unreachable)),
+                            message = peopleMessage(requests.exceptionOrNull(), stringResource(R.string.tv_explore_unreachable)),
                             onRetry = onRetryRequests,
                         )
                     } else {
@@ -182,7 +182,7 @@ private fun ExploreFeed(
         if (catalogue.rails.isEmpty()) {
             item(key = "empty") {
                 Text(
-                    stringResource(R.string.explore_nothing_to_suggest),
+                    stringResource(R.string.tv_explore_nothing_to_suggest),
                     style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = TvHorizontalPadding, vertical = 28.dp),
@@ -197,12 +197,12 @@ private fun ExploreFeed(
 private fun railKey(rail: ExploreRail): String = rail.id + ":" + rail.seed?.ref?.providerId.orEmpty()
 
 private fun railHeading(rail: ExploreRail): String = when (rail.id) {
-    "forYou" -> AppText.get(R.string.explore_rail_for_you)
-    "becauseWatched" -> rail.seed?.let { AppText.get(R.string.explore_because_watched_named, it.name) }
-        ?: AppText.get(R.string.explore_because_watched_overline)
-    "popularFilms" -> AppText.get(R.string.explore_rail_popular_movies)
-    "popularShows" -> AppText.get(R.string.explore_rail_popular_shows)
-    "comingSoon" -> AppText.get(R.string.explore_rail_coming_soon)
+    "forYou" -> AppText.get(R.string.tv_explore_rail_for_you)
+    "becauseWatched" -> rail.seed?.let { AppText.get(R.string.tv_explore_because_watched_named, it.name) }
+        ?: AppText.get(R.string.tv_explore_because_watched_overline)
+    "popularFilms" -> AppText.get(R.string.tv_explore_rail_popular_movies)
+    "popularShows" -> AppText.get(R.string.tv_explore_rail_popular_shows)
+    "comingSoon" -> AppText.get(R.string.tv_explore_rail_coming_soon)
     else -> rail.id
 }
 
@@ -224,14 +224,14 @@ private fun RailSection(
     Column(Modifier.fillMaxWidth().padding(bottom = TvSectionSpacing - 8.dp)) {
         val seed = rail.seed
         if (rail.id == "becauseWatched" && seed != null) {
-            TvSectionHeader(seed.name, overline = stringResource(R.string.explore_because_watched_overline))
+            TvSectionHeader(seed.name, overline = stringResource(R.string.tv_explore_because_watched_overline))
         } else {
             TvSectionHeader(railHeading(rail))
         }
         when {
             row == null -> DetailRowLoading(cardWidth = 118.dp, aspectRatio = 2f / 3f, count = 7)
             titles == null -> DetailInlineError(
-                message = peopleMessage(row.exceptionOrNull(), stringResource(R.string.explore_row_failed)),
+                message = peopleMessage(row.exceptionOrNull(), stringResource(R.string.tv_explore_row_failed)),
                 onRetry = { retry++ },
             )
             else -> LazyRow(
@@ -259,10 +259,10 @@ private fun RailSection(
 
 /** "In library", "Requested", "42%", or the day it comes out on Coming soon. */
 private fun posterBadge(title: ExploreTitle, comingSoon: Boolean): String? {
-    if (title.title != null) return AppText.get(R.string.explore_in_library)
+    if (title.title != null) return AppText.get(R.string.tv_explore_in_library)
     exploreAvailabilityBadge(title.availability)?.let { return it }
     val waiting = title.availability.state != "unavailable" && title.availability.state != "here"
-    return if (comingSoon && waiting) title.releaseDate?.let { exploreShortDay(it) ?: AppText.get(R.string.explore_soon) } else null
+    return if (comingSoon && waiting) title.releaseDate?.let { exploreShortDay(it) ?: AppText.get(R.string.tv_explore_soon) } else null
 }
 
 // ---- Requests ----
@@ -280,25 +280,25 @@ private fun requestStatus(request: ExploreRequest): ExploreRequestStatus {
             val eta = exploreEtaText(season?.etaSeconds ?: request.availability.etaSeconds)
             when {
                 progress != null -> ExploreRequestStatus(
-                    AppText.get(R.string.explore_processing_percent, (progress * 100).roundToInt()),
+                    AppText.get(R.string.tv_explore_processing_percent, (progress * 100).roundToInt()),
                     ExploreTone.Coming,
                     progress = progress.toFloat(),
-                    foot = listOfNotNull(AppText.get(R.string.explore_downloading), eta).joinToString("  ·  "),
+                    foot = listOfNotNull(AppText.get(R.string.tv_explore_downloading), eta).joinToString("  ·  "),
                 )
                 season?.stillLooking == true || request.availability.stillLooking ->
-                    ExploreRequestStatus(AppText.get(R.string.explore_processing), ExploreTone.Coming, foot = AppText.get(R.string.explore_still_looking))
-                else -> ExploreRequestStatus(AppText.get(R.string.explore_processing), ExploreTone.Coming)
+                    ExploreRequestStatus(AppText.get(R.string.tv_explore_processing), ExploreTone.Coming, foot = AppText.get(R.string.tv_explore_still_looking))
+                else -> ExploreRequestStatus(AppText.get(R.string.tv_explore_processing), ExploreTone.Coming)
             }
         }
         "upcoming" -> ExploreRequestStatus(exploreReleaseWord(season?.releaseDate ?: request.availability.releaseDate), ExploreTone.Upcoming)
-        "here" -> ExploreRequestStatus(AppText.get(R.string.explore_in_library), ExploreTone.Here)
+        "here" -> ExploreRequestStatus(AppText.get(R.string.tv_explore_in_library), ExploreTone.Here)
         "declined", "needsAttention" -> ExploreRequestStatus(
-            AppText.get(R.string.explore_not_available),
+            AppText.get(R.string.tv_explore_not_available),
             ExploreTone.Problem,
             foot = (season?.reason ?: request.availability.reason)?.note?.takeIf { it.isNotBlank() },
             note = true,
         )
-        else -> ExploreRequestStatus(AppText.get(R.string.explore_requested), ExploreTone.Waiting)
+        else -> ExploreRequestStatus(AppText.get(R.string.tv_explore_requested), ExploreTone.Waiting)
     }
 }
 
@@ -406,21 +406,21 @@ internal fun exploreAvailabilityTone(availability: ExploreAvailability): Color =
 
 /** The state's word for a page: "Requested", "Processing 42%", "Out Mar 12", or null when it has none. */
 internal fun exploreAvailabilityWord(availability: ExploreAvailability): String? = when (availability.state) {
-    "asked" -> AppText.get(R.string.explore_requested)
-    "coming" -> availability.progress?.let { AppText.get(R.string.explore_processing_percent, (it * 100).roundToInt()) }
-        ?: AppText.get(R.string.explore_processing)
+    "asked" -> AppText.get(R.string.tv_explore_requested)
+    "coming" -> availability.progress?.let { AppText.get(R.string.tv_explore_processing_percent, (it * 100).roundToInt()) }
+        ?: AppText.get(R.string.tv_explore_processing)
     "release" -> exploreReleaseWord(availability.releaseDate)
-    "unavailable" -> AppText.get(R.string.explore_not_available)
-    "here" -> if (availability.askable) AppText.get(R.string.explore_partly_in_library) else AppText.get(R.string.explore_in_library)
+    "unavailable" -> AppText.get(R.string.tv_explore_not_available)
+    "here" -> if (availability.askable) AppText.get(R.string.tv_explore_partly_in_library) else AppText.get(R.string.tv_explore_in_library)
     else -> null
 }
 
 /** The short word for a poster's corner: "Requested", "42%", "Mar 12", "In library". */
 internal fun exploreAvailabilityBadge(availability: ExploreAvailability): String? = when (availability.state) {
-    "asked" -> AppText.get(R.string.explore_requested)
-    "coming" -> availability.progress?.let { "${(it * 100).roundToInt()}%" } ?: AppText.get(R.string.explore_processing)
-    "release" -> exploreShortDay(availability.releaseDate) ?: AppText.get(R.string.explore_soon)
-    "here" -> AppText.get(R.string.explore_in_library)
+    "asked" -> AppText.get(R.string.tv_explore_requested)
+    "coming" -> availability.progress?.let { "${(it * 100).roundToInt()}%" } ?: AppText.get(R.string.tv_explore_processing)
+    "release" -> exploreShortDay(availability.releaseDate) ?: AppText.get(R.string.tv_explore_soon)
+    "here" -> AppText.get(R.string.tv_explore_in_library)
     else -> null
 }
 
@@ -439,9 +439,9 @@ internal fun exploreShortDay(day: String?): String? =
 internal fun exploreReleaseWord(day: String?): String {
     val date = day?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
     return if (date != null && date.isAfter(LocalDate.now())) {
-        AppText.get(R.string.explore_out_on, date.format(exploreDayFormatter()))
+        AppText.get(R.string.tv_explore_out_on, date.format(exploreDayFormatter()))
     } else {
-        AppText.get(R.string.explore_not_out_yet)
+        AppText.get(R.string.tv_explore_not_out_yet)
     }
 }
 
