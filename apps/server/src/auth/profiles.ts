@@ -1,9 +1,4 @@
-import {
-  PlaybackPreferences,
-  SubtitleSelectionMode,
-  type ViewerProfile,
-} from "@matinee/contracts"
-import { type SchemaBoundaryInput, t } from "@matinee/contracts/schema"
+import type { ViewerProfile } from "@matinee/contracts"
 import {
   profile,
   type ProfileRow,
@@ -18,6 +13,7 @@ import {
   afterPinAttempt,
   isProfileId,
   limitsOf,
+  parseStoredPlayback,
   PIN_LOCK_MAX_MS,
   PIN_LOCK_MS,
   PIN_MAX_FAILURES,
@@ -30,6 +26,7 @@ export {
   afterPinAttempt,
   isProfileId,
   limitsOf,
+  parseStoredPlayback,
   PIN_LOCK_MAX_MS,
   PIN_LOCK_MS,
   PIN_MAX_FAILURES,
@@ -46,38 +43,6 @@ export {
  */
 
 type Db = Tx | typeof db
-
-const LEGACY_SUBTITLE_MODES = new Map<string, SubtitleSelectionMode>([
-  ["foreign", "smart"],
-  ["forced", "onlyForced"],
-  ["off", "none"],
-])
-
-const StoredPlaybackPreferences = PlaybackPreferences.extend({
-  subtitleMode: t.string(),
-  subtitleSelectionMode: SubtitleSelectionMode.optional(),
-})
-
-export function parseStoredPlayback(raw: SchemaBoundaryInput) {
-  const direct = PlaybackPreferences.safeParse(raw)
-  if (direct.success) return direct.data
-  const legacy = StoredPlaybackPreferences.safeParse(raw)
-  if (!legacy.success) return null
-  const mode =
-    legacy.data.subtitleSelectionMode ??
-    LEGACY_SUBTITLE_MODES.get(legacy.data.subtitleMode) ??
-    SubtitleSelectionMode.safeParse(legacy.data.subtitleMode).data ??
-    "default"
-  return {
-    audioLanguage: legacy.data.audioLanguage,
-    subtitleMode: mode,
-    subtitleLanguage: legacy.data.subtitleLanguage,
-    rememberSubtitles: legacy.data.rememberSubtitles,
-    rememberAudio: legacy.data.rememberAudio,
-    skipBackSeconds: legacy.data.skipBackSeconds,
-    skipForwardSeconds: legacy.data.skipForwardSeconds,
-  }
-}
 
 export function toViewerProfile(
   row: ProfileRow,

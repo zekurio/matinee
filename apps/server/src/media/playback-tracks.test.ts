@@ -10,7 +10,7 @@ import {
   type VideoStream,
 } from "@matinee/contracts"
 
-import { parseStoredPlayback } from "../auth/profiles"
+import { parseStoredPlayback } from "../auth/profile-rules"
 import { dynamicRangesOf } from "./display-probe"
 import { decidePlayback, snapPlayback, type StartFacts } from "./playback-start"
 import {

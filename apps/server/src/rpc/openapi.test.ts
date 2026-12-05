@@ -3,7 +3,7 @@ import { test } from "node:test"
 
 import type { OpenAPI } from "@orpc/openapi"
 
-import { openapiSpec } from "./openapi-spec"
+import { contractFingerprint, openapiSpec } from "./openapi-spec"
 
 const HTTP_METHODS = [
   "get",
@@ -17,11 +17,13 @@ const HTTP_METHODS = [
 ] as const
 
 test("OpenAPI document satisfies contract invariants", async () => {
-  const doc = await openapiSpec()
+  const doc = await openapiSpec("https://media.example.com")
   assert.ok(
     doc.info.version.length === 16,
     "contract fingerprint is 16 hex chars",
   )
+  assert.equal(await contractFingerprint(), doc.info.version)
+  assert.deepEqual(doc.servers, [{ url: "https://media.example.com/api/v1" }])
   assert.ok(doc.paths, "paths exist")
   assert.ok(doc.components?.schemas, "component schemas exist")
 

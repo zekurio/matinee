@@ -1,13 +1,17 @@
-import { ProfileLimits } from "@matinee/contracts"
-import { t } from "@matinee/contracts/schema"
+import {
+  PlaybackPreferences,
+  ProfileLimits,
+  SubtitleSelectionMode,
+} from "@matinee/contracts"
+import { type SchemaBoundaryInput, t } from "@matinee/contracts/schema"
 import type { ProfileRow } from "@matinee/db"
 
 import { log } from "../log"
 
 /*
  * Pure viewing-profile rules: PIN lockout timing, id validation, and
- * stored-limit parsing. Kept free of `db.ts` and `env.ts` so unit tests
- * run without a database.
+ * stored limit and playback-preference parsing. Kept free of `db.ts` and
+ * `env.ts` so unit tests run without a database.
  */
 
 /** How long a profile stays open on a session after its PIN or a sign-in. */
@@ -90,4 +94,36 @@ export function limitsOf(row: {
   if (parsed.success) return parsed.data
   log.warn(`Profile ${row.id} has limits that don't parse; it may do nothing`)
   return DENY_ALL_LIMITS
+}
+
+const LEGACY_SUBTITLE_MODES = new Map<string, SubtitleSelectionMode>([
+  ["foreign", "smart"],
+  ["forced", "onlyForced"],
+  ["off", "none"],
+])
+
+const StoredPlaybackPreferences = PlaybackPreferences.extend({
+  subtitleMode: t.string(),
+  subtitleSelectionMode: SubtitleSelectionMode.optional(),
+})
+
+export function parseStoredPlayback(raw: SchemaBoundaryInput) {
+  const direct = PlaybackPreferences.safeParse(raw)
+  if (direct.success) return direct.data
+  const legacy = StoredPlaybackPreferences.safeParse(raw)
+  if (!legacy.success) return null
+  const mode =
+    legacy.data.subtitleSelectionMode ??
+    LEGACY_SUBTITLE_MODES.get(legacy.data.subtitleMode) ??
+    SubtitleSelectionMode.safeParse(legacy.data.subtitleMode).data ??
+    "default"
+  return {
+    audioLanguage: legacy.data.audioLanguage,
+    subtitleMode: mode,
+    subtitleLanguage: legacy.data.subtitleLanguage,
+    rememberSubtitles: legacy.data.rememberSubtitles,
+    rememberAudio: legacy.data.rememberAudio,
+    skipBackSeconds: legacy.data.skipBackSeconds,
+    skipForwardSeconds: legacy.data.skipForwardSeconds,
+  }
 }

@@ -31,10 +31,11 @@ import {
   unlockProfile,
 } from "./profiles"
 import { isAccountActive } from "./status"
-import { randomToken, sha256 } from "./tokens"
+import { randomToken, SESSION_COOKIE, sha256 } from "./tokens"
 import type { Tx } from "./users"
 
-export const SESSION_COOKIE = "matinee_session"
+export { SESSION_COOKIE }
+
 const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000
 // Moving the idle deadline costs a write, so do it at most this often.
 const SESSION_TOUCH_MS = 60 * 60 * 1000

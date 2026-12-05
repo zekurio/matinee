@@ -13,8 +13,7 @@ import {
 } from "@matinee/contracts/schema-json"
 import { type OpenAPI, OpenAPIGenerator } from "@orpc/openapi"
 
-import { SESSION_COOKIE } from "../auth/session"
-import { env } from "../env"
+import { SESSION_COOKIE } from "../auth/tokens"
 
 export const schemaConverters = [new TypeBoxToJsonSchemaConverter()]
 
@@ -153,18 +152,12 @@ const commonSchemas = {
   ApiError: { error: "UndefinedError" as const },
 }
 
-let spec: Promise<OpenApiDocument> | null = null
+let baseSpec: Promise<OpenApiDocument> | null = null
 
-/**
- * The OpenAPI document, built on first request from `@matinee/contracts`.
- * Its `info.version` is the contract's fingerprint: a hash of the paths and
- * schemas, which leaves out where the server runs, so every server of one
- * build has the same.
- */
-export function openapiSpec(): Promise<OpenApiDocument> {
-  if (!spec) {
+function generateBaseSpec(): Promise<OpenApiDocument> {
+  if (!baseSpec) {
     const authedOps = new Set<string>()
-    spec = new OpenAPIGenerator({ schemaConverters })
+    baseSpec = new OpenAPIGenerator({ schemaConverters })
       .generate(contract, {
         info: {
           title: "Matinee",
@@ -185,7 +178,6 @@ export function openapiSpec(): Promise<OpenApiDocument> {
           }
           return true
         },
-        servers: [{ url: `${env.PUBLIC_URL}${OPENAPI_PATH}` }],
         components: {
           securitySchemes: {
             bearer: {
@@ -214,7 +206,24 @@ export function openapiSpec(): Promise<OpenApiDocument> {
       })
       .then((document) => finalizeDocument(document, authedOps))
   }
-  return spec
+  return baseSpec
+}
+
+/**
+ * The OpenAPI document, built on first request from `@matinee/contracts`.
+ * Its `info.version` is the contract's fingerprint: a hash of the paths and
+ * schemas, which leaves out where the server runs, so every server of one
+ * build has the same.
+ */
+export async function openapiSpec(
+  publicUrl?: string,
+): Promise<OpenApiDocument> {
+  const document = await generateBaseSpec()
+  if (!publicUrl) return document
+  return {
+    ...document,
+    servers: [{ url: `${publicUrl}${OPENAPI_PATH}` }],
+  }
 }
 
 /**
@@ -223,6 +232,6 @@ export function openapiSpec(): Promise<OpenApiDocument> {
  * another version of the server, older or newer.
  */
 export async function contractFingerprint(): Promise<string> {
-  const document = await openapiSpec()
+  const document = await generateBaseSpec()
   return document.info.version
 }
