@@ -11,7 +11,7 @@ import { and, count, desc, eq, isNotNull, type SQL, sql } from "drizzle-orm"
 import type { AnyPgColumn } from "drizzle-orm/pg-core"
 
 import { profileUser } from "../auth/session"
-import { db } from "../db"
+import { all, db } from "../db"
 import { encoderCounts } from "./names"
 import { shareOf } from "./scale"
 import { isPlayFor, playCountFor, watchedSum } from "./sql"
@@ -93,11 +93,11 @@ export async function transcodingOf(
         videoTranscodes: playCountFor(playMinSeconds, transcode),
         hardwareEncodes: playCountFor(
           playMinSeconds,
-          sql`${transcode} and ${playbackSession.hardwareEncoding}`,
+          all(transcode, eq(playbackSession.hardwareEncoding, true)),
         ),
         audioConversions: playCountFor(
           playMinSeconds,
-          sql`${playbackSession.audioConverted}`,
+          eq(playbackSession.audioConverted, true),
         ),
         toneMapped: playCountFor(
           playMinSeconds,

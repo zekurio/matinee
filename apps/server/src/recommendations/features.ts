@@ -143,19 +143,19 @@ export async function forgetUnusedTitleFeatures(): Promise<void> {
       lt(titleFeatures.fetchedAt, cutoff),
       notExists(
         db
-          .select({ one: sql`1` })
+          .select({ tmdbId: profileTitleSignal.tmdbId })
           .from(profileTitleSignal)
           .where(sameTitle(profileTitleSignal.kind, profileTitleSignal.tmdbId)),
       ),
       notExists(
         db
-          .select({ one: sql`1` })
+          .select({ tmdbId: recommendation.tmdbId })
           .from(recommendation)
           .where(sameTitle(recommendation.kind, recommendation.tmdbId)),
       ),
       notExists(
         db
-          .select({ one: sql`1` })
+          .select({ tmdbId: recommendationDismissal.tmdbId })
           .from(recommendationDismissal)
           .where(
             sameTitle(
@@ -168,7 +168,7 @@ export async function forgetUnusedTitleFeatures(): Promise<void> {
       // title a library has, whoever can see it.
       notExists(
         db
-          .select({ one: sql`1` })
+          .select({ id: title.id })
           .from(title)
           .where(
             and(

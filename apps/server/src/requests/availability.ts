@@ -9,11 +9,11 @@ import {
   title,
   user,
 } from "@matinee/db"
-import { and, eq, gt, inArray, min, ne, or, sql } from "drizzle-orm"
+import { and, eq, gt, inArray, min, ne, or } from "drizzle-orm"
 
 import type { Viewer } from "../access/viewer"
 import { inLibraries, visibleItems, visibleTitles } from "../access/visible"
-import { db, type Tx } from "../db"
+import { db, jsonbContains, type Tx } from "../db"
 import {
   allDestinations,
   defaultDestination,
@@ -103,10 +103,7 @@ export async function availability(
             ...input.externalIds,
             [input.ref.provider]: input.ref.providerId,
           }),
-        ).map(
-          ([site, id]) =>
-            sql`${title.externalIds} @> ${JSON.stringify({ [site]: id })}::jsonb`,
-        ),
+        ).map(([site, id]) => jsonbContains(title.externalIds, { [site]: id })),
       ),
     ),
   )
@@ -151,9 +148,8 @@ export async function availability(
                     ...input.externalIds,
                     [input.ref.provider]: input.ref.providerId,
                   }),
-                ).map(
-                  ([site, id]) =>
-                    sql`${request.externalIds} @> ${JSON.stringify({ [site]: id })}::jsonb`,
+                ).map(([site, id]) =>
+                  jsonbContains(request.externalIds, { [site]: id }),
                 ),
               ),
             ),

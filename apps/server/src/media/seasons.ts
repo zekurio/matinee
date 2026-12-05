@@ -6,9 +6,9 @@ import {
   season,
   watchProgress,
 } from "@matinee/db"
-import { and, eq, max, min, sql } from "drizzle-orm"
+import { and, asc, eq, max, min, sql, countDistinct } from "drizzle-orm"
 
-import { anyOf, arg, db } from "../db"
+import { anyOf, arg, db, nullsLast, countDistinctWhere } from "../db"
 import { placeholders, toArtwork } from "./artwork"
 import { isMainFile, type Watcher } from "./items"
 
@@ -33,11 +33,8 @@ const seasonCounts = db
   .select({
     titleId: mediaItem.titleId,
     number: mediaItem.seasonNumber,
-    n: sql<number>`count(distinct ${episodeOf})`.mapWith(Number),
-    watched:
-      sql<number>`count(distinct ${episodeOf}) filter (where ${watchProgress.completed})`.mapWith(
-        Number,
-      ),
+    n: countDistinct(episodeOf),
+    watched: countDistinctWhere(episodeOf, watchProgress.completed),
     firstAired: min(episode.airDate),
     lastAired: max(episode.airDate),
   })
@@ -60,7 +57,7 @@ const seasonCounts = db
   )
   .where(and(anyOf(mediaItem.titleId, arg("ids"), "uuid"), isMainFile))
   .groupBy(mediaItem.titleId, mediaItem.seasonNumber)
-  .orderBy(sql`${mediaItem.seasonNumber} asc nulls last`)
+  .orderBy(nullsLast(asc(mediaItem.seasonNumber)))
   .prepare("season_counts")
 
 const seasonRows = db

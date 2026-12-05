@@ -32,7 +32,7 @@ export function looselyContains(column: AnyColumn, query: string): SQL {
   const plain = ilike(column, `%${escapeLike(query)}%`)
   const letters = compact(query)
   if (!letters) return plain
-  return or(plain, sql`${compacted(column)} ilike ${`%${letters}%`}`) ?? plain
+  return or(plain, ilike(compacted(column), `%${letters}%`)) ?? plain
 }
 
 /** Whether `column` starts with `query`, by the same rules. */
@@ -40,5 +40,5 @@ export function looselyStartsWith(column: AnyColumn, query: string): SQL {
   const plain = ilike(column, `${escapeLike(query)}%`)
   const letters = compact(query)
   if (!letters) return plain
-  return or(plain, sql`${compacted(column)} ilike ${`${letters}%`}`) ?? plain
+  return or(plain, ilike(compacted(column), `${letters}%`)) ?? plain
 }

@@ -1,10 +1,10 @@
 import type { PersonSummary } from "@matinee/contracts"
 import { credit, person, profile, title, user } from "@matinee/db"
-import { and, asc, desc, eq, ilike, or, sql } from "drizzle-orm"
+import { and, asc, countDistinct, desc, eq, ilike, or, sql } from "drizzle-orm"
 
 import { type Seer, visibleTitles } from "../access/visible"
 import { profileUser } from "../auth/session"
-import { db } from "../db"
+import { db, either, lower } from "../db"
 import { placeholders, toArtwork } from "../media/artwork"
 import { toSummaries } from "../media/items"
 import { authed } from "./base"
@@ -21,10 +21,8 @@ async function findPeople(
   escaped: string,
   limit: number,
 ): Promise<PersonSummary[]> {
-  const titleCount = sql<number>`count(distinct ${credit.titleId})`.mapWith(
-    Number,
-  )
-  const nameKey = sql`lower(${person.name})`
+  const titleCount = countDistinct(credit.titleId)
+  const nameKey = lower(person.name)
   const shownName = sql<string>`min(${person.name})`
   const rows = await db
     .select({
@@ -47,8 +45,8 @@ async function findPeople(
     // two providers know is one result.
     .groupBy(nameKey)
     .orderBy(
-      sql`${shownName} ilike ${`${escaped}%`} desc`,
-      sql`${shownName} ilike ${`% ${escaped}%`} desc`,
+      desc(ilike(shownName, `${escaped}%`)),
+      desc(ilike(shownName, `% ${escaped}%`)),
       desc(titleCount),
       asc(nameKey),
     )
@@ -88,7 +86,7 @@ export const search = {
           ),
         )
         .orderBy(
-          sql`${looselyStartsWith(title.name, input.query)} desc`,
+          desc(looselyStartsWith(title.name, input.query)),
           asc(title.sortName),
           asc(title.year),
         )
@@ -104,8 +102,8 @@ export const search = {
           or(ilike(user.username, anywhere), ilike(profile.name, anywhere)),
         )
         .orderBy(
-          sql`(${user.username} ilike ${start} or ${profile.name} ilike ${start}) desc`,
-          asc(sql`lower(${user.username})`),
+          desc(either(ilike(user.username, start), ilike(profile.name, start))),
+          asc(lower(user.username)),
         )
         .limit(limit),
       findPeople(context.user, escaped, limit),

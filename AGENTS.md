@@ -83,6 +83,13 @@ hosting, NixOS included, configuration, auth, and how the server behaves,
   `test` (server and tools suites), `db:check`, and `codegen:check`. CI runs
   the same checks plus `pnpm audit`, `pnpm build`, `nix fmt -- --ci`,
   `shellcheck`, and `nix flake check`.
+- Write a query with Drizzle's builders (`eq`, `and`, `exists`, ...)
+  and the helpers in `apps/server/src/db.ts` (`all`, `either`,
+  `countWhere`, `nullsLast`, ...). Keep `sql` for what Postgres has and
+  they don't, like `at time zone`, a JSON operator, or `unnest`. An
+  expression that a query both selects and groups by keeps its values as
+  literals in `sql`: a builder sends each as its own parameter, and
+  Postgres then can't tell the two are the same expression.
 - Lint is type-aware oxlint plus the anti-slop rules in `tools/oxlint`
   (borrowed from alloy). In practice:
   - Parse untrusted values (search params, JSON columns, provider payloads,
@@ -103,6 +110,15 @@ hosting, NixOS included, configuration, auth, and how the server behaves,
   animation curve timings, brittle pixel layout checks, and mock self-tests.
   - Server tests live beside what they test (`apps/server/src/**/*.test.ts`,
     on `node:test`, run by `pnpm test:server`).
+  - A test of SQL runs it. Typechecking passes a query Postgres refuses,
+    like a `date` compared with text, so such a test asks
+    `scratchDatabase()` from `apps/server/src/test/database.ts` for a
+    migrated database of its own, before it imports anything that
+    reaches `src/db.ts`. These need the Postgres `nix develop` starts,
+    or the one `DATABASE_URL` names. `src/rpc/reads.test.ts` calls every
+    GET procedure that takes no input and the reads behind each screen.
+    Add a read that takes input to its list, and a row to its seed when
+    a read needs one to get past an early return.
   - Tooling tests live beside the scripts (`tools/**/*.test.mjs`, run by
     `pnpm test:tools`), covering CI path matching, release/version math,
     and the `matinee/*` oxlint plugin.

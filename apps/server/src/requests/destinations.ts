@@ -1,13 +1,13 @@
 import type { CatalogRef } from "@matinee/contracts"
 import { library, profile, request, requestFollower, user } from "@matinee/db"
-import { and, asc, eq, inArray, or, sql } from "drizzle-orm"
+import { and, asc, eq, inArray, or } from "drizzle-orm"
 
 import { accessOf } from "../access/groups"
 import { type Access, clampAccess } from "../access/policy"
 import type { Viewer } from "../access/viewer"
 import { inLibraries, seesLibrary, visibleLibraries } from "../access/visible"
 import { limitsOf } from "../auth/profiles"
-import { db } from "../db"
+import { db, jsonbContains } from "../db"
 import { loadRouting, type Plan, type Routing } from "./fulfilment/connections"
 import type { TitleFacts } from "./fulfilment/types"
 
@@ -167,9 +167,8 @@ export async function requestedIn(
             eq(request.provider, ref.provider),
             eq(request.providerId, ref.providerId),
           ),
-          ...Object.entries(ids).map(
-            ([site, id]) =>
-              sql`${request.externalIds} @> ${JSON.stringify({ [site]: id })}::jsonb`,
+          ...Object.entries(ids).map(([site, id]) =>
+            jsonbContains(request.externalIds, { [site]: id }),
           ),
         ),
       ),

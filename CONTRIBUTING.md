@@ -77,9 +77,13 @@ instead of the clients. Read them before your first PR.
 Run `pnpm verify`. CI runs the same checks plus `pnpm audit`, `pnpm build`,
 `nix fmt -- --ci`, `shellcheck`, and `nix flake check`.
 
-Pure server logic and repo tooling run under `pnpm test`. The web app and
-DB-backed routes still need a manual pass in the browser, and the Android
-app one on a phone or an emulator. Then, depending on what changed:
+Server logic and repo tooling run under `pnpm test`. The server tests that
+run SQL make a scratch database beside the one `DATABASE_URL` names and
+drop it after, so they need Postgres running and a role that may create
+databases: the dev shell's, or your own. Among them, `reads.test.ts` checks
+that the API's reads answer; what they answer, the web app, and anything
+that writes still need a manual pass in the browser, and the Android app
+one on a phone or an emulator. Then, depending on what changed:
 
 | You changed                                | Also do                                                                                                        |
 | ------------------------------------------ | -------------------------------------------------------------------------------------------------------------- |

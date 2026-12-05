@@ -1,5 +1,12 @@
 import { createDb } from "@matinee/db"
-import { type Placeholder, type SQL, sql } from "drizzle-orm"
+import {
+  and,
+  or,
+  type Placeholder,
+  type SQL,
+  sql,
+  type SQLWrapper,
+} from "drizzle-orm"
 import type { PgColumn } from "drizzle-orm/pg-core"
 
 import { env } from "./env"
@@ -27,3 +34,65 @@ export function anyOf(
 
 /** A named placeholder for a prepared query's parameter. */
 export const arg = (name: string) => sql.placeholder(name)
+
+/** `and(...)` with a required first predicate, returning `SQL` instead of `SQL | undefined`. */
+export function all(
+  first: SQLWrapper,
+  ...rest: (SQLWrapper | undefined)[]
+): SQL {
+  return and(first, ...rest) ?? sql`true`
+}
+
+/** `or(...)` with a required first predicate, returning `SQL` instead of `SQL | undefined`. */
+export function either(
+  first: SQLWrapper,
+  ...rest: (SQLWrapper | undefined)[]
+): SQL {
+  return or(first, ...rest) ?? sql`false`
+}
+
+/** `count(*) filter (where condition)`: the rows of a group that pass. */
+export function countWhere(condition: SQLWrapper): SQL<number> {
+  return sql<number>`count(*) filter (where ${condition})`.mapWith(Number)
+}
+
+/** `count(distinct value) filter (where condition)`, as `countWhere`. */
+export function countDistinctWhere(
+  value: SQLWrapper,
+  condition: SQLWrapper,
+): SQL<number> {
+  return sql<number>`count(distinct ${value}) filter (where ${condition})`.mapWith(
+    Number,
+  )
+}
+
+/** `lower(value)` for case-insensitive comparisons and ordering. */
+export function lower(value: PgColumn | string): SQL<string> {
+  return sql<string>`lower(${value})`
+}
+
+/** `column is distinct from value`, typed against the column's data type. */
+export function isDistinctFrom<T extends PgColumn>(
+  column: T,
+  value: T["_"]["data"] | null,
+): SQL {
+  return sql`${column} is distinct from ${value}`
+}
+
+/** `column @> value::jsonb`, for GIN-indexed jsonb containment checks. */
+export function jsonbContains<T extends PgColumn>(
+  column: T,
+  value: T["_"]["data"],
+): SQL {
+  return sql`${column} @> ${JSON.stringify(value)}::jsonb`
+}
+
+/** Append `nulls last` to a Drizzle `asc(...)` or `desc(...)` ordering. */
+export function nullsLast(order: SQL): SQL {
+  return sql`${order} nulls last`
+}
+
+/** Append `nulls first` to a Drizzle `asc(...)` or `desc(...)` ordering. */
+export function nullsFirst(order: SQL): SQL {
+  return sql`${order} nulls first`
+}

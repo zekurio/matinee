@@ -22,7 +22,6 @@ import {
   notExists,
   or,
   type SQL,
-  sql,
 } from "drizzle-orm"
 import type { PgColumn, PgTable } from "drizzle-orm/pg-core"
 
@@ -128,10 +127,7 @@ export async function dropUnusedUploads(
 /** Whether no row of `table` has `artwork.id` in `column`. */
 function unusedBy(table: PgTable, column: PgColumn): SQL {
   return notExists(
-    db
-      .select({ one: sql`1` })
-      .from(table)
-      .where(eq(column, artwork.id)),
+    db.select({ used: column }).from(table).where(eq(column, artwork.id)),
   )
 }
 
@@ -152,7 +148,7 @@ export async function sweepUnusedArtwork(): Promise<{
       .where(
         notExists(
           db
-            .select({ one: sql`1` })
+            .select({ personId: credit.personId })
             .from(credit)
             .where(eq(credit.personId, person.id)),
         ),

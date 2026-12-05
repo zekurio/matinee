@@ -1,7 +1,7 @@
 import { type CatalogRef, CreditKind, TitleStatus } from "@matinee/contracts"
 import { t } from "@matinee/contracts/schema"
 import { providerCache } from "@matinee/db"
-import { and, eq, lt, or, sql } from "drizzle-orm"
+import { and, eq, like, lt, or } from "drizzle-orm"
 
 import { db } from "../db"
 import { sources } from "../metadata/sources"
@@ -293,11 +293,7 @@ export async function forgetBrowsedPages() {
     .delete(providerCache)
     .where(
       and(
-        or(
-          ...PASSING_KEYS.map(
-            (pattern) => sql`${providerCache.key} like ${pattern}`,
-          ),
-        ),
+        or(...PASSING_KEYS.map((pattern) => like(providerCache.key, pattern))),
         lt(
           providerCache.fetchedAt,
           new Date(Date.now() - BROWSE_KEPT_DAYS * 86400000),

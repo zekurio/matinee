@@ -30,6 +30,6 @@ Use `defineSettingStore` (single key) or `cachedLoader` + `upsertSetting`/`delet
 
 ## Verification
 
-- `pnpm test:server`: runs pure server tests (`src/**/*.test.ts`). Add tests for invariants, ranking/access logic, parsers, and state machines; skip trivial wrappers.
+- `pnpm test:server`: runs the server tests (`src/**/*.test.ts`). Add tests for invariants, ranking/access logic, parsers, and state machines; skip trivial wrappers. A test of SQL runs it on a database from `scratchDatabase()` in `src/test/database.ts`, which needs Postgres (`nix develop`, or `DATABASE_URL`); `src/rpc/reads.test.ts` runs the API's reads that way.
 - `pnpm db:check`: checks Drizzle schema and migration parity.
 - `pnpm verify`: runs formatting, lint (including `matinee/require-access-filter`), typecheck, all tests, DB check, and codegen checks.

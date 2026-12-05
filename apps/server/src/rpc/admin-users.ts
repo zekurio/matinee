@@ -58,7 +58,7 @@ import {
   type Tx,
   usernameTaken,
 } from "../auth/users"
-import { db } from "../db"
+import { db, countWhere } from "../db"
 import { log } from "../log"
 import { authed, badRequest, forbidden, notFound, requireOwn } from "./base"
 import { adminProfiles } from "./viewing-profiles"
@@ -87,9 +87,7 @@ async function toAdminUsers(
         .select({
           userId: session.userId,
           lastSeenAt: max(session.lastSeenAt),
-          live: sql<number>`count(*) filter (where ${session.expiresAt} > now())`.mapWith(
-            Number,
-          ),
+          live: countWhere(sql`${session.expiresAt} > now()`),
         })
         .from(session)
         .where(inArray(session.userId, ids))

@@ -5,7 +5,18 @@ import {
 } from "@matinee/contracts"
 import { playbackSession, title, user } from "@matinee/db"
 import { ORPCError } from "@orpc/server"
-import { and, count, eq, gt, isNull, ne, or, type SQL, sql } from "drizzle-orm"
+import {
+  and,
+  count,
+  eq,
+  gt,
+  isNull,
+  ne,
+  or,
+  type SQL,
+  sql,
+  lt,
+} from "drizzle-orm"
 
 import { db } from "../db"
 import { emitWebhookEvent } from "../notifications/webhooks"
@@ -142,10 +153,10 @@ export function mayGoLive(
     and(
       limits.account === null
         ? undefined
-        : sql`(${othersLive(ofAccount(scope), sessionId)}) < ${limits.account}`,
+        : lt(othersLive(ofAccount(scope), sessionId), limits.account),
       limits.profile === null
         ? undefined
-        : sql`(${othersLive(ofProfile(scope), sessionId)}) < ${limits.profile}`,
+        : lt(othersLive(ofProfile(scope), sessionId), limits.profile),
     ),
   )
 }

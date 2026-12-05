@@ -20,15 +20,17 @@ import {
   ilike,
   isNull,
   lte,
+  ne,
   not,
   or,
   type SQL,
   sql,
+  exists,
 } from "drizzle-orm"
 
 import type { Seer } from "../access/visible"
 import { visibleTitles } from "../access/visible"
-import { anyOf, db } from "../db"
+import { all, anyOf, db, either, nullsLast } from "../db"
 import { isMainFile, notSpecial, watchedAs } from "../media/items"
 import { escapeLike, looselyContains } from "./like"
 
@@ -63,7 +65,21 @@ export function watchFlags(viewer: {
 }) {
   const profileId = viewer.profile.id
   const hidesSpecials = !viewer.showSpecials
-  const started = sql<boolean>`exists (select 1 from ${mediaItem} inner join ${watchProgress} on ${watchProgress.mediaItemId} = ${mediaItem.id} and ${watchProgress.profileId} = ${profileId} where ${mediaItem.titleId} = ${title.id})`
+  // ACCESS: Correlated to the title row of the query it filters, which
+  // takes its own visibility filter.
+  const started = exists(
+    db
+      .select({ id: mediaItem.id })
+      .from(mediaItem)
+      .innerJoin(
+        watchProgress,
+        and(
+          eq(watchProgress.mediaItemId, mediaItem.id),
+          eq(watchProgress.profileId, profileId),
+        ),
+      )
+      .where(eq(mediaItem.titleId, title.id)),
+  )
   const finished = sql<boolean>`coalesce((
     select coalesce(
       bool_and(part.done) filter (where part.main and (${!hidesSpecials} or part.not_special)),
@@ -92,7 +108,7 @@ function watchedWhere(state: WatchFilter, viewer: Watcher): SQL {
     case "unwatched":
       return not(started)
     case "inProgress":
-      return sql`(${started} and not ${finished})`
+      return all(started, not(finished))
     case "watched":
       return finished
   }
@@ -116,7 +132,7 @@ function ratedWithin(kind: TitleKind, allowed: readonly string[]): SQL {
     allowed.length > 0
       ? anyOf(title.contentRating, allowed, "text")
       : sql`false`
-  return sql`(${title.kind} <> ${kind} or ${rated})`
+  return either(ne(title.kind, kind), rated)
 }
 
 /**
@@ -177,7 +193,7 @@ export function defaultOrder(sort: TitleSort): SortOrder {
  */
 export function titleOrder(sort: TitleSort, order?: SortOrder): SQL[] {
   const way = order ?? defaultOrder(sort)
-  const dir = sql.raw(way)
+  const dir = way === "asc" ? asc : desc
   const byName = [asc(title.sortName), asc(title.id)]
   switch (sort) {
     case "name":
@@ -185,20 +201,17 @@ export function titleOrder(sort: TitleSort, order?: SortOrder): SQL[] {
         ? [asc(title.sortName), asc(title.year), asc(title.id)]
         : [desc(title.sortName), desc(title.year), desc(title.id)]
     case "recent":
-      return [
-        way === "asc" ? asc(title.addedAt) : desc(title.addedAt),
-        ...byName,
-      ]
+      return [dir(title.addedAt), ...byName]
     case "year":
       return [
-        sql`${title.year} ${dir} nulls last`,
-        sql`${title.releaseDate} ${dir} nulls last`,
+        nullsLast(dir(title.year)),
+        nullsLast(dir(title.releaseDate)),
         ...byName,
       ]
     case "score":
-      return [sql`${title.rating} ${dir} nulls last`, ...byName]
+      return [nullsLast(dir(title.rating)), ...byName]
     case "runtime":
-      return [sql`${title.runtimeMinutes} ${dir} nulls last`, ...byName]
+      return [nullsLast(dir(title.runtimeMinutes)), ...byName]
   }
 }
 
@@ -225,9 +238,7 @@ export async function tagCounts(
     .where(escaped === null ? undefined : ilike(tags.name, `%${escaped}%`))
     .groupBy(tags.name)
     .orderBy(
-      ...(escaped === null
-        ? []
-        : [sql`${tags.name} ilike ${`${escaped}%`} desc`]),
+      ...(escaped === null ? [] : [desc(ilike(tags.name, `${escaped}%`))]),
       desc(titleCount),
       asc(tags.name),
     )

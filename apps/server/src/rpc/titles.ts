@@ -25,7 +25,7 @@ import {
   type TitleRow,
 } from "@matinee/db"
 import { ORPCError } from "@orpc/server"
-import { and, asc, count, eq, inArray, sql } from "drizzle-orm"
+import { and, asc, count, eq, inArray } from "drizzle-orm"
 
 import type { Viewer } from "../access/viewer"
 import {
@@ -36,7 +36,11 @@ import {
   visibleTitles,
 } from "../access/visible"
 import { db } from "../db"
-import { localName, remapShowAbsoluteItems } from "../library/titles"
+import {
+  localName,
+  remapShowAbsoluteItems,
+  titleHasNoFiles,
+} from "../library/titles"
 import { log } from "../log"
 import { placeholders, saveArtwork, toArtwork } from "../media/artwork"
 import {
@@ -955,12 +959,7 @@ export const titles = {
 
         await tx
           .delete(title)
-          .where(
-            and(
-              inArray(title.id, sourceIds),
-              sql`not exists (select 1 from ${mediaItem} where ${mediaItem.titleId} = ${title.id})`,
-            ),
-          )
+          .where(and(inArray(title.id, sourceIds), titleHasNoFiles()))
       })
 
       libraryChanged(target.libraryId)

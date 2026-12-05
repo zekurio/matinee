@@ -1,5 +1,5 @@
 import { library } from "@matinee/db"
-import { sql } from "drizzle-orm"
+import { asc } from "drizzle-orm"
 
 import { deleteAllExpired } from "../auth/expired"
 import { deleteExpiredInvites } from "../auth/invites"
@@ -8,7 +8,7 @@ import { deleteExpiredRecoveryLinks } from "../auth/recovery"
 import { deleteExpiredSessions } from "../auth/session"
 import { CACHE_HOURS, forgetStaleCache } from "../catalog/cache"
 import { prepareDiscover } from "../catalog/discover"
-import { db } from "../db"
+import { db, nullsFirst } from "../db"
 import { env } from "../env"
 import { DETACHED_DAYS, forgetDetachedWatchState } from "../library/detached"
 import { scans } from "../library/scanner"
@@ -58,7 +58,7 @@ const scanLibraries: TaskDefinition = {
     const rows = await db
       .select({ id: library.id })
       .from(library)
-      .orderBy(sql`${library.lastScannedAt} asc nulls first`)
+      .orderBy(nullsFirst(asc(library.lastScannedAt)))
     let done = 0
     const scanned = rows.map((row) =>
       scans

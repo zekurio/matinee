@@ -13,7 +13,7 @@ import {
   sql,
 } from "drizzle-orm"
 
-import { db, type Tx } from "../db"
+import { db, lower, type Tx } from "../db"
 import { activeOidc, issuerKey } from "./oidc-settings"
 import { passkeysEnabled } from "./passkey-settings"
 import { passwordsEnabled } from "./password-settings"
@@ -28,7 +28,7 @@ export async function findUserByUsername(
   const [row] = await tx
     .select()
     .from(user)
-    .where(sql`lower(${user.username}) = lower(${username})`)
+    .where(eq(lower(user.username), lower(username)))
     .limit(1)
   return row ?? null
 }
@@ -40,7 +40,7 @@ export async function usernameTaken(
   const rows = await tx
     .select({ id: user.id })
     .from(user)
-    .where(sql`lower(${user.username}) = lower(${username})`)
+    .where(eq(lower(user.username), lower(username)))
     .limit(1)
   return rows.length > 0
 }
@@ -83,7 +83,7 @@ export async function findUserByUsernameHint(
   const rows = await db
     .select({ id: user.id, username: user.username })
     .from(user)
-    .where(inArray(sql`lower(${user.username})`, [...candidates]))
+    .where(inArray(lower(user.username), [...candidates]))
     .limit(candidates.size)
   // `a.b` and `ab` can both be taken. The exact name wins, so every attempt
   // points at the same account.

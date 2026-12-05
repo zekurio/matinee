@@ -31,7 +31,7 @@ import { and, asc, count, desc, eq, inArray, ne, sql } from "drizzle-orm"
 
 import { activeOidc } from "../auth/oidc-settings"
 import { atIssuer, type Tx } from "../auth/users"
-import { db } from "../db"
+import { db, lower } from "../db"
 import { normalizeParental } from "./parental"
 import { loadTmdbCertifications } from "./parental-tmdb"
 import {
@@ -379,7 +379,7 @@ async function nameTaken(tx: Tx, name: string, except?: string) {
     .from(accessGroup)
     .where(
       and(
-        sql`lower(${accessGroup.name}) = lower(${name})`,
+        eq(lower(accessGroup.name), lower(name)),
         except ? ne(accessGroup.id, except) : undefined,
       ),
     )

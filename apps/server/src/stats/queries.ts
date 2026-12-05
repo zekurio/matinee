@@ -9,12 +9,12 @@ import type {
   WatchStats,
 } from "@matinee/contracts"
 import { mediaItem, playbackSession, profile, title, user } from "@matinee/db"
-import { and, desc, eq, inArray, type SQL, sql } from "drizzle-orm"
+import { and, desc, eq, inArray, type SQL, sql, gt } from "drizzle-orm"
 
 import type { Viewer } from "../access/viewer"
 import { visibleItems, visibleTitles, type Seer } from "../access/visible"
 import { profileUser } from "../auth/session"
-import { db } from "../db"
+import { db, all, countDistinctWhere } from "../db"
 import { placeholders } from "../media/artwork"
 import { encodingSessions } from "../media/hls"
 import {
@@ -96,22 +96,22 @@ async function totalsOf(where: SQL | undefined, playMinSeconds: number) {
           Number,
         ),
       plays: playCountFor(playMinSeconds),
-      movies:
-        sql<number>`count(distinct ${playbackSession.titleId}) filter (where ${playbackSession.completed} and ${kind} = 'movie')`.mapWith(
-          Number,
-        ),
-      episodes:
-        sql<number>`count(distinct ${playbackSession.mediaItemId}) filter (where ${playbackSession.completed} and ${kind} = 'show')`.mapWith(
-          Number,
-        ),
-      shows:
-        sql<number>`count(distinct ${playbackSession.titleId}) filter (where ${play} and ${kind} = 'show')`.mapWith(
-          Number,
-        ),
-      viewers:
-        sql<number>`count(distinct ${playbackSession.userId}) filter (where ${playbackSession.watchedSeconds} > 0)`.mapWith(
-          Number,
-        ),
+      movies: countDistinctWhere(
+        playbackSession.titleId,
+        all(playbackSession.completed, eq(kind, "movie")),
+      ),
+      episodes: countDistinctWhere(
+        playbackSession.mediaItemId,
+        all(playbackSession.completed, eq(kind, "show")),
+      ),
+      shows: countDistinctWhere(
+        playbackSession.titleId,
+        all(play, eq(kind, "show")),
+      ),
+      viewers: countDistinctWhere(
+        playbackSession.userId,
+        gt(playbackSession.watchedSeconds, 0),
+      ),
     })
     .from(playbackSession)
     .where(where)

@@ -6,11 +6,11 @@ import {
   type PersonCredit,
 } from "@matinee/contracts"
 import { credit, person, title, type TitleRow } from "@matinee/db"
-import { and, asc, eq, isNull, ne, or, sql } from "drizzle-orm"
+import { and, asc, desc, eq, isNull, ne, or } from "drizzle-orm"
 
 import { visibleTitles } from "../access/visible"
 import { tmdbPerson } from "../catalog/people"
-import { db } from "../db"
+import { db, lower, nullsLast } from "../db"
 import { log } from "../log"
 import {
   placeholders,
@@ -43,7 +43,7 @@ const KNOWN_FOR = new Map<string, CreditKind>([
  * isn't them.
  */
 function credited(name: string, tmdbId: string | undefined) {
-  const byName = eq(sql`lower(${person.name})`, sql`lower(${name})`)
+  const byName = eq(lower(person.name), lower(name))
   if (!tmdbId) return byName
   return or(
     and(eq(person.provider, "tmdb"), eq(person.providerId, tmdbId)),
@@ -94,7 +94,7 @@ export const people = {
           and(visibleTitles(context.user), credited(input.name, input.tmdbId)),
         )
         .orderBy(
-          sql`${title.year} desc nulls last`,
+          nullsLast(desc(title.year)),
           asc(title.sortName),
           asc(credit.position),
         )

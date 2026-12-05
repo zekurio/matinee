@@ -11,6 +11,7 @@ import {
 } from "@matinee/db"
 import {
   and,
+  arrayContains,
   asc,
   count,
   desc,
@@ -20,6 +21,8 @@ import {
   isNotNull,
   isNull,
   like,
+  ne,
+  not,
   or,
   sql,
 } from "drizzle-orm"
@@ -33,10 +36,10 @@ import {
   visibleLibraries,
   visibleTitles,
 } from "../access/visible"
-import { db, type Tx } from "../db"
+import { db, type Tx, countWhere } from "../db"
 import { detachWatchState } from "../library/detached"
 import { isScanning, scanLibrary } from "../library/scanner"
-import { assignTitles, topLevelKey } from "../library/titles"
+import { assignTitles, titleHasNoFiles, topLevelKey } from "../library/titles"
 import { watchLibraries } from "../library/watcher"
 import { placeholders, toArtwork } from "../media/artwork"
 import { publicItems } from "../media/items"
@@ -107,10 +110,7 @@ async function toLibraries(
       .select({
         libraryId: title.libraryId,
         n: count(),
-        unmatched:
-          sql<number>`count(*) filter (where ${isNull(title.providerId)})`.mapWith(
-            Number,
-          ),
+        unmatched: countWhere(isNull(title.providerId)),
       })
       .from(title)
       .where(and(visibleTitles(viewer), inArray(title.libraryId, ids)))
@@ -304,8 +304,8 @@ export const libraries = {
           .where(
             and(
               eq(title.libraryId, input.id),
-              sql`not ('contentRating' = any(${title.lockedFields}))`,
-              sql`${title.contentRatings} <> '{}'::jsonb`,
+              not(arrayContains(title.lockedFields, ["contentRating"])),
+              ne(title.contentRatings, {}),
             ),
           )
         await tx
@@ -314,8 +314,8 @@ export const libraries = {
           .where(
             and(
               eq(title.libraryId, input.id),
-              sql`not ('contentRating' = any(${title.lockedFields}))`,
-              sql`${title.contentRatings} = '{}'::jsonb`,
+              not(arrayContains(title.lockedFields, ["contentRating"])),
+              eq(title.contentRatings, {}),
             ),
           )
       }
@@ -475,12 +475,7 @@ export const media = {
       if (row.titleId && row.titleId !== reassigned.titleId) {
         await db
           .delete(title)
-          .where(
-            and(
-              eq(title.id, row.titleId),
-              sql`not exists (select 1 from ${mediaItem} where ${mediaItem.titleId} = ${title.id})`,
-            ),
-          )
+          .where(and(eq(title.id, row.titleId), titleHasNoFiles()))
       }
       libraryChanged(row.libraryId)
       const [item] = await publicItems([reassigned], context.user)
@@ -567,12 +562,7 @@ export const media = {
         if (row.titleId) {
           await tx
             .delete(title)
-            .where(
-              and(
-                eq(title.id, row.titleId),
-                sql`not exists (select 1 from ${mediaItem} where ${mediaItem.titleId} = ${title.id})`,
-              ),
-            )
+            .where(and(eq(title.id, row.titleId), titleHasNoFiles()))
         }
       }
       return saved
