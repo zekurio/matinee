@@ -31,7 +31,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -83,8 +82,10 @@ private fun BoxScope.EpisodeContent(item: MediaItem, onBack: () -> Unit, onPlay:
     val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
     val marks = rememberItemMarks(item)
-    val context = LocalContext.current
-    val download = DownloadStore.entryFor(item.id)?.takeIf { it.state != DownloadStore.FAILED }
+    val undo = LocalDownloadUndo.current
+    val canDownload = cached("playback:options") { Api.playbackOptions() }.value?.getOrNull()?.downloads != false
+    // Another version of this episode on the phone counts: the store keeps one version of an episode.
+    val download = DownloadStore.heldFor(item)
     var downloadSheet by remember { mutableStateOf(false) }
     if (downloadSheet) DownloadSheet(item, onDismiss = { downloadSheet = false })
 
@@ -118,8 +119,9 @@ private fun BoxScope.EpisodeContent(item: MediaItem, onBack: () -> Unit, onPlay:
                 label = stringResource(if (resuming) R.string.title_resume else R.string.title_play),
                 detail = if (resuming) item.minutesLeft?.let(::timeLeft) else null,
                 marks = marks,
-                download = download,
-                onDownload = { on -> if (on) downloadSheet = true else DownloadStore.entryFor(item.id)?.let { DownloadStore.remove(context, it.key) } },
+                downloadMark = markOf(listOfNotNull(download), 1),
+                // Taking it off again goes through the undo snackbar, like any delete.
+                onDownload = { if (download == null) downloadSheet = true else undo.remove(listOf(download.key)) }.takeIf { canDownload },
                 onPlay = { onPlay(item.id) },
             )
             item.probe?.let {

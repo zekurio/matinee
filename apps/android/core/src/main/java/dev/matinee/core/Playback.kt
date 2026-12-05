@@ -252,6 +252,15 @@ interface LocalMediaSource {
 
     /** A source for a file the default extractors can't read, made ready to play; null plays [uri]. */
     suspend fun prepare(context: Context): MediaSource? = null
+
+    /** Intro and credits, as the server marked them when the file was downloaded, for the skip buttons. */
+    val segments: List<Segment> get() = emptyList()
+
+    /** The file before this one in its show that's also on the device, for the previous-episode button. */
+    fun previous(): LocalMediaSource? = null
+
+    /** The file after this one in its show that's also on the device, for the next-episode button. */
+    fun next(): LocalMediaSource? = null
 }
 
 /**
@@ -266,10 +275,13 @@ class PlaybackController(
     context: Context,
     firstItemId: String,
     private val streamingQuality: () -> String? = { null },
-    private val localSource: LocalMediaSource? = null,
+    localSource: LocalMediaSource? = null,
     private val startFromBeginning: Boolean = false,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+
+    /** The file on the device that plays now, when it's one; the next episode can be another. */
+    private var local: LocalMediaSource? = localSource
     private val appContext: Context = context.applicationContext
     private var sessionId = UUID.randomUUID().toString()
     private var itemId = firstItemId
@@ -320,7 +332,7 @@ class PlaybackController(
             override fun onTracksChanged(tracks: Tracks) = applyTracks(tracks)
             override fun onPlayerError(e: PlaybackException) {
                 val method = start?.method
-                if (localSource == null && method != null && method !in failed && failed.size < 2) {
+                if (local == null && method != null && method !in failed && failed.size < 2) {
                     failed += method
                     load(position = filePosition)
                 } else {
@@ -357,15 +369,23 @@ class PlaybackController(
         get() = (playedMs + (playingSince?.let { SystemClock.elapsedRealtime() - it } ?: 0L)) / 1000.0
 
     private fun begin() {
-        val local = localSource
-        if (local != null) playLocal(local) else load(position = if (startFromBeginning) 0.0 else null)
+        val source = local
+        if (source != null) playLocal(source) else load(position = if (startFromBeginning) 0.0 else null)
     }
 
     /** A file on the device: no server needed to play it. */
     private fun playLocal(source: LocalMediaSource) {
+        local = source
+        itemId = source.item.id
+        error = null
+        failed.clear()
         val answer = PlaybackStart(
             item = source.item, method = "direct", url = source.uri.toString(),
             hls = false, offset = 0.0, start = 0.0, position = 0.0,
+            // The episodes either side that are on the device too, so offline plays on through a season.
+            previous = source.previous()?.item,
+            next = source.next()?.item,
+            segments = source.segments,
         )
         start = answer
         // Undispatched, so a file that needs no preparing starts at once.
@@ -383,7 +403,7 @@ class PlaybackController(
     }
 
     fun choose(next: TrackChoice) {
-        if (localSource != null) return
+        if (local != null) return
         start?.let { rememberPicks(it, next) }
         choice = next
         load(position = filePosition)
@@ -403,18 +423,35 @@ class PlaybackController(
     }
 
     fun playNext() {
+        local?.let { source ->
+            source.next()?.let(::switchLocal)
+            return
+        }
         val next = start?.next ?: return
         playItem(next.id)
     }
 
     fun playPrevious() {
+        local?.let { source ->
+            source.previous()?.let(::switchLocal)
+            return
+        }
         val previous = start?.previous ?: return
         playItem(previous.id)
     }
 
+    /** Another file on the device, from the start: a new sitting, as [playItem] starts one. */
+    private fun switchLocal(target: LocalMediaSource) {
+        report(paused = true, closed = true)
+        sessionId = UUID.randomUUID().toString()
+        playedMs = 0
+        playingSince = if (player.isPlaying) SystemClock.elapsedRealtime() else null
+        playLocal(target)
+    }
+
     /** Plays any item of this title from the start, the way [playNext] does the one after this. */
     fun playItem(id: String) {
-        if (localSource != null || id == itemId) return
+        if (local != null || id == itemId) return
         report(paused = true, closed = true)
         // Another file is another sitting, for the statistics.
         sessionId = UUID.randomUUID().toString()
@@ -431,7 +468,13 @@ class PlaybackController(
     fun retry() {
         error = null
         failed.clear()
-        if (start == null || localSource != null) begin() else load(position = filePosition)
+        val source = local
+        when {
+            // The file that plays now, which may be an episode after the one it opened with.
+            source != null -> playLocal(source)
+            start == null -> begin()
+            else -> load(position = filePosition)
+        }
     }
 
     /** The chapter [seconds] into the file falls in, by its title. */

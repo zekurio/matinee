@@ -7,12 +7,21 @@ import { eq } from "drizzle-orm"
 
 import { DOWNLOAD_VIDEO_OFF, downloadVideoAllowed } from "../access/media"
 import type { Access } from "../access/policy"
-import { itemFor, type Seer } from "../access/visible"
+import { itemFor, type Seer, titleFor } from "../access/visible"
 import { db } from "../db"
 import { buildDownload, DownloadSpecError } from "../media/download-encode"
 import { resolveDownload } from "../media/download-resolve"
+import { scopeCells, scopeSeasons } from "../media/download-scope"
 import { removeDownload, startDownload } from "../media/downloads"
-import { playedFiles, showFiles } from "../media/items"
+import {
+  completedFiles,
+  downloadEpisodes,
+  episodeOf,
+  playedFiles,
+  publicItems,
+  showFiles,
+  watchedEpisodes,
+} from "../media/items"
 import { listAudio } from "../media/playback"
 import { currentProbe } from "../media/probe"
 import { playerSegments } from "../media/segments"
@@ -66,7 +75,7 @@ export const downloads = {
           throw new DownloadSpecError("This title isn't in any library.")
         const info = await stat(row.path).catch(() => null)
         const probe = info?.isFile() ? await currentProbe(row, info) : null
-        if (!probe)
+        if (!info || !probe)
           throw new DownloadSpecError(
             "This file can't be read. Try again once the server has scanned it.",
           )
@@ -83,6 +92,8 @@ export const downloads = {
           subtitles: subtitles.tracks,
           picks,
           container: row.container,
+          // The size `buildDownload` reckons the source's rate from.
+          sizeBytes: info.size,
           preferences: preferencesOf(context.user),
           originalLanguage: parent?.originalLanguage ?? null,
           resume: 0,
@@ -124,6 +135,46 @@ export const downloads = {
       }
     }
     return results
+  }),
+
+  scope: authed.downloads.scope.handler(async ({ context, input }) => {
+    const show = await titleFor(context.user, input.id)
+    if (!show) throw notFound("This title isn't in any library.")
+    if (show.kind !== "show")
+      throw badRequest("Only shows have seasons and episodes.")
+    const [files, transcoding, completed] = await Promise.all([
+      // ACCESS: The show's files share the title titleFor found visible.
+      showFiles(show.id),
+      currentTranscoding(),
+      completedFiles(show.id, context.user),
+    ])
+    const picked = downloadEpisodes(files)
+    const watched = watchedEpisodes(files, completed)
+    const { options, cells } = scopeCells(input.device, input.wishes, picked, {
+      access: context.user.access,
+      preferences: preferencesOf(context.user),
+      originalLanguage: show.originalLanguage,
+      audioCodecs: encodableAudioCodecs(transcoding.capabilities),
+      videoCodecs: context.user.access.transcode
+        ? encodableVideoCodecs(transcoding.settings, transcoding.capabilities)
+        : [],
+    })
+    const items = await publicItems(picked, context.user)
+    const itemOf = new Map(items.map((item) => [item.id, item]))
+    return {
+      options,
+      seasons: scopeSeasons(picked, context.user).map((season) => ({
+        number: season.number,
+        hidden: season.hidden,
+        files: season.rows.flatMap((row) => {
+          const item = itemOf.get(row.id)
+          const cell = cells.get(row.id)
+          return item && cell
+            ? [{ item, watched: watched.has(episodeOf(row)), ...cell }]
+            : []
+        }),
+      })),
+    }
   }),
 
   plan: authed.downloads.plan.handler(async ({ context, input }) => {

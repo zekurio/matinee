@@ -24,4 +24,10 @@
     <string name="title_download">Herunterladen</string>
     <string name="title_cancel_download">Download abbrechen</string>
     <string name="title_remove_download">Download entfernen</string>
+    <string name="title_download_season">Staffel herunterladen</string>
+    <string name="title_manage_downloads">Downloads verwalten</string>
+    <string name="title_downloaded">Heruntergeladen</string>
+    <string name="title_downloading">Wird heruntergeladen</string>
+    <string name="title_download_queued">Wartet auf Download</string>
+    <string name="title_download_failed">Download nicht fertig geworden</string>
 </resources>

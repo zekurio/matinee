@@ -41,6 +41,11 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.DownloadDone
+import androidx.compose.material.icons.filled.Downloading
+import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Movie
@@ -216,15 +221,54 @@ private fun BoxScope.TitleContent(detail: TitleDetail, onBack: () -> Unit, onPla
     val playNext: () -> Unit = { detail.next?.let { onPlay(it.id) } }
     val marks = rememberTitleMarks(detail)
 
-    // Both download buttons keep what Resume plays: the next episode, or the movie.
-    val context = LocalContext.current
+    // A movie's button downloads its file; a show's downloads seasons, or manages what's here.
+    val undo = LocalDownloadUndo.current
+    val canDownload = cached("playback:options") { Api.playbackOptions() }.value?.getOrNull()?.downloads != false
     val next = detail.next
-    val download = next?.let { DownloadStore.entryFor(it.id) }?.takeIf { it.state != DownloadStore.FAILED }
+    val titleEntries = DownloadStore.activeEntries.filter { it.titleId == detail.id && it.key !in DownloadStore.leaving }
     // Picking the version and quality comes first, in a sheet.
     var downloadSheet by remember { mutableStateOf<MediaItem?>(null) }
+    var showSheet by remember { mutableStateOf<ScopePick?>(null) }
+    var manageSheet by remember { mutableStateOf<ScopePick?>(null) }
     downloadSheet?.let { item -> DownloadSheet(item, onDismiss = { downloadSheet = null }) }
-    val onDownload: ((Boolean) -> Unit)? = next?.let { item ->
-        { on -> if (on) downloadSheet = item else DownloadStore.entryFor(item.id)?.let { DownloadStore.remove(context, it.key) } }
+    showSheet?.let { pick -> ShowDownloadSheet(detail.id, detail.name, pick.season, onDismiss = { showSheet = null }) }
+
+    val seasonNumbers = remember(detail) { detail.seasons.map { it.number }.toSet() }
+    val showTotal = remember(detail) { detail.seasons.sumOf { it.itemCount } }
+    val downloadMark: DownloadMarkState
+    val onDownload: (() -> Unit)?
+    if (detail.isShow) {
+        downloadMark = markOf(titleEntries, showTotal) { it.season in seasonNumbers }
+        onDownload = {
+            if (titleEntries.isEmpty()) showSheet = ScopePick(null) else manageSheet = ScopePick(null)
+        }.takeIf { canDownload }
+    } else {
+        // Every version of the film that's here or on its way.
+        val films = titleEntries.filter { it.state != DownloadStore.FAILED }
+        downloadMark = markOf(films, 1)
+        onDownload = next?.let { item ->
+            { if (films.isEmpty()) downloadSheet = item else undo.remove(films.map { it.key }) }
+        }?.takeIf { canDownload }
+    }
+
+    // The season's own downloads, for the button beside "Episodes".
+    val seasonEntries = titleEntries.filter { seasonNumber != null && it.season == seasonNumber }
+    val seasonMark = markOf(seasonEntries, season?.season?.itemCount ?: 0)
+    val onDownloadSeason: (() -> Unit)? = seasonNumber?.let { number ->
+        { if (seasonEntries.isEmpty()) showSheet = ScopePick(number) else manageSheet = ScopePick(number) }
+    }?.takeIf { canDownload && detail.isShow }
+
+    manageSheet?.let { pick ->
+        val number = pick.season
+        val shown = if (number == null) titleEntries else titleEntries.filter { it.season == number }
+        val label = seasons.firstOrNull { it.season.number == number }?.label
+        ManageDownloadsSheet(
+            title = listOfNotNull(detail.name, label.takeIf { number != null }).joinToString(" · "),
+            entries = shown,
+            canDownloadMore = canDownload && (if (number == null) downloadMark else seasonMark) != DownloadMarkState.Done,
+            onDownloadMore = { showSheet = ScopePick(number) },
+            onDismiss = { manageSheet = null },
+        )
     }
 
     LazyColumn(
@@ -236,7 +280,7 @@ private fun BoxScope.TitleContent(detail: TitleDetail, onBack: () -> Unit, onPla
             TitleHeader(
                 detail,
                 marks,
-                download = download,
+                downloadMark = downloadMark,
                 onDownload = onDownload,
                 onActionsMoved = { actionsBottom = it },
                 onBack = onBack,
@@ -250,6 +294,8 @@ private fun BoxScope.TitleContent(detail: TitleDetail, onBack: () -> Unit, onPla
                     seasons = seasons,
                     selected = seasons.indexOf(season).coerceAtLeast(0),
                     onSelect = { selectedSeason = it },
+                    downloadMark = seasonMark,
+                    onDownload = onDownloadSeason,
                 )
             }
             val state = episodes
@@ -265,6 +311,9 @@ private fun BoxScope.TitleContent(detail: TitleDetail, onBack: () -> Unit, onPla
                     val now = episode.id == detail.next?.id
                     EpisodeRow(
                         episode = episode,
+                        // This file's download, else another version of the same episode.
+                        download = titleEntries.firstOrNull { it.itemId == episode.id }
+                            ?: titleEntries.firstOrNull { it.episodeKey == episode.episodeKey },
                         onClick = {
                             // The page shows the row's copy at once and fetches a fresh one behind it.
                             Cache.put("item:${episode.id}", episode)
@@ -305,22 +354,26 @@ private fun BoxScope.TitleContent(detail: TitleDetail, onBack: () -> Unit, onPla
     FloatingActions(
         shown = actionsGone,
         marks = marks,
-        download = download,
+        downloadMark = downloadMark,
         onDownload = onDownload,
         onPlay = playNext,
         modifier = Modifier.align(Alignment.BottomCenter),
+        removes = !detail.isShow,
     )
 }
 
 private data class SeasonChoice(val season: Season, val label: String)
+
+/** Which season a download sheet is for; null for the whole show. */
+private data class ScopePick(val season: Int?)
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun TitleHeader(
     detail: TitleDetail,
     marks: Marks,
-    download: DownloadEntry?,
-    onDownload: ((Boolean) -> Unit)?,
+    downloadMark: DownloadMarkState,
+    onDownload: (() -> Unit)?,
     onActionsMoved: (bottom: Float) -> Unit,
     onBack: () -> Unit,
     onPlay: (String) -> Unit,
@@ -336,10 +389,11 @@ private fun TitleHeader(
             label = playLabel(detail),
             detail = playDetail(detail),
             marks = marks,
-            download = download,
+            downloadMark = downloadMark,
             onDownload = onDownload,
             onPlay = next?.let { item -> { onPlay(item.id) } },
             modifier = Modifier.onGloballyPositioned { onActionsMoved(it.positionInWindow().y + it.size.height) },
+            removes = !detail.isShow,
         )
 
         next?.probe?.let { probe ->
@@ -367,10 +421,12 @@ internal fun PlayActions(
     label: String,
     detail: String?,
     marks: Marks,
-    download: DownloadEntry?,
-    onDownload: ((Boolean) -> Unit)?,
+    downloadMark: DownloadMarkState,
+    onDownload: (() -> Unit)?,
     onPlay: (() -> Unit)?,
     modifier: Modifier = Modifier,
+    /** A single file's button removes it once it's here; a show's opens what can be done instead. */
+    removes: Boolean = true,
 ) {
     val leading = ButtonGroupDefaults.connectedLeadingButtonShapes()
     val middle = ButtonGroupDefaults.connectedMiddleButtonShapes()
@@ -420,15 +476,15 @@ internal fun PlayActions(
             Icon(Icons.Filled.Favorite, contentDescription = androidx.compose.ui.res.stringResource(R.string.title_favorite), modifier = Modifier.size(24.dp))
         }
         ToggleButton(
-            checked = download != null,
+            checked = downloadMark != DownloadMarkState.None,
             enabled = onDownload != null,
-            onCheckedChange = { on -> onDownload?.invoke(on) },
+            onCheckedChange = { onDownload?.invoke() },
             buttonSize = ToggleButtonSize.Medium,
             shapes = trailing,
             contentPadding = PaddingValues(0.dp),
             modifier = Modifier.width(52.dp).heightIn(min = 56.dp).fillMaxHeight(),
         ) {
-            DownloadMark(download)
+            DownloadMark(downloadMark, removes)
         }
     }
 }
@@ -703,13 +759,27 @@ private fun EpisodesHeader(
     seasons: List<SeasonChoice>,
     selected: Int,
     onSelect: (Int) -> Unit,
+    downloadMark: DownloadMarkState,
+    onDownload: (() -> Unit)?,
 ) {
     Column {
-        Text(
-            androidx.compose.ui.res.stringResource(R.string.title_episodes),
-            style = MaterialTheme.typography.titleLarge,
-            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 12.dp),
-        )
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                androidx.compose.ui.res.stringResource(R.string.title_episodes),
+                style = MaterialTheme.typography.titleLarge,
+                modifier = Modifier.weight(1f),
+            )
+            // The selected season, all at once.
+            if (onDownload != null) {
+                IconButton(onClick = onDownload) {
+                    DownloadMark(downloadMark, removes = false, season = true)
+                }
+            }
+        }
+        Spacer(Modifier.height(8.dp))
         if (seasons.size > 1) LazyRow(
             contentPadding = PaddingValues(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
@@ -741,6 +811,7 @@ private fun connectedShapes(index: Int, lastIndex: Int): ToggleButtonShapes = wh
 /** An episode in its season's list: tap it for the episode's page. */
 private fun EpisodeRow(
     episode: MediaItem,
+    download: DownloadEntry?,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(0.dp),
@@ -780,9 +851,14 @@ private fun EpisodeRow(
                 text = episode.episodeNumber?.let { androidx.compose.ui.res.stringResource(R.string.title_episode_numbered, it, name) } ?: name,
                 style = MaterialTheme.typography.titleSmall,
             )
-            // The runtime; how far in shows once, as the bar on the still.
-            minutes?.let {
-                Text(formatMinutes(it), style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
+            // The runtime and whether it's on the phone; how far in shows once, as the bar on the still.
+            if (minutes != null || download != null) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    minutes?.let {
+                        Text(formatMinutes(it), style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
+                    }
+                    download?.let { EpisodeDownloadGlyph(it) }
+                }
             }
             episode.episode?.overview?.let {
                 Text(
@@ -942,10 +1018,11 @@ internal fun ScrolledBar(name: String, subtitle: String?, onBack: () -> Unit) {
 private fun FloatingActions(
     shown: Boolean,
     marks: Marks,
-    download: DownloadEntry?,
-    onDownload: ((Boolean) -> Unit)?,
+    downloadMark: DownloadMarkState,
+    onDownload: (() -> Unit)?,
     onPlay: () -> Unit,
     modifier: Modifier = Modifier,
+    removes: Boolean = true,
 ) {
     val motion = MaterialTheme.motionScheme
     val pop = remember { Animatable(0f) }
@@ -1010,11 +1087,11 @@ private fun FloatingActions(
                 }
                 if (onDownload != null) {
                     IconToggleButton(
-                        checked = download != null,
-                        onCheckedChange = onDownload,
+                        checked = downloadMark != DownloadMarkState.None,
+                        onCheckedChange = { onDownload() },
                         modifier = Modifier.unfolding({ unfold.value }, fromEnd = 0),
                     ) {
-                        DownloadMark(download)
+                        DownloadMark(downloadMark, removes)
                     }
                 }
             }
@@ -1057,18 +1134,65 @@ private class RevealShape(private val fraction: Float, private val fromRight: Bo
     }
 }
 
+/** What a download button shows for the files behind it. */
+internal sealed interface DownloadMarkState {
+    data object None : DownloadMarkState
+
+    /** On its way; [fraction] is how far the batch has come, null while nothing measures it. */
+    data class Arriving(val fraction: Float?) : DownloadMarkState
+
+    /** Some of it is here. */
+    data object Partial : DownloadMarkState
+
+    data object Done : DownloadMarkState
+}
+
 /**
- * The download button's face: an arrow to start, a ring around it while the
- * file comes in, and a tick once it's on the phone.
+ * The mark for [entries], downloads of one title, against the [total] episodes (1 for a film)
+ * that would make it whole. Only entries [countable] says belong count toward that whole, so a
+ * show's specials don't make it look complete. Failed downloads show as nothing: tapping still
+ * reaches them.
+ */
+internal fun markOf(entries: List<DownloadEntry>, total: Int, countable: (DownloadEntry) -> Boolean = { true }): DownloadMarkState {
+    val shown = entries.filter { it.key !in DownloadStore.leaving }
+    val arriving = shown.filter { it.state == DownloadStore.DOWNLOADING || it.state == DownloadStore.QUEUED }
+    val done = shown.filter { it.state == DownloadStore.DONE }
+    if (arriving.isNotEmpty()) {
+        if (arriving.size == 1 && done.isEmpty()) {
+            val entry = arriving.first()
+            return DownloadMarkState.Arriving(entry.fraction?.takeIf { entry.state == DownloadStore.DOWNLOADING || entry.bytes > 0 })
+        }
+        // The batch: what's on its way, and what came in since the oldest of it was asked for.
+        val since = arriving.minOf { it.queuedAt }
+        val finished = done.count { it.queuedAt >= since }
+        val moving = arriving.sumOf { (it.fraction ?: 0f).toDouble() }
+        // All of it still waits: nothing to measure yet, as with one download above.
+        if (finished == 0 && arriving.none { it.state == DownloadStore.DOWNLOADING || it.bytes > 0 }) {
+            return DownloadMarkState.Arriving(null)
+        }
+        return DownloadMarkState.Arriving(((finished + moving) / (finished + arriving.size)).toFloat().coerceIn(0f, 1f))
+    }
+    val episodes = done.filter(countable).map { it.episodeKey }.distinct().size
+    return when {
+        total > 0 && episodes >= total -> DownloadMarkState.Done
+        done.isNotEmpty() -> DownloadMarkState.Partial
+        else -> DownloadMarkState.None
+    }
+}
+
+/**
+ * The download button's face: an arrow to start, a ring around it while files come in, a
+ * half-way arrow when some are here, and a tick once it's all on the phone. [removes] says a tap
+ * takes a single file off again; a show's or a season's button opens what can be done instead.
  */
 @Composable
-private fun DownloadMark(entry: DownloadEntry?) {
-    val running = entry != null && entry.state != DownloadStore.DONE
+internal fun DownloadMark(state: DownloadMarkState, removes: Boolean = true, season: Boolean = false) {
+    val arriving = state is DownloadMarkState.Arriving
     Box(Modifier.size(32.dp), contentAlignment = Alignment.Center) {
-        if (running) {
-            val fraction = entry.bytes.toFloat() / entry.estimatedBytes.coerceAtLeast(1)
+        if (state is DownloadMarkState.Arriving) {
             val track = LocalContentColor.current.copy(alpha = .24f)
-            if (entry.state == DownloadStore.DOWNLOADING && entry.estimatedBytes > 0) {
+            val fraction = state.fraction
+            if (fraction != null) {
                 CircularProgressIndicator(
                     progress = { fraction.coerceIn(0f, 1f) },
                     modifier = Modifier.matchParentSize(),
@@ -1087,13 +1211,64 @@ private fun DownloadMark(entry: DownloadEntry?) {
             }
         }
         Icon(
-            if (entry?.state == DownloadStore.DONE) Icons.Filled.DownloadDone else Icons.Filled.Download,
-            contentDescription = when {
-                entry == null -> androidx.compose.ui.res.stringResource(R.string.title_download)
-                running -> androidx.compose.ui.res.stringResource(R.string.title_cancel_download)
-                else -> androidx.compose.ui.res.stringResource(R.string.title_remove_download)
+            when (state) {
+                DownloadMarkState.Done -> Icons.Filled.DownloadDone
+                DownloadMarkState.Partial -> Icons.Filled.Downloading
+                else -> Icons.Filled.Download
             },
-            modifier = Modifier.size(if (running) 18.dp else 24.dp),
+            contentDescription = when {
+                state == DownloadMarkState.None && season -> androidx.compose.ui.res.stringResource(R.string.title_download_season)
+                state == DownloadMarkState.None -> androidx.compose.ui.res.stringResource(R.string.title_download)
+                removes && arriving -> androidx.compose.ui.res.stringResource(R.string.title_cancel_download)
+                removes -> androidx.compose.ui.res.stringResource(R.string.title_remove_download)
+                else -> androidx.compose.ui.res.stringResource(R.string.title_manage_downloads)
+            },
+            modifier = Modifier.size(if (arriving) 18.dp else 24.dp),
+        )
+    }
+}
+
+/** A small mark beside an episode's runtime: here, arriving, waiting its turn, or stuck. Only shows. */
+@Composable
+private fun EpisodeDownloadGlyph(entry: DownloadEntry) {
+    val scheme = MaterialTheme.colorScheme
+    val glyph = Modifier.size(18.dp)
+    when (entry.state) {
+        DownloadStore.DONE -> Icon(
+            Icons.Filled.DownloadDone,
+            contentDescription = androidx.compose.ui.res.stringResource(R.string.title_downloaded),
+            modifier = glyph,
+            tint = scheme.primary,
+        )
+        DownloadStore.DOWNLOADING -> {
+            val fraction = entry.fraction
+            val description = androidx.compose.ui.res.stringResource(R.string.title_downloading)
+            Box(glyph.padding(2.dp).semantics { contentDescription = description }) {
+                if (fraction != null) {
+                    CircularProgressIndicator(
+                        progress = { fraction },
+                        modifier = Modifier.matchParentSize(),
+                        color = scheme.primary,
+                        trackColor = scheme.surfaceContainerHighest,
+                        strokeWidth = 2.dp,
+                        gapSize = 0.dp,
+                    )
+                } else {
+                    CircularProgressIndicator(Modifier.matchParentSize(), color = scheme.primary, strokeWidth = 2.dp)
+                }
+            }
+        }
+        DownloadStore.QUEUED -> Icon(
+            Icons.Outlined.Schedule,
+            contentDescription = androidx.compose.ui.res.stringResource(R.string.title_download_queued),
+            modifier = glyph,
+            tint = scheme.onSurfaceVariant,
+        )
+        else -> Icon(
+            Icons.Outlined.ErrorOutline,
+            contentDescription = androidx.compose.ui.res.stringResource(R.string.title_download_failed),
+            modifier = glyph,
+            tint = scheme.error,
         )
     }
 }

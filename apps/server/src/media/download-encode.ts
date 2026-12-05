@@ -32,6 +32,12 @@ import {
 } from "../transcode/pipeline"
 import { softwareEncoderName } from "../transcode/video/encoders"
 import type { VideoPipeline } from "../transcode/video/types"
+import {
+  encodeBitrate,
+  estimateDownloadBytes,
+  fileBitrate,
+  videoBitrate,
+} from "./download-estimate"
 import type { AudioResume, ResumeTrack } from "./download-resume"
 import { titleOf } from "./download-text"
 import {
@@ -65,8 +71,6 @@ import {
 const DOWNLOAD_SEGMENT_S = 6
 // Bump when the command changes in a way the arguments don't show.
 const FORMAT_VERSION = 1
-// MP4 headers and fragment boxes, on top of the streams.
-const CONTAINER_OVERHEAD = 1.02
 // ffmpeg seeks 3/23 s early in video with B-frames; aim past the keyframe
 // by more, as playback does, so a copy starts on it.
 const COPY_SEEK_PAST_S = 0.2
@@ -111,69 +115,6 @@ export type DownloadBuild = {
     dir: string,
     resume: AudioResume | null,
   ) => string[]
-}
-
-/** The video's bit rate, or what's left of the file's for it. */
-function videoBitrate(
-  video: VideoStream,
-  fileBitrate: number,
-  audio: readonly AudioStream[],
-): number {
-  if (video.bitRate) return video.bitRate
-  const sound = audio.reduce((sum, stream) => sum + nominalBitrate(stream), 0)
-  return Math.max(fileBitrate - sound, fileBitrate / 2)
-}
-
-/**
- * About what a track takes, for guessing a download's size: probes rarely
- * give audio rates, so these are common rates of each codec.
- */
-function nominalBitrate(stream: AudioStream): number {
-  const channels = stream.channels ?? 2
-  const surround = channels > 2
-  const profile = stream.profile ?? ""
-  switch (stream.codec) {
-    case "truehd":
-    case "mlp":
-      return surround ? 3_000_000 : 1_500_000
-    case "dts":
-      if (/MA|HRA|HD/.test(profile)) return 3_000_000
-      return surround ? 1_509_000 : 768_000
-    case "flac":
-    case "alac":
-      return 350_000 * channels
-    case "eac3":
-      return surround ? 640_000 : 224_000
-    case "ac3":
-      return surround ? 448_000 : 192_000
-    case "mp3":
-      return 192_000
-    case "aac":
-    case "opus":
-    case "vorbis":
-      return 64_000 * channels
-    default:
-      return stream.codec.startsWith("pcm_")
-        ? 768_000 * channels
-        : 128_000 * channels
-  }
-}
-
-/**
- * A kept track's share of what the file's bit rate leaves after the
- * video, in the proportions `nominalBitrate` gives.
- */
-function keptAudioBitrate(
-  stream: AudioStream,
-  all: readonly AudioStream[],
-  fileBitrate: number,
-  video: VideoStream,
-): number {
-  const nominal = nominalBitrate(stream)
-  if (!video.bitRate) return nominal
-  const total = all.reduce((sum, entry) => sum + nominalBitrate(entry), 0)
-  const left = fileBitrate - video.bitRate
-  return left > 0 && total > 0 ? (nominal / total) * left : nominal
 }
 
 function hdrOf(video: VideoStream): HdrFormat {
@@ -240,8 +181,6 @@ export async function buildDownload(
   }
   const { settings, capabilities } = await currentTranscoding()
   const matroska = spec.container === "mkv"
-  const fileBitrate =
-    probe.format.bitRate ?? Math.round((info.size * 8) / duration)
 
   // Audio first: its errors name a track, and are the likelier ones.
   const seen = new Set<number>()
@@ -297,9 +236,6 @@ export async function buildDownload(
       } satisfies ResumeTrack,
       label: trackLabel(language, stream.title, `Track ${position + 1}`),
       language,
-      bitrate:
-        pipeline.bitrate ??
-        keptAudioBitrate(stream, probe.audio, fileBitrate, video),
     }
   })
 
@@ -350,7 +286,11 @@ export async function buildDownload(
   let part: VideoPart
   let segmentSeconds = DOWNLOAD_SEGMENT_S
   let videoPlan: DownloadPlan["video"]
-  const sourceRate = videoBitrate(video, fileBitrate, probe.audio)
+  const sourceRate = videoBitrate(
+    video,
+    fileBitrate(probe, info.size, duration),
+    probe.audio,
+  )
   if (spec.video.mode === "copy") {
     if (!matroska && !canCopyVideo(video.codec)) {
       throw new DownloadSpecError(
@@ -375,8 +315,7 @@ export async function buildDownload(
         `This server can't encode ${videoCodecName(wanted.codec)}.`,
       )
     }
-    // An encode above the source's rate only spends space.
-    const bitrate = Math.round(Math.min(wanted.bitrate, sourceRate))
+    const bitrate = encodeBitrate(wanted.bitrate, sourceRate)
     const overlay = subtitleStream(burnIn)
     const build = (segmentLength: number, seconds: number) =>
       buildVideoPipeline(
@@ -617,9 +556,9 @@ export async function buildDownload(
     .digest("hex")
     .slice(0, 32)
 
-  const rates =
-    (videoPlan.mode === "copy" ? sourceRate : (videoPlan.bitrate ?? 0)) +
-    audio.reduce((sum, track) => sum + track.bitrate, 0)
+  // Never null here: the checks above found the video, its length, and
+  // every track the spec names.
+  const estimatedBytes = estimateDownloadBytes(probe, info.size, spec) ?? 0
   return {
     key,
     copyVideo: part.mode === "copy",
@@ -632,7 +571,7 @@ export async function buildDownload(
     plan: {
       container: spec.container,
       durationSeconds: duration,
-      estimatedBytes: Math.round(((rates * duration) / 8) * CONTAINER_OVERHEAD),
+      estimatedBytes,
       segmentSeconds,
       video: videoPlan,
       audio: audio.map((track) => ({

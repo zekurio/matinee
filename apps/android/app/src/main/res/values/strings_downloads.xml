@@ -61,6 +61,78 @@
     <string name="downloads_resolve_failed">Couldn\'t ask the server about this download. Try again.</string>
     <string name="downloads_cant_make_version">The server can\'t make a version of this file.</string>
 
+    <!-- Several at once: the Downloads tab's grouped rows -->
+    <string name="downloads_delete_season">Delete season</string>
+    <!-- Episodes done of the batch: "2 of 12 episodes". -->
+    <plurals name="downloads_group_count">
+        <item quantity="one">%1$d of %2$d episode</item>
+        <item quantity="other">%1$d of %2$d episodes</item>
+    </plurals>
+    <!-- Bytes so far of the whole: "1.1 GB of 6.4 GB". -->
+    <string name="downloads_bytes_of">%1$s of %2$s</string>
+    <plurals name="downloads_failed_count">
+        <item quantity="one">%1$d episode didn\'t finish</item>
+        <item quantity="other">%1$d episodes didn\'t finish</item>
+    </plurals>
+
+    <!-- The season and show sheet -->
+    <string name="downloads_seasons">Seasons</string>
+    <string name="downloads_season_other">Other</string>
+    <string name="downloads_unwatched_only">Only unwatched</string>
+    <plurals name="downloads_skips_watched">
+        <item quantity="one">Skips %1$d watched episode</item>
+        <item quantity="other">Skips %1$d watched episodes</item>
+    </plurals>
+    <plurals name="downloads_new_count">
+        <item quantity="one">%1$d new</item>
+        <item quantity="other">%1$d new</item>
+    </plurals>
+    <plurals name="downloads_already_count">
+        <item quantity="one">%1$d already downloaded</item>
+        <item quantity="other">%1$d already downloaded</item>
+    </plurals>
+    <string name="downloads_everything_here">Everything selected is already downloaded</string>
+    <string name="downloads_nothing_selected">No season selected</string>
+    <plurals name="downloads_unavailable_count">
+        <item quantity="one">%1$d episode can\'t be made this way</item>
+        <item quantity="other">%1$d episodes can\'t be made this way</item>
+    </plurals>
+    <plurals name="downloads_unsized_count">
+        <item quantity="one">%1$d not sized yet</item>
+        <item quantity="other">%1$d not sized yet</item>
+    </plurals>
+    <string name="downloads_some_may_not_play">Some may not play on this phone</string>
+    <string name="downloads_free_space">%1$s free on this phone</string>
+    <string name="downloads_not_enough_space">Not enough space: %1$s free on this phone</string>
+    <!-- The button: how many, and what they come to ("About 4.2 GB", or "4.2 GB" for originals). -->
+    <plurals name="downloads_start_episodes_size">
+        <item quantity="one">Download %1$d episode · %2$s</item>
+        <item quantity="other">Download %1$d episodes · %2$s</item>
+    </plurals>
+    <plurals name="downloads_start_episodes">
+        <item quantity="one">Download %1$d episode</item>
+        <item quantity="other">Download %1$d episodes</item>
+    </plurals>
+    <string name="downloads_scope_failed">Couldn\'t load the seasons. Try again.</string>
+    <string name="downloads_scope_empty">There\'s nothing here to download.</string>
+
+    <!-- What's here of a show -->
+    <plurals name="downloads_summary_done">
+        <item quantity="one">%1$d downloaded</item>
+        <item quantity="other">%1$d downloaded</item>
+    </plurals>
+    <plurals name="downloads_summary_arriving">
+        <item quantity="one">%1$d on the way</item>
+        <item quantity="other">%1$d on the way</item>
+    </plurals>
+    <plurals name="downloads_summary_failed">
+        <item quantity="one">%1$d didn\'t finish</item>
+        <item quantity="other">%1$d didn\'t finish</item>
+    </plurals>
+    <string name="downloads_download_more">Download more</string>
+    <string name="downloads_remove_failed">Remove the ones that didn\'t finish</string>
+    <string name="downloads_delete_downloads">Delete downloads</string>
+
     <!-- The jobs and their notification -->
     <string name="downloads_channel">Downloads</string>
     <string name="downloads_notification_downloading">Downloading</string>
@@ -73,4 +145,9 @@
     <string name="downloads_error_no_spec">This download has nothing to make. Download it again.</string>
     <string name="downloads_error_keeps_changing">The server\'s copy keeps changing. Try again later.</string>
     <string name="downloads_error_server_cant_make">The server can\'t make this download.</string>
+    <!-- Under the notification's title: how many wait behind the one in hand. -->
+    <plurals name="downloads_more_queued">
+        <item quantity="one">%1$d more</item>
+        <item quantity="other">%1$d more</item>
+    </plurals>
 </resources>

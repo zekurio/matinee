@@ -514,8 +514,54 @@ export function episodeNeighbours(
   }
 }
 
+/**
+ * One file for each episode of a show's `files`, as `showFiles` orders
+ * them, to download a season or the whole show: extras go, and of an
+ * episode's versions, the one in the folder of the episode picked before,
+ * else the first, as a player steps. Stacked parts are episodes of their
+ * own, so every part downloads.
+ */
+export function downloadEpisodes(
+  files: readonly MediaItemRow[],
+): MediaItemRow[] {
+  const versions = new Map<string, MediaItemRow[]>()
+  for (const file of files) {
+    if (file.role !== "main") continue
+    const episode = episodeOf(file)
+    const list = versions.get(episode)
+    if (list) list.push(file)
+    else versions.set(episode, [file])
+  }
+  const picked: MediaItemRow[] = []
+  for (const list of versions.values()) {
+    const before = picked.at(-1)
+    const folder = before ? dirname(before.relativePath) : null
+    const pick =
+      list.find((file) => dirname(file.relativePath) === folder) ?? list[0]
+    if (pick) picked.push(pick)
+  }
+  return picked
+}
+
+/**
+ * The episodes, as `episodeOf` names them, of a show's `files` that the
+ * profile finished: watching any version of one finishes it. Extras don't
+ * count.
+ */
+export function watchedEpisodes(
+  files: readonly MediaItemRow[],
+  completedIds: ReadonlySet<string>,
+): Set<string> {
+  return new Set(
+    files
+      .filter((file) => file.role === "main" && completedIds.has(file.id))
+      .map(episodeOf),
+  )
+}
+
 // The user's progress in the title, latest first.
-// ACCESS: Progress is keyed by the visible title passed to nextItem.
+// ACCESS: Progress is keyed by the visible title passed to nextItem or
+// completedFiles.
 const titleProgress = db
   .select({
     id: watchProgress.mediaItemId,
@@ -532,6 +578,18 @@ const titleProgress = db
   )
   .orderBy(desc(watchProgress.updatedAt), ...reverseEpisodeOrder)
   .prepare("title_progress")
+
+/** The ids of the title's files the profile finished. */
+export async function completedFiles(
+  titleId: string,
+  watcher: Watcher,
+): Promise<Set<string>> {
+  const progress = await titleProgress.execute({
+    profileId: watcher.profile.id,
+    titleId,
+  })
+  return new Set(progress.filter((p) => p.completed).map((p) => p.id))
+}
 
 /**
  * What Play starts in a title: the file in progress (including an active

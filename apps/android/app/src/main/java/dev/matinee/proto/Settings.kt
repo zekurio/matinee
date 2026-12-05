@@ -185,6 +185,8 @@ object DevicePrefs {
     fun pickDownloadWifiOnly(on: Boolean) {
         downloadWifiOnly = on
         prefs.edit().putBoolean("download.wifiOnly", on).apply()
+        // Waiting downloads start now when it's off, and wait for Wi-Fi when it's on.
+        DownloadStore.onWifiPreferenceChanged(context)
     }
 
     /** The quality to ask the server for on the network the phone is on now; null plays the original. */
@@ -600,7 +602,7 @@ fun SettingsScreen(onBack: () -> Unit, onAddServer: () -> Unit) {
             text = { Text(stringResource(R.string.settings_remove_all_body)) },
             confirmButton = {
                 TextButton(onClick = {
-                    DownloadStore.activeEntries.map { it.key }.forEach { DownloadStore.remove(context, it) }
+                    DownloadStore.remove(context, DownloadStore.activeEntries.map { it.key })
                     confirmClear = false
                 }) { Text(stringResource(R.string.settings_remove_all)) }
             },

@@ -1,10 +1,12 @@
 import {
   type DownloadChoices,
   type DownloadSpec,
+  type DownloadVideoPreset,
   type DownloadWishes,
   type PlaybackDevice,
   type TranscodeAudioCodec,
   type TranscodeVideoCodec,
+  type VideoStream,
   DOWNLOAD_AUDIO_CHANNELS,
   DOWNLOAD_VIDEO_PRESETS,
   canCopyAudio,
@@ -14,6 +16,7 @@ import {
 import { DOWNLOAD_VIDEO_OFF } from "../access/media"
 import type { Access } from "../access/policy"
 import { DownloadSpecError } from "./download-encode"
+import { fileBitrate, videoBitrate } from "./download-estimate"
 import {
   decodesAudio,
   decodesVideo,
@@ -22,10 +25,7 @@ import {
 } from "./playback-start"
 
 /** Downloads use device facts but never the streaming bit rate limit. */
-type DownloadFacts = Omit<
-  StartFacts,
-  "access" | "sizeBytes" | "durationSeconds"
-> & {
+export type DownloadFacts = Omit<StartFacts, "access" | "durationSeconds"> & {
   access: Pick<Access, "transcode">
 }
 
@@ -105,24 +105,71 @@ function language(tag: string | null): string | null {
   }
 }
 
-/** No filesystem or database work. The existing planner validates the returned spec. */
-export function resolveDownload(
+/**
+ * Whether the device plays the file as it is: its container, its video,
+ * and the audio it would pick, which must be the default track unless the
+ * device can switch tracks.
+ */
+export function originalPlays(
   device: PlaybackDevice,
-  wishes: DownloadWishes,
-  facts: DownloadFacts,
-) {
-  if (!facts.probe.video)
-    throw new DownloadSpecError("Only videos can be downloaded this way.")
-  const choices = downloadChoices(device, wishes, facts)
+  facts: Pick<
+    DownloadFacts,
+    | "probe"
+    | "container"
+    | "audio"
+    | "preferences"
+    | "picks"
+    | "originalLanguage"
+  >,
+): boolean {
   const { audio: preferred } = playbackAudio({ device }, facts)
   const primary = facts.audio.find((track) => track.primary) ?? facts.audio[0]
-  const originalPlays =
+  return (
     (device.containers.includes("*") ||
       device.containers.includes(facts.container)) &&
     (!facts.probe.video || decodesVideo(device, facts.probe.video)) &&
     (!preferred ||
       (decodesAudio(device, preferred.codec) &&
         (device.selectAudio || preferred.index === primary?.index)))
+  )
+}
+
+/**
+ * Whether an encode at `preset` would make `video` smaller: a picture
+ * larger than the box `buildDownload` scales into, or a rate above the
+ * preset's, by the same reckoning as the size estimate. A rate the probe
+ * and the file's length can't tell counts as above.
+ */
+function presetShrinks(
+  video: VideoStream,
+  preset: DownloadVideoPreset,
+  facts: Pick<DownloadFacts, "probe" | "sizeBytes">,
+): boolean {
+  const maxWidth = Math.round((preset.height * 16) / 9 / 2) * 2
+  if (video.width > maxWidth || video.height > preset.height) return true
+  const { format, audio } = facts.probe
+  const duration = format.durationSeconds ?? 0
+  if (video.bitRate === null && format.bitRate === null && duration <= 0)
+    return true
+  const rate = videoBitrate(
+    video,
+    fileBitrate(facts.probe, facts.sizeBytes, duration),
+    audio,
+  )
+  return rate > preset.bitrate
+}
+
+/** No filesystem or database work. The existing planner validates the returned spec. */
+export function resolveDownload(
+  device: PlaybackDevice,
+  wishes: DownloadWishes,
+  facts: DownloadFacts,
+) {
+  const video = facts.probe.video
+  if (!video)
+    throw new DownloadSpecError("Only videos can be downloaded this way.")
+  const choices = downloadChoices(device, wishes, facts)
+  const { audio: preferred } = playbackAudio({ device }, facts)
   const selected =
     wishes.audio === "all"
       ? preferred
@@ -149,7 +196,13 @@ export function resolveDownload(
     choices.presets.find((entry) => entry.height <= 1080) ??
     choices.presets[0]
   const codec = wishes.codec ?? choices.codecs[0]
-  const copy = wishes.preset === null && choices.keepsVideo
+  // A preset that wouldn't shrink the video keeps it, unless the wishes
+  // name another codec.
+  const copy =
+    choices.keepsVideo &&
+    (wishes.preset === null ||
+      (!presetShrinks(video, wishes.preset, facts) &&
+        (wishes.codec === null || wishes.codec === video.codec)))
   if (!copy && !facts.access.transcode)
     throw new DownloadSpecError(DOWNLOAD_VIDEO_OFF)
   if (!copy && (!preset || !codec || !choices.codecs.includes(codec)))
@@ -201,5 +254,5 @@ export function resolveDownload(
     subtitles,
     burnIn: null,
   }
-  return { originalPlays, choices, spec }
+  return { originalPlays: originalPlays(device, facts), choices, spec }
 }

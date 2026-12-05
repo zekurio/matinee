@@ -10,7 +10,11 @@ import { TranscodeVideoCodec } from "./transcoding"
 export const DownloadWishes = t.object({
   /** The saved file's container. Matroska also allows archival copies. */
   container: DownloadContainer.$default("mp4"),
-  /** Null keeps video when possible, otherwise uses the first fitting 1080p preset. */
+  /**
+   * Null keeps video when possible, otherwise uses the first fitting 1080p
+   * preset. A preset keeps video too when the picture already fits it and
+   * its rate is no higher, unless `codec` names another codec.
+   */
   preset: DownloadVideoPreset.extend({
     height: t.number().int().min(144).max(4320),
     bitrate: t.number().int().min(200_000).max(100_000_000),
@@ -93,7 +97,11 @@ export const DownloadOffline = t.object({
 })
 export type DownloadOffline = t.infer<typeof DownloadOffline>
 
-/** Resolve up to 100 files in one read. Results preserve order and duplicates. */
+/**
+ * Resolve up to 100 files in one read. Results preserve order and
+ * duplicates. For a season or a whole show, `downloads.scope` lists the
+ * files to send and the options to choose between.
+ */
 export const DownloadResolveInput = t.object({
   /** Media item ids, usually the files of a season. */
   ids: t.array(t.uuid()).min(1).max(100),

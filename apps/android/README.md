@@ -124,9 +124,12 @@ One file per screen or concern in the phone app, in
 - `Profiles.kt`: switching between the account's profiles in a sheet, and
   asking for a profile's PIN, in place of the app when the profile showing
   waits for it.
-- `Downloads.kt`, `DownloadStore.kt`: downloads through
-  `downloads.resolve`, played offline from the file, which `Playback.kt`
-  hands the player.
+- `Downloads.kt`, `DownloadStore.kt`, `DownloadSheet.kt`: a film or an
+  episode through `downloads.resolve`, and whole seasons or shows through
+  `downloads.scope`, whose episodes join one queue that a single
+  WorkManager job works through in order, resolving each when its turn
+  comes. Played offline from the file, which `Playback.kt` hands the
+  player, stepping to the episodes either side that are on the phone too.
 
 One file per screen or concern in the TV app, in
 `tv/src/main/java/dev/matinee/tv`:
