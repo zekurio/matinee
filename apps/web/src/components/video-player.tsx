@@ -105,6 +105,11 @@ type VideoPlayerProps = {
    * tells it when the viewer plays, pauses, or seeks.
    */
   party?: PartyLink | null
+  /**
+   * What full screen holds. It outlives the player, so the next episode
+   * plays on in full screen; the player's own box goes with it.
+   */
+  fullscreenHost: () => HTMLElement | undefined
   onBack: () => void
   /** Nothing this browser can play is left. */
   onUnplayable: () => void
@@ -369,7 +374,7 @@ function Player(props: VideoPlayerProps & { store: PlayerStore }) {
   }
   const toggleFullscreen = () => {
     if (document.fullscreenElement) void document.exitFullscreen()
-    else void container?.requestFullscreen()
+    else void props.fullscreenHost()?.requestFullscreen()
   }
   const changeSpeed = (next: number) => {
     const el = video
