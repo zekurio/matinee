@@ -25,6 +25,9 @@ class MainActivity : ComponentActivity() {
 
     /** The browser's way back from signing in: [BrowserSignIn.REDIRECT] with `code` and `state`. */
     private fun take(intent: Intent?) {
-        intent?.data?.takeIf(BrowserSignIn::accepts)?.let { BrowserSignIn.callback = it }
+        if (intent == null || (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return
+        val uri = intent.data?.takeIf(BrowserSignIn::accepts) ?: return
+        intent.data = null
+        BrowserSignIn.callback = uri
     }
 }

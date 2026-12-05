@@ -172,6 +172,13 @@ fun App() {
     BackHandler(enabled = stack.isNotEmpty()) { pop() }
     BackHandler(enabled = stack.isEmpty() && tab != Tab.Home) { tab = Tab.Home }
 
+    // If the app restarted while adding a server in the browser, bring the sign-in screen back to consume it.
+    LaunchedEffect(BrowserSignIn.callback) {
+        if (BrowserSignIn.callback != null && stack.lastOrNull()?.route != Route.AddServer) {
+            push(Route.AddServer)
+        }
+    }
+
     CompositionLocalProvider(LocalDownloadUndo provides undo, LocalAppSnackbar provides appSnackbar) {
     Box(Modifier.fillMaxSize()) {
     AnimatedContent(
