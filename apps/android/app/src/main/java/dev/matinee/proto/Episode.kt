@@ -1,10 +1,5 @@
 package dev.matinee.proto
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -136,12 +131,7 @@ private fun BoxScope.EpisodeContent(item: MediaItem, onBack: () -> Unit, onPlay:
         }
     }
 
-    AnimatedVisibility(
-        visible = scrolled,
-        modifier = Modifier.align(Alignment.TopCenter),
-        enter = fadeIn(MaterialTheme.motionScheme.fastEffectsSpec()) + slideInVertically(MaterialTheme.motionScheme.defaultSpatialSpec()) { -it },
-        exit = fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()) + slideOutVertically(MaterialTheme.motionScheme.defaultSpatialSpec()) { -it },
-    ) {
+    TitleTopBar(visible = scrolled, scrolledBy = { scroll.value }) {
         ScrolledBar(name = name, subtitle = listOfNotNull(item.title?.name, code).joinToString(" · "), onBack = onBack)
     }
 }

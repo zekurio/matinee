@@ -1,8 +1,6 @@
 package dev.matinee.proto
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
@@ -29,6 +27,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -139,6 +138,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -338,12 +338,7 @@ private fun BoxScope.TitleContent(detail: TitleDetail, onBack: () -> Unit, onPla
     }
 
     // The bar that takes over once the big header has scrolled away.
-    AnimatedVisibility(
-        visible = scrolled,
-        modifier = Modifier.align(Alignment.TopCenter),
-        enter = fadeIn(MaterialTheme.motionScheme.fastEffectsSpec()) + slideInVertically(MaterialTheme.motionScheme.defaultSpatialSpec()) { -it },
-        exit = fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()) + slideOutVertically(MaterialTheme.motionScheme.defaultSpatialSpec()) { -it },
-    ) {
+    TitleTopBar(visible = scrolled, scrolledBy = { if (listState.firstVisibleItemIndex > 0) Int.MAX_VALUE else listState.firstVisibleItemScrollOffset }) {
         ScrolledBar(
             name = detail.name,
             subtitle = if (detail.isShow) season?.label else null,
@@ -1007,6 +1002,37 @@ private fun rememberTitleMarks(detail: TitleDetail): Marks {
 internal fun ScrolledBar(name: String, subtitle: String?, onBack: () -> Unit) {
     BackBar(name, subtitle, onBack, Modifier.background(MaterialTheme.colorScheme.surfaceContainer))
 }
+
+/**
+ * The top of a title page over its scrolling content. Behind the status
+ * bar, a backing in the small bar's color that stays put and fills in as
+ * the page moves: the backdrop's own shade scrolls away with the art, and
+ * without it the bright middle of the art, then the big name, passed
+ * under the clock before the small bar came. [scrolledBy] is how far the
+ * page has moved, in pixels, read while drawing. [bar] slides in once
+ * [visible]; it doesn't fade, which let the art show through it too.
+ */
+@Composable
+internal fun BoxScope.TitleTopBar(visible: Boolean, scrolledBy: () -> Int, bar: @Composable () -> Unit) {
+    val color = MaterialTheme.colorScheme.surfaceContainer
+    val range = with(LocalDensity.current) { STATUS_BACKING_RANGE.toPx() }
+    Box(
+        Modifier.align(Alignment.TopCenter).fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars).drawBehind {
+            drawRect(color, alpha = (scrolledBy() / range).coerceIn(0f, 1f))
+        },
+    )
+    AnimatedVisibility(
+        visible = visible,
+        modifier = Modifier.align(Alignment.TopCenter),
+        enter = slideInVertically(MaterialTheme.motionScheme.defaultSpatialSpec()) { -it },
+        exit = slideOutVertically(MaterialTheme.motionScheme.defaultSpatialSpec()) { -it },
+    ) {
+        bar()
+    }
+}
+
+/** About how far the backdrop's shade reaches down from its top, so the backing is whole as it's gone. */
+private val STATUS_BACKING_RANGE = 96.dp
 
 /**
  * The header's actions again, under the thumb. Play pops up first and the
