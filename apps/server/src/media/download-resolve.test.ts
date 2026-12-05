@@ -115,7 +115,6 @@ function wishesAt(preset: DownloadVideoPreset): DownloadWishes {
     container: "mp4",
     preset,
     codec: null,
-    keepHdr: false,
     audio: "preferred",
     audioIndices: [],
     subtitles: "used",

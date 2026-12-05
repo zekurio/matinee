@@ -421,11 +421,13 @@ export function playbackNotice(
 }
 
 /**
- * Whether a live encode in `outputCodec` should preserve HDR instead of
- * tone mapping to SDR: the source must have a 10-bit HDR10 or HLG base
- * layer (Dolby Vision Profile 5 has none), the output codec must support
- * 10-bit HDR (HEVC or AV1), and the device must declare a 10-bit decoder
- * for that codec accepting that HDR format.
+ * Whether an encode in `outputCodec`, streamed or downloaded, should
+ * preserve HDR instead of tone mapping to SDR: the source must have a
+ * 10-bit HDR10 or HLG base layer (Dolby Vision Profile 5 has none), the
+ * output codec must support 10-bit HDR (HEVC or AV1), the device's screen
+ * must show that HDR format, and the device must declare a 10-bit decoder
+ * for that codec accepting it. A device that doesn't say what its screen
+ * shows is taken to show it.
  */
 export function shouldKeepHdr(
   device: PlaybackDevice,
@@ -437,6 +439,7 @@ export function shouldKeepHdr(
   const base = baseLayerRange(video)
   if (base === null || base === "SDR") return false
   const format: HdrFormat = base === "HLG" ? "hlg" : "hdr10"
+  if (device.screenHdr && !device.screenHdr.includes(format)) return false
   return device.video.some(
     (decoder) =>
       (decoder.codec === "*" || decoder.codec === outputCodec) &&

@@ -21,6 +21,7 @@ import {
   decodesAudio,
   decodesVideo,
   playbackAudio,
+  shouldKeepHdr,
   type StartFacts,
 } from "./playback-start"
 
@@ -235,7 +236,8 @@ export function resolveDownload(
             codec,
             maxHeight: preset.height,
             bitrate: preset.bitrate,
-            keepHdr: wishes.keepHdr && choices.hdrCodecs.includes(codec),
+            // The rule a streamed encode follows, from the same report.
+            keepHdr: shouldKeepHdr(device, facts.probe.video, codec),
           }
         : { mode: "copy" },
     audio: selected.map((track) => {

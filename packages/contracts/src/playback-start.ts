@@ -38,9 +38,13 @@ export const PlaybackDecoder = t.object({
   profiles: t.array(t.string()).nullable(),
   /** As ffprobe reports it: 41 for H.264 level 4.1, 120 for HEVC 4. */
   maxLevel: t.number().positive().nullable(),
-  /** The HDR formats it shows. SDR always fits. */
+  /**
+   * The HDR formats it plays from a file, on any screen: a device with an
+   * SDR screen that tone maps HDR itself lists them too. SDR always fits.
+   * What the screen shows is the device's `screenHdr`.
+   */
   hdr: t.array(HdrFormat).nullable(),
-  /** The Dolby Vision profiles it shows, like 5 or 8. */
+  /** The Dolby Vision profiles it plays, like 5 or 8. */
   dolbyVisionProfiles: t.array(t.number().int()).nullable(),
 })
 export type PlaybackDecoder = t.infer<typeof PlaybackDecoder>
@@ -79,6 +83,14 @@ export const PlaybackDevice = t.object({
   maxAudioChannels: t.number().int().min(1).max(8).optional(),
   /** The codecs it takes an encode in, the one it wants first. */
   encodeVideo: t.array(TranscodeVideoCodec),
+  /**
+   * The HDR formats its screen shows, empty for an SDR screen. An encode,
+   * streamed or downloaded, keeps HDR only in one of them and is tone
+   * mapped to SDR otherwise. A file that plays as it is doesn't depend on
+   * it. Left out, the server doesn't know the screen and keeps HDR
+   * wherever a decoder takes it.
+   */
+  screenHdr: t.array(HdrFormat).optional(),
   /** It plays HLS, which every encode with a burned-in subtitle is. */
   hls: t.boolean(),
   /**

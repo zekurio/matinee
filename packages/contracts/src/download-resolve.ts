@@ -23,8 +23,6 @@ export const DownloadWishes = t.object({
     .$default(null),
   /** Null uses the first codec in the device's encode preference order. */
   codec: TranscodeVideoCodec.nullable().$default(null),
-  /** Keep HDR in an HEVC or AV1 encode when requested. */
-  keepHdr: t.boolean().$default(false),
   /** Preferred playback audio, every track, or no audio. Explicit indices belong in audioIndices. */
   audio: t.enum(["preferred", "all", "none", "selected"]).$default("preferred"),
   /** Track indices for selected audio, in saved order. These apply to each file separately. */
