@@ -762,9 +762,23 @@ fun CollectionScreen(
             modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
             containerColor = androidx.compose.ui.graphics.Color.Transparent,
             topBar = {
-                androidx.compose.material3.LargeFlexibleTopAppBar(
-                    title = { Text(loaded?.name ?: name, maxLines = 2, overflow = TextOverflow.Ellipsis) },
-                    subtitle = loaded?.let { { Text(it.facts, maxLines = 2, overflow = TextOverflow.Ellipsis) } },
+                // Two rows, so the collapsed bar gets one line of title and no
+                // facts: a long name wrapped to two lines spills out of it.
+                androidx.compose.material3.TwoRowsTopAppBar(
+                    title = { expanded ->
+                        Text(
+                            loaded?.name ?: name,
+                            style = if (expanded) MaterialTheme.typography.displaySmall else MaterialTheme.typography.titleLarge,
+                            maxLines = if (expanded) 2 else 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    },
+                    subtitle = { expanded ->
+                        val facts = loaded?.facts
+                        if (expanded && facts != null) {
+                            Text(facts, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        }
+                    },
                     navigationIcon = {
                         IconButton(onClick = onBack) {
                             Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(CoreR.string.common_back))
