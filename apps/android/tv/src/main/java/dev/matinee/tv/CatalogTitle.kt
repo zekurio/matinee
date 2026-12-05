@@ -81,7 +81,7 @@ fun CatalogTitleScreen(
     when {
         result == null -> TvLoading()
         result.isFailure -> TvErrorState(
-            message = peopleMessage(result.exceptionOrNull(), stringResource(R.string.explore_title_failed)),
+            message = peopleMessage(result.exceptionOrNull(), stringResource(R.string.tv_explore_title_failed)),
             onRetry = { reload++ },
         )
         else -> result.getOrNull()?.let { detail ->
@@ -122,19 +122,19 @@ private fun CatalogContent(
                     catalogChanged()
                     onChanged()
                     toast.show(
-                        AppText.get(R.string.explore_request_sent, detail.name),
-                        action = AppText.get(R.string.explore_undo),
+                        AppText.get(R.string.tv_explore_request_sent, detail.name),
+                        action = AppText.get(R.string.tv_explore_undo),
                     ) {
                         attempt { exploreCancel(id) }
                             .onSuccess {
                                 catalogChanged()
                                 onChanged()
-                                toast.show(AppText.get(R.string.explore_request_cancelled))
+                                toast.show(AppText.get(R.string.tv_explore_request_cancelled))
                             }
-                            .onFailure { toast.show(peopleMessage(it, AppText.get(R.string.explore_cancel_failed))) }
+                            .onFailure { toast.show(peopleMessage(it, AppText.get(R.string.tv_explore_cancel_failed))) }
                     }
                 }
-                .onFailure { failure = peopleMessage(it, AppText.get(R.string.explore_send_failed)) }
+                .onFailure { failure = peopleMessage(it, AppText.get(R.string.tv_explore_send_failed)) }
             busy = false
         }
     }
@@ -156,9 +156,9 @@ private fun CatalogContent(
                     .onSuccess {
                         catalogChanged()
                         onChanged()
-                        toast.show(AppText.get(R.string.explore_request_cancelled))
+                        toast.show(AppText.get(R.string.tv_explore_request_cancelled))
                     }
-                    .onFailure { failure = peopleMessage(it, AppText.get(R.string.explore_cancel_failed)) }
+                    .onFailure { failure = peopleMessage(it, AppText.get(R.string.tv_explore_cancel_failed)) }
                 busy = false
             }
         }
@@ -230,7 +230,7 @@ private fun CatalogContent(
                         when {
                             canAsk -> CatalogAction(
                                 icon = Icons.Filled.Add,
-                                label = stringResource(if (busy) R.string.explore_sending else R.string.explore_request),
+                                label = stringResource(if (busy) R.string.tv_explore_sending else R.string.tv_explore_request),
                                 onClick = onRequest,
                                 primary = true,
                                 enabled = !busy && availability.disabledReason == null,
@@ -238,7 +238,7 @@ private fun CatalogContent(
                             )
                             canCancel -> CatalogAction(
                                 icon = Icons.Filled.Close,
-                                label = stringResource(if (busy) R.string.explore_cancelling else R.string.explore_cancel_request),
+                                label = stringResource(if (busy) R.string.tv_explore_cancelling else R.string.tv_explore_cancel_request),
                                 onClick = onCancel,
                                 primary = false,
                                 enabled = !busy && availability.requestId != null,
@@ -249,7 +249,7 @@ private fun CatalogContent(
                             val alone = !canAsk && !canCancel
                             CatalogAction(
                                 icon = Icons.Filled.VideoLibrary,
-                                label = stringResource(R.string.explore_open_in_library),
+                                label = stringResource(R.string.tv_explore_open_in_library),
                                 onClick = { onOpenTitle(library) },
                                 primary = alone,
                                 modifier = if (alone) Modifier.focusRequester(first) else Modifier,
@@ -262,7 +262,7 @@ private fun CatalogContent(
             if (hasSeasons) {
                 item(key = "seasons") {
                     Column(Modifier.padding(top = TvSectionSpacing).detailSnapOnFocus(listState, 1, scope)) {
-                        TvSectionHeader(stringResource(R.string.title_seasons))
+                        TvSectionHeader(stringResource(R.string.tv_title_seasons))
                         LazyRow(
                             contentPadding = PaddingValues(horizontal = TvHorizontalPadding, vertical = 8.dp),
                             horizontalArrangement = Arrangement.spacedBy(TvRowSpacing),
@@ -291,7 +291,7 @@ private fun CatalogContent(
             if (cast.isNotEmpty()) {
                 item(key = "cast") {
                     Column(Modifier.padding(top = TvSectionSpacing).detailSnapOnFocus(listState, if (hasSeasons) 2 else 1, scope)) {
-                        TvSectionHeader(stringResource(R.string.title_cast))
+                        TvSectionHeader(stringResource(R.string.tv_title_cast))
                         DetailCastRow(cast, onOpenPerson)
                     }
                 }
@@ -340,8 +340,8 @@ private fun CatalogAction(
 private fun CatalogStatus(availability: ExploreAvailability, modifier: Modifier = Modifier) {
     val word = exploreAvailabilityWord(availability)
     val line = when (availability.state) {
-        "asked" -> stringResource(if (availability.askedBySelf) R.string.explore_line_requested_self else R.string.explore_line_requested_other)
-        "coming" -> if (availability.progress == null && availability.stillLooking) stringResource(R.string.explore_still_looking) else null
+        "asked" -> stringResource(if (availability.askedBySelf) R.string.tv_explore_line_requested_self else R.string.tv_explore_line_requested_other)
+        "coming" -> if (availability.progress == null && availability.stillLooking) stringResource(R.string.tv_explore_still_looking) else null
         else -> null
     }
     val progress = availability.progress?.toFloat()
@@ -436,8 +436,8 @@ internal fun TvRequestDialog(
     val ordered = detail.seasons.map { it.number }.filter { it in picked }
     TvModalDialog(
         onDismiss = onDismiss,
-        title = stringResource(R.string.explore_request_named, detail.name),
-        subtitle = stringResource(R.string.explore_request_seasons),
+        title = stringResource(R.string.tv_explore_request_named, detail.name),
+        subtitle = stringResource(R.string.tv_explore_request_seasons),
         maxWidth = 640.dp,
     ) {
         LazyColumn(Modifier.fillMaxWidth().heightIn(max = 300.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -447,7 +447,7 @@ internal fun TvRequestDialog(
                     DetailCheckItem(
                         checked = all,
                         enabled = true,
-                        headline = stringResource(R.string.explore_all_seasons),
+                        headline = stringResource(R.string.tv_explore_all_seasons),
                         supporting = null,
                         onClick = { picked = if (all) emptySet() else askable.toSet() },
                     )
@@ -462,8 +462,8 @@ internal fun TvRequestDialog(
                     headline = exploreSeasonLabel(season.number),
                     supporting = when {
                         open -> catalogSeasonDetail(season)
-                        season.availability.state == "here" -> stringResource(R.string.explore_season_in_library)
-                        season.availability.state == "asked" || season.availability.state == "coming" -> stringResource(R.string.explore_season_already_requested)
+                        season.availability.state == "here" -> stringResource(R.string.tv_explore_season_in_library)
+                        season.availability.state == "asked" || season.availability.state == "coming" -> stringResource(R.string.tv_explore_season_already_requested)
                         else -> exploreAvailabilityWord(season.availability)
                     },
                     onClick = { if (open) picked = if (on) picked - season.number else picked + season.number },
@@ -472,7 +472,7 @@ internal fun TvRequestDialog(
         }
         Row(Modifier.padding(top = 16.dp)) {
             Text(
-                pluralStringResource(R.plurals.explore_seasons_selected, picked.size, picked.size),
+                pluralStringResource(R.plurals.tv_explore_seasons_selected, picked.size, picked.size),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -482,7 +482,7 @@ internal fun TvRequestDialog(
         }
         Spacer(Modifier.height(20.dp))
         TvDialogButtons(
-            confirmLabel = stringResource(if (busy) R.string.explore_sending else R.string.explore_request),
+            confirmLabel = stringResource(if (busy) R.string.tv_explore_sending else R.string.tv_explore_request),
             onConfirm = { if (!busy && ordered.isNotEmpty()) onAsk(ordered) },
             dismissLabel = stringResource(CoreR.string.common_cancel),
             onDismiss = onDismiss,

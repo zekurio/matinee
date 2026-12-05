@@ -259,7 +259,7 @@ fun SignInScreen(onBack: (() -> Unit)?, initialServer: String? = null, onSignedI
                     SignInSpinner(56.dp)
                     Spacer(Modifier.height(24.dp))
                     Text(
-                        stringResource(R.string.signin_signing_in_to, ready?.base?.let(AuthClient::withoutScheme).orEmpty()),
+                        stringResource(R.string.tv_signin_signing_in_to, ready?.base?.let(AuthClient::withoutScheme).orEmpty()),
                         style = MaterialTheme.typography.titleLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -319,7 +319,7 @@ private fun SignInServerStep(
         runCatching { firstServerFocus.requestFocus() }
     }
 
-    val invalid = stringResource(R.string.signin_address_invalid)
+    val invalid = stringResource(R.string.tv_signin_address_invalid)
     val submit: () -> Unit = {
         if (address.isNotBlank()) {
             val base = AuthClient.serverAddress(address)
@@ -340,7 +340,7 @@ private fun SignInServerStep(
             }
             Spacer(Modifier.height(28.dp))
             Text(
-                stringResource(if (onBack == null) R.string.signin_welcome else R.string.signin_add_server),
+                stringResource(if (onBack == null) R.string.tv_signin_welcome else R.string.tv_signin_add_server),
                 style = MaterialTheme.typography.displaySmall,
                 color = MaterialTheme.colorScheme.onSurface,
             )
@@ -357,7 +357,7 @@ private fun SignInServerStep(
         Column(Modifier.weight(1.15f).verticalScroll(rememberScrollState())) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    stringResource(R.string.signin_discovered),
+                    stringResource(R.string.tv_signin_discovered),
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.weight(1f),
@@ -374,7 +374,7 @@ private fun SignInServerStep(
                         Icon(Icons.Outlined.Refresh, contentDescription = null, modifier = Modifier.size(TvButtonIconSize))
                     }
                     Spacer(Modifier.width(ButtonDefaults.IconSpacing))
-                    Text(stringResource(if (scanning) R.string.signin_searching else R.string.signin_search_again))
+                    Text(stringResource(if (scanning) R.string.tv_signin_searching else R.string.tv_signin_search_again))
                 }
             }
             Spacer(Modifier.height(12.dp))
@@ -395,7 +395,7 @@ private fun SignInServerStep(
 
             Spacer(Modifier.height(20.dp))
             Text(
-                stringResource(R.string.signin_enter_address),
+                stringResource(R.string.tv_signin_enter_address),
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onSurface,
             )
@@ -407,7 +407,7 @@ private fun SignInServerStep(
                 SignInTextField(
                     value = address,
                     onValueChange = onAddressChange,
-                    placeholder = stringResource(R.string.signin_address_placeholder),
+                    placeholder = stringResource(R.string.tv_signin_address_placeholder),
                     keyboardOptions = KeyboardOptions(
                         keyboardType = KeyboardType.Uri,
                         imeAction = ImeAction.Go,
@@ -442,7 +442,7 @@ private fun SignInServerStep(
                             Spacer(Modifier.width(ButtonDefaults.IconSpacing))
                         }
                         Text(
-                            stringResource(if (checkingAddress) R.string.signin_connecting else R.string.signin_connect),
+                            stringResource(if (checkingAddress) R.string.tv_signin_connecting else R.string.tv_signin_connect),
                             style = MaterialTheme.typography.labelLarge,
                             maxLines = 1,
                         )
@@ -460,7 +460,7 @@ private fun SignInServerStep(
                     SignInSpinner(16.dp)
                     Spacer(Modifier.width(10.dp))
                     Text(
-                        stringResource(R.string.signin_connecting),
+                        stringResource(R.string.tv_signin_connecting),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -494,7 +494,7 @@ private fun SignInNoServers(scanning: Boolean) {
         }
         Spacer(Modifier.width(12.dp))
         Text(
-            stringResource(if (scanning) R.string.signin_searching else R.string.signin_none_found),
+            stringResource(if (scanning) R.string.tv_signin_searching else R.string.tv_signin_none_found),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -540,7 +540,7 @@ private fun SignInServerCard(server: DiscoveredServer, checking: Boolean, onClic
             if (checking) {
                 SignInSpinner(20.dp, color = LocalContentColor.current)
             } else {
-                Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = stringResource(R.string.signin_connect), modifier = Modifier.size(20.dp))
+                Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = stringResource(R.string.tv_signin_connect), modifier = Modifier.size(20.dp))
             }
         }
     }
@@ -573,7 +573,7 @@ private fun SignInAccountStep(
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(
-                    stringResource(R.string.signin_title),
+                    stringResource(R.string.tv_signin_title),
                     style = MaterialTheme.typography.headlineSmall,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
@@ -597,7 +597,7 @@ private fun SignInAccountStep(
             ) {
                 Icon(Icons.Outlined.SwapHoriz, contentDescription = null, modifier = Modifier.size(TvButtonIconSize))
                 Spacer(Modifier.width(ButtonDefaults.IconSpacing))
-                Text(stringResource(R.string.signin_change_server))
+                Text(stringResource(R.string.tv_signin_change_server))
             }
         }
         Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
@@ -650,7 +650,7 @@ private fun SignInQrPanel(
             throw cancelled
         } catch (failure: Exception) {
             code = null
-            problem = failure.message ?: AppText.get(R.string.signin_code_failed)
+            problem = failure.message ?: AppText.get(R.string.tv_signin_code_failed)
         }
     }
     LaunchedEffect(problem) {
@@ -671,7 +671,7 @@ private fun SignInQrPanel(
             when {
                 qr != null -> Image(
                     bitmap = qr,
-                    contentDescription = stringResource(R.string.signin_scan_phone),
+                    contentDescription = stringResource(R.string.tv_signin_scan_phone),
                     contentScale = ContentScale.Fit,
                     filterQuality = FilterQuality.None,
                     modifier = Modifier.fillMaxSize(),
@@ -682,7 +682,7 @@ private fun SignInQrPanel(
         }
         Spacer(Modifier.height(18.dp))
         Text(
-            stringResource(R.string.signin_scan_phone),
+            stringResource(R.string.tv_signin_scan_phone),
             style = MaterialTheme.typography.headlineSmall,
             color = MaterialTheme.colorScheme.onSurface,
         )
@@ -702,7 +702,7 @@ private fun SignInQrPanel(
                     Text(stringResource(CoreR.string.common_try_again))
                 }
             }
-            shown != null -> SignInWaiting(stringResource(R.string.signin_code_waiting))
+            shown != null -> SignInWaiting(stringResource(R.string.tv_signin_code_waiting))
             else -> SignInSpinner(18.dp)
         }
     }

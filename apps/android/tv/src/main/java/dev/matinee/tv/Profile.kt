@@ -108,7 +108,7 @@ fun ProfileScreen(onOpenTitle: (String) -> Unit) {
     when {
         username == null && !asked -> TvLoading()
         username == null -> TvErrorState(
-            message = stringResource(R.string.profile_load_failed),
+            message = stringResource(R.string.tv_profile_load_failed),
             onRetry = {
                 Account.forget()
                 asked = false
@@ -132,7 +132,7 @@ private fun ProfileContent(username: String, onOpenTitle: (String) -> Unit) {
         // focus would start on the first row below and scroll the header away.
         profile == null || (found != null && stats == null) -> TvLoading()
         found == null -> TvErrorState(
-            message = peopleMessage(profile.exceptionOrNull(), stringResource(R.string.profile_load_failed)),
+            message = peopleMessage(profile.exceptionOrNull(), stringResource(R.string.tv_profile_load_failed)),
             onRetry = {
                 Cache.drop("profile:$username")
                 refresh++
@@ -232,14 +232,14 @@ private fun ProfileList(profile: ProfileAnswer, stats: WatchStats?, onOpenTitle:
         if (nothing) {
             item(key = "empty") {
                 Box(Modifier.fillMaxWidth().height(240.dp)) {
-                    TvEmptyState(icon = Icons.Outlined.History, title = stringResource(R.string.profile_no_activity))
+                    TvEmptyState(icon = Icons.Outlined.History, title = stringResource(R.string.tv_profile_no_activity))
                 }
             }
         }
         if (recent.isNotEmpty()) {
             item(key = "recent") {
                 Column(snapTop("recent")) {
-                    TvSectionHeader(stringResource(R.string.profile_recently_watched))
+                    TvSectionHeader(stringResource(R.string.tv_profile_recently_watched))
                     val first = remember { FocusRequester() }
                     LazyRow(
                         modifier = Modifier.tvRowFocusEntry(first),
@@ -260,7 +260,7 @@ private fun ProfileList(profile: ProfileAnswer, stats: WatchStats?, onOpenTitle:
         if (favorites.isNotEmpty()) {
             item(key = "favorites") {
                 Column(snapTop("favorites")) {
-                    TvSectionHeader(stringResource(R.string.profile_favorites))
+                    TvSectionHeader(stringResource(R.string.tv_profile_favorites))
                     val first = remember { FocusRequester() }
                     LazyRow(
                         modifier = Modifier.tvRowFocusEntry(first),
@@ -287,7 +287,7 @@ private fun ProfileList(profile: ProfileAnswer, stats: WatchStats?, onOpenTitle:
         if (top.isNotEmpty()) {
             item(key = "top") {
                 Column(snapTop("top")) {
-                    TvSectionHeader(stringResource(R.string.profile_most_watched))
+                    TvSectionHeader(stringResource(R.string.tv_profile_most_watched))
                     val first = remember { FocusRequester() }
                     LazyRow(
                         modifier = Modifier.tvRowFocusEntry(first),
@@ -299,7 +299,7 @@ private fun ProfileList(profile: ProfileAnswer, stats: WatchStats?, onOpenTitle:
                                 modifier = if (i == 0) Modifier.focusRequester(first) else Modifier,
                                 title = stat.title.name,
                                 subtitle = profileHours(stat.watchSeconds) + " · " +
-                                    pluralStringResource(R.plurals.profile_plays, stat.plays, stat.plays),
+                                    pluralStringResource(R.plurals.tv_profile_plays, stat.plays, stat.plays),
                                 artwork = stat.title.images.poster,
                                 watched = stat.title.watched,
                                 onClick = { onOpenTitle(stat.title.id) },
@@ -402,7 +402,7 @@ private fun ProfileStatsCard(stats: WatchStats) {
     ) {
         Column(Modifier.weight(1f)) {
             Text(
-                stringResource(R.string.profile_last_30_days).uppercase(AppLocale),
+                stringResource(R.string.tv_profile_last_30_days).uppercase(AppLocale),
                 style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.2.sp),
                 color = scheme.onSurfaceVariant,
             )
@@ -410,12 +410,12 @@ private fun ProfileStatsCard(stats: WatchStats) {
             Text(profileHours(stats.totals.watchSeconds), style = MaterialTheme.typography.headlineLarge, color = scheme.onSurface)
             Spacer(Modifier.height(10.dp))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                ProfileStatChip(pluralStringResource(R.plurals.profile_movies, totals.movies, totals.movies), Icons.Outlined.Movie)
-                ProfileStatChip(pluralStringResource(R.plurals.profile_episodes, totals.episodes, totals.episodes), Icons.Outlined.LiveTv)
-                ProfileStatChip(pluralStringResource(R.plurals.profile_shows, totals.shows, totals.shows), Icons.Outlined.VideoLibrary)
+                ProfileStatChip(pluralStringResource(R.plurals.tv_profile_movies, totals.movies, totals.movies), Icons.Outlined.Movie)
+                ProfileStatChip(pluralStringResource(R.plurals.tv_profile_episodes, totals.episodes, totals.episodes), Icons.Outlined.LiveTv)
+                ProfileStatChip(pluralStringResource(R.plurals.tv_profile_shows, totals.shows, totals.shows), Icons.Outlined.VideoLibrary)
                 if (stats.currentStreak > 1) {
                     ProfileStatChip(
-                        pluralStringResource(R.plurals.profile_streak_days, stats.currentStreak, stats.currentStreak),
+                        pluralStringResource(R.plurals.tv_profile_streak_days, stats.currentStreak, stats.currentStreak),
                         Icons.Outlined.LocalFireDepartment,
                         accent = true,
                     )
@@ -433,8 +433,8 @@ private fun ProfileStatsCard(stats: WatchStats) {
         Column(Modifier.weight(1.15f).align(Alignment.Bottom)) {
             ProfileChart(stats, Modifier.fillMaxWidth().height(96.dp))
             Row(Modifier.fillMaxWidth().padding(top = 6.dp)) {
-                Text(stringResource(R.string.profile_30_days_ago), style = MaterialTheme.typography.labelMedium, color = scheme.onSurfaceVariant, modifier = Modifier.weight(1f))
-                Text(stringResource(R.string.profile_today), style = MaterialTheme.typography.labelMedium, color = scheme.onSurfaceVariant)
+                Text(stringResource(R.string.tv_profile_30_days_ago), style = MaterialTheme.typography.labelMedium, color = scheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+                Text(stringResource(R.string.tv_profile_today), style = MaterialTheme.typography.labelMedium, color = scheme.onSurfaceVariant)
             }
         }
     }
@@ -520,7 +520,7 @@ private fun profileWatchedWhen(watchedAt: String?): String? = watchedAt?.let { a
         val day = OffsetDateTime.parse(at).atZoneSameInstant(ZoneId.systemDefault()).toLocalDate()
         val today = LocalDate.now()
         when (day) {
-            today -> AppText.get(R.string.profile_today)
+            today -> AppText.get(R.string.tv_profile_today)
             today.minusDays(1) -> RelativeDateTimeFormatter.getInstance(AppLocale)
                 .format(RelativeDateTimeFormatter.Direction.LAST, RelativeDateTimeFormatter.AbsoluteUnit.DAY)
                 .replaceFirstChar { it.titlecase(AppLocale) }

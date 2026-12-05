@@ -29,9 +29,9 @@ One server and its clients. Every folder has a README with the details.
   transcodes, and serves the web app, so one process is the whole
   install. Hosting it starts there.
 - [The web app](apps/web) is what you get in a browser, built on Solid.
-- [The Android app](apps/android) is a native phone app in Kotlin and
-  Jetpack Compose, and keeps downloads for watching offline. It's a
-  prototype and doesn't ship yet. A native iOS app comes after it.
+- [The Android app](apps/android) is a native app for phones, tablets, and
+  Android TV in Kotlin and Jetpack Compose, with offline downloads on
+  phones. A native iOS app comes after it.
 - [Brand](brand) has the logo, the app icons, and the scripts that draw
   them.
 

@@ -37,19 +37,21 @@ hosting, NixOS included, configuration, auth, and how the server behaves,
 - `brand/`: the logo, the wordmark, and the app icons, with the
   scripts that draw the wordmark and render their PNGs, the web app's
   favicon, and `apps/web/src/components/logo.gen.ts`. See `brand/README.md`.
-- `apps/android`: the native Android apps, split across three Gradle modules
+- `apps/android`: the native Android app, split across three Gradle modules
   on Kotlin, Jetpack Compose, and Media3: `:core` (`dev.matinee.core`) for
-  the shared client, accounts, discovery, playback, and branding; `:app`
-  (`dev.matinee.proto`) for phones on Material 3 Expressive; and `:tv`
-  (`dev.matinee.tv`, application id `dev.matinee.proto.tv`) for Android TV
-  on Material 3 for TV (`androidx.tv:tv-material`). Both are prototypes
-  and don't ship. People sign in from either app; `:app` still needs a
-  server address in the gitignored `apps/android/local.properties`, while
-  `:tv` discovers servers on the LAN or takes an address on screen. Build
-  them with `nix develop .#android -c ./gradlew :app:assembleDebug` or
-  `:tv:assembleDebug` from that folder. `pnpm verify` and CI don't build
-  them. Shared server messages in `core/src/main/res/raw*/server_messages.json`
-  regenerate through `pnpm codegen` and verify through `pnpm codegen:check`.
+  the shared client, accounts, discovery, playback, and branding; `:tv`
+  (`dev.matinee.tv`, library module) for the Android TV interface on
+  Material 3 for TV (`androidx.tv:tv-material`); and `:app` (application id
+  `io.github.zekurio.matinee`) for phones on Material 3 Expressive, which
+  also packages `:tv` into one unified APK with `MainActivity` (`LAUNCHER`)
+  and `TvActivity` (`LEANBACK_LAUNCHER`). People sign in from the app;
+  `apps/android/local.properties` (gitignored) can optionally pre-configure
+  a server address and token. Build it with
+  `nix develop .#android -c ./gradlew :app:assembleDebug` from that folder.
+  CI builds it on pull requests when Android files change, and `release.yml`
+  builds and signs release APKs. Shared server messages in
+  `core/src/main/res/raw*/server_messages.json` regenerate through
+  `pnpm codegen` and verify through `pnpm codegen:check`.
   See `apps/android/README.md`.
 - `tools/`: repository tooling, scripts, and custom lint rules. See
   `tools/README.md` for the full command-to-script table:
@@ -105,10 +107,11 @@ hosting, NixOS included, configuration, auth, and how the server behaves,
     and run via `nix flake check`.
   - The web app has no automated tests yet; check changed flows by hand in
     the browser.
-  - The Android app has no automated tests yet either, and neither
-    `pnpm verify` nor CI builds it. After changing it, compile it with
-    `nix develop .#android -c ./gradlew compileDebugKotlin` from
-    `apps/android`, and check changed flows on a phone or an emulator.
+  - The Android app has no automated tests yet, and `pnpm verify`
+    doesn't build it (CI does, on pull requests that touch Android). After
+    changing it, compile with
+    `nix develop .#android -c ./gradlew :app:assembleDebug`
+    from `apps/android`, and check changed flows on a phone, TV, or emulator.
 - Generate migrations with a descriptive snake_case name:
   `pnpm db:generate --name watch_progress`, and verify zero schema drift
   with `pnpm db:check`. The baseline `0000_initial_schema.sql` seeds the
@@ -124,24 +127,22 @@ hosting, NixOS included, configuration, auth, and how the server behaves,
   that matches `origin/main`.
 - Keep minor and patch under 100. The Android version code is
   `major * 10000 + minor * 100 + patch`, 9 for 0.0.9 and 10203 for
-  1.2.3. Both `apps/android/app/build.gradle.kts` and
-  `apps/android/tv/build.gradle.kts` pack it that way and stop
+  1.2.3. `apps/android/app/build.gradle.kts` packs it that way and stops
   on a minor or patch of 100 or more. `versionCode` in
   `tools/release/lib.mjs` packs it the same way, and its test checks that
-  both Gradle files still do.
+  the Gradle file still does.
 - The tag runs `.github/workflows/release.yml`: it checks the tag against
   `package.json` and `main`, runs `pnpm verify` and `nix flake check`,
-  pushes the server package to Cachix and pins it there, and publishes the
-  GitHub release with generated notes. It builds no apps, so the release
-  has no assets.
-- The workflow needs `CACHIX_AUTH_TOKEN`. The `release` environment also
+  pushes the server package to Cachix and pins it there, builds and signs
+  the unified Android APKs (`io.github.zekurio.matinee`, serving phones,
+  tablets, and Android TV) per ABI plus universal with `checksums.txt`,
+  attests their build provenance, and opens a draft GitHub release with
+  generated notes so the APKs can be checked before publishing.
+- The workflow needs `CACHIX_AUTH_TOKEN`, and the `release` environment
   holds `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`,
-  `ANDROID_KEY_ALIAS`, and `ANDROID_KEY_PASSWORD`, the keystore that
-  signed the APKs of earlier releases (application id
-  `io.github.zekurio.matinee`). No workflow uses them now. Android only
-  installs updates signed with the same key, so a native release that
-  should update those installs needs that application id and that key.
-  Never rotate or regenerate the keystore.
+  `ANDROID_KEY_ALIAS`, and `ANDROID_KEY_PASSWORD` for signing the APKs.
+  Android only installs updates signed with the same key, so never rotate
+  or regenerate the keystore.
 
 ## Clients
 

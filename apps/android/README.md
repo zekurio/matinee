@@ -1,16 +1,18 @@
 # Matinee for Android
 
-Matinee's native Android apps, written in Kotlin with Jetpack Compose and
-Media3: a phone app on Material 3 Expressive (`app`) and a TV app on
-Material 3 for TV (`tv`), built on a shared `core` module. Both are
-prototypes and don't ship. The phone app signs in with a username and
+Matinee's native Android app, written in Kotlin with Jetpack Compose and
+Media3: one unified APK (`io.github.zekurio.matinee`) containing a phone
+interface on Material 3 Expressive (`app`) and a 10-foot Android TV
+interface on Material 3 for TV (`tv`), built on a shared `core` module.
+On phones and tablets, the launcher opens the phone interface (username and
 password, passkeys or single sign-on through the browser, or a code
-approved on another device; the TV app discovers servers on the LAN or
-takes an address and signs in by scanning a QR code.
+approved on another device); on Android TV, `LEANBACK_LAUNCHER` (or TV
+detection when opened from a non-Leanback launcher) opens the TV interface
+(LAN discovery and QR sign-in).
 
 ## Setting it up
 
-The phone app (`:app`) reads a server address, and optionally a token, from
+The app can optionally pre-configure a server address and token from
 `local.properties` in this folder, which git ignores:
 
 ```properties
@@ -18,11 +20,9 @@ matinee.url=https://media.example.com
 matinee.token=matinee_...
 ```
 
-`MATINEE_URL` and `MATINEE_TOKEN` in the environment take precedence. The
-`:app` build stops without a server address; `:tv` treats both as optional,
-since a TV discovers servers on the LAN or takes an address on screen. With
-a token, a fresh install of either app starts signed in to that server;
-without one, it opens on the sign-in screen.
+`MATINEE_URL` and `MATINEE_TOKEN` in the environment take precedence. Both
+are optional: with a URL and token, a fresh install starts signed in to
+that server; without them, it opens on the sign-in screen.
 
 Make the token in the web app under Settings → API tokens (see API tokens
 in `apps/server/README.md`). Give it what the app's screens use: reading
@@ -36,28 +36,23 @@ The flake's `android` shell has the JDK and the Android SDK. Gradle comes
 from the wrapper here.
 
 ```sh
-nix develop .#android -c ./gradlew :app:assembleDebug   # phone (from apps/android)
+nix develop .#android -c ./gradlew :app:assembleDebug   # from apps/android
 adb install -r app/build/outputs/apk/debug/app-debug.apk
-
-nix develop .#android -c ./gradlew :tv:assembleDebug    # Android TV (from apps/android)
-adb install -r tv/build/outputs/apk/debug/tv-debug.apk
 ```
 
-For the phone app, a debug build installs as `dev.matinee.proto.dev`
-("Matinee Dev") and a release build as `dev.matinee.proto` ("Matinee"),
-so a phone can keep both. The TV app installs as `dev.matinee.proto.tv`
-("Matinee TV"). The version and version code come from the root
-`package.json`, as for every part of Matinee.
+A debug build installs as `io.github.zekurio.matinee.dev` ("Matinee Dev")
+and a release build as `io.github.zekurio.matinee` ("Matinee"), so a device
+can keep both. The same APK installs on phones, tablets, and Android TV.
+The version and version code come from the root `package.json`, as for
+every part of Matinee.
 
 A debug build is slow to scroll and play, since Android doesn't optimize
-a debuggable app. To use either app day to day, build a release:
+a debuggable app. To use the app day to day, build a release (which
+produces per-ABI APKs plus a universal APK):
 
 ```sh
 nix develop .#android -c ./gradlew :app:assembleRelease
-adb install -r app/build/outputs/apk/release/app-release.apk
-
-nix develop .#android -c ./gradlew :tv:assembleRelease
-adb install -r tv/build/outputs/apk/release/tv-release.apk
+adb install -r app/build/outputs/apk/release/app-universal-release.apk
 ```
 
 A release signs with the release key when `local.properties` (or
@@ -75,11 +70,12 @@ needs the app uninstalled before it takes the other.
 
 ## What's here
 
-Three Gradle modules. `core` (`dev.matinee.core`) is what any Matinee app
-for Android shares, with no Material and no WorkManager in it, so an app
-on another design system builds on it as is. `app` (`dev.matinee.proto`)
-is the phone app on Material 3 Expressive, and `tv` (`dev.matinee.tv`) is
-the Android TV app on Material 3 for TV (`androidx.tv:tv-material`).
+Three Gradle modules. `core` (`dev.matinee.core`) is what both interfaces
+share, with no Material and no WorkManager in it. `tv` (`dev.matinee.tv`)
+is a library module with the Android TV interface on Material 3 for TV
+(`androidx.tv:tv-material`), kept separate so phone Material 3 never leaks
+in. `app` (`io.github.zekurio.matinee`) is the phone interface on Material 3
+Expressive and packages `:tv` into the single APK.
 
 In `core/src/main/java/dev/matinee/core`:
 

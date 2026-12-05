@@ -128,6 +128,29 @@ test("ci.yml runs shellcheck for scripts and the justfile only", () => {
   assert.equal(matchChanges(["apps/server/src/app.ts"], shell), false)
 })
 
+test("ci.yml runs the android build only for android sources and its toolchain", () => {
+  const android = ciPatterns("PATHS_ANDROID")
+  assert.equal(
+    matchChanges(["apps/android/app/build.gradle.kts"], android),
+    true,
+  )
+  assert.equal(
+    matchChanges(
+      ["apps/android/tv/src/main/java/dev/matinee/tv/Home.kt"],
+      android,
+    ),
+    true,
+  )
+  assert.equal(
+    matchChanges(["brand/android/res/mipmap-anydpi/ic_launcher.xml"], android),
+    true,
+  )
+  assert.equal(matchChanges(["nix/android.nix"], android), true)
+  assert.equal(matchChanges(["package.json"], android), true)
+  assert.equal(matchChanges(["apps/android/README.md"], android), false)
+  assert.equal(matchChanges(["apps/server/src/app.ts"], android), false)
+})
+
 test("ci.yml runs the nix check only for what the package's source holds", () => {
   const nix = ciPatterns("PATHS_NIX")
   assert.equal(matchChanges(["apps/server/src/app.ts"], nix), true)

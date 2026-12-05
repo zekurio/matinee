@@ -1,9 +1,9 @@
-# The native Android prototype's toolchain: a JDK and an Android SDK with
+# The native Android app's toolchain: a JDK and an Android SDK with
 # the platforms apps/android compiles against. Gradle itself comes from
 # the wrapper in apps/android. The SDK is unfree, so this takes nixpkgs
 # with the Android SDK license accepted; entering the shell accepts it.
 #
-#   nix develop .#android -c ./gradlew assembleDebug     (from apps/android)
+#   nix develop .#android -c ./gradlew :app:assembleDebug   (from apps/android)
 { nixpkgs, system }:
 let
   pkgs = import nixpkgs {

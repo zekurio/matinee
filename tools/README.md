@@ -13,7 +13,7 @@ Every script, generator, lint plugin, CI helper, and release script in Matinee l
 - `tools/nix/update-pnpm-hash.mjs`: builds `.#matinee`, takes the `pnpmDepsHash` the build reports when it's wrong, writes it to `nix/package.nix`, and builds again (`just update-pnpm-hash`).
 - `tools/oxlint/anti-slop/`: custom oxlint rules enforcing schema parsing, strict typing, and `// SAFETY:` comments.
 - `tools/oxlint/matinee/`: custom oxlint rules (`matinee/require-access-filter`, `matinee/no-arbitrary-font-size`). Tested end to end against the real oxlint binary in `tools/oxlint/matinee/index.test.mjs`.
-- `tools/release/`: version validation (`version.mjs`), tagging (`tag.mjs`), and Cachix pinning (`cache.mjs`). `tag.mjs` parses its own arguments, checks the new version against the highest release tag, and stops after the checks when given `--dry-run`. Tested by `tools/release/lib.test.mjs`, which also checks that `versionCode` matches the formula in `apps/android/app/build.gradle.kts`.
+- `tools/release/`: version validation (`version.mjs`), tagging (`tag.mjs`), Cachix pinning (`cache.mjs`), signing keystore setup (`keystore.mjs`), and release APK verification and packaging (`apk.mjs`). `tag.mjs` parses its own arguments, checks the new version against the highest release tag, and stops after the checks when given `--dry-run`. Tested by `tools/release/lib.test.mjs`, which also checks that `versionCode` and the release application ID match `apps/android/app/build.gradle.kts` and that `:core`, `:tv`, and `:app` have no colliding resource names.
 
 ## What does what
 
@@ -38,6 +38,5 @@ Every script, generator, lint plugin, CI helper, and release script in Matinee l
 
 - `checks`: `pnpm verify` and `pnpm build`, plus an advisory `pnpm audit` that doesn't fail `ci`.
 - `shellcheck`: `shellcheck` over `nix/dev-postgres.sh` and `brand/render.sh`, the same list `just lint-sh` checks.
+- `android`: builds `:app` (which includes `:core` and `:tv`) debug APKs and runs `testDebugUnitTest` in the flake's Android shell on pull requests and manual runs when Android files change.
 - `nix`: `nix fmt -- --ci`, `nix flake check`, and the dev shell's Postgres. It skips a `just tag` release commit, whose tag's own workflow runs it.
-
-CI doesn't build `apps/android`.

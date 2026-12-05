@@ -1,10 +1,11 @@
 import assert from "node:assert/strict"
-import { readFileSync } from "node:fs"
+import { readdirSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 import test from "node:test"
 
 import {
   compareDottedVersion,
+  escapePropertiesValue,
   readVersion,
   root,
   VERSION,
@@ -42,17 +43,58 @@ test("versionCode packs major.minor.patch and rejects invalid versions", () => {
   assert.throws(() => versionCode("v1.0.0"))
 })
 
-test("versionCode matches the Android apps' Gradle formula", () => {
-  for (const path of [
-    "apps/android/app/build.gradle.kts",
-    "apps/android/tv/build.gradle.kts",
-  ]) {
-    const gradle = readFileSync(join(root, path), "utf8")
-    assert.match(
-      gradle,
-      /major\.toInt\(\) \* 10000 \+ minor\.toInt\(\) \* 100 \+ patch\.toInt\(\)/,
-    )
+test("versionCode matches the Android app's Gradle formula", () => {
+  const gradle = readFileSync(
+    join(root, "apps/android/app/build.gradle.kts"),
+    "utf8",
+  )
+  assert.match(
+    gradle,
+    /major\.toInt\(\) \* 10000 \+ minor\.toInt\(\) \* 100 \+ patch\.toInt\(\)/,
+  )
+})
+
+test("Android Gradle config keeps the shipped release application id", () => {
+  assert.match(
+    readFileSync(join(root, "apps/android/app/build.gradle.kts"), "utf8"),
+    /applicationId = "io\.github\.zekurio\.matinee"/,
+  )
+})
+
+test("Android modules have no colliding string or plurals resource names", () => {
+  const modules = ["core", "tv", "app"]
+  for (const locale of ["values", "values-de"]) {
+    /** @type {Map<string, string>} */
+    const seen = new Map()
+    for (const mod of modules) {
+      const dir = join(root, "apps/android", mod, "src/main/res", locale)
+      for (const file of readdirSync(dir)) {
+        if (!file.endsWith(".xml")) continue
+        const xml = readFileSync(join(dir, file), "utf8")
+        for (const match of xml.matchAll(
+          /<(string|plurals)\s+name="([^"]+)"/g,
+        )) {
+          const key = `${match[1]}:${match[2]}`
+          const prev = seen.get(key)
+          assert.equal(
+            prev,
+            undefined,
+            `${locale}/${file}: ${key} collides between :${prev} and :${mod}`,
+          )
+          seen.set(key, mod)
+        }
+      }
+    }
   }
+})
+
+test("escapePropertiesValue escapes backslashes, control chars, and leading spaces", () => {
+  assert.equal(escapePropertiesValue("plain-pass"), "plain-pass")
+  assert.equal(
+    escapePropertiesValue("  lead\\mid\n\r\t\f"),
+    "\\ \\ lead\\\\mid\\n\\r\\t\\f",
+  )
+  assert.equal(escapePropertiesValue("a b c"), "a b c")
 })
 
 test("readVersion reads a valid version from the root package.json", () => {

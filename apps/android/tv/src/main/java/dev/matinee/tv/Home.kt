@@ -160,12 +160,12 @@ fun HomeScreen(
         when {
             shown == 0 -> TvLoading()
             shown == 1 || feed == null -> TvErrorState(
-                message = peopleMessage(result?.exceptionOrNull(), stringResource(R.string.home_unreachable)),
+                message = peopleMessage(result?.exceptionOrNull(), stringResource(R.string.tv_home_unreachable)),
                 onRetry = { attempt++ },
             )
             shown == 2 -> TvEmptyState(
                 icon = Icons.Outlined.VideoLibrary,
-                title = stringResource(R.string.home_empty_title),
+                title = stringResource(R.string.tv_home_empty_title),
                 actionLabel = stringResource(CoreR.string.common_try_again),
                 onAction = {
                     Cache.drop("home")
@@ -207,7 +207,7 @@ private fun HomeFeedList(
         if (feed.continueWatching.isNotEmpty()) {
             item(key = "continue") {
                 Column {
-                    TvSectionHeader(stringResource(R.string.home_continue_watching))
+                    TvSectionHeader(stringResource(R.string.tv_home_continue_watching))
                     HomeRow {
                         items(feed.continueWatching, key = { it.id }) { item ->
                             TvWideCard(
@@ -226,7 +226,7 @@ private fun HomeFeedList(
         if (feed.nextUp.isNotEmpty()) {
             item(key = "next") {
                 Column {
-                    TvSectionHeader(stringResource(R.string.home_next_up))
+                    TvSectionHeader(stringResource(R.string.tv_home_next_up))
                     HomeRow {
                         items(feed.nextUp, key = { it.id }) { item ->
                             TvWideCard(
@@ -245,7 +245,7 @@ private fun HomeFeedList(
         feed.shelves.forEach { shelf ->
             item(key = "shelf:${shelf.library.id}") {
                 Column {
-                    TvSectionHeader(stringResource(R.string.home_new_in, shelf.library.name))
+                    TvSectionHeader(stringResource(R.string.tv_home_new_in, shelf.library.name))
                     HomeRow {
                         items(shelf.entries, key = { it.title.id }) { entry ->
                             val card = homeShelfCard(entry)
@@ -304,7 +304,7 @@ private fun homeShelfCard(entry: ShelfEntry): HomeShelfCard {
         val name = added.item.episode?.name ?: added.item.label?.title
         return HomeShelfCard(poster, listOfNotNull(episodeCode(added.item), name).joinToString(" · ").ifEmpty { null })
     }
-    val fresh = AppText.plural(R.plurals.home_new_episodes, added.count, added.count)
+    val fresh = AppText.plural(R.plurals.tv_home_new_episodes, added.count, added.count)
     val season = added.season?.let { seasonName(it.name, it.number) }
     return HomeShelfCard(poster, listOfNotNull(fresh, season).joinToString(" · "))
 }
@@ -345,7 +345,7 @@ private fun HomeViewAllCard(onClick: () -> Unit) {
                     )
                 }
                 Text(
-                    stringResource(R.string.home_view_all),
+                    stringResource(R.string.tv_home_view_all),
                     style = MaterialTheme.typography.titleSmall,
                     color = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.padding(top = 10.dp),
@@ -477,7 +477,7 @@ private fun HomeHero(
                 ) {
                     Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(TvButtonIconSize))
                     Spacer(Modifier.width(ButtonDefaults.IconSpacing))
-                    Text(stringResource(if (resumes) R.string.home_resume else R.string.home_play))
+                    Text(stringResource(if (resumes) R.string.tv_home_resume else R.string.tv_home_play))
                 }
                 OutlinedButton(
                     onClick = { onOpenTitle(current.title.id) },
@@ -486,7 +486,7 @@ private fun HomeHero(
                 ) {
                     Icon(Icons.Outlined.Info, contentDescription = null, modifier = Modifier.size(TvButtonIconSize))
                     Spacer(Modifier.width(ButtonDefaults.IconSpacing))
-                    Text(stringResource(R.string.home_details))
+                    Text(stringResource(R.string.tv_home_details))
                 }
             }
         }

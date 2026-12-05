@@ -29,6 +29,7 @@ jobs:
     outputs:
       pnpm: ${{ steps.changes.outputs.pnpm }}
       shell: ${{ steps.changes.outputs.shell }}
+      android: ${{ steps.changes.outputs.android }}
       nix: ${{ steps.changes.outputs.nix }}
 
     steps:
@@ -42,7 +43,7 @@ jobs:
 
       - name: find the checks to run
         id: changes
-        run: node tools/ci/changes.mjs pnpm shell nix
+        run: node tools/ci/changes.mjs pnpm shell android nix
         env:
           GITHUB_EVENT_NAME: ${{ github.event_name }}
           BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
@@ -53,6 +54,16 @@ jobs:
             **/*.sh
             justfile
             .github/workflows/ci.yml
+          PATHS_ANDROID: |
+            apps/android/**
+            brand/android/**
+            nix/android.nix
+            flake.nix
+            flake.lock
+            package.json
+            tools/ci/**
+            .github/workflows/ci.yml
+            !**/*.md
           # What nix/source.nix gives the package, and the nix files.
           PATHS_NIX: |
             nix/**
@@ -134,6 +145,44 @@ jobs:
           nix/dev-postgres.sh
           brand/render.sh
 
+  android:
+    name: android build
+    needs: changes
+    # Pull requests and manual runs: main gets the apps' changes through PRs,
+    # and release tags build and sign them in release.yml.
+    if: needs.changes.outputs.android == 'true' && github.event_name != 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: install nix
+        uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
+        with:
+          extra_nix_config: |
+            experimental-features = nix-command flakes
+
+      # Pulls only: the shell holds the unfree Android SDK, which mustn't
+      # go to the public cache.
+      - name: set up cachix
+        uses: cachix/cachix-action@38b082610b782e7e93e209c35fd730d399dee866 # v17
+        with:
+          name: zekurio
+          skipPush: true
+
+      # Caches Gradle's downloads and build cache. Gradle itself runs in
+      # the flake's Android shell, with its JDK and SDK.
+      - name: set up gradle cache
+        uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+
+      - name: build and test android app
+        working-directory: apps/android
+        run: nix develop ../..#android -c ./gradlew :app:assembleDebug testDebugUnitTest
+
   nix:
     name: nix flake check
     needs: changes
@@ -186,7 +235,7 @@ jobs:
   # fails only on a check that failed or was cancelled, `changes` included.
   ci:
     name: ci
-    needs: [changes, checks, shellcheck, nix]
+    needs: [changes, checks, shellcheck, android, nix]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
