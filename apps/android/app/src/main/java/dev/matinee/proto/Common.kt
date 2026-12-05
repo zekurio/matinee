@@ -280,7 +280,7 @@ fun BackBar(
     }
 }
 
-/** Watch progress: flat, with the expressive gap and stop dot. Wavy is only for things in motion. */
+/** Watch progress: flat, with the expressive gap and no stop dot. Wavy is only for things in motion. */
 @Composable
 fun WatchProgress(progress: Float, modifier: Modifier = Modifier, onArt: Boolean = true) {
     LinearProgressIndicator(

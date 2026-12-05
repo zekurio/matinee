@@ -108,6 +108,9 @@ fun formatMinutes(minutes: Int): String {
     }
 }
 
+/** A file's length in whole minutes, rounded, and never 0 for one that has any: 90 s is 2. */
+fun runtimeMinutes(seconds: Double): Int = (seconds / 60).roundToInt().coerceAtLeast(1)
+
 fun timeLeft(minutes: Int): String = AppText.get(R.string.common_time_left, formatMinutes(minutes))
 
 /** An episode's short code: "S3 E10" ("S3 F10" in German). */

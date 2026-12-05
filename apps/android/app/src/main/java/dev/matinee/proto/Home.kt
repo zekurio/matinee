@@ -82,6 +82,7 @@ import dev.matinee.core.attempt
 import dev.matinee.core.cached
 import dev.matinee.core.episodeCode
 import dev.matinee.core.formatMinutes
+import dev.matinee.core.runtimeMinutes
 import dev.matinee.core.peopleMessage
 import dev.matinee.core.timeLeft
 import kotlinx.coroutines.async
@@ -213,7 +214,7 @@ private fun continueLine(item: MediaItem): String =
     listOfNotNull(episodeCode(item), item.minutesLeft?.let(::timeLeft)).joinToString(" · ")
 
 private fun nextLine(item: MediaItem): String {
-    val minutes = item.episode?.runtimeMinutes ?: item.durationSeconds?.let { (it / 60).toInt() }
+    val minutes = item.episode?.runtimeMinutes ?: item.durationSeconds?.takeIf { it > 0 }?.let(::runtimeMinutes)
     return listOfNotNull(episodeCode(item), minutes?.let(::formatMinutes)).joinToString(" · ")
 }
 

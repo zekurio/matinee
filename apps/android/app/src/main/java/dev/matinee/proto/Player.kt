@@ -189,6 +189,7 @@ import dev.matinee.core.attempt
 import dev.matinee.core.deltaText
 import dev.matinee.core.episodeCode
 import dev.matinee.core.formatMinutes
+import dev.matinee.core.runtimeMinutes
 import dev.matinee.core.formatTime
 import dev.matinee.core.load
 import dev.matinee.core.peopleMessage
@@ -1952,8 +1953,9 @@ private fun SpeedSheet(speed: Float, onSpeed: (Float) -> Unit, onClose: () -> Un
                 }
             },
             modifier = Modifier.fillMaxWidth(),
-            // 34 steps make a row of dots; the presets below already mark the usual speeds.
-            track = { state -> SliderDefaults.Track(sliderState = state, drawTick = { _, _ -> }) },
+            // 34 steps make a row of dots; the presets below already mark the usual speeds. No dot at
+            // the track's end either, like the app's other bars.
+            track = { state -> SliderDefaults.Track(sliderState = state, drawStopIndicator = null, drawTick = { _, _ -> }) },
         )
         Spacer(Modifier.height(16.dp))
         // One row of six when "0.75×" fits a sixth of the sheet; with a large font, two rows of three.
@@ -2129,7 +2131,7 @@ private fun ColumnScope.EpisodesBody(
 private fun EpisodeSheetRow(episode: MediaItem, playing: Boolean, onPlay: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
     val progress = episode.fraction
-    val minutes = episode.episode?.runtimeMinutes ?: episode.durationSeconds?.div(60)?.toInt()
+    val minutes = episode.episode?.runtimeMinutes ?: episode.durationSeconds?.takeIf { it > 0 }?.let(::runtimeMinutes)
     val name = episode.episode?.name ?: episode.label?.title ?: stringResource(R.string.player_untitled)
     val code = episode.episodeNumber?.let { AppText.get(R.string.player_episode_short, it) }
     val detail = when {

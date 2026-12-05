@@ -26,7 +26,7 @@
     <string name="title_favorite">Favorite</string>
     <string name="title_download">Download</string>
     <string name="title_cancel_download">Cancel download</string>
-    <string name="title_remove_download">Remove download</string>
+    <string name="title_delete_download">Delete download</string>
     <string name="title_download_season">Download season</string>
     <string name="title_manage_downloads">Manage downloads</string>
     <string name="title_downloaded">Downloaded</string>

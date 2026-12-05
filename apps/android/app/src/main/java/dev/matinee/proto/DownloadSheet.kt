@@ -2,9 +2,12 @@ package dev.matinee.proto
 
 import android.content.Context
 import android.Manifest
+import android.net.ConnectivityManager
 import android.os.Build
 import android.os.StatFs
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.selection.toggleable
@@ -15,6 +18,7 @@ import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.mutableIntStateOf
@@ -78,7 +82,6 @@ import dev.matinee.core.ServerText
 import dev.matinee.core.VideoPreset
 import dev.matinee.core.attempt
 import dev.matinee.core.dynamicRanges
-import dev.matinee.core.formatBytes
 import dev.matinee.core.load
 import dev.matinee.core.peopleMessage
 import dev.matinee.core.seasonEpisode
@@ -134,6 +137,8 @@ private data class QualityOption(
     /** What the wishes ask for, so the queue can resolve it again when the spec goes stale. */
     val preset: VideoPreset? = null,
     val offline: DownloadOfflineInfo? = null,
+    /** The server's name for the picture's size, which the downloaded row shows. */
+    val resolution: String? = null,
 )
 
 /**
@@ -173,6 +178,7 @@ fun DownloadSheet(item: MediaItem, onDismiss: () -> Unit) {
             kind = "original",
             spec = null,
             offline = base.offline,
+            resolution = chosen.probe?.video?.resolution,
         )
         if (base.status != "ready" || base.spec == null) {
             problem = base.message?.let(ServerText::translate) ?: AppText.get(R.string.downloads_cant_make_version)
@@ -186,19 +192,33 @@ fun DownloadSheet(item: MediaItem, onDismiss: () -> Unit) {
         val pickVideo = base.plan?.video
         val pickPreset = presets.firstOrNull { it.height == pickVideo?.height && it.bitrate == pickVideo.bitrate }
             ?.takeIf { pickVideo?.mode == "encode" }
-        val best = AppText.get(R.string.downloads_best_for_phone)
+        val best = AppText.get(R.string.downloads_best_for_device)
         val device = QualityOption(
             key = "device",
-            title = AppText.get(R.string.downloads_for_this_phone),
-            detail = if (pickVideo?.mode == "copy") AppText.get(R.string.downloads_picture_as_is) else pickVideo?.height?.let { h -> VideoPreset(h, pickVideo.bitrate ?: 0).label },
+            title = AppText.get(R.string.downloads_for_this_device),
+            detail = if (pickVideo?.mode == "copy") AppText.get(R.string.downloads_original_video) else pickVideo?.height?.let { h -> VideoPreset(h, pickVideo.bitrate ?: 0).label },
             bytes = base.plan?.estimatedBytes,
             kind = "device",
             spec = base.spec,
             offline = base.offline,
+            resolution = pickVideo?.resolution,
         ).takeIf { pickPreset == null }
+        val pickOption = pickPreset?.let { preset ->
+            QualityOption(
+                preset.id,
+                preset.label,
+                best,
+                base.plan?.estimatedBytes,
+                "device",
+                base.spec,
+                preset = preset,
+                offline = base.offline,
+                resolution = pickVideo?.resolution,
+            )
+        }
         options = listOfNotNull(device) + presets.map { preset ->
-            if (preset == pickPreset) {
-                QualityOption(preset.id, preset.label, best, base.plan?.estimatedBytes, "device", base.spec, preset = preset, offline = base.offline)
+            if (preset == pickPreset && pickOption != null) {
+                pickOption
             } else {
                 QualityOption(preset.id, preset.label, null, null, "device", null, pending = true)
             }
@@ -210,12 +230,20 @@ fun DownloadSheet(item: MediaItem, onDismiss: () -> Unit) {
             presets.filter { it != pickPreset }.map { preset -> async { preset to attempt { resolve(context, chosen.id, preset) }.getOrNull() } }.awaitAll()
         }.toMap()
         options = listOfNotNull(device) + presets.mapNotNull { preset ->
-            if (preset == pickPreset) {
-                return@mapNotNull QualityOption(preset.id, preset.label, best, base.plan?.estimatedBytes, "device", base.spec, preset = preset, offline = base.offline)
-            }
+            if (preset == pickPreset && pickOption != null) return@mapNotNull pickOption
             val answer = sized[preset]
             if (answer?.status != "ready" || answer.spec == null) return@mapNotNull null
-            QualityOption(preset.id, preset.label, null, answer.plan?.estimatedBytes, "device", answer.spec, preset = preset, offline = answer.offline)
+            QualityOption(
+                preset.id,
+                preset.label,
+                null,
+                answer.plan?.estimatedBytes,
+                "device",
+                answer.spec,
+                preset = preset,
+                offline = answer.offline,
+                resolution = answer.plan?.video?.resolution,
+            )
         } + original
         if (options?.none { it.key == picked } == true) picked = pickPreset?.id ?: "device"
     }
@@ -234,7 +262,7 @@ fun DownloadSheet(item: MediaItem, onDismiss: () -> Unit) {
                 kind = option.kind,
                 spec = option.spec,
                 estimatedBytes = option.bytes ?: 0,
-                quality = option.title,
+                resolution = option.resolution,
                 version = if (versions.size > 1) versionName(chosen) else null,
                 wishes = wishesJson(option.preset),
                 offline = option.offline,
@@ -243,14 +271,17 @@ fun DownloadSheet(item: MediaItem, onDismiss: () -> Unit) {
         onDismiss()
     }
 
+    val waitsForWifi = rememberWaitsForWifi()
+
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
         // The choices scroll; the button stays under them, however many there are.
+        val scroll = rememberScrollState()
         Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 24.dp)) {
-            Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+            Column(Modifier.weight(1f, fill = false).verticalScroll(scroll)) {
                 Text(androidx.compose.ui.res.stringResource(R.string.downloads_sheet_title), style = MaterialTheme.typography.headlineSmall)
                 Text(
                     listOfNotNull(
@@ -271,7 +302,7 @@ fun DownloadSheet(item: MediaItem, onDismiss: () -> Unit) {
                             Choice(
                                 key = version.id,
                                 title = versionName(version),
-                                detail = listOfNotNull(version.sizeBytes?.let(::formatBytes), version.container?.uppercase()).joinToString(" · "),
+                                detail = listOfNotNull(version.sizeBytes?.let(::bytesText), version.container?.uppercase()).joinToString(" · "),
                             )
                         },
                         selected = chosen.id,
@@ -293,7 +324,7 @@ fun DownloadSheet(item: MediaItem, onDismiss: () -> Unit) {
                                 title = option.title,
                                 detail = listOfNotNull(
                                     option.detail,
-                                    if (option.pending) "…" else option.bytes?.let { b -> if (option.kind == "device") androidx.compose.ui.res.stringResource(R.string.downloads_about_size, formatBytes(b)) else formatBytes(b) },
+                                    if (option.pending) "…" else option.bytes?.let { b -> if (option.kind == "device") androidx.compose.ui.res.stringResource(R.string.downloads_about_size, bytesText(b)) else bytesText(b) },
                                 ).joinToString(" · "),
                                 enabled = !option.pending,
                             )
@@ -308,7 +339,7 @@ fun DownloadSheet(item: MediaItem, onDismiss: () -> Unit) {
                 }
             }
 
-            Spacer(Modifier.height(16.dp))
+            MoreBelow(scroll)
             Button(
                 onClick = ::startDownload,
                 enabled = selected != null && !selected.pending && (selected.kind == "original" || selected.spec != null),
@@ -316,9 +347,9 @@ fun DownloadSheet(item: MediaItem, onDismiss: () -> Unit) {
             ) {
                 Icon(Icons.Filled.Download, contentDescription = null, modifier = Modifier.size(20.dp))
                 Spacer(Modifier.width(8.dp))
-                Text(selected?.bytes?.let { androidx.compose.ui.res.stringResource(R.string.downloads_start_with_size, formatBytes(it)) } ?: androidx.compose.ui.res.stringResource(R.string.downloads_start))
+                Text(selected?.bytes?.let { androidx.compose.ui.res.stringResource(R.string.downloads_start_with_size, bytesText(it)) } ?: androidx.compose.ui.res.stringResource(R.string.downloads_start))
             }
-            if (DevicePrefs.downloadWifiOnly) {
+            if (waitsForWifi) {
                 Text(
                     androidx.compose.ui.res.stringResource(R.string.downloads_wifi_only_note),
                     style = MaterialTheme.typography.bodySmall,
@@ -328,6 +359,30 @@ fun DownloadSheet(item: MediaItem, onDismiss: () -> Unit) {
                 )
             }
         }
+    }
+}
+
+/**
+ * Whether a download started now waits for Wi-Fi: Settings keeps it to Wi-Fi and the phone is on
+ * mobile data, or on nothing. Read when the sheet opens.
+ */
+@Composable
+private fun rememberWaitsForWifi(): Boolean {
+    val context = LocalContext.current
+    return remember {
+        DevicePrefs.downloadWifiOnly &&
+            (context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager).isActiveNetworkMetered
+    }
+}
+
+/**
+ * The line between a sheet's choices and its button: a divider while more choices sit below the
+ * fold, so a long list says it scrolls, and only space once it's all in view.
+ */
+@Composable
+private fun MoreBelow(scroll: ScrollState) {
+    Box(Modifier.fillMaxWidth().height(16.dp), contentAlignment = Alignment.TopCenter) {
+        if (scroll.canScrollForward) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
     }
 }
 
@@ -434,8 +489,8 @@ private fun scopeChoice(index: Int, option: DownloadScopeOption, files: List<Dow
         option = option,
         title = when (option.kind) {
             "original" -> AppText.get(R.string.downloads_original)
-            "preset" -> option.preset?.label ?: AppText.get(R.string.downloads_for_this_phone)
-            else -> AppText.get(R.string.downloads_for_this_phone)
+            "preset" -> option.preset?.label ?: AppText.get(R.string.downloads_for_this_device)
+            else -> AppText.get(R.string.downloads_for_this_device)
         },
         usable = usable,
         bytes = usable.sumOf { sizeOf(it) ?: 0L },
@@ -516,7 +571,8 @@ fun ShowDownloadSheet(titleId: String, name: String, season: Int?, onDismiss: ()
                     kind = if (choice.original) "original" else "device",
                     spec = null,
                     estimatedBytes = file.bytes.getOrNull(choice.index) ?: file.item.sizeBytes ?: 0L,
-                    quality = choice.title,
+                    // A version the server makes is named once the queue has its plan.
+                    resolution = file.item.probe?.video?.resolution.takeIf { choice.original },
                     version = null,
                     wishes = wishes,
                 )
@@ -536,13 +592,16 @@ fun ShowDownloadSheet(titleId: String, name: String, season: Int?, onDismiss: ()
         else -> AppText.plural(R.plurals.downloads_episode_count, missing.size, missing.size)
     }
 
+    val waitsForWifi = rememberWaitsForWifi()
+
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
+        val scroll = rememberScrollState()
         Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 24.dp)) {
-            Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+            Column(Modifier.weight(1f, fill = false).verticalScroll(scroll)) {
                 Text(stringResource(R.string.downloads_sheet_title), style = MaterialTheme.typography.headlineSmall)
                 Text(
                     listOfNotNull(name, summary).joinToString(" · "),
@@ -610,7 +669,11 @@ fun ShowDownloadSheet(titleId: String, name: String, season: Int?, onDismiss: ()
                                     Column(Modifier.weight(1f)) {
                                         Text(stringResource(R.string.downloads_unwatched_only), style = MaterialTheme.typography.bodyLarge)
                                         Text(
-                                            pluralStringResource(R.plurals.downloads_skips_watched, watched, watched),
+                                            pluralStringResource(
+                                                if (unwatchedOnly) R.plurals.downloads_skips_watched else R.plurals.downloads_includes_watched,
+                                                watched,
+                                                watched,
+                                            ),
                                             style = MaterialTheme.typography.bodyMedium,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
@@ -628,6 +691,8 @@ fun ShowDownloadSheet(titleId: String, name: String, season: Int?, onDismiss: ()
                                     key = choice.index.toString(),
                                     title = choice.title,
                                     detail = listOfNotNull(
+                                        // What the device way means, as the one-file sheet and Settings say it.
+                                        stringResource(R.string.downloads_device_detail).takeIf { choice.option.kind == "device" },
                                         scopeSize(choice).takeIf { choice.usable.isNotEmpty() && (choice.bytes > 0 || choice.unsized == 0) },
                                         if (choice.unsized > 0) {
                                             pluralStringResource(R.plurals.downloads_unsized_count, choice.unsized, choice.unsized)
@@ -658,7 +723,7 @@ fun ShowDownloadSheet(titleId: String, name: String, season: Int?, onDismiss: ()
                 }
             }
 
-            Spacer(Modifier.height(16.dp))
+            MoreBelow(scroll)
             val count = selected?.usable?.size ?: 0
             Button(
                 onClick = ::startDownloads,
@@ -670,14 +735,15 @@ fun ShowDownloadSheet(titleId: String, name: String, season: Int?, onDismiss: ()
                 Text(
                     when {
                         selected == null || count == 0 -> stringResource(R.string.downloads_start)
-                        selected.bytes > 0 -> pluralStringResource(R.plurals.downloads_start_episodes_size, count, count, scopeSize(selected))
+                        // The rows say which sizes are estimates; the button, like the one-file sheet's, just the size.
+                        selected.bytes > 0 -> pluralStringResource(R.plurals.downloads_start_episodes_size, count, count, bytesText(selected.bytes))
                         else -> pluralStringResource(R.plurals.downloads_start_episodes, count, count)
                     },
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            if (DevicePrefs.downloadWifiOnly) {
+            if (waitsForWifi) {
                 Text(
                     stringResource(R.string.downloads_wifi_only_note),
                     style = MaterialTheme.typography.bodySmall,
@@ -736,7 +802,7 @@ fun ManageDownloadsSheet(
                 },
             )
             add(
-                ManageAction(Icons.Outlined.ErrorOutline, AppText.get(R.string.downloads_remove_failed), AppText.plural(R.plurals.downloads_episode_count, failed.size, failed.size)) {
+                ManageAction(Icons.Outlined.ErrorOutline, AppText.get(R.string.downloads_delete_failed), AppText.plural(R.plurals.downloads_episode_count, failed.size, failed.size)) {
                     undo.remove(failed.map { it.key })
                     onDismiss()
                 },
@@ -744,7 +810,7 @@ fun ManageDownloadsSheet(
         }
         if (arriving.isNotEmpty()) {
             add(
-                ManageAction(Icons.Filled.Close, AppText.get(R.string.downloads_stop), AppText.plural(R.plurals.downloads_episode_count, arriving.size, arriving.size)) {
+                ManageAction(Icons.Filled.Close, AppText.get(R.string.downloads_cancel_all), AppText.plural(R.plurals.downloads_episode_count, arriving.size, arriving.size)) {
                     undo.remove(arriving.map { it.key })
                     onDismiss()
                 },
