@@ -1,8 +1,6 @@
 import { createHash, randomUUID } from "node:crypto"
-import { createReadStream } from "node:fs"
 import { access, mkdir, rename, rm, stat, writeFile } from "node:fs/promises"
 import { join } from "node:path"
-import { Readable } from "node:stream"
 
 import {
   type Artwork,
@@ -11,28 +9,8 @@ import {
   type ArtworkSize,
   type ImagePlaceholder,
 } from "@matinee/contracts"
-import {
-  artwork,
-  credit,
-  episode,
-  person,
-  request,
-  season,
-  title,
-} from "@matinee/db"
-import {
-  and,
-  eq,
-  inArray,
-  isNotNull,
-  isNull,
-  lt,
-  notExists,
-  or,
-  type SQL,
-  sql,
-} from "drizzle-orm"
-import type { PgColumn, PgTable } from "drizzle-orm/pg-core"
+import { artwork } from "@matinee/db"
+import { and, eq, isNotNull, isNull, or, sql } from "drizzle-orm"
 import { Hono } from "hono"
 
 import { seesArtwork } from "../access/artwork"
@@ -43,6 +21,7 @@ import { ShownError } from "../errors"
 import { defineQueue, perCpu, type Priority } from "../jobs/queue"
 import { log } from "../log"
 import { OutboundBlocked, outboundGet, urlForLog } from "../network/outbound"
+import { fileByteStream } from "../streams"
 import { readPlaceholder } from "./blurhash"
 import { showsOnLoginBackdrop } from "./login-backdrop"
 import { run } from "./process"
@@ -54,10 +33,10 @@ const DOWNLOAD_TIMEOUT_MS = 30_000
 // A URL that failed is left alone for this long before trying again.
 const RETRY_AFTER_MS = 10 * 60 * 1000
 
-const dir = join(env.dataDir, "artwork")
+export const ARTWORK_DIR = join(env.dataDir, "artwork")
+const dir = ARTWORK_DIR
 
-type ImageFormat = "jpg" | "png" | "webp"
-type Format = ImageFormat
+type Format = "jpg" | "png" | "webp"
 type Cached = { path: string; format: Format }
 
 const CONTENT_TYPES = {
@@ -291,7 +270,7 @@ async function scale(
 ): Promise<Cached | null> {
   const path = join(dir, `${id}-${size}.${format}`)
   if (await exists(path)) return { path, format }
-  const tmp = `${path}.${process.pid}.tmp.${format}`
+  const tmp = `${path}.${randomUUID()}.tmp.${format}`
   const quality =
     format === "webp"
       ? ["-c:v", "libwebp", "-quality", "80"]
@@ -322,9 +301,9 @@ async function scale(
   }
 }
 
-type ArtworkJob = { id: string; size: ArtworkSize }
+export type ArtworkJob = { id: string; size: ArtworkSize }
 
-function jobKey(job: ArtworkJob): string {
+export function artworkJobKey(job: ArtworkJob): string {
   return `${job.id}-${job.size}`
 }
 
@@ -405,7 +384,7 @@ async function load({ id, size }: ArtworkJob): Promise<Cached | null> {
  * view if that comes sooner. A URL that failed is left alone for a while
  * before trying again.
  */
-const artworkJobs = defineQueue<ArtworkJob, Cached | null>({
+export const artworkJobs = defineQueue<ArtworkJob, Cached | null>({
   id: "artwork",
   name: "Artwork",
   description:
@@ -417,7 +396,7 @@ const artworkJobs = defineQueue<ArtworkJob, Cached | null>({
     max: perCpu(1, { min: 4, max: 16 }),
     note: "Provider images downloaded and resized at once. A library's first metadata fetch queues thousands.",
   },
-  key: jobKey,
+  key: artworkJobKey,
   label: (job) => `artwork ${job.id}`,
   retryAfterMs: RETRY_AFTER_MS,
   failure: (job) => `Couldn't download artwork ${job.id}`,
@@ -534,169 +513,6 @@ export async function uploadedArtwork(
   return new Set(rows.map((row) => row.id))
 }
 
-/** Whether a title, season, episode, person, or request still shows the image. */
-async function inUse(id: string): Promise<boolean> {
-  const [titles, seasons, episodes, people, requests] = await Promise.all([
-    // ACCESS: Upload cleanup must check all titles before deleting shared artwork.
-    db
-      .select({ id: title.id })
-      .from(title)
-      .where(
-        or(
-          eq(title.posterId, id),
-          eq(title.backdropId, id),
-          eq(title.logoId, id),
-        ),
-      )
-      .limit(1),
-    db
-      .select({ id: season.titleId })
-      .from(season)
-      .where(eq(season.posterId, id))
-      .limit(1),
-    db
-      .select({ id: episode.titleId })
-      .from(episode)
-      .where(eq(episode.stillId, id))
-      .limit(1),
-    db
-      .select({ id: person.id })
-      .from(person)
-      .where(eq(person.photoId, id))
-      .limit(1),
-    db
-      .select({ id: request.id })
-      .from(request)
-      .where(eq(request.posterId, id))
-      .limit(1),
-  ])
-  return (
-    titles.length +
-      seasons.length +
-      episodes.length +
-      people.length +
-      requests.length >
-    0
-  )
-}
-
-/** Delete the original and every scaled copy of the artwork `id`. */
-async function removeFiles(id: string): Promise<void> {
-  const formats = ["jpg", "png", "webp"] as const
-  const names = formats.flatMap((format) => [
-    `${id}.${format}`,
-    ...ARTWORK_SIZES.map((size) => `${id}-${size}.${format}`),
-  ])
-  await Promise.all(
-    names.map((name) => rm(join(dir, name), { force: true })),
-  ).catch((cause: unknown) =>
-    log.warn(`Couldn't delete the files of artwork ${id}`, cause),
-  )
-}
-
-/**
- * Delete the uploads among `ids` that nothing shows any more, rows and
- * files. Provider images stay, since they cost only a download to get
- * back.
- */
-export async function dropUnusedUploads(
-  ids: Iterable<string | null>,
-): Promise<void> {
-  for (const id of await uploadedArtwork(ids)) {
-    if (await inUse(id)) continue
-    await db.delete(artwork).where(eq(artwork.id, id))
-    await removeFiles(id)
-  }
-}
-
-// A provider image nothing has shown for this long is deleted, row and
-// files. It costs only a download to get back.
-const ARTWORK_RETENTION_DAYS = 30
-const SWEEP_BATCH_SIZE = 500
-
-/** Whether no row of `table` has `artwork.id` in `column`. */
-function unusedBy(table: PgTable, column: PgColumn): SQL {
-  return notExists(
-    db
-      .select({ one: sql`1` })
-      .from(table)
-      .where(eq(column, artwork.id)),
-  )
-}
-
-/**
- * Delete the people no title credits any more, then the provider images
- * older than `ARTWORK_RETENTION_DAYS` that no title, season, episode,
- * person, or request shows, with their files. Rows a metadata fetch has
- * locked meanwhile are skipped, so it keeps what it is saving. Uploads
- * are left to `dropUnusedUploads`.
- */
-export async function sweepUnusedArtwork(): Promise<{
-  people: number
-  artwork: number
-}> {
-  let people = 0
-  for (;;) {
-    const orphans = db
-      .select({ id: person.id })
-      .from(person)
-      .where(
-        notExists(
-          db
-            .select({ one: sql`1` })
-            .from(credit)
-            .where(eq(credit.personId, person.id)),
-        ),
-      )
-      .limit(SWEEP_BATCH_SIZE)
-      .for("update", { skipLocked: true })
-    const deleted = await db
-      .delete(person)
-      .where(inArray(person.id, orphans))
-      .returning({ id: person.id })
-    people += deleted.length
-    if (deleted.length < SWEEP_BATCH_SIZE) break
-  }
-
-  let images = 0
-  const cutoff = new Date(Date.now() - ARTWORK_RETENTION_DAYS * 24 * 3600_000)
-  for (;;) {
-    // ACCESS: The sweep checks every title, whoever can see it.
-    const unused = db
-      .select({ id: artwork.id })
-      .from(artwork)
-      .where(
-        and(
-          isNotNull(artwork.url),
-          lt(artwork.createdAt, cutoff),
-          unusedBy(title, title.posterId),
-          unusedBy(title, title.backdropId),
-          unusedBy(title, title.logoId),
-          unusedBy(season, season.posterId),
-          unusedBy(episode, episode.stillId),
-          unusedBy(person, person.photoId),
-          unusedBy(request, request.posterId),
-        ),
-      )
-      .limit(SWEEP_BATCH_SIZE)
-      .for("update", { skipLocked: true })
-    const deleted = await db
-      .delete(artwork)
-      .where(inArray(artwork.id, unused))
-      .returning({ id: artwork.id })
-    for (const { id } of deleted) await removeFiles(id)
-    images += deleted.length
-    if (deleted.length < SWEEP_BATCH_SIZE) break
-  }
-
-  if (people > 0 || images > 0) {
-    log.info(
-      `Deleted ${people} uncredited ${people === 1 ? "person" : "people"} and ${images} unused provider image${images === 1 ? "" : "s"}`,
-    )
-  }
-  return { people, artwork: images }
-}
-
 /**
  * Download images ahead of their first view and read their placeholders.
  * Images that have one are skipped, so a fetch that changed nothing
@@ -718,56 +534,6 @@ export function queueArtwork(ids: (string | null)[], priority: Prefetch): void {
     .catch((cause: unknown) =>
       log.error("Couldn't queue artwork downloads", cause),
     )
-}
-
-/** Artwork that `column` of `table` uses and that lacks a placeholder. */
-function lackingPlaceholder(table: PgTable, column: PgColumn) {
-  return db
-    .selectDistinct({ id: artwork.id })
-    .from(table)
-    .innerJoin(artwork, eq(artwork.id, column))
-    .where(isNull(artwork.blurhash))
-}
-
-/**
- * Download every image a title, season, episode, or person uses that the
- * server has no placeholder for, as when a restart dropped the queued
- * downloads or one failed. Title posters and backdrops go first. Resolves
- * once those jobs are done.
- */
-export async function prefetchArtwork(
-  options: { signal?: AbortSignal; progress?: (fraction: number) => void } = {},
-): Promise<void> {
-  const [covers, rest] = await Promise.all([
-    Promise.all([
-      lackingPlaceholder(title, title.posterId),
-      lackingPlaceholder(title, title.backdropId),
-    ]),
-    Promise.all([
-      lackingPlaceholder(season, season.posterId),
-      lackingPlaceholder(episode, episode.stillId),
-      lackingPlaceholder(title, title.logoId),
-      lackingPlaceholder(person, person.photoId),
-    ]),
-  ])
-  const due = new Map<string, Prefetch>()
-  for (const { id } of covers.flat()) due.set(id, "normal")
-  for (const { id } of rest.flat()) if (!due.has(id)) due.set(id, "low")
-  let done = 0
-  const jobs = [...due].map(([id, priority]) =>
-    artworkJobs
-      .run({ id, size: "small" }, { priority })
-      .catch(() => {
-        // Logged by the queue.
-      })
-      .finally(() => options.progress?.(++done / due.size)),
-  )
-  options.signal?.addEventListener("abort", () => {
-    for (const id of due.keys()) {
-      artworkJobs.cancel(jobKey({ id, size: "small" }))
-    }
-  })
-  await Promise.all(jobs)
 }
 
 export const artworkRoutes = new Hono()
@@ -797,16 +563,10 @@ artworkRoutes.get("/:id", async (c) => {
   const file = await artworkFile(id, size)
   if (!file) return c.body(null, 404)
   const info = await stat(file.path)
-  return c.body(
-    // SAFETY: A file read stream without an encoding yields Buffers, which
-    // are Uint8Arrays.
-    Readable.toWeb(createReadStream(file.path)) as ReadableStream<Uint8Array>,
-    200,
-    {
-      "Content-Type": CONTENT_TYPES[file.format],
-      "Content-Length": String(info.size),
-      // The id names one URL, so the image behind it never changes.
-      "Cache-Control": "private, max-age=31536000, immutable",
-    },
-  )
+  return c.body(fileByteStream(file.path), 200, {
+    "Content-Type": CONTENT_TYPES[file.format],
+    "Content-Length": String(info.size),
+    // The id names one URL, so the image behind it never changes.
+    "Cache-Control": "private, max-age=31536000, immutable",
+  })
 })

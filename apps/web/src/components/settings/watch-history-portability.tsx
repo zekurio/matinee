@@ -124,9 +124,7 @@ export function HistoryPortabilityActions(props: {
           </Button>
         </Show>
       </div>
-      <Show when={importOpen()}>
-        <ImportHistoryDialog open={importOpen()} onOpenChange={setImportOpen} />
-      </Show>
+      <ImportHistoryDialog open={importOpen()} onOpenChange={setImportOpen} />
     </>
   )
 }

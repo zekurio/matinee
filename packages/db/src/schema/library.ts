@@ -27,12 +27,12 @@ import {
   pgTable,
   primaryKey,
   text,
-  timestamp,
+  unique,
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core"
 
-import { createdAt, inValues, nullableInValues } from "./columns"
+import { createdAt, instant, inValues, nullableInValues } from "./columns"
 
 export const library = pgTable(
   "library",
@@ -45,7 +45,7 @@ export const library = pgTable(
     metadataLanguage: text().notNull().default("en-US"),
     /** Optional ISO 3166-1 alpha-2 country for displayed age ratings. Null derives from `metadataLanguage`. */
     ratingCountry: text(),
-    lastScannedAt: timestamp({ withTimezone: true }),
+    lastScannedAt: instant(),
     createdAt: createdAt(),
     updatedAt: createdAt(),
   },
@@ -73,7 +73,8 @@ export const libraryFolder = pgTable(
     position: integer().notNull().default(0),
   },
   (t) => [
-    uniqueIndex("library_folder_path").on(t.libraryId, t.path),
+    unique("library_folder_id_library_unique").on(t.id, t.libraryId),
+    uniqueIndex("library_folder_path_uidx").on(t.libraryId, t.path),
     check("library_folder_position_check", sql`${t.position} >= 0`),
   ],
 )
@@ -201,17 +202,15 @@ export const title = pgTable(
     trailers: jsonb().$type<YouTubeTrailer[]>().notNull().default([]),
     /** When the newest file arrived. */
     addedAt: createdAt(),
-    refreshedAt: timestamp({ withTimezone: true }),
+    refreshedAt: instant(),
     createdAt: createdAt(),
   },
   (t) => [
-    uniqueIndex("title_library_path").on(t.libraryId, t.path),
-    index("title_provider_identity_idx").on(
-      t.libraryId,
-      t.kind,
-      t.provider,
-      t.providerId,
-    ),
+    unique("title_id_library_unique").on(t.id, t.libraryId),
+    uniqueIndex("title_library_path_uidx").on(t.libraryId, t.path),
+    index("title_provider_identity_idx")
+      .on(t.provider, t.providerId, t.libraryId)
+      .where(sql`${t.providerId} is not null`),
     index("title_external_ids_idx").using("gin", t.externalIds),
     index("title_sort_idx").on(t.libraryId, t.sortName),
     index("title_added_idx").on(t.libraryId, t.addedAt),
@@ -219,11 +218,6 @@ export const title = pgTable(
     index("title_genres_idx").using("gin", t.genres),
     index("title_studios_idx").using("gin", t.studios),
     index("title_tags_idx").using("gin", t.tags),
-    // The year, score, and runtime filters and sorts, in a library or
-    // across them.
-    index("title_year_idx").on(t.libraryId, t.year),
-    index("title_rating_idx").on(t.libraryId, t.rating),
-    index("title_runtime_idx").on(t.libraryId, t.runtimeMinutes),
     // Serving an image checks who may see the rows that use it.
     index("title_poster_idx")
       .on(t.posterId)
@@ -358,10 +352,10 @@ export const person = pgTable(
     updatedAt: createdAt(),
   },
   (t) => [
-    uniqueIndex("person_provider_identity")
+    uniqueIndex("person_provider_identity_uidx")
       .on(t.provider, t.providerId)
       .where(sql`${t.provider} is not null`),
-    uniqueIndex("person_name_unmatched")
+    uniqueIndex("person_name_unmatched_uidx")
       .on(sql`lower(${t.name})`)
       .where(sql`${t.provider} is null`),
     index("person_name_lower_idx").on(sql`lower(${t.name})`),

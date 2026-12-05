@@ -1,8 +1,10 @@
+import { oc } from "@orpc/contract"
+
 import { RelatedTitle } from "./catalog"
 import { get, post } from "./contract-routes"
 import { RecommendationSeed } from "./recommendations"
 import { t } from "./schema"
-import { TitleKind } from "./schemas"
+import { FilterRange, TitleKind } from "./schemas"
 
 /*
  * Browsing the whole catalog of one kind, films or shows, or the
@@ -129,11 +131,7 @@ export const CatalogBrowseInput = t
   })
 
 /** A span a filter's bounds move in, by `step`. */
-export const CatalogRange = t.object({
-  min: t.number(),
-  max: t.number(),
-  step: t.number(),
-})
+export const CatalogRange = FilterRange
 
 export const CatalogChoice = t.object({ id: t.string(), name: t.string() })
 
@@ -249,7 +247,7 @@ export const DiscoverRow = t.object({
   detail: CatalogCardDetail.nullable(),
 })
 
-export const discoverContract = {
+export const discoverContract = oc.tag("Discover").router({
   rails: get("/discover/rails", "catalog.read").output(DiscoverRails),
   /** A row's cards, by its `id` and `seed`. */
   row: post("/discover/row", "catalog.read")
@@ -268,4 +266,4 @@ export const discoverContract = {
   browse: post("/discover/browse", "catalog.read")
     .input(CatalogBrowseInput)
     .output(CatalogBrowsePage),
-}
+})

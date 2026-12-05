@@ -5,23 +5,11 @@ import type {
 } from "@matinee/contracts"
 import { cn } from "@matinee/ui/lib/utils"
 import type { JSX } from "@solidjs/web"
-import {
-  QueryObserver,
-  type QueryObserverResult,
-  useMutation,
-  useQueryClient,
-} from "@tanstack/solid-query"
-import { Ellipsis, Info, ListX, Pause, Play, RefreshCw, Square } from "lucide"
-import {
-  createMemo,
-  createSignal,
-  For,
-  from,
-  Match,
-  Show,
-  Switch,
-} from "solid-js"
+import { useMutation, useQueryClient } from "@tanstack/solid-query"
+import { Ellipsis, Info, ListX, Pause, Play, Square } from "lucide"
+import { createMemo, createSignal, For, Match, Show, Switch } from "solid-js"
 
+import { RetryBanner } from "@/components/load-error"
 import { knownMessage, type MessageKey, tr, translateKnown } from "@/i18n"
 import { Button, buttonVariants } from "@/kit/button"
 import {
@@ -42,6 +30,7 @@ import {
   type SpanUnit,
   spanParts,
 } from "@/lib/format"
+import { useLiveQuery } from "@/lib/live-query"
 import { client, errorMessage, liveQuery, orpc } from "@/lib/rpc"
 
 import { ConcurrencySection, tunableQueues } from "./jobs-concurrency"
@@ -112,9 +101,12 @@ export function JobsPanel() {
       <SettingsSubsection id="jobs" title={tr("jobs.queues")}>
         <Switch>
           <Match when={jobs()?.isError}>
-            <LoadError
-              error={jobs()?.error ?? null}
-              retry={() => void jobs()?.refetch()}
+            <RetryBanner
+              message={tr("jobs.loadFailed", {
+                error: errorMessage(jobs()?.error ?? null),
+              })}
+              retryLabel={tr("jobs.retry")}
+              onRetry={() => void jobs()?.refetch()}
             />
           </Match>
           <Match when={overview()}>
@@ -139,18 +131,10 @@ export function JobsPanel() {
  * until the stream ends, so `useQuery` would show its first answer alone.
  */
 function useJobsStream() {
-  const queryClient = useQueryClient()
-  return createMemo(() =>
-    from<QueryObserverResult<JobsOverview>>((next) => {
-      const observer = new QueryObserver(queryClient, {
-        ...orpc.admin.jobs.live.experimental_liveOptions(),
-        ...liveQuery,
-      })
-      const unsubscribe = observer.subscribe(next)
-      next(observer.getCurrentResult())
-      return unsubscribe
-    }),
-  )
+  return useLiveQuery(() => ({
+    ...orpc.admin.jobs.live.experimental_liveOptions(),
+    ...liveQuery,
+  }))
 }
 
 /**
@@ -179,20 +163,6 @@ function JobsList(props: { overview: JobsOverview }) {
         {(task) => <TaskRow task={task()} />}
       </For>
     </List>
-  )
-}
-
-function LoadError(props: { error: Error | null; retry: () => void }) {
-  return (
-    <div class="flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-3">
-      <p class="text-muted-foreground text-sm">
-        {tr("jobs.loadFailed", { error: errorMessage(props.error) })}
-      </p>
-      <Button variant="outline" onClick={() => props.retry()}>
-        <Icon icon={RefreshCw} />
-        {tr("jobs.retry")}
-      </Button>
-    </div>
   )
 }
 

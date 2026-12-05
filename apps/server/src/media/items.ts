@@ -146,7 +146,7 @@ const hidesSpecials = sql`exists (select 1 from ${profile} where ${profile.id} =
  * are versions of it, and a show's episodes match by number. Each extra,
  * and each episode without numbers, stands alone.
  */
-const watchedAs = sql`case
+export const watchedAs = sql`case
   when not ${isMainFile} then ${mediaItem.id}::text
   when ${title.kind} = 'movie'
     then coalesce('p' || ${mediaItem.partNumber}::text, '')
@@ -325,7 +325,7 @@ export function toItem(row: MediaItemRow, details: ItemDetails): MediaItem {
   const item = {
     id: row.id,
     libraryId: row.libraryId,
-    fileTitle: row.title,
+    fileTitle: row.name,
     title: owner ? toSummary(owner, details.art, details.states) : null,
     role: row.role,
     edition: row.edition,
@@ -342,6 +342,7 @@ export function toItem(row: MediaItemRow, details: ItemDetails): MediaItem {
           runtimeMinutes: info.runtimeMinutes,
           rating: info.rating,
           still: toArtwork(info.stillId, details.art),
+          lockedFields: info.lockedFields,
         }
       : null,
     relativePath: row.relativePath,

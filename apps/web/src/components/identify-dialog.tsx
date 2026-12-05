@@ -8,18 +8,9 @@ import {
 import { Search, Unlink } from "lucide"
 import { createSignal, For, Match, Show, Switch, untrack } from "solid-js"
 
+import { ConfirmDialog } from "@/components/confirm-dialog"
 import { tr } from "@/i18n"
 import { trRich } from "@/i18n/solid"
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/kit/alert-dialog"
 import { Badge } from "@/kit/badge"
 import { Button } from "@/kit/button"
 import {
@@ -305,30 +296,16 @@ function IdentifyForm(props: {
         </div>
       </Show>
 
-      <AlertDialog
+      <ConfirmDialog
         open={confirmUnmatch()}
-        onOpenChange={(open) => setConfirmUnmatch(open)}
-      >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>
-              {tr("title.identify.unmatchTitle", { name: props.title.name })}
-            </AlertDialogTitle>
-            <AlertDialogDescription>
-              {tr("title.identify.unmatchDescription")}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>{tr("common.cancel")}</AlertDialogCancel>
-            <AlertDialogAction
-              variant="destructive"
-              onClick={() => unmatch.mutate()}
-            >
-              {tr("title.identify.unmatch")}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+        title={tr("title.identify.unmatchTitle", { name: props.title.name })}
+        description={tr("title.identify.unmatchDescription")}
+        confirmLabel={tr("title.identify.unmatch")}
+        destructive
+        pending={unmatch.isPending}
+        onConfirm={() => unmatch.mutate()}
+        onClose={() => setConfirmUnmatch(false)}
+      />
     </>
   )
 }

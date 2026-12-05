@@ -29,8 +29,10 @@ export type MatineeClientOptions = {
   fetch?: (request: Request) => Promise<Response>
 }
 
-function originOf(options: MatineeClientOptions): string | undefined {
-  return options.baseUrl?.replace(/\/$/, "") ?? globalThis.location?.origin
+function originOf(options: MatineeClientOptions): string {
+  return (
+    options.baseUrl?.replace(/\/$/, "") ?? globalThis.location?.origin ?? ""
+  )
 }
 
 /** The headers that say who a request is from, for what the client has. */

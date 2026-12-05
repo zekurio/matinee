@@ -13,17 +13,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/solid-query"
 import { Pencil, Plus, Send, Trash2, Undo2, Webhook } from "lucide"
 import { createSignal, For, Show } from "solid-js"
 
+import { ConfirmDialog } from "@/components/confirm-dialog"
 import { tr, translateKnown } from "@/i18n"
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/kit/alert-dialog"
 import { Badge } from "@/kit/badge"
 import { Button } from "@/kit/button"
 import { Checkbox } from "@/kit/checkbox"
@@ -57,6 +48,7 @@ import { Switch } from "@/kit/switch"
 import { toast } from "@/kit/toast"
 import { createForm } from "@/lib/form"
 import { client, errorMessage, orpc } from "@/lib/rpc"
+import { ShownError } from "@/lib/shown-error"
 import { useActionFeedback } from "@/lib/use-action-feedback"
 
 import {
@@ -122,7 +114,7 @@ function WebhookTestButton(props: { targetId: string }) {
           const result = await client.admin.webhooks.test({
             id: props.targetId,
           })
-          if (!result.ok) throw new Error(result.message)
+          if (!result.ok) throw new ShownError(result.message)
         })
       }
     >
@@ -180,7 +172,11 @@ export function WebhooksPanel() {
         id="webhooks"
         title={tr("webhooks.title")}
         action={
-          <Button type="button" onClick={() => setEditing("new")}>
+          <Button
+            type="button"
+            variant={(list.data?.length ?? 0) > 0 ? "outline" : "default"}
+            onClick={() => setEditing("new")}
+          >
             <Icon icon={Plus} />
             {tr("webhooks.add")}
           </Button>
@@ -214,7 +210,7 @@ export function WebhooksPanel() {
             <Show
               when={targets().length > 0}
               fallback={
-                <Empty class="rounded-xl border">
+                <Empty class="rounded-xl border border-dashed">
                   <EmptyHeader>
                     <EmptyMedia variant="icon">
                       <Icon icon={Webhook} />
@@ -328,38 +324,21 @@ export function WebhooksPanel() {
         )}
       </Show>
 
-      <AlertDialog
+      <ConfirmDialog
         open={removing() !== null}
-        onOpenChange={(open) => {
-          if (!open) setRemoving(null)
+        title={tr("webhooks.deleteDialog.title")}
+        description={tr("webhooks.deleteDialog.description", {
+          name: removing()?.name ?? "",
+        })}
+        confirmLabel={tr("webhooks.deleteDialog.confirm")}
+        destructive
+        pending={remove.isPending}
+        onConfirm={() => {
+          const target = removing()
+          if (target) remove.mutate(target.id)
         }}
-      >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>
-              {tr("webhooks.deleteDialog.title")}
-            </AlertDialogTitle>
-            <AlertDialogDescription>
-              {tr("webhooks.deleteDialog.description", {
-                name: removing()?.name ?? "",
-              })}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>{tr("common.cancel")}</AlertDialogCancel>
-            <AlertDialogAction
-              variant="destructive"
-              disabled={remove.isPending}
-              onClick={() => {
-                const target = removing()
-                if (target) remove.mutate(target.id)
-              }}
-            >
-              {tr("webhooks.deleteDialog.confirm")}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+        onClose={() => setRemoving(null)}
+      />
     </SettingsSections>
   )
 }

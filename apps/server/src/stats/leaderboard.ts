@@ -10,6 +10,7 @@ import { playbackSession, profile, user } from "@matinee/db"
 import { type SQL, sql } from "drizzle-orm"
 
 import { avatarUrl } from "../auth/avatar-url"
+import { displayNameOf } from "../auth/profiles"
 import { db } from "../db"
 import { playbackRules } from "../media/playback-rules"
 import {
@@ -35,7 +36,7 @@ const Rows = t.array(
     rank: t.coerce.number().int(),
     id: t.uuid(),
     username: t.string(),
-    display_name: t.string().nullable(),
+    profile_name: t.string(),
     role: UserRole,
     avatar_id: t.string().nullable(),
     avatar_url: t.string().nullable(),
@@ -79,7 +80,7 @@ export async function leaderboard(
           user: {
             id: row.id,
             username: row.username,
-            displayName: row.display_name,
+            displayName: displayNameOf(row.profile_name, row.username),
             role: row.role,
             avatarUrl: avatarUrl({
               avatarId: row.avatar_id,
@@ -179,18 +180,19 @@ function leaderboardQuery(
         rank() over (partition by sc.metric order by sc.value desc) as rank,
         row_number() over (
           partition by sc.metric
-          order by sc.value desc, lower(coalesce(u.display_name, u.username))
+          order by sc.value desc, lower(pr.name)
         ) as position
       from scores sc
-      join ${user} u on u.id = sc.user_id
+      join ${profile} pr on pr.user_id = sc.user_id and pr.is_primary
     ),
     viewer as (
       select metric, position from ranked where user_id = ${viewerId}
     )
-    select r.metric, r.value, r.rank, u.id, u.username, u.display_name,
-      u.role, u.avatar_id, u.avatar_url, u.created_at
+    select r.metric, r.value, r.rank, u.id, u.username, pr.name as profile_name,
+      u.role, pr.avatar_id, pr.avatar_url, u.created_at
     from ranked r
     join ${user} u on u.id = r.user_id
+    join ${profile} pr on pr.user_id = u.id and pr.is_primary
     left join viewer v on v.metric = r.metric
     where r.position <= ${TOP} or abs(r.position - v.position) <= 1
     order by r.metric, r.position

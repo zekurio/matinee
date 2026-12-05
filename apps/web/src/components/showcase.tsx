@@ -554,8 +554,10 @@ function SlideWords(props: {
               class="bg-foreground/25 h-1 flex-1 overflow-hidden rounded-full"
             >
               <span
-                class="bg-foreground block h-full rounded-full"
-                style={{ width: `${Math.min(100, (ratio() ?? 0) * 100)}%` }}
+                class="bg-foreground block h-full w-full origin-left rounded-full"
+                style={{
+                  transform: `scaleX(${Math.max(0, Math.min(1, ratio() ?? 0))})`,
+                }}
               />
             </span>
             <span class="text-foreground/80 shrink-0 text-xs">

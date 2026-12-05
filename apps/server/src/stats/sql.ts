@@ -12,8 +12,6 @@ export function isPlayFor(
   return sql`(${playbackSession.watchedSeconds} >= ${playMinSeconds} or ${playbackSession.completed})`
 }
 
-export const isPlay = isPlayFor()
-
 export function watchedSum() {
   return sql<number>`coalesce(sum(${playbackSession.watchedSeconds}), 0)`.mapWith(
     Number,
@@ -28,9 +26,4 @@ export function playCountFor(
   const play = isPlayFor(playMinSeconds)
   const where = filter ? sql`${play} and ${filter}` : play
   return sql<number>`count(*) filter (where ${where})`.mapWith(Number)
-}
-
-/** Sessions matching `filter` that count as plays under the default threshold. */
-export function playCount(filter?: SQL) {
-  return playCountFor(DEFAULT_PLAYBACK_RULES.playMinSeconds, filter)
 }

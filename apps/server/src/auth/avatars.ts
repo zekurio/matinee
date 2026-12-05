@@ -1,5 +1,4 @@
 import { randomBytes } from "node:crypto"
-import { createReadStream } from "node:fs"
 import {
   access,
   mkdir,
@@ -10,17 +9,10 @@ import {
   writeFile,
 } from "node:fs/promises"
 import { join } from "node:path"
-import { Readable } from "node:stream"
 
 import type { AvatarSource } from "@matinee/contracts"
 import { t } from "@matinee/contracts/schema"
-import {
-  oidcAccount,
-  profile,
-  type ProfileRow,
-  user,
-  type UserRow,
-} from "@matinee/db"
+import { oidcAccount, profile, type ProfileRow } from "@matinee/db"
 import { and, eq, isNotNull, sql } from "drizzle-orm"
 import { Hono } from "hono"
 
@@ -31,7 +23,7 @@ import { defineQueue } from "../jobs/queue"
 import { log } from "../log"
 import { sniffImage } from "../media/artwork"
 import { processFailureKind, run } from "../media/process"
-import { syncPrimaryProfile } from "./profiles"
+import { fileByteStream } from "../streams"
 import { readSession } from "./session"
 
 const SIZE = 256
@@ -146,28 +138,26 @@ type AvatarState = {
 }
 
 /**
- * Point the user at a new avatar and delete the old upload. `avatarId` names
- * an upload and `avatarUrl` a provider's picture; at most one is set.
- * Returns null when the user is gone.
+ * Point the account's primary profile at a new avatar and delete the old
+ * upload. `avatarId` names an upload and `avatarUrl` a provider's picture;
+ * at most one is set. Returns null when the account is gone.
  */
 async function setAvatar(
   userId: string,
   next: AvatarState,
-): Promise<UserRow | null> {
+): Promise<ProfileRow | null> {
   const result = await db.transaction(async (tx) => {
     const [row] = await tx
       .select()
-      .from(user)
-      .where(eq(user.id, userId))
+      .from(profile)
+      .where(and(eq(profile.userId, userId), eq(profile.isPrimary, true)))
       .for("update")
     if (!row) return null
     const [updated] = await tx
-      .update(user)
-      .set({ ...next, updatedAt: new Date() })
-      .where(eq(user.id, userId))
+      .update(profile)
+      .set(next)
+      .where(eq(profile.id, row.id))
       .returning()
-    // The primary profile shows the account's picture.
-    if (updated) await syncPrimaryProfile(userId, tx)
     return updated ? { updated, old: row.avatarId } : null
   })
   if (!result) {
@@ -214,27 +204,27 @@ export async function recordProviderPicture(account: {
           ),
         )
       await tx
-        .update(user)
-        .set({ avatarUrl: picture, updatedAt: new Date() })
+        .update(profile)
+        .set({ avatarUrl: picture })
         .where(
           and(
-            eq(user.id, account.userId),
-            eq(user.avatarSource, "provider"),
-            sql`${user.avatarUrl} IS DISTINCT FROM ${picture}`,
+            eq(profile.userId, account.userId),
+            eq(profile.isPrimary, true),
+            eq(profile.avatarSource, "provider"),
+            sql`${profile.avatarUrl} IS DISTINCT FROM ${picture}`,
           ),
         )
-      await syncPrimaryProfile(account.userId, tx)
     })
   } catch (cause) {
     log.warn("Couldn't record the OIDC picture", cause)
   }
 }
 
-/** Store an uploaded picture as the user's avatar. */
+/** Store an uploaded picture as the primary profile's avatar. */
 export async function uploadAvatar(
   userId: string,
   bytes: Uint8Array,
-): Promise<UserRow | null> {
+): Promise<ProfileRow | null> {
   const id = await avatars.run(
     { key: randomBytes(16).toString("hex"), bytes },
     { priority: "high" },
@@ -249,7 +239,7 @@ export async function uploadAvatar(
 /** Switch to the picture of the user's linked account, if it sent one. */
 export async function followProviderAvatar(
   userId: string,
-): Promise<UserRow | null> {
+): Promise<ProfileRow | null> {
   const [account] = await db
     .select({ picture: oidcAccount.picture })
     .from(oidcAccount)
@@ -268,7 +258,7 @@ export async function followProviderAvatar(
 }
 
 /** Show the initial and stop following the provider's picture. */
-export function removeAvatar(userId: string): Promise<UserRow | null> {
+export function removeAvatar(userId: string): Promise<ProfileRow | null> {
   return setAvatar(userId, {
     avatarId: null,
     avatarSource: "none",
@@ -305,7 +295,6 @@ async function setProfileAvatar(
         avatarId,
         avatarSource: avatarId ? "upload" : "none",
         avatarUrl: null,
-        updatedAt: new Date(),
       })
       .where(eq(profile.id, profileId))
       .returning()
@@ -349,15 +338,11 @@ export async function sweepAvatars(): Promise<void> {
   try {
     const names = await readdir(dir).catch(() => [])
     if (!names.length) return
-    const rows = await db
-      .select({ avatarId: user.avatarId })
-      .from(user)
-      .where(isNotNull(user.avatarId))
     const profiles = await db
       .select({ avatarId: profile.avatarId })
       .from(profile)
       .where(isNotNull(profile.avatarId))
-    const kept = new Set([...rows, ...profiles].map((row) => row.avatarId))
+    const kept = new Set(profiles.map((row) => row.avatarId))
     const stale = names.filter((name) => {
       const match = /^([0-9a-f]{32})\.(jpg|png)$/.exec(name)
       return !match || !kept.has(match[1] ?? "")
@@ -383,16 +368,10 @@ avatarRoutes.get("/:id", async (c) => {
   const file = await findFile(id)
   if (!file) return c.body(null, 404)
   const info = await stat(file.path)
-  return c.body(
-    // SAFETY: A file read stream without an encoding yields Buffers, which
-    // are Uint8Arrays.
-    Readable.toWeb(createReadStream(file.path)) as ReadableStream<Uint8Array>,
-    200,
-    {
-      "Content-Type": CONTENT_TYPES[file.format],
-      "Content-Length": String(info.size),
-      // A new picture gets a new id, so the file behind one never changes.
-      "Cache-Control": "private, max-age=31536000, immutable",
-    },
-  )
+  return c.body(fileByteStream(file.path), 200, {
+    "Content-Type": CONTENT_TYPES[file.format],
+    "Content-Length": String(info.size),
+    // A new picture gets a new id, so the file behind one never changes.
+    "Cache-Control": "private, max-age=31536000, immutable",
+  })
 })

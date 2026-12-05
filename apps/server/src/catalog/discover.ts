@@ -12,12 +12,8 @@ import { can, type Viewer } from "../access/viewer"
 import { db } from "../db"
 import { queueArtwork, saveArtwork } from "../media/artwork"
 import { hasTmdbApiKey } from "../metadata/settings"
-import {
-  discoverBecause,
-  discoverRails,
-  impressions,
-} from "../recommendations/read"
-import { destinations } from "../requests/destinations"
+import { discoverBecause, discoverRails } from "../recommendations/read"
+import { allDestinations } from "../requests/destinations"
 import { page, query } from "./browse"
 import { browseProvider } from "./cache"
 import { askable, catalogCards } from "./cards"
@@ -59,10 +55,7 @@ function catalogRails(kinds: Kind[]): Rail[] {
 /** The kinds this viewer can ask for, which Discover is of; none without TMDB. */
 async function askableKinds(viewer: Viewer) {
   if (!(await hasTmdbApiKey())) return []
-  const [movies, shows] = await Promise.all([
-    destinations(viewer, "movie"),
-    destinations(viewer, "show"),
-  ])
+  const { movie: movies, show: shows } = await allDestinations(viewer)
   const kinds: Kind[] = []
   if (movies.length) kinds.push("movie")
   if (shows.length) kinds.push("show")
@@ -127,7 +120,6 @@ export async function row(
         releaseDate: r.releaseDate,
       })),
     )
-    impressions(viewer, rows, "discover", input.id)
     return {
       items: cards.flatMap(({ row, card }) =>
         askable(card.availability)

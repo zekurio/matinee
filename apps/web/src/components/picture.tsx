@@ -23,7 +23,17 @@ export function tone(key: string): string {
 // Images this page has shown already. One that loads again, like a
 // poster when its card or page becomes another, comes from the browser's
 // cache and shows at once rather than fading in a second time.
+const MAX_SHOWN = 600
 const shown = new Set<string>()
+
+function rememberShown(src: string): void {
+  if (shown.has(src)) return
+  if (shown.size >= MAX_SHOWN) {
+    const oldest = shown.values().next().value
+    if (oldest !== undefined) shown.delete(oldest)
+  }
+  shown.add(src)
+}
 
 type PictureProps = {
   sources: ImageSource[]
@@ -123,7 +133,7 @@ function PictureSources(props: PictureProps) {
             onLoad={() => {
               const src = current().src
               if (shown.has(src)) setInstant(true)
-              shown.add(src)
+              rememberShown(src)
               setReady(true)
             }}
             onError={() => {

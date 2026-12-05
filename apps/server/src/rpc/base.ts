@@ -58,7 +58,10 @@ const requireSession = os
       throw new ORPCError("UNAUTHORIZED", { message: "Sign in first." })
     }
     if (!user.profileUnlocked && !OPEN_WHILE_LOCKED.has(path.join("."))) {
-      throw new ORPCError("FORBIDDEN", { message: PROFILE_LOCKED })
+      throw new ORPCError("PROFILE_LOCKED", {
+        status: 403,
+        message: PROFILE_LOCKED,
+      })
     }
     // The contract says which permission covers a procedure. The account
     // needs it, from its groups or as an admin, and so does the API token

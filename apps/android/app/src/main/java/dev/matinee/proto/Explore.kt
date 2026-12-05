@@ -62,7 +62,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.ToggleButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.rememberSearchBarState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
@@ -700,7 +699,7 @@ internal fun RequestSheet(
     var busy by remember(ref) { mutableStateOf(false) }
     var failure by remember(ref) { mutableStateOf<String?>(null) }
     val detail by cached(catalogDetailKey(ref), refresh = attempt) { exploreDetail(ref) }
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val sheetState = rememberExpandedSheetState()
     val scope = rememberCoroutineScope()
     val snackbar = LocalAppSnackbar.current
     val sendFailed = stringResource(R.string.explore_send_failed)
@@ -750,7 +749,7 @@ internal fun RequestSheet(
                                         AppText.get(R.string.explore_asked_named, found.name),
                                         action = AppText.get(R.string.explore_undo),
                                     ) {
-                                        runCatching { exploreCancel(id) }.onSuccess { changed() }
+                                        attempt { exploreCancel(id) }.onSuccess { changed() }
                                     }
                                     sheetState.hide()
                                     onDismiss()

@@ -6,7 +6,7 @@ import { defineMessages, plural } from "../../catalog"
  * cards and their states use the catalog's words.
  */
 export default defineMessages("discover", {
-  "discover.title": "Discover",
+  "discover.title": "Explore",
 
   // The rows, in the order the server sends them.
   "discover.rail.popularFilms": "Popular movies",
@@ -33,11 +33,11 @@ export default defineMessages("discover", {
     other: "{count} rows didn't load.",
   }),
   "discover.retry": "Try again",
-  "discover.failed": "Discover isn't available right now.",
+  "discover.failed": "Explore isn't available right now.",
   "discover.failedHint": "The catalog didn't answer. Search still works.",
   "discover.empty": "Nothing to suggest right now",
   "discover.emptyHint": "Search finds the rest.",
-  "discover.off": "Discover isn't set up here",
+  "discover.off": "Explore isn't set up here",
   "discover.offHint":
     "Search still finds everything in the libraries you can open.",
   "discover.offAdmin":

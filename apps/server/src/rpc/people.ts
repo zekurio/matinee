@@ -13,12 +13,12 @@ import { tmdbPerson } from "../catalog/people"
 import { db } from "../db"
 import { log } from "../log"
 import {
-  dropUnusedUploads,
   placeholders,
   saveUpload,
   toArtwork,
   uploadedArtwork,
 } from "../media/artwork"
+import { dropUnusedUploads } from "../media/artwork-sweep"
 import { titleArtwork, toSummary, viewerStates } from "../media/items"
 import { ProviderError, uniqueNames } from "../metadata/types"
 import { authed, badRequest, notFound } from "./base"
@@ -218,7 +218,7 @@ export const people = {
 
       await db
         .update(person)
-        .set({ photoId: id, updatedAt: new Date() })
+        .set({ photoId: id })
         .where(eq(person.id, existing.id))
       await dropUnusedUploads([existing.photoId])
 
@@ -239,7 +239,7 @@ export const people = {
 
     await db
       .update(person)
-      .set({ photoId: null, updatedAt: new Date() })
+      .set({ photoId: null })
       .where(eq(person.id, existing.id))
     await dropUnusedUploads([existing.photoId])
   }),

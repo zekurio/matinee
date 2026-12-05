@@ -10,6 +10,7 @@ import {
   fulfilmentConnectionFolder,
   fulfilmentRule,
   fulfilmentRuleUser,
+  profile,
   user,
 } from "@matinee/db"
 import { ORPCError } from "@orpc/server"
@@ -18,7 +19,7 @@ import { and, asc, eq, inArray, ne, sql } from "drizzle-orm"
 import { type Seer, seesLibrary } from "../access/visible"
 import { languagesIn, withCodes } from "../catalog/browse"
 import { genreProvider, keywordProvider } from "../catalog/cache"
-import { db } from "../db"
+import { db, type Tx } from "../db"
 import { loadMetadataSettings } from "../metadata/settings"
 import { sources as metadata } from "../metadata/sources"
 import { events } from "../realtime/events"
@@ -43,7 +44,7 @@ import { progressPolls } from "../requests/poll"
 import { authed } from "./base"
 import { providerFailure } from "./titles"
 
-type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0]
+type Transaction = Tx
 type RuleRow = typeof fulfilmentRule.$inferSelect
 type ConnectionRow = typeof fulfilmentConnection.$inferSelect
 
@@ -238,7 +239,7 @@ async function saveConnection(
       const [row] = id
         ? await tx
             .update(fulfilmentConnection)
-            .set({ ...values, apiKey, updatedAt: new Date() })
+            .set({ ...values, apiKey })
             .where(eq(fulfilmentConnection.id, id))
             .returning()
         : await tx
@@ -378,7 +379,7 @@ async function saveRule(viewer: Seer, input: FulfilmentRuleInput, id?: string) {
       if (id) {
         ;[saved] = await tx
           .update(fulfilmentRule)
-          .set({ ...values, updatedAt: new Date() })
+          .set(values)
           .where(
             and(
               eq(fulfilmentRule.id, id),
@@ -555,11 +556,17 @@ export const adminFulfilment = {
         })
       await db.transaction(async (tx) => {
         requireEditable(await loadRouting(tx), input.connectionId, context.user)
-        for (const [position, id] of input.ids.entries())
-          await tx
-            .update(fulfilmentRule)
-            .set({ position })
-            .where(eq(fulfilmentRule.id, id))
+        if (input.ids.length > 0) {
+          const rows = sql.join(
+            input.ids.map(
+              (id, position) => sql`(${id}::uuid, ${position}::integer)`,
+            ),
+            sql`, `,
+          )
+          await tx.execute(
+            sql`update ${fulfilmentRule} as r set position = v.position from (values ${rows}) as v(id, position) where r.id = v.id and r.connection_id = ${input.connectionId}::uuid`,
+          )
+        }
       })
       events.publish("fulfilment", undefined)
       return rulesOf(input.connectionId)
@@ -589,9 +596,13 @@ export const adminFulfilment = {
           .select({
             id: user.id,
             username: user.username,
-            displayName: user.displayName,
+            name: profile.name,
           })
           .from(user)
+          .innerJoin(
+            profile,
+            and(eq(profile.userId, user.id), eq(profile.isPrimary, true)),
+          )
           .orderBy(asc(user.username)),
       ])
       return {
@@ -600,7 +611,7 @@ export const adminFulfilment = {
         languages,
         users: users.map((row) => ({
           id: row.id,
-          name: row.displayName ?? row.username,
+          name: row.name,
         })),
       }
     },

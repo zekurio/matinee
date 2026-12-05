@@ -35,8 +35,9 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextObfuscationMode
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -55,10 +56,10 @@ import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedSecureTextField
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -85,12 +86,11 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
+import dev.matinee.core.ApiPaths
 import dev.matinee.core.AppSession
 import dev.matinee.core.AppSessionResult
 import dev.matinee.core.AppText
@@ -99,13 +99,13 @@ import dev.matinee.core.AuthConfig
 import dev.matinee.core.BackdropSettings
 import dev.matinee.core.BackdropTile
 import dev.matinee.core.DeviceCode
-import dev.matinee.core.DevicePoll
+import dev.matinee.core.DeviceCodeOutcome
 import dev.matinee.core.MatineeMark
 import dev.matinee.core.R as CoreR
 import dev.matinee.core.Sealer
 import dev.matinee.core.Server
 import dev.matinee.core.ServerCheck
-import dev.matinee.core.attempt
+import dev.matinee.core.pollDeviceCodeUntilDone
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.filterNotNull
@@ -208,7 +208,7 @@ object BrowserSignIn {
         val code = uri.getQueryParameter("code") ?: throw IOException(AppText.get(R.string.signin_no_code))
         val answer = AuthClient.callAt(
             waiting.base,
-            "/api/v1/auth/app/token",
+            "/api/v1${ApiPaths.AUTH_APP_TOKEN}",
             buildJsonObject {
                 put("code", code)
                 put("codeVerifier", waiting.verifier)
@@ -236,13 +236,13 @@ object BrowserSignIn {
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun AddServerScreen(onBack: (() -> Unit)?) {
+fun AddServerScreen(onBack: (() -> Unit)?, initialServer: String? = null, onSignedIn: (() -> Unit)? = null) {
     val context = LocalContext.current
     val focus = LocalFocusManager.current
     val scope = rememberCoroutineScope()
-    var address by rememberSaveable { mutableStateOf("") }
+    var address by rememberSaveable { mutableStateOf(initialServer?.let(AuthClient::withoutScheme).orEmpty()) }
     var username by rememberSaveable { mutableStateOf("") }
-    var password by remember { mutableStateOf("") }
+    val password = rememberTextFieldState()
     var showPassword by remember { mutableStateOf(false) }
     var check by remember { mutableStateOf<ServerCheck>(ServerCheck.Idle) }
     var tiles by remember { mutableStateOf<List<BackdropTile>>(emptyList()) }
@@ -272,8 +272,10 @@ fun AddServerScreen(onBack: (() -> Unit)?) {
     }
 
     suspend fun finishWith(base: String, result: AppSessionResult) {
+        val switched = AuthClient.keepSignIn(context, base, result)
+        onSignedIn?.invoke()
         // Another account fades the whole app over to it; the same one again only closes this page.
-        if (!AuthClient.keepSignIn(context, base, result)) onBack?.invoke()
+        if (!switched) onBack?.invoke()
     }
 
     // The browser came back: trade its code for a token. Clearing `callback`
@@ -298,15 +300,29 @@ fun AddServerScreen(onBack: (() -> Unit)?) {
             }
     }
 
+    LaunchedEffect(password) {
+        var seen = password.text.toString()
+        snapshotFlow { password.text.toString() }.collect { current ->
+            if (current != seen) {
+                seen = current
+                problem = null
+            }
+        }
+    }
+
     fun signIn() {
         val server = ready ?: return
-        if (username.isBlank() || password.isEmpty()) return
+        val enteredPassword = password.text.toString()
+        if (username.isBlank() || enteredPassword.isEmpty()) return
         focus.clearFocus()
         scope.launch {
             busy = true
             problem = null
             try {
-                finishWith(server.base, AuthClient.passwordSignIn(server.base, username, password))
+                finishWith(
+                    server.base,
+                    AuthClient.passwordSignIn(server.base, username, enteredPassword, platform = "android", name = AuthClient.deviceName(context)),
+                )
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
@@ -369,15 +385,10 @@ fun AddServerScreen(onBack: (() -> Unit)?) {
                                 modifier = Modifier.fillMaxWidth(),
                             )
                             Spacer(Modifier.height(8.dp))
-                            OutlinedTextField(
-                                value = password,
-                                onValueChange = {
-                                    password = it
-                                    problem = null
-                                },
+                            OutlinedSecureTextField(
+                                state = password,
                                 label = { Text(stringResource(R.string.signin_password)) },
-                                singleLine = true,
-                                visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
+                                textObfuscationMode = if (showPassword) TextObfuscationMode.Visible else TextObfuscationMode.Hidden,
                                 trailingIcon = {
                                     IconButton(onClick = { showPassword = !showPassword }) {
                                         Icon(
@@ -387,13 +398,13 @@ fun AddServerScreen(onBack: (() -> Unit)?) {
                                     }
                                 },
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Go),
-                                keyboardActions = KeyboardActions(onGo = { signIn() }),
+                                onKeyboardAction = { signIn() },
                                 modifier = Modifier.fillMaxWidth(),
                             )
                             Spacer(Modifier.height(20.dp))
                             Button(
                                 onClick = ::signIn,
-                                enabled = !busy && username.isNotBlank() && password.isNotEmpty(),
+                                enabled = !busy && username.isNotBlank() && password.text.isNotEmpty(),
                                 modifier = Modifier.fillMaxWidth().height(56.dp),
                             ) {
                                 if (busy) LoadingIndicator(Modifier.size(24.dp), color = scheme.onPrimary) else Text(stringResource(R.string.signin_sign_in))
@@ -592,35 +603,34 @@ private fun CodeSheet(base: String, onDismiss: () -> Unit, onSignedIn: (AppSessi
 
     LaunchedEffect(base, attempt) {
         problem = null
+        val fallback = AppText.get(R.string.signin_code_failed)
         try {
             while (true) {
                 val current = AuthClient.startDeviceCode(base, context, platform = "android")
                 code = current
-                var wait = current.interval.coerceAtLeast(1)
-                while (true) {
-                    delay(wait * 1_000L)
-                    when (val polled = AuthClient.pollDeviceCode(base, current.deviceCode)) {
-                        // This code ran out: start a new one.
-                        DevicePoll.Expired -> break
-                        DevicePoll.SlowDown -> wait += 1
-                        DevicePoll.Waiting -> Unit
-                        is DevicePoll.Approved -> {
-                            onSignedIn(polled.result)
-                            return@LaunchedEffect
-                        }
+                when (val outcome = pollDeviceCodeUntilDone(base, current, fallback)) {
+                    // This code ran out: start a new one.
+                    DeviceCodeOutcome.Expired -> Unit
+                    is DeviceCodeOutcome.Failed -> {
+                        problem = outcome.message
+                        return@LaunchedEffect
+                    }
+                    is DeviceCodeOutcome.Approved -> {
+                        onSignedIn(outcome.session)
+                        return@LaunchedEffect
                     }
                 }
             }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (failure: Exception) {
-            problem = failure.message ?: AppText.get(R.string.signin_code_failed)
+            problem = failure.message ?: fallback
         }
     }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        sheetState = rememberExpandedSheetState(),
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
         val shown = code

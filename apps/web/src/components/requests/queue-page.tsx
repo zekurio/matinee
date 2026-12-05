@@ -30,9 +30,9 @@ import {
 } from "solid-js"
 
 import { pageGutter } from "@/components/app-shell"
+import { ConfirmDialog } from "@/components/confirm-dialog"
 import { ShowMore } from "@/components/library/library-states"
 import { PageHeader, useDocumentTitle } from "@/components/page-header"
-import { ConfirmDialog } from "@/components/settings/user-dialogs"
 import { tr } from "@/i18n"
 import { Button, buttonVariants } from "@/kit/button"
 import {

@@ -4,7 +4,7 @@
  * Android app's server messages.
  */
 
-import { readFileSync } from "node:fs"
+import { readdirSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 
 import { root } from "../lib.mjs"
@@ -17,10 +17,23 @@ export const PLURAL_FORMS = ["zero", "one", "two", "few", "many", "other"]
 /** @typedef {string | Map<string, string>} Message */
 
 /**
+ * Return every non-English locale folder under `apps/web/src/i18n/locales`
+ * in sorted order so generators never hardcode the language list.
+ *
+ * @returns {string[]}
+ */
+export function listTranslatedLocales() {
+  return readdirSync(locales, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory() && entry.name !== "en")
+    .map((entry) => entry.name)
+    .toSorted()
+}
+
+/**
  * Read the object literal after the export. Values are strings or plural({...}).
  * Reject unfamiliar syntax so a catalog edit can't silently drop later entries.
  *
- * @param {"en" | "de"} lang
+ * @param {string} lang
  * @param {string} area
  * @returns {Map<string, Message>}
  */

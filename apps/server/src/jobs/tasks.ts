@@ -13,18 +13,18 @@ import { env } from "../env"
 import { DETACHED_DAYS, forgetDetachedWatchState } from "../library/detached"
 import { scans } from "../library/scanner"
 import { log } from "../log"
-import { prefetchArtwork, sweepUnusedArtwork } from "../media/artwork"
+import { prefetchArtwork, sweepUnusedArtwork } from "../media/artwork-sweep"
 import { sweepDownloads } from "../media/downloads"
 import { sweepTranscodes } from "../media/hls"
 import { probeMissing } from "../media/probe"
 import { findMissingSegments } from "../media/segments"
+import { sweepSubtitleFonts } from "../media/subtitle-fonts"
 import { prepareMissingSubtitles } from "../media/subtitles"
 import { makeMissingTrickplay, sweepTrickplay } from "../media/trickplay"
 import { refreshMetadata } from "../metadata/refresh"
 import { events } from "../realtime/events"
 import { queueStaleRecommendations } from "../recommendations/compute"
 import { forgetUnusedTitleFeatures } from "../recommendations/features"
-import { forgetOldImpressions } from "../recommendations/read"
 import { arrivals } from "../requests/arrival"
 import { dispatchQueued, retryUnreachable } from "../requests/dispatch"
 import { pollProgress } from "../requests/poll"
@@ -118,7 +118,6 @@ const recommendTitles: TaskDefinition = {
   startupDelayMs: 5 * MINUTE_MS,
   intervalMs: 6 * HOUR_MS,
   run: async () => {
-    await forgetOldImpressions()
     await forgetUnusedTitleFeatures()
     await queueStaleRecommendations()
   },
@@ -147,7 +146,10 @@ const prepareSubtitles: TaskDefinition = {
   queue: "subtitle-prepare",
   startupDelayMs: MINUTE_MS,
   intervalMs: 24 * HOUR_MS,
-  run: (context) => prepareMissingSubtitles(context),
+  run: async (context) => {
+    await sweepSubtitleFonts()
+    await prepareMissingSubtitles(context)
+  },
 }
 
 const makeTrickplay: TaskDefinition = {

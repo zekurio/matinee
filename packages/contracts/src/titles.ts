@@ -661,13 +661,6 @@ export const BrowsedTitles = TitleList.extend({
 })
 export type BrowsedTitles = t.infer<typeof BrowsedTitles>
 
-/** The genres and studios of a set of titles, most titles first. */
-export const TitleFacets = t.object({
-  genres: t.array(Facet),
-  studios: t.array(Facet),
-})
-export type TitleFacets = t.infer<typeof TitleFacets>
-
 /**
  * What a show's facts count: its numbered seasons when it has more than
  * one, else its files.
@@ -702,11 +695,6 @@ export const TitleTracking = t.object({
 export type TitleTracking = t.infer<typeof TitleTracking>
 
 export const Title = TitleSummary.extend({
-  /**
-   * A movie's length, or a show's episodes', in minutes. A movie the
-   * provider has none for takes the length of the file Play starts.
-   */
-  runtimeMinutes: t.number().int().nullable(),
   /** What its facts count, for a show. Null for a movie. */
   extent: TitleExtent.nullable(),
   /** Lowercase name used for alphabetical sorting. */

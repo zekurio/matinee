@@ -6,7 +6,14 @@ import type { MediaItemRow } from "@matinee/db"
 
 import { env } from "../env"
 import { log } from "../log"
-import { type Box, boxes, child, children, initTracks } from "./bmff"
+import {
+  type Box,
+  boxes,
+  child,
+  children,
+  initTracks,
+  isFullBoxV1,
+} from "./bmff"
 import { iso639_2 } from "./language"
 import { runBytes } from "./process"
 import { openSubtitle } from "./subtitles"
@@ -55,10 +62,6 @@ function whole(buffer: Buffer, found: Box): Buffer {
   return buffer.subarray(found.start - 8, found.end)
 }
 
-function versioned(buffer: Buffer, found: Box): boolean {
-  return buffer[found.start] === 1
-}
-
 /** A track's name as players show it: its label, and whether it's forced or SDH. */
 export function titleOf(track: SubtitleTrack): string {
   const words = track.label.toLowerCase()
@@ -95,7 +98,7 @@ function readSamples(buffer: Buffer, defaults: Map<number, number>) {
       }
       const defaultSize =
         tfhdFlags & 0x10 ? buffer.readUInt32BE(cursor) : (defaults.get(id) ?? 0)
-      let time = versioned(buffer, tfdt)
+      let time = isFullBoxV1(buffer, tfdt)
         ? Number(buffer.readBigUInt64BE(tfdt.start + 4))
         : buffer.readUInt32BE(tfdt.start + 4)
       const samples = found.get(id) ?? []
@@ -156,7 +159,7 @@ function readTextMp4(buffer: Buffer): TextTrack[] {
     const mdhd = mdia && child(buffer, mdia, "mdhd")
     if (!tkhd || !mdhd) return []
     const id = buffer.readUInt32BE(
-      tkhd.start + (versioned(buffer, tkhd) ? 20 : 12),
+      tkhd.start + (isFullBoxV1(buffer, tkhd) ? 20 : 12),
     )
     const trex = trexes.get(id)
     if (!trex) return []
@@ -170,7 +173,7 @@ function readTextMp4(buffer: Buffer): TextTrack[] {
         trak: Buffer.from(whole(buffer, trak)),
         trex: Buffer.from(trex),
         timescale: buffer.readUInt32BE(
-          mdhd.start + (versioned(buffer, mdhd) ? 20 : 12),
+          mdhd.start + (isFullBoxV1(buffer, mdhd) ? 20 : 12),
         ),
         samples: own.map((sample) => ({
           ...sample,
@@ -288,7 +291,7 @@ export function initWithText(init: Buffer, text: DownloadText): TextInit {
       // disposition; none is on until someone picks it.
       const flags = trak.readUIntBE(tkhd.start + 1, 3)
       trak.writeUIntBE(flags & ~0x1, tkhd.start + 1, 3)
-      trak.writeUInt32BE(id, tkhd.start + (versioned(trak, tkhd) ? 20 : 12))
+      trak.writeUInt32BE(id, tkhd.start + (isFullBoxV1(trak, tkhd) ? 20 : 12))
     }
     const trex = Buffer.from(track.trex)
     trex.writeUInt32BE(id, 12)
@@ -300,7 +303,7 @@ export function initWithText(init: Buffer, text: DownloadText): TextInit {
     if (found.type === "mvhd") {
       const mvhd = Buffer.from(bytes)
       const header = bytes.length - (found.end - found.start)
-      mvhd.writeUInt32BE(next, header + (versioned(init, found) ? 108 : 96))
+      mvhd.writeUInt32BE(next, header + (isFullBoxV1(init, found) ? 108 : 96))
       return [mvhd]
     }
     if (found.type === "mvex") {

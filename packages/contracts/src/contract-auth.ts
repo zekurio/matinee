@@ -152,7 +152,9 @@ export const authContract = oc.tag("Auth").router({
      * succeeds, so a passkey prompt someone cancels leaves it working.
      */
     signUpOptions: post("/auth/passkey/sign-up/options")
-      .input(t.object({ username: Username, invite: InviteToken.optional() }))
+      .input(
+        t.object({ username: Username, inviteToken: InviteToken.optional() }),
+      )
       .output(PasskeyCreation),
     signUp: post("/auth/passkey/sign-up")
       .input(
@@ -162,7 +164,7 @@ export const authContract = oc.tag("Auth").router({
   },
   /**
    * Invite links from `admin.invites`. The invite page reads the token from
-   * its fragment and creates the account with `passkey.signUpOptions`.
+   * its fragment and creates the account with password, passkey, or OIDC.
    */
   invite: {
     /**
@@ -170,7 +172,7 @@ export const authContract = oc.tag("Auth").router({
      * POST, so the token stays out of URLs. Fails with NOT_FOUND once it was
      * used, revoked, or expired.
      */
-    check: post("/auth/invite")
+    check: post("/auth/invite/check")
       .input(t.object({ token: InviteToken }))
       .output(t.object({ expiresAt: t.date() })),
   },
@@ -211,6 +213,18 @@ export const authContract = oc.tag("Auth").router({
   app: {
     token: post("/auth/app/token")
       .input(t.object({ code: t.uuid(), codeVerifier: CodeVerifier }))
+      .output(AppSession),
+    /**
+     * Sign a native app in with a username and password, creating a
+     * device-tagged bearer session without relying on browser cookies.
+     */
+    password: post("/auth/app/password")
+      .input(
+        AppDevice.extend({
+          username: t.string().trim().min(1, "Enter your username.").max(64),
+          password: PasswordAttempt,
+        }),
+      )
       .output(AppSession),
   },
   /**

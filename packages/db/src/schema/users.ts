@@ -18,7 +18,7 @@ import {
   jsonb,
   pgTable,
   text,
-  timestamp,
+  unique,
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core"
@@ -30,7 +30,6 @@ export const user = pgTable(
   {
     id: uuid().primaryKey().defaultRandom(),
     username: text().notNull(),
-    displayName: text(),
     /** PHC-encoded Argon2id hash for local password sign-in. Null if unset. */
     passwordHash: text(),
     role: text().$type<UserRole>().notNull().default("user"),
@@ -48,14 +47,6 @@ export const user = pgTable(
       .$type<AccessSource>()
       .notNull()
       .default("manual"),
-    /** Names the upload in `$MATINEE_DATA_DIR/avatars`, for `upload` only. */
-    avatarId: text(),
-    avatarSource: text().$type<AvatarSource>().notNull().default("provider"),
-    /**
-     * The provider's picture the user follows, for `provider` only. Clients
-     * load it from the provider; the server never fetches it.
-     */
-    avatarUrl: text(),
     /** Others see the user's favorites on their profile. */
     shareFavorites: boolean().notNull().default(false),
     /** Others see the user's watch statistics on their profile. */
@@ -64,21 +55,20 @@ export const user = pgTable(
     updatedAt: createdAt(),
   },
   (t) => [
-    uniqueIndex("user_username_lower").on(sql`lower(${t.username})`),
+    uniqueIndex("user_username_lower_uidx").on(sql`lower(${t.username})`),
     check("user_role_check", inValues(t.role, USER_ROLES)),
     check(
       "user_access_override_source_check",
       inValues(t.accessOverrideSource, ACCESS_SOURCES),
     ),
-    check("user_avatar_source_check", inValues(t.avatarSource, AVATAR_SOURCES)),
   ],
 )
 
 /**
  * A viewing profile: one person watching on an account. Every account has
- * exactly one primary profile, made with it, whose name and picture follow
- * the account's. Watch state, favorites, recommendations, and preferences
- * belong to a profile.
+ * exactly one primary profile, made with it, which owns the account's
+ * shown name and avatar. Watch state, favorites, recommendations, and
+ * preferences belong to a profile.
  */
 export const profile = pgTable(
   "profile",
@@ -99,7 +89,7 @@ export const profile = pgTable(
     /** Wrong PINs in a row since the last right one. */
     pinFailures: integer().notNull().default(0),
     /** No PIN is tried before this, after too many wrong ones. */
-    pinLockedUntil: timestamp({ withTimezone: true }),
+    pinLockedUntil: instant(),
     /** The synced audio and subtitle choices; readers parse it. Null before the first change. */
     playbackPreferences: jsonb().$type<PlaybackPreferences>(),
     /** Season 0 lists among a show's seasons and comes up next. */
@@ -110,7 +100,8 @@ export const profile = pgTable(
     updatedAt: createdAt(),
   },
   (t) => [
-    uniqueIndex("profile_primary_user_idx")
+    unique("profile_id_user_unique").on(t.id, t.userId),
+    uniqueIndex("profile_primary_user_uidx")
       .on(t.userId)
       .where(sql`${t.isPrimary}`),
     index("profile_user_idx").on(t.userId),
@@ -118,6 +109,10 @@ export const profile = pgTable(
     check(
       "profile_avatar_source_check",
       inValues(t.avatarSource, AVATAR_SOURCES),
+    ),
+    check(
+      "profile_avatar_pair_check",
+      sql`(${t.avatarSource} = 'upload' and ${t.avatarId} is not null and ${t.avatarUrl} is null) or (${t.avatarSource} = 'provider' and ${t.avatarId} is null) or (${t.avatarSource} = 'none' and ${t.avatarId} is null and ${t.avatarUrl} is null)`,
     ),
   ],
 )

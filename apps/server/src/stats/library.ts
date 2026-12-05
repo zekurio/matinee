@@ -18,7 +18,7 @@ import {
   visibleTitles,
 } from "../access/visible"
 import { db } from "../db"
-import { isMainFile, notSpecial } from "../media/items"
+import { isMainFile, notSpecial, watchedAs } from "../media/items"
 import {
   audioCodecRows,
   dynamicRangeRows,
@@ -54,14 +54,13 @@ const hasVideo = sql`coalesce(jsonb_typeof(${video}) = 'object', false)`
 const width = sql`(${video} ->> 'width')::int`
 const height = sql`(${video} ->> 'height')::int`
 
-// Named for what the frame fits, as the player names it: a 1920x800 scope
-// picture is 1080p.
+// Named for what the frame fits, aligned with `resolutionLabel` in display-probe.ts.
 const resolution = sql<string>`case
   when not ${hasVideo} then 'unknown'
-  when ${width} >= 3456 or ${height} >= 1944 then '4K'
-  when ${width} >= 2304 or ${height} >= 1296 then '1440p'
-  when ${width} >= 1728 or ${height} >= 972 then '1080p'
-  when ${width} >= 1152 or ${height} >= 648 then '720p'
+  when ${width} >= 3200 or ${height} >= 2000 then '4K'
+  when ${width} >= 2400 or ${height} >= 1400 then '1440p'
+  when ${width} >= 1800 or ${height} >= 1000 then '1080p'
+  when ${width} >= 1200 or ${height} >= 700 then '720p'
   when ${width} >= 768 or ${height} >= 432 then '480p'
   else 'SD' end`
 
@@ -117,13 +116,6 @@ async function libraryTotals(viewer: Seer): Promise<LibraryTotals> {
 async function watchedTitlesCount(viewer: Viewer): Promise<number> {
   const finished = sql`coalesce(${watchProgress.completed}, false)`
   const hidesSpecials = !viewer.showSpecials
-  const watchedAs = sql`case
-    when not ${isMainFile} then ${mediaItem.id}::text
-    when ${title.kind} = 'movie' then ''
-    when ${mediaItem.episodeNumber} is not null
-      then ${mediaItem.seasonNumber} || 'x' || ${mediaItem.episodeNumber}
-    else ${mediaItem.id}::text
-  end`
 
   const parts = db
     .select({
@@ -262,7 +254,7 @@ async function librariesOf(viewer: Seer): Promise<LibraryShare[]> {
       name: library.name,
       kind: library.kind,
       titles:
-        sql<number>`(select count(*) from ${title} where ${title.libraryId} = ${library.id})`.mapWith(
+        sql<number>`(select count(*) from ${title} where ${and(eq(title.libraryId, library.id), visibleTitles(viewer))})`.mapWith(
           Number,
         ),
       files: count(mediaItem.id),
@@ -270,7 +262,10 @@ async function librariesOf(viewer: Seer): Promise<LibraryShare[]> {
       durationSeconds: durationSum(),
     })
     .from(library)
-    .leftJoin(mediaItem, eq(mediaItem.libraryId, library.id))
+    .leftJoin(
+      mediaItem,
+      and(eq(mediaItem.libraryId, library.id), visibleItems(viewer)),
+    )
     .where(visibleLibraries(viewer))
     .groupBy(library.id)
     .orderBy(desc(sizeSum()), asc(library.name))

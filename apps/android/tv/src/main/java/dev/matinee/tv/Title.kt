@@ -121,6 +121,7 @@ import dev.matinee.core.attempt
 import dev.matinee.core.cached
 import dev.matinee.core.dynamicRanges
 import dev.matinee.core.episodeCode
+import dev.matinee.core.episodeRuntimeMinutes
 import dev.matinee.core.formatBytes
 import dev.matinee.core.formatMinutes
 import dev.matinee.core.peopleMessage
@@ -427,7 +428,7 @@ private fun EpisodesSection(
                 contentPadding = PaddingValues(horizontal = TvHorizontalPadding, vertical = 6.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                itemsIndexed(seasons, key = { _, choice -> choice.season.number }) { index, season ->
+                itemsIndexed(seasons, key = { _, choice -> choice.season.number ?: -1 }) { index, season ->
                     val on = index == selected
                     FilterChip(
                         selected = on,
@@ -461,9 +462,9 @@ private fun EpisodesSection(
 }
 
 @Composable
-private fun SeasonEpisodes(detail: TitleDetail, number: Int, refresh: Int, onPlay: (String, Boolean) -> Unit) {
+private fun SeasonEpisodes(detail: TitleDetail, number: Int?, refresh: Int, onPlay: (String, Boolean) -> Unit) {
     var retry by remember { mutableIntStateOf(0) }
-    val loaded by cached("items:${detail.id}:$number", refresh = refresh to retry) { Api.items(detail.id, number) }
+    val loaded by cached("items:${detail.id}:${number ?: "specials"}", refresh = refresh to retry) { Api.items(detail.id, number) }
     val state = loaded
     val episodes = state?.getOrNull()
     val nextId = detail.next?.id
@@ -513,12 +514,9 @@ private fun episodeTitle(episode: MediaItem): String {
     return episode.episodeNumber?.let { stringResource(R.string.tv_title_episode_numbered, it, name) } ?: name
 }
 
-private fun episodeMinutes(episode: MediaItem): Int? =
-    episode.durationSeconds?.let { (it / 60).roundToInt().coerceAtLeast(1) } ?: episode.episode?.runtimeMinutes
-
 /** "23m left" part way in, else the runtime. */
 private fun episodeLength(episode: MediaItem): String? =
-    if (episode.fraction != null) episode.minutesLeft?.let(::timeLeft) else episodeMinutes(episode)?.let(::formatMinutes)
+    if (episode.fraction != null) episode.minutesLeft?.let(::timeLeft) else episodeRuntimeMinutes(episode)?.let(::formatMinutes)
 
 /** The focused episode, read while skimming: its code, name, length, and overview. */
 @Composable

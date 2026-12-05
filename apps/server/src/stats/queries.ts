@@ -8,7 +8,7 @@ import type {
   WatchedEntry,
   WatchStats,
 } from "@matinee/contracts"
-import { mediaItem, playbackSession, title, user } from "@matinee/db"
+import { mediaItem, playbackSession, profile, title, user } from "@matinee/db"
 import { and, desc, eq, inArray, type SQL, sql } from "drizzle-orm"
 
 import type { Viewer } from "../access/viewer"
@@ -223,9 +223,13 @@ export async function serverStats(
 /** Sessions playing now, or paused a little while ago. */
 export async function liveActivity(viewer: Viewer): Promise<LiveActivity> {
   const rows = await db
-    .select({ session: playbackSession, owner: user })
+    .select({ session: playbackSession, owner: user, primary: profile })
     .from(playbackSession)
     .innerJoin(user, eq(user.id, playbackSession.userId))
+    .innerJoin(
+      profile,
+      and(eq(profile.userId, user.id), eq(profile.isPrimary, true)),
+    )
     .where(liveSessions())
     .orderBy(desc(playbackSession.startedAt))
   const ids = rows.flatMap((row) =>
@@ -245,14 +249,14 @@ export async function liveActivity(viewer: Viewer): Promise<LiveActivity> {
   const answeredAt = Date.now()
   const encoding = encodingSessions()
   return {
-    sessions: rows.map(({ session, owner }) => {
+    sessions: rows.map(({ session, owner, primary }) => {
       const item = session.mediaItemId
         ? (items.get(session.mediaItemId) ?? null)
         : null
       const network = getSessionTelemetry(session.id)
       return {
         sessionId: session.id,
-        user: profileUser(owner),
+        user: profileUser(owner, primary),
         item,
         method: session.method,
         videoCodec: session.videoCodec,

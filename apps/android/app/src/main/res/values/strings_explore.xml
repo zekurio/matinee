@@ -14,7 +14,6 @@
     <string name="explore_view_details">View details</string>
     <string name="explore_view_request">View request</string>
     <string name="explore_quoted_note">“%1$s”</string>
-    <string name="explore_tap_for_details">Tap for details</string>
     <string name="explore_downloading">Downloading</string>
     <string name="explore_processing">Processing</string>
     <string name="explore_processing_percent">Processing %1$d%%</string>
@@ -22,10 +21,6 @@
     <plurals name="explore_episodes_of">
         <item quantity="one">%1$d of %2$d episode</item>
         <item quantity="other">%1$d of %2$d episodes</item>
-    </plurals>
-    <plurals name="explore_episodes">
-        <item quantity="one">%1$d episode</item>
-        <item quantity="other">%1$d episodes</item>
     </plurals>
     <string name="explore_upcoming">Upcoming</string>
     <string name="explore_out_on">Out %1$s</string>
@@ -65,7 +60,6 @@
     <string name="explore_why_declined">An admin declined this title, so it can\'t be requested.</string>
     <string name="explore_season">Season %1$d</string>
     <string name="explore_seasons_range">Seasons %1$d–%2$d</string>
-    <string name="explore_no_copy_found">No copy found</string>
     <string name="explore_declined">Declined</string>
     <string name="explore_available">Available</string>
     <string name="explore_pending">Pending</string>

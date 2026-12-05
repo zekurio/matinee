@@ -19,6 +19,7 @@ export const cn = createCn({
             "22px",
             "26px",
             "28px",
+            "30px",
             "32px",
           ],
         },

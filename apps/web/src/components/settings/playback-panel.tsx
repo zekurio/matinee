@@ -6,7 +6,7 @@ import {
   type PlaybackOptions,
   type PlaybackQuality,
   SKIP_STEPS,
-  SUBTITLE_MODES,
+  SUBTITLE_SELECTION_MODES,
   videoCodecName,
 } from "@matinee/contracts"
 import type { JSX } from "@solidjs/web"
@@ -117,13 +117,13 @@ function LanguagesSection(props: { options: PlaybackOptions | undefined }) {
         <SelectRow
           title={tr("playback.subtitles.title")}
           value={preferences().subtitleMode}
-          options={SUBTITLE_MODES}
+          options={SUBTITLE_SELECTION_MODES}
           labelOf={(value) => tr(`playback.subtitles.mode.${value}.label`)}
           onChange={(subtitleMode) =>
             updatePlaybackPreferences({ subtitleMode })
           }
         />
-        <Show when={preferences().subtitleMode !== "off"}>
+        <Show when={preferences().subtitleMode !== "none"}>
           <SelectRow
             title={tr("playback.subtitles.language")}
             value={preferences().subtitleLanguage ?? UNSET}
@@ -241,7 +241,13 @@ function ShowsSection() {
       client.account.library.setPreferences({ showSpecials }),
     onSuccess: async (saved) => {
       queryClient.setQueryData(orpc.auth.session.queryKey(), { user: saved })
-      await queryClient.invalidateQueries()
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: orpc.titles.key() }),
+        queryClient.invalidateQueries({ queryKey: orpc.home.key() }),
+        queryClient.invalidateQueries({ queryKey: orpc.media.key() }),
+        queryClient.invalidateQueries({ queryKey: orpc.collections.key() }),
+        queryClient.invalidateQueries({ queryKey: orpc.search.key() }),
+      ])
     },
     onError: (error) =>
       toast.error(tr("playback.specials.failed"), {

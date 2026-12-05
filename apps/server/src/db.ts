@@ -6,6 +6,9 @@ import { env } from "./env"
 
 export const { db, pool } = createDb(env.DATABASE_URL)
 
+/** A Drizzle transaction handle from `db.transaction`. */
+export type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0]
+
 /**
  * `column = any($1)`, with the whole list as one array parameter, or a
  * placeholder for one in a prepared query. Drizzle builds each query from

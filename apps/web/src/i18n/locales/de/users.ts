@@ -87,6 +87,7 @@ export default {
   "users.menu.deleteOwn": "Mein Konto löschen",
   "users.menu.delete": "Benutzer löschen",
   "users.lastAdmin": "Mach zuerst jemand anderen zum Admin.",
+  "users.expiryFuture": "Wähle ein Ablaufdatum in der Zukunft.",
   "users.menu.access": "Zugriff bearbeiten",
   "users.menu.profiles": "Profile",
   "users.adminAccess": "Admins öffnen jede Mediathek und haben keine Grenzen.",

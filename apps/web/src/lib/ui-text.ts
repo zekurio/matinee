@@ -13,8 +13,9 @@ function applyUiText() {
     closeToast: tr("ui.closeToast"),
     pickColor: (label) => tr("ui.pickColor", { label }),
     colorArea: (label) => tr("ui.colorArea", { label }),
+    colorValue: (saturation, brightness) =>
+      tr("ui.colorValue", { saturation, brightness }),
     colorHue: (label) => tr("ui.colorHue", { label }),
-    colorHex: (label) => tr("ui.colorHex", { label }),
     remove: (label) => tr("ui.remove", { label }),
     previousMonth: tr("ui.previousMonth"),
     nextMonth: tr("ui.nextMonth"),

@@ -58,7 +58,6 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -74,6 +73,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.matinee.core.Api
+import dev.matinee.core.ApiPaths
 import dev.matinee.core.AppText
 import dev.matinee.core.Device
 import dev.matinee.core.MediaItem
@@ -98,7 +98,7 @@ import java.io.IOException
 /** Asks the server what it would make of [itemId] at [preset]; null lets it pick for this phone. */
 private suspend fun resolve(context: Context, itemId: String, preset: VideoPreset?): Resolution =
     Server.post<List<Resolution>>(
-        "/downloads/resolve",
+        ApiPaths.DOWNLOADS_RESOLVE,
         buildJsonObject {
             putJsonArray("ids") { add(itemId) }
             put("device", Device.json(context))
@@ -108,7 +108,8 @@ private suspend fun resolve(context: Context, itemId: String, preset: VideoPrese
 
 /** The other files of the same film or episode, the item's own first: its versions. */
 private suspend fun versionsOf(item: MediaItem): List<MediaItem> {
-    val all = Api.items(item.title.id, item.seasonNumber)
+    val titleId = item.title?.id ?: return listOf(item)
+    val all = Api.items(titleId, item.seasonNumber)
     val same = all.filter { other ->
         (other.role == null || other.role == "main") &&
             other.seasonNumber == item.seasonNumber &&
@@ -275,7 +276,7 @@ fun DownloadSheet(item: MediaItem, onDismiss: () -> Unit) {
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        sheetState = rememberExpandedSheetState(),
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
         // The choices scroll; the button stays under them, however many there are.
@@ -285,7 +286,7 @@ fun DownloadSheet(item: MediaItem, onDismiss: () -> Unit) {
                 Text(androidx.compose.ui.res.stringResource(R.string.downloads_sheet_title), style = MaterialTheme.typography.headlineSmall)
                 Text(
                     listOfNotNull(
-                        item.title.name,
+                        item.title?.name ?: item.label?.title,
                         item.seasonNumber?.let { s -> item.episodeNumber?.let { e -> seasonEpisode(s, e) } },
                         item.episode?.name,
                     ).joinToString(" · "),
@@ -596,7 +597,7 @@ fun ShowDownloadSheet(titleId: String, name: String, season: Int?, onDismiss: ()
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        sheetState = rememberExpandedSheetState(),
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
         val scroll = rememberScrollState()
@@ -833,7 +834,7 @@ fun ManageDownloadsSheet(
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        sheetState = rememberExpandedSheetState(),
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
         Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 24.dp).verticalScroll(rememberScrollState())) {

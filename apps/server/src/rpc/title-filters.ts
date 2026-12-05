@@ -24,6 +24,7 @@ import {
   sql,
 } from "drizzle-orm"
 
+import { UNRATED_CODES } from "../access/parental"
 import { visibleTitles } from "../access/visible"
 import { certificationProvider } from "../catalog/cache"
 import { db } from "../db"
@@ -49,9 +50,6 @@ import {
  * no order, so no age filter.
  */
 
-/** Codes TMDB lists among a country's ratings for "not rated". */
-const UNRATED = new Set(["NR", "UR"])
-
 /** A country's ratings for one kind, each with its place, mildest lowest. */
 type System = ReadonlyMap<string, number>
 
@@ -67,7 +65,10 @@ async function systems(
         country,
         new Map(
           ratings
-            .filter((entry) => !UNRATED.has(entry.certification))
+            .filter(
+              (entry) =>
+                !UNRATED_CODES.has(entry.certification.trim().toUpperCase()),
+            )
             .map((entry) => [entry.certification, entry.order]),
         ),
       ]),
@@ -212,7 +213,7 @@ export async function filterOptions(
   scope: TitleScope,
 ): Promise<TitleFilterOptions> {
   const where = scopeWhere(viewer, scope)
-  const { started, finished } = watchFlags(viewer.profile.id)
+  const { started, finished } = watchFlags(viewer)
   const titleCount = count()
   // ACCESS: Every query here is narrowed by scopeWhere, which applies visibleTitles.
   const [genres, studios, tags, rated, languages, [totals]] = await Promise.all(

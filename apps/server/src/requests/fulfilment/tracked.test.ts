@@ -62,13 +62,9 @@ function makeViewer(options: {
   return {
     id: "user-1",
     username: "alice",
-    displayName: "Alice",
     role: "user",
     accessOverride: null,
     accessOverrideSource: "manual",
-    avatarId: null,
-    avatarSource: "provider",
-    avatarUrl: null,
     shareFavorites: false,
     shareStats: false,
     passwordHash: null,
@@ -81,7 +77,6 @@ function makeViewer(options: {
           kind: "apiToken",
           id: "tok-1",
           permissions: options.tokenPermissions,
-          profileId: null,
         }
       : {
           kind: "session",

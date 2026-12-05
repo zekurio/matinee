@@ -49,6 +49,42 @@ export function vaapiChain(plan: Plan, decodes: boolean): Chain {
     : limitedVaapiChain(plan, decoder, opencl)
 }
 
+/**
+ * Shared decode + deinterlace + scale stage for VAAPI-backed chains (Intel iHD,
+ * Intel i965, AMD VAAPI, and Linux QSV).
+ */
+export function vaapiDecodeAndScale(
+  plan: Plan,
+  options: {
+    hwDecoder: boolean
+    swEncoder: boolean
+    opencl: boolean
+    toneMap: boolean
+    hevcRextP010: boolean
+  },
+): string[] {
+  const filters = [colorParams(plan, options.toneMap)]
+  if (!options.hwDecoder) {
+    if (plan.deinterlace) filters.push(swDeinterlaceFilter(plan))
+    let format = options.opencl ? "yuv420p10le" : "nv12"
+    if (plan.keepHdr) format = options.swEncoder ? "yuv420p10le" : "p010le"
+    filters.push(swScaleFilter(plan), `format=${format}`)
+    if (options.opencl) filters.push("hwupload=derive_device=opencl")
+    return filters
+  }
+  if (plan.deinterlace) filters.push(hwDeinterlaceFilter(plan, "vaapi"))
+  let format = options.toneMap
+    ? options.hevcRextP010 && isHevcRext(plan.source)
+      ? "p010"
+      : ""
+    : "nv12"
+  if (plan.keepHdr) format = "p010"
+  let scale = hwScaleFilter(plan, "scale", "vaapi", format)
+  if (scale) scale += ":extra_hw_frames=24"
+  filters.push(scale)
+  return filters
+}
+
 /** GetIntelVaapiFullVidFiltersPrefered, without subtitles and rotation. */
 function intelVaapiChain(
   plan: Plan,
@@ -61,25 +97,13 @@ function intelVaapiChain(
   const vaapiDecoder = decoder !== null
   const vaInVaOut = vaapiDecoder && vaapiEncoder
   const toneMap = vpp || opencl
-  const filters = [colorParams(plan, toneMap)]
-
-  if (!vaapiDecoder) {
-    if (plan.deinterlace) filters.push(swDeinterlaceFilter(plan))
-    let format = opencl ? "yuv420p10le" : "nv12"
-    if (plan.keepHdr) format = swEncoder ? "yuv420p10le" : "p010le"
-    filters.push(swScaleFilter(plan), `format=${format}`)
-    // Keep frames in memory but for OpenCL: uploading costs more than the
-    // CPU filters.
-    if (opencl) filters.push("hwupload=derive_device=opencl")
-  } else {
-    if (plan.deinterlace) filters.push(hwDeinterlaceFilter(plan, "vaapi"))
-    let format = toneMap ? (isHevcRext(plan.source) ? "p010" : "") : "nv12"
-    if (plan.keepHdr) format = "p010"
-    let scale = hwScaleFilter(plan, "scale", "vaapi", format)
-    // Extra pool for the VPP scaler.
-    if (scale) scale += ":extra_hw_frames=24"
-    filters.push(scale)
-  }
+  const filters = vaapiDecodeAndScale(plan, {
+    hwDecoder: vaapiDecoder,
+    swEncoder,
+    opencl,
+    toneMap,
+    hevcRextP010: true,
+  })
 
   if (vpp && vaapiDecoder) {
     // Jellyfin, as after its QSV VPP tone mapping: tag the result BT.709,
@@ -134,21 +158,13 @@ function limitedVaapiChain(
   const vaapiDecoder = decoder !== null
   const vaInVaOut = vaapiDecoder && vaapiEncoder
   const i965 = plan.hardware?.vendor === "intel-i965"
-  const filters = [colorParams(plan, opencl)]
-
-  if (!vaapiDecoder) {
-    if (plan.deinterlace) filters.push(swDeinterlaceFilter(plan))
-    let format = opencl ? "yuv420p10le" : "nv12"
-    if (plan.keepHdr) format = swEncoder ? "yuv420p10le" : "p010le"
-    filters.push(swScaleFilter(plan), `format=${format}`)
-    if (opencl) filters.push("hwupload=derive_device=opencl")
-  } else {
-    if (plan.deinterlace) filters.push(hwDeinterlaceFilter(plan, "vaapi"))
-    const format = plan.keepHdr ? "p010" : opencl ? "" : "nv12"
-    let scale = hwScaleFilter(plan, "scale", "vaapi", format)
-    if (scale) scale += ":extra_hw_frames=24"
-    filters.push(scale)
-  }
+  const filters = vaapiDecodeAndScale(plan, {
+    hwDecoder: vaapiDecoder,
+    swEncoder,
+    opencl,
+    toneMap: opencl,
+    hevcRextP010: false,
+  })
 
   if (opencl && vaapiDecoder) {
     if (i965) {

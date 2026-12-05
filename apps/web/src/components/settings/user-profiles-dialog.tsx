@@ -1,10 +1,9 @@
 import type { AdminUser } from "@matinee/contracts"
 import { useQuery, useQueryClient } from "@tanstack/solid-query"
-import { RefreshCw } from "lucide"
 import { Match, Show, Switch } from "solid-js"
 
+import { RetryBanner } from "@/components/load-error"
 import { tr } from "@/i18n"
-import { Button } from "@/kit/button"
 import {
   Dialog,
   DialogContent,
@@ -12,7 +11,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/kit/dialog"
-import { Icon } from "@/kit/icon"
 import { Skeleton } from "@/kit/skeleton"
 import { client, errorMessage, orpc } from "@/lib/rpc"
 
@@ -46,7 +44,9 @@ function UserProfiles(props: { user: AdminUser; mayUpdate: boolean }) {
   const userId = () => props.user.id
   const name = () => props.user.displayName ?? props.user.username
   const list = useQuery(() =>
-    orpc.admin.users.profiles.list.queryOptions({ input: { id: userId() } }),
+    orpc.admin.users.profiles.list.queryOptions({
+      input: { userId: userId() },
+    }),
   )
   const api: ProfileApi = {
     create: (input) =>
@@ -76,15 +76,13 @@ function UserProfiles(props: { user: AdminUser; mayUpdate: boolean }) {
           <Skeleton class="h-32 rounded-xl" />
         </Match>
         <Match when={list.isError}>
-          <div class="flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-3">
-            <p class="text-muted-foreground text-sm">
-              {tr("profiles.loadFailed", { reason: errorMessage(list.error) })}
-            </p>
-            <Button variant="outline" onClick={() => void list.refetch()}>
-              <Icon icon={RefreshCw} />
-              {tr("profiles.retry")}
-            </Button>
-          </div>
+          <RetryBanner
+            message={tr("profiles.loadFailed", {
+              reason: errorMessage(list.error),
+            })}
+            retryLabel={tr("profiles.retry")}
+            onRetry={() => void list.refetch()}
+          />
         </Match>
         <Match when={list.data}>
           {(profiles) => (

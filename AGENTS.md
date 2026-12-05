@@ -47,10 +47,13 @@ hosting, NixOS included, configuration, auth, and how the server behaves,
   and `TvActivity` (`LEANBACK_LAUNCHER`). People sign in from the app;
   `apps/android/local.properties` (gitignored) can optionally pre-configure
   a server address and token. Build it with
-  `nix develop .#android -c ./gradlew :app:assembleDebug` from that folder.
-  CI builds it on pull requests when Android files change, and `release.yml`
-  builds and signs release APKs. Shared server messages in
-  `core/src/main/res/raw*/server_messages.json` regenerate through
+  `nix develop .#android -c ./gradlew :app:assembleDebug` from that folder
+  (dependency versions live in `apps/android/gradle/libs.versions.toml`, and
+  release builds enable R8 shrinking with `apps/android/app/proguard-rules.pro`).
+  CI builds it and runs unit tests on pull requests when Android files change,
+  and `release.yml` builds and signs release APKs. Shared server messages in
+  `core/src/main/res/raw*/server_messages.json` and contract paths/enums in
+  `core/src/main/java/dev/matinee/core/GeneratedContract.kt` regenerate through
   `pnpm codegen` and verify through `pnpm codegen:check`.
   See `apps/android/README.md`.
 - `tools/`: repository tooling, scripts, and custom lint rules. See
@@ -107,10 +110,11 @@ hosting, NixOS included, configuration, auth, and how the server behaves,
     and run via `nix flake check`.
   - The web app has no automated tests yet; check changed flows by hand in
     the browser.
-  - The Android app has no automated tests yet, and `pnpm verify`
-    doesn't build it (CI does, on pull requests that touch Android). After
-    changing it, compile with
-    `nix develop .#android -c ./gradlew :app:assembleDebug`
+  - The Android `:core` module has JUnit unit tests in
+    `apps/android/core/src/test/java/dev/matinee/core/`, and `pnpm verify`
+    doesn't build Android (CI runs `:app:assembleDebug testDebugUnitTest` on
+    pull requests that touch Android). After changing Android, run
+    `nix develop .#android -c ./gradlew :core:testDebugUnitTest :app:assembleDebug`
     from `apps/android`, and check changed flows on a phone, TV, or emulator.
 - Generate migrations with a descriptive snake_case name:
   `pnpm db:generate --name watch_progress`, and verify zero schema drift
@@ -270,6 +274,7 @@ hosting, NixOS included, configuration, auth, and how the server behaves,
   POSTs so the CSRF reasoning in `app.ts` holds. In REST, only reads may be
   GET, since a cross-site link sends the cookie with a GET.
 - The REST API can't send null in a query string, so a read whose input
-  takes null is a POST, like `titles.items`. A new shared model goes in
-  `commonSchemas` in `apps/server/src/rpc/openapi.ts`, so generated clients
-  get a named type for it.
+  takes null is a POST, like `titles.items`. `apps/server/src/rpc/openapi-spec.ts`
+  automatically exports every reachable `t` schema from `@matinee/contracts`
+  as a named component in `components.schemas`, so generated clients get
+  named types without manual registration.

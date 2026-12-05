@@ -11,17 +11,15 @@ import {
   recommendation,
   recommendationDismissal,
   recommendationRun,
-  recommendationImpression,
   title,
-  userTitleSignal,
+  profileTitleSignal,
   type RecommendationRow,
 } from "@matinee/db"
-import { and, desc, eq, isNull, lt, notExists } from "drizzle-orm"
+import { and, desc, eq, isNull, notExists } from "drizzle-orm"
 
 import type { Viewer } from "../access/viewer"
 import { visibleTitles } from "../access/visible"
 import { db } from "../db"
-import { log } from "../log"
 import { toSummaries } from "../media/items"
 import { hasTmdbApiKey } from "../metadata/settings"
 
@@ -32,19 +30,12 @@ import { hasTmdbApiKey } from "../metadata/settings"
  * watched" rows of at least five, for the titles watched last. Home
  * takes the titles on the server, under the viewer's library access;
  * Discover the ones to ask for, its "For you" as a browse that
- * `browse.ts` reads. Whatever a row shows is logged once a day per
- * title, to measure against what the viewer went on to play or ask for.
+ * `browse.ts` reads.
  */
 
 const FOR_YOU = 20
 const BECAUSE_ROWS = 2
 const BECAUSE_MIN = 5
-/**
- * How long a logged impression stays. Long enough to set a season of
- * them beside what people played and asked for, and no row is read
- * older than that.
- */
-const IMPRESSION_DAYS = 180
 
 type Rail = t.infer<typeof DiscoverRail>
 
@@ -123,8 +114,8 @@ async function groups(viewer: Viewer, rows: RecommendationRow[]) {
   const watched = enough.length
     ? await db
         .select()
-        .from(userTitleSignal)
-        .where(eq(userTitleSignal.profileId, viewer.profile.id))
+        .from(profileTitleSignal)
+        .where(eq(profileTitleSignal.profileId, viewer.profile.id))
     : []
   const last = new Map(
     watched.map((w) => [
@@ -146,44 +137,6 @@ async function groups(viewer: Viewer, rows: RecommendationRow[]) {
       rows: group.rows.slice(0, FOR_YOU),
     })
   return result
-}
-export function impressions(
-  viewer: Viewer,
-  rows: RecommendationRow[],
-  surface: "home" | "discover",
-  rail: string,
-) {
-  if (!rows.length) return
-  void db
-    .insert(recommendationImpression)
-    .values(
-      rows.map((row, position) => ({
-        profileId: viewer.profile.id,
-        kind: row.kind,
-        tmdbId: row.tmdbId,
-        surface,
-        rail,
-        position,
-        score: row.score,
-        algorithm: row.algorithm,
-        day: new Date().toISOString().slice(0, 10),
-      })),
-    )
-    .onConflictDoNothing()
-    .catch((cause) =>
-      log.error("Cannot record recommendation impressions", cause),
-    )
-}
-/** Deletes impressions logged more than `IMPRESSION_DAYS` ago. */
-export async function forgetOldImpressions() {
-  await db
-    .delete(recommendationImpression)
-    .where(
-      lt(
-        recommendationImpression.shownAt,
-        new Date(Date.now() - IMPRESSION_DAYS * 86400000),
-      ),
-    )
 }
 /** Home's rows, of titles in libraries the viewer can see. */
 export async function home(
@@ -212,33 +165,30 @@ export async function home(
       viewer,
       rows.map((r) => r.recommendation),
     )
-  ).map((group) => {
-    impressions(viewer, group.rows, "home", group.id)
-    return {
-      id: group.id,
-      seed: group.seed,
-      items: group.rows.flatMap((row) => {
-        const summary = row.titleId ? byId.get(row.titleId) : null
-        if (!summary) return []
-        const reason = Reason.parse(row.reason)
-        return [
-          {
-            ref: refOf(row),
-            title: summary,
-            reason: {
-              kind: reason.kind,
-              name:
-                reason.kind === "watched"
-                  ? reason.seed.name
-                  : reason.kind === "person"
-                    ? reason.name
-                    : null,
-            },
+  ).map((group) => ({
+    id: group.id,
+    seed: group.seed,
+    items: group.rows.flatMap((row) => {
+      const summary = row.titleId ? byId.get(row.titleId) : null
+      if (!summary) return []
+      const reason = Reason.parse(row.reason)
+      return [
+        {
+          ref: refOf(row),
+          title: summary,
+          reason: {
+            kind: reason.kind,
+            name:
+              reason.kind === "watched"
+                ? reason.seed.name
+                : reason.kind === "person"
+                  ? reason.name
+                  : null,
           },
-        ]
-      }),
-    }
-  })
+        },
+      ]
+    }),
+  }))
   const [run] = await db
     .select()
     .from(recommendationRun)

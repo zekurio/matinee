@@ -31,6 +31,8 @@ import {
 } from "lucide"
 import { For, omit, Show } from "solid-js"
 
+import { ConfirmDialog } from "@/components/confirm-dialog"
+import { RetryBanner } from "@/components/load-error"
 import { UserAvatar } from "@/components/user-avatar"
 import { tr } from "@/i18n"
 import { Badge } from "@/kit/badge"
@@ -58,7 +60,6 @@ import { SettingsSections, SettingsSubsection } from "./settings-panel"
 import { UserAccessDialog } from "./user-access-dialog"
 import {
   confirmCopy,
-  ConfirmDialog,
   CreateUserDialog,
   RecoveryLinkDialog,
 } from "./user-dialogs"
@@ -353,15 +354,13 @@ export function UsersPanel() {
               when={users.isError}
               fallback={<Skeleton class="h-32 rounded-xl" />}
             >
-              <div class="flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-3">
-                <p class="text-muted-foreground text-sm">
-                  {tr("users.loadFailed", { error: errorMessage(users.error) })}
-                </p>
-                <Button variant="outline" onClick={() => void users.refetch()}>
-                  <Icon icon={RefreshCw} />
-                  {tr("users.retry")}
-                </Button>
-              </div>
+              <RetryBanner
+                message={tr("users.loadFailed", {
+                  error: errorMessage(users.error),
+                })}
+                retryLabel={tr("users.retry")}
+                onRetry={() => void users.refetch()}
+              />
             </Show>
           }
         >

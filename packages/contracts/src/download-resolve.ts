@@ -116,11 +116,13 @@ export const DownloadResolution = t.union([
     status: t.literal("ready"),
     /** The requested media item id. */
     id: t.uuid(),
+    /** Canonical file stem (without extension) for naming saved media and sidecar subtitles. */
+    baseFileName: t.string(),
     /** Whether the original container, video and preferred audio play without conversion or track-selection loss. */
     originalPlays: t.boolean(),
     /** The default saved version. Pass it unchanged to downloads.start. */
     spec: DownloadSpec,
-    /** Contents and estimated bytes, from the same planner as downloads.plan. */
+    /** Contents and estimated bytes from the download planner. */
     plan: DownloadPlan,
     /** Available edits for a custom download form. */
     choices: DownloadChoices,

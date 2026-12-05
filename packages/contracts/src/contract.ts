@@ -24,6 +24,7 @@ import { discoverContract } from "./discover"
 import { adminFulfilmentContract } from "./fulfilment"
 import { recommendationsContract } from "./recommendations"
 import { requestsContract, adminRequestsContract } from "./requests"
+import { systemContract } from "./system"
 
 /**
  * The API between the server and every client. The server implements it
@@ -33,6 +34,7 @@ import { requestsContract, adminRequestsContract } from "./requests"
  * `paths.ts`.
  */
 export const contract = {
+  system: systemContract,
   catalog: catalogContract,
   discover: discoverContract,
   recommendations: recommendationsContract,

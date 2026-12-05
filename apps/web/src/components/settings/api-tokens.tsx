@@ -11,17 +11,8 @@ import { useRouteContext } from "@tanstack/solid-router"
 import { Check, Copy, KeySquare, Pencil, Plus, Trash2 } from "lucide"
 import { For, Match, onSettled, Show, Switch } from "solid-js"
 
+import { ConfirmDialog } from "@/components/confirm-dialog"
 import { tr } from "@/i18n"
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/kit/alert-dialog"
 import { Badge } from "@/kit/badge"
 import { Button } from "@/kit/button"
 import { Dialog } from "@/kit/dialog"
@@ -30,13 +21,13 @@ import { Input } from "@/kit/input"
 import { List, ListItem } from "@/kit/list"
 import { Skeleton } from "@/kit/skeleton"
 import { toast } from "@/kit/toast"
+import { createDialogState } from "@/lib/dialog-state"
 import { createForm } from "@/lib/form"
 import { SubmitButton, TextField } from "@/lib/form-fields"
 import { formatDate, formatRelative } from "@/lib/format"
 import { can } from "@/lib/permissions"
 import { client, errorMessage, orpc } from "@/lib/rpc"
 import { useActionFeedback } from "@/lib/use-action-feedback"
-import { createSettingsApiTokensStore } from "@/stores/settings-api-tokens"
 
 import {
   FormDialogBody,
@@ -63,7 +54,9 @@ export function ApiTokensSection() {
   // A group's API tokens capability grants making them. The ones an
   // account has stay its own.
   const mayCreate = () => can(context().user, "apiToken.create")
-  const store = createSettingsApiTokensStore()
+  const createDialog = createDialogState<CreatedApiToken | null>(null)
+  const editDialog = createDialogState<ApiToken | null>(null)
+  const revokeDialog = createDialogState<ApiToken | null>(null)
   const refresh = () =>
     queryClient.invalidateQueries({
       queryKey: orpc.account.apiTokens.list.key(),
@@ -87,7 +80,7 @@ export function ApiTokensSection() {
       title={tr("account.apiTokens.title")}
       action={
         <Show when={mayCreate()}>
-          <Button variant="outline" onClick={() => store.start()}>
+          <Button variant="outline" onClick={() => createDialog.show(null)}>
             <Icon icon={Plus} />
             {tr("account.apiTokens.create")}
           </Button>
@@ -124,8 +117,8 @@ export function ApiTokensSection() {
                     revoking={
                       revoke.isPending && revoke.variables?.id === token().id
                     }
-                    onEdit={() => store.edit(token())}
-                    onRevoke={() => store.ask(token())}
+                    onEdit={() => editDialog.show(token())}
+                    onRevoke={() => revokeDialog.show(token())}
                   />
                 )}
               </For>
@@ -135,47 +128,39 @@ export function ApiTokensSection() {
       </Switch>
 
       <Dialog
-        open={store.creating()}
-        onOpenChange={(open) => store.setCreating(open)}
+        open={createDialog.open()}
+        onOpenChange={createDialog.setOpen}
         // The secret shows only here, so a stray click mustn't lose it.
-        disablePointerDismissal={store.created() !== null}
+        disablePointerDismissal={createDialog.value() !== null}
       >
-        <FormDialogContent width={store.created() ? "md" : "xl"}>
+        <FormDialogContent width={createDialog.value() ? "md" : "xl"}>
           <Show
-            when={store.created()}
+            when={createDialog.value()}
             fallback={
               <CreateForm
                 onCreated={(token) => {
-                  store.setCreated(token)
+                  createDialog.setValue(token)
                   void refresh()
                 }}
               />
             }
           >
             {(created) => (
-              <CreatedSecret
-                created={created()}
-                onDone={() => store.setCreating(false)}
-              />
+              <CreatedSecret created={created()} onDone={createDialog.close} />
             )}
           </Show>
         </FormDialogContent>
       </Dialog>
 
-      <Dialog
-        open={store.editOpen()}
-        onOpenChange={(open) => {
-          if (!open) store.closeEdit()
-        }}
-      >
+      <Dialog open={editDialog.open()} onOpenChange={editDialog.setOpen}>
         <FormDialogContent width="xl">
           {/* A form per token, so one opened after another starts from it. */}
-          <Show when={store.editing()} keyed>
+          <Show when={editDialog.value()} keyed>
             {(editing) => (
               <EditForm
                 token={editing}
                 onSaved={() => {
-                  store.closeEdit()
+                  editDialog.close()
                   void refresh()
                 }}
               />
@@ -184,38 +169,22 @@ export function ApiTokensSection() {
         </FormDialogContent>
       </Dialog>
 
-      <AlertDialog
-        open={store.revokeOpen()}
-        onOpenChange={(open) => {
-          if (!open) store.closeRevoke()
+      <ConfirmDialog
+        open={revokeDialog.open()}
+        title={tr("account.apiTokens.revokeTitle", {
+          name: revokeDialog.value()?.name ?? "",
+        })}
+        description={tr("account.apiTokens.revokeDescription")}
+        confirmLabel={tr("account.apiTokens.revoke")}
+        cancelLabel={tr("account.cancel")}
+        destructive
+        onConfirm={() => {
+          const revoking = revokeDialog.value()
+          if (revoking) revoke.mutate(revoking)
+          revokeDialog.close()
         }}
-      >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>
-              {tr("account.apiTokens.revokeTitle", {
-                name: store.revoking()?.name ?? "",
-              })}
-            </AlertDialogTitle>
-            <AlertDialogDescription>
-              {tr("account.apiTokens.revokeDescription")}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>{tr("account.cancel")}</AlertDialogCancel>
-            <AlertDialogAction
-              variant="destructive"
-              onClick={() => {
-                const revoking = store.revoking()
-                if (revoking) revoke.mutate(revoking)
-                store.closeRevoke()
-              }}
-            >
-              {tr("account.apiTokens.revoke")}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+        onClose={revokeDialog.close}
+      />
     </SettingsSubsection>
   )
 }

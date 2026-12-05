@@ -50,6 +50,7 @@ type PresetOption = {
 }
 
 type ResolvedPresets = {
+  baseFileName: string | null
   options: PresetOption[]
   unavailable: string | null
 }
@@ -78,14 +79,18 @@ async function resolvePresets(id: string): Promise<ResolvedPresets> {
     wishes: wishesFor(null),
   })
   if (!initial) {
-    return { options: [], unavailable: "" }
+    return { baseFileName: null, options: [], unavailable: "" }
   }
   if (initial.status === "unavailable") {
-    return { options: [], unavailable: initial.message }
+    return { baseFileName: null, options: [], unavailable: initial.message }
   }
   const wanted = initial.choices.presets
   if (wanted.length === 0) {
-    return { options: [], unavailable: null }
+    return {
+      baseFileName: initial.baseFileName,
+      options: [],
+      unavailable: null,
+    }
   }
   const initialKey =
     initial.spec.video.mode === "encode"
@@ -110,20 +115,26 @@ async function resolvePresets(id: string): Promise<ResolvedPresets> {
     }),
   )
   return {
+    baseFileName: initial.baseFileName,
     options: resolved.filter((entry): entry is PresetOption => entry !== null),
     unavailable: null,
   }
 }
 
-/** The file's name without its folder and extension. */
-function baseName(item: MediaItem): string {
-  const name = item.relativePath.split("/").at(-1) ?? item.relativePath
-  return name.replace(/\.[^.]+$/, "") || "video"
-}
-
 /** The file name a subtitle saves under, like `Movie.en.forced.vtt`. */
-function subtitleFileName(item: MediaItem, track: SubtitleTrack): string {
-  const parts = [baseName(item), track.language ?? "und"]
+function subtitleFileName(
+  item: MediaItem,
+  track: SubtitleTrack,
+  serverBaseName: string | null,
+): string {
+  const stem =
+    serverBaseName ||
+    (item.relativePath.split("/").at(-1) ?? item.relativePath).replace(
+      /\.[^.]+$/,
+      "",
+    ) ||
+    "video"
+  const parts = [stem, track.language ?? "und"]
   if (track.forced) parts.push("forced")
   if (track.sdh) parts.push("sdh")
   return `${parts.join(".")}.${track.delivery === "pgs" ? "sup" : "vtt"}`
@@ -284,6 +295,7 @@ export function DownloadForm(props: {
       <Show when={sidecars().length > 0}>
         <SubtitleFiles
           item={props.item}
+          baseFileName={presets.isSuccess ? presets.data.baseFileName : null}
           files={sidecars()}
           all={subtitles.isSuccess ? subtitles.data.tracks : []}
         />
@@ -363,6 +375,7 @@ function QualityRow(props: {
 /** Links that save subtitle tracks as files next to the video. */
 function SubtitleFiles(props: {
   item: MediaItem
+  baseFileName: string | null
   files: SubtitleTrack[]
   all: SubtitleTrack[]
 }) {
@@ -380,7 +393,11 @@ function SubtitleFiles(props: {
               <li>
                 <a
                   href={subtitlePath(props.item.id, track.id)}
-                  download={subtitleFileName(props.item, track)}
+                  download={subtitleFileName(
+                    props.item,
+                    track,
+                    props.baseFileName,
+                  )}
                   aria-label={tr("downloads.subtitles.save", {
                     track: label(),
                   })}

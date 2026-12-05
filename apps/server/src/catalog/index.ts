@@ -6,7 +6,7 @@ import type {
 import { t } from "@matinee/contracts/schema"
 import { fulfilmentConnection, mediaItem, request } from "@matinee/db"
 import { ORPCError } from "@orpc/server"
-import { eq } from "drizzle-orm"
+import { and, eq } from "drizzle-orm"
 
 import { can, type Viewer } from "../access/viewer"
 import { libraryFor, titleFor } from "../access/visible"
@@ -22,8 +22,8 @@ import { youTubeUrl } from "../metadata/trailers"
 import { availability, ExternalIds } from "../requests/availability"
 import { withCachedDetails } from "../requests/cached-details"
 import {
+  allDestinations,
   defaultDestination,
-  destinations,
   lookupLanguage,
   requestedIn,
 } from "../requests/destinations"
@@ -67,11 +67,12 @@ export async function search(
     score: number
   }[][] = []
   let stale = false
-  const routing = await loadRouting()
+  const dests = await allDestinations(viewer)
+  const { routing } = dests
   for (const kind of input.kind
     ? [input.kind]
     : (["movie", "show"] satisfies CatalogRef["kind"][])) {
-    const candidates = await destinations(viewer, kind, routing)
+    const candidates = dests[kind]
     // Search goes through the library a title no rule picks out goes to.
     // What the results are isn't known until their details are read.
     const destination = input.libraryId
@@ -98,7 +99,8 @@ export async function search(
     }))
     const states = await availability(
       viewer,
-      await withCachedDetails(viewer, refs),
+      await withCachedDetails(viewer, refs, dests),
+      dests,
     )
     const art = await artwork(result.value.map((row) => row.poster))
     const items: (typeof lists)[number] = []
@@ -153,8 +155,9 @@ export async function routedDetails(
   detail: t.infer<typeof CatalogTitleDetail>
   plan: Plan | null
 }> {
-  const routing = await loadRouting()
-  const candidates = await destinations(viewer, input.ref.kind, routing)
+  const dests = await allDestinations(viewer)
+  const { routing } = dests
+  const candidates = dests[input.ref.kind]
   // A library the viewer chose, which may hold the title without taking
   // asks; it's then in no list of destinations.
   const destination = input.libraryId
@@ -256,15 +259,19 @@ export async function routedDetails(
     gettableSeasons(listed, data.status),
     viewer.showSpecials,
   )
-  const [state] = await availability(viewer, [
-    {
-      ref,
-      libraryId: target?.id,
-      externalIds: data.externalIds,
-      releaseDate: data.releaseDate,
-      seasons,
-    },
-  ])
+  const [state] = await availability(
+    viewer,
+    [
+      {
+        ref,
+        libraryId: target?.id,
+        externalIds: data.externalIds,
+        releaseDate: data.releaseDate,
+        seasons,
+      },
+    ],
+    dests,
+  )
   if (!state) throw new Error("Missing availability result")
   // The page shows the title as the reference it was opened with reads,
   // which is what its card showed. The destination's details, from
@@ -450,7 +457,7 @@ export async function missingSeasons(viewer: Viewer, titleId: string) {
         episode: mediaItem.episodeNumber,
       })
       .from(mediaItem)
-      .where(eq(mediaItem.titleId, row.id)),
+      .where(and(eq(mediaItem.titleId, row.id), eq(mediaItem.role, "main"))),
     hasTracked() ? loadRouting() : Promise.resolve(null),
   ])
   const present = new Set(

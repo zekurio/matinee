@@ -64,12 +64,11 @@ export function DialogPortal(props: {
 export function DialogOverlay(
   props: Omit<ComponentProps<typeof DialogBackdrop>, "class"> & {
     class?: string
-    forceRender?: boolean
   },
 ) {
   return (
     <DialogBackdrop
-      {...omit(props, "class", "forceRender")}
+      {...omit(props, "class")}
       class={cn(
         "fixed inset-0 isolate z-50 transition-opacity duration-200 ease-out data-starting-style:opacity-0 data-ending-style:opacity-0 data-ending-style:duration-150 data-ending-style:ease-in motion-reduce:transition-none",
         MODAL_OVERLAY_CLASS_NAME,

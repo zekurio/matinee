@@ -324,7 +324,10 @@ export const profiles = {
     const showFavorites = self || row.shareFavorites
     const showStats =
       self || row.shareStats || can(context.user, "serverStats.read")
-    const owner = await shownProfileId(row, context.user)
+    const [primary, owner] = await Promise.all([
+      primaryProfileOf(row.id),
+      shownProfileId(row, context.user),
+    ])
     const [shownFavorites, recent] = await Promise.all([
       showFavorites
         ? latestFavorites(owner, context.user, PROFILE_FAVORITES)
@@ -332,7 +335,7 @@ export const profiles = {
       showStats ? recentlyWatched(owner, context.user) : null,
     ])
     return {
-      user: profileUser(row),
+      user: profileUser(row, primary),
       self,
       sharing: { favorites: row.shareFavorites, stats: row.shareStats },
       favorites: shownFavorites,

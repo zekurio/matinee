@@ -74,7 +74,7 @@ function PlaybackActivityList(props: {
           {errorMessage(activity.error)}
         </p>
       </Match>
-      <Match when={activity.isSuccess && activity.data.entries.length > 0}>
+      <Match when={activity.isSuccess && activity.data.items.length > 0}>
         <section aria-label={tr("stats.server.activity")}>
           <SectionHeading title={tr("stats.server.activity")}>
             <span class="text-muted-foreground text-sm">
@@ -82,10 +82,7 @@ function PlaybackActivityList(props: {
             </span>
           </SectionHeading>
           <ul class={[statsCard, "divide-y"]}>
-            <For
-              each={activity.data?.entries ?? []}
-              keyed={(entry) => entry.id}
-            >
+            <For each={activity.data?.items ?? []} keyed={(entry) => entry.id}>
               {(entry) => <HistoryRow entry={entry()} user={entry().user} />}
             </For>
           </ul>

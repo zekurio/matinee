@@ -32,8 +32,8 @@
     <string name="settings_subtitles_off_detail">No subtitles unless you turn them on</string>
     <string name="settings_subtitle_language">Subtitle language</string>
     <string name="settings_device_language">Device language</string>
-    <string name="settings_remember_tracks">Remember track choices</string>
-    <string name="settings_remember_tracks_detail">Keep the audio and subtitles you pick across episodes</string>
+    <string name="settings_remember_audio">Remember audio picks</string>
+    <string name="settings_remember_subtitles">Remember subtitle picks</string>
 
     <string name="settings_player">Player</string>
     <string name="settings_skip_back">Skip back</string>

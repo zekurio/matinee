@@ -36,9 +36,12 @@ The flake's `android` shell has the JDK and the Android SDK. Gradle comes
 from the wrapper here.
 
 ```sh
-nix develop .#android -c ./gradlew :app:assembleDebug   # from apps/android
+nix develop .#android -c ./gradlew :core:testDebugUnitTest :app:assembleDebug   # from apps/android
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
+
+Dependency versions are managed in `gradle/libs.versions.toml`. Release
+builds enable R8 shrinking and resource shrinking using `app/proguard-rules.pro`.
 
 A debug build installs as `io.github.zekurio.matinee.dev` ("Matinee Dev")
 and a release build as `io.github.zekurio.matinee` ("Matinee"), so a device
@@ -79,27 +82,38 @@ Expressive and packages `:tv` into the single APK.
 
 In `core/src/main/java/dev/matinee/core`:
 
-- `Api.kt`: the signed-in client (`Server`), REST calls under `/api/v1`,
-  and their models, written by hand for now, not generated from the
-  contract. Also the answer cache, and `ArtImage` for artwork. Every request
-  to the active server, artwork and streams included, sends the active
+- `Server.kt`, `Cache.kt`, `Models.kt`, `Api.kt`, `ArtImage.kt`: the
+  signed-in HTTP client (`Server`), typed REST calls under `/api/v1` (`Api`),
+  request/response models, answer cache, and `ArtImage` for artwork. Every
+  request to the active server, artwork and streams included, sends the active
   profile as `Matinee-Profile`.
+- `GeneratedContract.kt`: REST endpoint paths, `Matinee-Profile` header name,
+  and shared enum constants generated from `packages/contracts` via
+  `pnpm contract:android` (`pnpm codegen`).
 - `Accounts.kt`: the servers this device is signed in to, with tokens
   sealed by the Android Keystore, the viewing profile each one acts as, and
   their profiles kept as tiles, so "Who's watching?" draws at once on a cold
   launch.
-- `AuthClient.kt`: talking to a server before signing in: checking an
-  address, password and code sign-in, and keeping the sign-in.
+- `AuthClient.kt`, `DeviceCodeSession.kt`: talking to a server before signing
+  in: checking an address, password and RFC 8628 device-code polling, and
+  keeping the sign-in.
 - `Discovery.kt`: finding servers on the LAN, as
   `packages/contracts/src/discovery.ts` defines it.
-- `Playback.kt`: `playback.start`, the device's codecs, and
-  `PlaybackController`, which plays in Media3 and reports progress.
+- `Playback.kt`, `PlayerFoundation.kt`, `OfflineProgress.kt`: `playback.start`,
+  the device's codecs, `PlaybackController` (Media3 playback, SSE presence,
+  progress reporting, offline local track selection), shared trickplay tile
+  caching and subtitle/track helpers, and queued offline playback progress
+  syncing.
+- `LibraryPager.kt`, `Formatters.kt`: shared library/collection paging state
+  and bitrate/runtime formatting used by both `:app` and `:tv`.
 - `AppText.kt`: words and numbers outside composition, and `ServerText`:
   the server's English messages in the app's language, from
   `res/raw*/server_messages.json`. `pnpm codegen` writes those from the
   web app's catalogs, through `scripts/server-messages.mjs`.
-- `Brand.kt`: the logo's colors, the dark palette, the Red Hat faces, and
-  the mark.
+- `Brand.kt`: the logo's colors, the dark palette, the Red Hat faces, the
+  mark, and the shared `MatineeWordmark`.
+
+Unit tests for `:core` live in `core/src/test/java/dev/matinee/core/`.
 
 The words more than one screen uses, and the few `core` says itself, are
 in `core/src/main/res`; each app keeps the rest. An app reads the shared
@@ -115,18 +129,18 @@ One file per screen or concern in the phone app, in
   shows the server's `probe` as badges and track lines. A catalog title
   that isn't in a library has a page of its own, and asking for it opens
   a sheet.
-- `Player.kt`: the player, on `core`'s `PlaybackController`. The server
-  picks direct play, remux, or transcode, and the tracks, through
-  `playback.start`. The player adds trickplay scrubbing, speed, sheets for audio, subtitles,
-  quality, and episodes, a lock, fill, picture in picture, and gestures:
-  double tap to skip, hold for 2×, drag for brightness and volume, pinch
-  to fill.
+- `Player.kt`, `PlayerSheets.kt`: the player, on `core`'s `PlaybackController`.
+  The server picks direct play, remux, or transcode, and the tracks, through
+  `playback.start`. The player adds trickplay scrubbing, speed, sheets for audio
+  and subtitles (including local track picking for offline downloads), quality,
+  and episodes, a lock, fill, picture in picture, and gestures: double tap to
+  skip, hold for 2×, drag for brightness and volume, pinch to fill.
 - `Profiles.kt`: switching between the account's profiles in a sheet, and
   asking for a profile's PIN, in place of the app when the profile showing
   waits for it.
-- `Downloads.kt`, `DownloadStore.kt`, `DownloadSheet.kt`: a film or an
-  episode through `downloads.resolve`, and whole seasons or shows through
-  `downloads.scope`, whose episodes join one queue that a single
+- `Downloads.kt`, `DownloadStore.kt`, `DownloadWorker.kt`, `DownloadSheet.kt`:
+  a film or an episode through `downloads.resolve`, and whole seasons or shows
+  through `downloads.scope`, whose episodes join one queue that a single
   WorkManager job works through in order, resolving each when its turn
   comes. Played offline from the file, which `Playback.kt` hands the
   player, stepping to the episodes either side that are on the phone too.
@@ -152,10 +166,10 @@ One file per screen or concern in the TV app, in
 - `Profile.kt`, `Settings.kt`: 30-day activity summary, with Switch
   profile and Lock in its header, and a two-pane settings screen for
   servers, accounts and profiles, languages, playback, library, and about.
-- `Player.kt`: D-pad cinema player on `core`'s `PlaybackController` with
-  trickplay scrubbing, intro/credits skip, Next Up countdown, side drawers
-  for tracks and episodes, speed/quality/aspect-ratio controls, and Stats
-  for Nerds.
+- `Player.kt`, `PlayerDrawers.kt`: D-pad cinema player on `core`'s
+  `PlaybackController` with trickplay scrubbing, intro/credits skip, Next Up
+  countdown, side drawers for tracks and episodes, speed/quality/aspect-ratio
+  controls, admin notice banners, and Stats for Nerds.
 
 Subtitles go through Media3's `SubtitleView`. Android's caption
 preferences override the app's style field by field, so turning captions

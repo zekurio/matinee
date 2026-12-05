@@ -88,6 +88,7 @@ export default defineMessages("users", {
   "users.menu.deleteOwn": "Delete my account",
   "users.menu.delete": "Delete user",
   "users.lastAdmin": "Make someone else an admin first.",
+  "users.expiryFuture": "Choose an expiration date in the future.",
   "users.menu.access": "Edit access",
   "users.menu.profiles": "Profiles",
   "users.adminAccess": "Admins open every library and have no limits.",

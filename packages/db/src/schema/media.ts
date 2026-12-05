@@ -2,7 +2,8 @@ import {
   MEDIA_ITEM_ROLES,
   type MediaItemRole,
   type MediaProbe,
-  type MediaSegmentKind,
+  type SegmentSource,
+  type StoredMediaSegment,
 } from "@matinee/contracts"
 import { sql } from "drizzle-orm"
 import {
@@ -10,18 +11,18 @@ import {
   boolean,
   check,
   doublePrecision,
+  foreignKey,
   index,
   integer,
   jsonb,
   pgTable,
   text,
-  timestamp,
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core"
 
-import { createdAt, inValues } from "./columns"
-import { library, libraryFolder, title } from "./library"
+import { createdAt, instant, inValues } from "./columns"
+import { library, libraryFolder } from "./library"
 
 /** A playable file found by a library scan. */
 export const mediaItem = pgTable(
@@ -31,14 +32,17 @@ export const mediaItem = pgTable(
     libraryId: uuid()
       .notNull()
       .references(() => library.id, { onDelete: "cascade" }),
-    folderId: uuid()
-      .notNull()
-      .references(() => libraryFolder.id, { onDelete: "cascade" }),
+    folderId: uuid().notNull(),
     path: text().notNull(),
     relativePath: text().notNull(),
-    title: text().notNull(),
-    /** Set by the scan after the file is found. */
-    titleId: uuid().references(() => title.id, { onDelete: "set null" }),
+    /** Display name parsed from the filename before metadata grouping. */
+    name: text().notNull(),
+    /**
+     * Set by the scan after the file is found. Tied to `(title_id, library_id)`
+     * via the Postgres 17 `ON DELETE SET NULL ("title_id")` composite FK in
+     * `0000_initial_schema.sql` so a file can never link to another library's title.
+     */
+    titleId: uuid(),
     /** The title's feature or episode, or an extra beside it. */
     role: text().$type<MediaItemRole>().notNull().default("main"),
     /** Which cut of the title it is, like `Director's Cut`. Null for none. */
@@ -53,14 +57,14 @@ export const mediaItem = pgTable(
     linkLocked: boolean().notNull().default(false),
     container: text().notNull(),
     sizeBytes: bigint({ mode: "number" }).notNull(),
-    modifiedAt: timestamp({ withTimezone: true }).notNull(),
+    modifiedAt: instant().notNull(),
     /**
      * When the file appeared on its disk: its birth time, or its ctime on a
      * file system that keeps none. Unlike the mtime, which a release or a
      * copy can carry over from years back, nothing sets it to the past.
      * Null until a scan reads it.
      */
-    fileCreatedAt: timestamp({ withTimezone: true }),
+    fileCreatedAt: instant(),
     /** Learned from ffprobe or the player; null until then. */
     durationSeconds: doublePrecision(),
     /**
@@ -73,7 +77,7 @@ export const mediaItem = pgTable(
      * When ffprobe last read the file, whether or not it could. Null means
      * it's due: the file is new, changed, or from before probing.
      */
-    probedAt: timestamp({ withTimezone: true }),
+    probedAt: instant(),
     /** Why the last probe failed. */
     probeError: text(),
     createdAt: createdAt(),
@@ -81,8 +85,12 @@ export const mediaItem = pgTable(
     seenAt: createdAt(),
   },
   (t) => [
-    uniqueIndex("media_item_library_path").on(t.libraryId, t.path),
-    index("media_item_title_idx").on(t.libraryId, t.title),
+    foreignKey({
+      name: "media_item_folder_library_fk",
+      columns: [t.folderId, t.libraryId],
+      foreignColumns: [libraryFolder.id, libraryFolder.libraryId],
+    }).onDelete("cascade"),
+    uniqueIndex("media_item_library_path_uidx").on(t.libraryId, t.path),
     index("media_item_title_id_idx").on(
       t.titleId,
       t.seasonNumber,
@@ -105,7 +113,7 @@ export const mediaItem = pgTable(
       sql`split_part(${t.relativePath}, '/', 1)`,
     ),
     // Search matches names by trigrams.
-    index("media_item_title_trgm_idx").using("gin", t.title.op("gin_trgm_ops")),
+    index("media_item_name_trgm_idx").using("gin", t.name.op("gin_trgm_ops")),
     check("media_item_role_check", inValues(t.role, MEDIA_ITEM_ROLES)),
     check("media_item_size_check", sql`${t.sizeBytes} >= 0`),
     check(
@@ -155,7 +163,9 @@ export const subtitleFile = pgTable(
     isDefault: boolean().notNull().default(false),
     createdAt: createdAt(),
   },
-  (t) => [uniqueIndex("subtitle_file_item_path").on(t.mediaItemId, t.path)],
+  (t) => [
+    uniqueIndex("subtitle_file_item_path_uidx").on(t.mediaItemId, t.path),
+  ],
 )
 
 export type MediaItemRow = typeof mediaItem.$inferSelect
@@ -178,7 +188,7 @@ export const trickplay = pgTable(
     key: text().notNull(),
     /** The file the images were made from. */
     sizeBytes: bigint({ mode: "number" }).notNull(),
-    modifiedAt: timestamp({ withTimezone: true }).notNull(),
+    modifiedAt: instant().notNull(),
     /** One thumbnail's size in pixels. The width is the setting's. */
     width: integer().notNull(),
     height: integer().notNull(),
@@ -195,23 +205,15 @@ export const trickplay = pgTable(
     check("trickplay_size_check", sql`${t.sizeBytes} >= 0`),
     check(
       "trickplay_dimensions_check",
-      sql`${t.width} > 0 and ${t.height} > 0 and ${t.columns} > 0 and ${t.rows} > 0 and ${t.count} >= 0 and ${t.intervalSeconds} > 0`,
+      sql`${t.width} > 0 and ${t.height} > 0 and ${t.columns} > 0 and ${t.rows} > 0 and ${t.count} > 0 and ${t.intervalSeconds} > 0`,
     ),
   ],
 )
 
 export type TrickplayRow = typeof trickplay.$inferSelect
 
-/** Where a segment was found: in the file's chapters, or in its audio. */
-export type SegmentSource = "chapters" | "audio"
-
-/** A part of an episode, in seconds into the file. */
-export type StoredSegment = {
-  kind: MediaSegmentKind
-  start: number
-  end: number
-  source: SegmentSource
-}
+export type { SegmentSource }
+export type StoredSegment = StoredMediaSegment
 
 /**
  * What the server found in an episode: its intro, credits, recap, and
@@ -228,7 +230,7 @@ export const mediaSegments = pgTable(
       .references(() => mediaItem.id, { onDelete: "cascade" }),
     /** The file the segments were found in. */
     sizeBytes: bigint({ mode: "number" }).notNull(),
-    modifiedAt: timestamp({ withTimezone: true }).notNull(),
+    modifiedAt: instant().notNull(),
     version: integer().notNull(),
     segments: jsonb().$type<StoredSegment[]>().notNull(),
     /**

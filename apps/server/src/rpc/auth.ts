@@ -357,7 +357,7 @@ export const auth = {
         ])
         return {
           username: found.user.username,
-          displayName: found.user.displayName,
+          displayName: found.displayName,
           expiresAt: found.expiresAt,
           passwords,
           passkeys,
@@ -396,7 +396,7 @@ export const auth = {
             requireActiveAccount(existing)
             const [row] = await tx
               .update(user)
-              .set({ passwordHash, updatedAt: new Date() })
+              .set({ passwordHash })
               .where(eq(user.id, existing.id))
               .returning()
             if (!row) throw badRequest(RECOVERY_GONE)
@@ -496,8 +496,8 @@ export const auth = {
         }
         let inviteId: string | null = null
         if (!setup) {
-          if (input.invite) {
-            const row = await findInvite(input.invite)
+          if (input.inviteToken) {
+            const row = await findInvite(input.inviteToken)
             if (!row) throw badRequest(INVITE_GONE)
             inviteId = row.id
           } else if (!(await passkeySignUpOpen())) {
@@ -634,6 +634,24 @@ export const auth = {
       const token = await createSession(row.id, redeemed.device)
       return { token, user: await userOf(row) }
     }),
+
+    password: pub.auth.app.password
+      .use(limited(LIMITS.passwordSignIn))
+      .handler(async ({ input }) => {
+        await requirePasswords()
+        const row = await findUserByUsername(input.username)
+        const ok = await verifyPasswordOrDummy(
+          input.password,
+          row?.passwordHash ?? null,
+        )
+        if (!row || !ok) throw badRequest(BAD_CREDENTIALS)
+        requireActiveAccount(row)
+        const token = await createSession(row.id, {
+          platform: input.platform,
+          name: input.name,
+        })
+        return { token, user: await userOf(row) }
+      }),
   },
 
   device: {

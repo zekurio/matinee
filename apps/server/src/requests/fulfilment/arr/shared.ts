@@ -4,7 +4,8 @@ import type {
   FulfilmentValues,
   RemoteRef,
 } from "@matinee/contracts"
-import { t } from "@matinee/contracts/schema"
+import { type SchemaBoundaryInput, t } from "@matinee/contracts/schema"
+import { ORPCError } from "@orpc/server"
 
 import type { FulfilmentConnection } from "../types"
 import { call, list } from "./client"
@@ -200,4 +201,74 @@ export function link(
   if (!own.success || !slug.success) return null
   const base = (own.data.externalUrl || own.data.baseUrl).replace(/\/+$/, "")
   return `${base}/${page}/${encodeURIComponent(slug.data.slug)}`
+}
+
+const appStatus = t.object({ appName: t.string() })
+
+/** Verify that a Radarr or Sonarr server reports the expected `appName`. */
+export async function verifyAppName(
+  connection: FulfilmentConnection,
+  expected: string,
+  displayName: string,
+): Promise<void> {
+  const status = appStatus.parse(
+    await call(connection, "system/status", appStatus),
+  )
+  if (status.appName.toLowerCase() !== expected)
+    throw new ORPCError("BAD_REQUEST", {
+      message: `This URL is not a ${displayName} server.`,
+    })
+}
+
+export type TransferRecord = {
+  size: number
+  sizeleft: number
+  estimatedCompletionTime?: string | null
+}
+
+/** Combined progress and ETA across a set of active download queue entries. */
+export function transferStats(active: readonly TransferRecord[]) {
+  const size = active.reduce((sum, value) => sum + value.size, 0)
+  const remaining = active.reduce((sum, value) => sum + value.sizeleft, 0)
+  const eta = active
+    .map((value) =>
+      value.estimatedCompletionTime
+        ? Date.parse(value.estimatedCompletionTime)
+        : NaN,
+    )
+    .filter(Number.isFinite)
+  return {
+    downloading: active.length > 0,
+    progress: size ? Math.max(0, Math.min(1, 1 - remaining / size)) : null,
+    etaSeconds: eta.length
+      ? Math.max(0, Math.round((Math.max(...eta) - Date.now()) / 1000))
+      : null,
+  }
+}
+
+/** Walk every page of a Radarr/Sonarr v3 `queue` endpoint. */
+export async function pagedQueue<T>(
+  connection: FulfilmentConnection,
+  query: string,
+  schema: {
+    parse: (value: SchemaBoundaryInput) => {
+      totalRecords: number
+      records: T[]
+    }
+  },
+): Promise<T[]> {
+  const records: T[] = []
+  let page = 1
+  while (true) {
+    const result = schema.parse(
+      await call(
+        connection,
+        `queue?page=${page}&pageSize=100&${query}`,
+        schema,
+      ),
+    )
+    records.push(...result.records)
+    if (page * 100 >= result.totalRecords) return records
+    page++
+  }
 }

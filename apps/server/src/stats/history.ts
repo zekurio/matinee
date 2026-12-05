@@ -7,6 +7,7 @@ import {
   mediaItem,
   playbackSession,
   type PlaybackSessionRow,
+  profile,
   title,
   user,
 } from "@matinee/db"
@@ -139,9 +140,13 @@ export async function serverPlaybackActivity(
   const [rows, [totals]] = await Promise.all([
     // ACCESS: buildWhere filters mediaItem with visibleItems(viewer) and title with visibleTitles(viewer).
     db
-      .select({ session: playbackSession, user })
+      .select({ session: playbackSession, user, primary: profile })
       .from(playbackSession)
       .innerJoin(user, eq(user.id, playbackSession.userId))
+      .innerJoin(
+        profile,
+        and(eq(profile.userId, user.id), eq(profile.isPrimary, true)),
+      )
       .leftJoin(mediaItem, eq(mediaItem.id, playbackSession.mediaItemId))
       .leftJoin(title, eq(title.id, playbackSession.titleId))
       .where(buildWhere())
@@ -163,9 +168,9 @@ export async function serverPlaybackActivity(
     viewer,
   )
   return {
-    entries: hydrated.flatMap((entry, index) => {
+    items: hydrated.flatMap((entry, index) => {
       const row = rows[index]
-      return row ? [{ ...entry, user: profileUser(row.user) }] : []
+      return row ? [{ ...entry, user: profileUser(row.user, row.primary) }] : []
     }),
     total: totals?.total ?? 0,
     limit: input.limit,

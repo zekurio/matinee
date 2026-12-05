@@ -2,7 +2,7 @@ import type { Title, TitleSummary } from "@matinee/contracts"
 import { cn } from "@matinee/ui/lib/utils"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/solid-query"
 import { Check, GitMerge, Search } from "lucide"
-import { createEffect, createMemo, createSignal, For, Show } from "solid-js"
+import { createMemo, createSignal, For, Show } from "solid-js"
 
 import { FormAlert } from "@/components/form-alert"
 import { invalidateTitleData } from "@/components/identify-dialog"
@@ -22,6 +22,7 @@ import { Icon } from "@/kit/icon"
 import { Input } from "@/kit/input"
 import { Spinner } from "@/kit/spinner"
 import { toast } from "@/kit/toast"
+import { createDebounced } from "@/lib/debounce"
 import { art, present } from "@/lib/media"
 import { client, errorMessage, orpc } from "@/lib/rpc"
 
@@ -55,20 +56,11 @@ function MergeVersionsForm(props: { title: Title; onClose: () => void }) {
   const queryClient = useQueryClient()
   const [error, setError] = createSignal<string | null>(null)
   const [query, setQuery] = createSignal("")
-  const [debouncedQuery, setDebouncedQuery] = createSignal("")
+  const debouncedQuery = createDebounced(query)
   const [selectedIds, setSelectedIds] = createSignal<string[]>([])
 
-  createEffect(
-    () => query(),
-    (value) => {
-      const trimmed = value.trim()
-      const timer = setTimeout(() => setDebouncedQuery(trimmed), 200)
-      return () => clearTimeout(timer)
-    },
-  )
-
   const titles = useQuery(() =>
-    orpc.titles.list.queryOptions({
+    orpc.titles.browse.queryOptions({
       input: {
         libraryId: props.title.libraryId,
         query: debouncedQuery() || undefined,

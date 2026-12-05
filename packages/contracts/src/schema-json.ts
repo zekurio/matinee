@@ -58,6 +58,7 @@ export type JsonSchema = {
   const?: SchemaBoundaryInput
   contentMediaType?: string
   default?: SchemaBoundaryInput
+  discriminator?: { propertyName: string }
   enum?: readonly SchemaBoundaryInput[]
   exclusiveMaximum?: number
   exclusiveMinimum?: number
@@ -195,7 +196,7 @@ export class TypeBoxToJsonSchemaConverter {
         ]
       }
       case "custom":
-        return [true, this.#unsupportedJson]
+        return [true, { type: "object", additionalProperties: true }]
       // zod's pipe: the input before the transform; the output is anything.
       case "transform":
         return options.strategy === "input"
@@ -221,7 +222,9 @@ export class TypeBoxToJsonSchemaConverter {
   ): Converted {
     // SAFETY: TypeBox keeps a schema's JSON Schema keywords as its own properties.
     const stored = node as TSchema & StoredKeywords
-    if (Type.IsVoid(node)) return [false, this.#undefinedJson]
+    if (Type.IsVoid(node)) {
+      return [depth === 0 && options.strategy === "output", this.#undefinedJson]
+    }
     if (Type.IsUnknown(node) || Type.IsAny(node)) return [false, this.#anyJson]
     if (Type.IsUnion(node))
       return this.#convertUnion(node.anyOf, options, depth)
@@ -315,7 +318,11 @@ export class TypeBoxToJsonSchemaConverter {
       }
       anyOf.push(json)
     }
-    return [required, { anyOf }]
+    const propertyName = discriminatorProperty(anyOf)
+    return [
+      required,
+      propertyName ? { anyOf, discriminator: { propertyName } } : { anyOf },
+    ]
   }
 
   /** An optional item of an output array arrives as null, as zod said. */
@@ -410,4 +417,59 @@ function lowerBound(...values: (number | undefined)[]) {
 function upperBound(...values: (number | undefined)[]) {
   const numbers = values.filter(Guard.IsNumber)
   return numbers.length > 0 ? Math.min(...numbers) : undefined
+}
+
+/**
+ * Finds the shared literal string discriminator property across all object
+ * branches of a tagged union, or undefined if none uniquely identifies each
+ * branch.
+ */
+function discriminatorProperty(
+  branches: readonly JsonSchema[],
+): string | undefined {
+  if (branches.length < 2) return undefined
+  const first = branches[0]
+  if (!first || first.type !== "object" || !first.properties) return undefined
+  for (const [key, prop] of Object.entries(first.properties)) {
+    if (!Guard.IsString(prop.const)) continue
+    const seen = new Set<string>([prop.const])
+    let matchesAll = true
+    for (let i = 1; i < branches.length; i++) {
+      const branch = branches[i]
+      const value =
+        branch?.type === "object" ? branch.properties?.[key]?.const : undefined
+      if (!Guard.IsString(value) || seen.has(value)) {
+        matchesAll = false
+        break
+      }
+      seen.add(value)
+    }
+    if (matchesAll) return key
+  }
+  return undefined
+}
+
+const SCHEMA_NAME = /^[A-Z][A-Za-z0-9]*$/
+
+function isMatineeSchema(value: SchemaBoundaryInput): value is AnySchema {
+  if (!Guard.IsObject(value) || !Type.IsSchema(value)) return false
+  if (!Guard.HasPropertyKey(value, "~standard")) return false
+  const standard = value["~standard"]
+  return Guard.IsObject(standard) && standard.vendor === "matinee"
+}
+
+/**
+ * Discovers every PascalCase Matinee `t` schema from module entries
+ * (`Object.entries(contracts)`), for oRPC OpenAPI `commonSchemas`.
+ */
+export function collectCommonSchemas(
+  entries: readonly (readonly [string, SchemaBoundaryInput])[],
+): Record<string, { schema: AnySchema }> {
+  const schemas: [string, { schema: AnySchema }][] = []
+  for (const [name, value] of entries) {
+    if (!SCHEMA_NAME.test(name)) continue
+    if (!isMatineeSchema(value)) continue
+    schemas.push([name, { schema: value }])
+  }
+  return Object.fromEntries(schemas)
 }

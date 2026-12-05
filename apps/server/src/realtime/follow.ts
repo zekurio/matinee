@@ -78,7 +78,9 @@ export async function* follow<T>({
       }
       yield value
       await nextChange()
-      if (changed && settleMs > 0 && !signal.aborted) await sleep(settleMs)
+      if (changed && settleMs > 0 && !signal.aborted) {
+        await sleep(settleMs, undefined, { signal }).catch(() => {})
+      }
     }
   } finally {
     for (const unsubscribe of unsubscribes) unsubscribe()

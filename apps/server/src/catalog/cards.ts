@@ -15,6 +15,10 @@ import {
 import { toSummaries } from "../media/items"
 import { availability } from "../requests/availability"
 import { withCachedDetails } from "../requests/cached-details"
+import {
+  allDestinations,
+  type ViewerDestinations,
+} from "../requests/destinations"
 
 /** Whether the viewer can ask for a title in this state: not here, nor declined. */
 export function askable(state: { state: string }) {
@@ -41,14 +45,17 @@ export async function catalogCards<R extends Row>(
   viewer: Viewer,
   kind: CatalogRef["kind"],
   rows: R[],
+  dests?: ViewerDestinations,
 ): Promise<{ row: R; card: t.infer<typeof RelatedTitle> }[]> {
   const refs = rows.map((row) => {
     const ref: CatalogRef = { kind, provider: "tmdb", providerId: row.id }
     return { ref, releaseDate: row.releaseDate }
   })
+  const context = dests ?? (await allDestinations(viewer))
   const states = await availability(
     viewer,
-    await withCachedDetails(viewer, refs),
+    await withCachedDetails(viewer, refs, context),
+    context,
   )
   // Availability names only titles in libraries the viewer can see, and
   // this reads only those.

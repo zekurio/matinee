@@ -1,4 +1,4 @@
-import { eventIterator } from "@orpc/contract"
+import { eventIterator, oc } from "@orpc/contract"
 
 import { Artwork } from "./artwork"
 import { AvatarUrl } from "./avatar"
@@ -12,7 +12,7 @@ import {
   AskScope,
   ShowScope,
 } from "./catalog"
-import { post } from "./contract-routes"
+import { del, post } from "./contract-routes"
 import { t } from "./schema"
 import { TitleKind } from "./titles"
 export const REQUEST_STATUSES = ["asked", "approved", "declined"] as const
@@ -162,7 +162,7 @@ export const RequestQueue = t.object({
 })
 export type RequestQueue = t.infer<typeof RequestQueue>
 
-export const requestsContract = {
+export const requestsContract = oc.tag("Requests").router({
   /** Full snapshots on reconnect. Re-evaluate visibility for every viewer and update. */
   live: post("/requests/live", "request.read")
     .input(t.object({ titles: t.array(CatalogInput).max(100) }))
@@ -177,13 +177,13 @@ export const requestsContract = {
         ),
       ),
     ),
-  ask: post("/requests/ask", "request.create")
+  ask: post("/requests", "request.create")
     .input(CatalogInput.extend({ scope: AskScope.optional() }))
     .output(RequestItem),
-  addSeasons: post("/requests/add-seasons", "request.create")
+  addSeasons: post("/requests/{id}/seasons", "request.create")
     .input(RequestId.extend({ scope: AskScope }))
     .output(RequestItem),
-  cancel: post("/requests/cancel", "request.delete")
+  cancel: del("/requests/{id}", "request.delete")
     .input(RequestId)
     .output(t.void()),
   /**
@@ -198,9 +198,9 @@ export const requestsContract = {
   mine: post("/requests/mine", "request.read")
     .input(RequestListInput)
     .output(RequestPage),
-}
+})
 
-export const adminRequestsContract = {
+export const adminRequestsContract = oc.tag("Admin").router({
   /**
    * Current work lists plus a cursor-paged done list: arrived and
    * declined requests, latest first. The cursor applies to done.
@@ -217,7 +217,7 @@ export const adminRequestsContract = {
    * Only a waiting request moves, and not into a library that already
    * has a request for the title.
    */
-  approve: post("/admin/requests/approve", "adminRequest.approve")
+  approve: post("/admin/requests/{id}/approve", "adminRequest.approve")
     .input(RequestId.extend({ libraryId: t.uuid().optional() }))
     .output(t.void()),
   /** Explicit ids from the rendered waiting list, not unseen concurrent asks. */
@@ -229,7 +229,7 @@ export const adminRequestsContract = {
    * declined title can't be requested by anyone until an admin allows
    * requests for it again.
    */
-  decline: post("/admin/requests/decline", "adminRequest.decline")
+  decline: post("/admin/requests/{id}/decline", "adminRequest.decline")
     .input(
       RequestId.extend({
         note: t
@@ -245,7 +245,7 @@ export const adminRequestsContract = {
    * copy, with a reason the admin types or none. Whatever the connection holds for it is left
    * alone, and if the file turns up anyway the request counts as arrived.
    */
-  giveUp: post("/admin/requests/give-up", "adminRequest.decline")
+  giveUp: post("/admin/requests/{id}/give-up", "adminRequest.decline")
     .input(
       RequestId.extend({
         note: t
@@ -260,17 +260,20 @@ export const adminRequestsContract = {
    * Lifts a decline by removing the declined request, so anyone may
    * request the title afresh. Nobody is told.
    */
-  allowAgain: post("/admin/requests/allow-again", "adminRequest.decline")
+  allowAgain: post("/admin/requests/{id}/allow-again", "adminRequest.decline")
     .input(RequestId)
     .output(t.void()),
   /**
    * Accepts a declined request as it stands, with its requesters and
    * seasons, and sends it.
    */
-  addAfterAll: post("/admin/requests/add-after-all", "adminRequest.approve")
+  addAfterAll: post(
+    "/admin/requests/{id}/add-after-all",
+    "adminRequest.approve",
+  )
     .input(RequestId)
     .output(t.void()),
-  retry: post("/admin/requests/retry", "adminRequest.retry")
+  retry: post("/admin/requests/{id}/retry", "adminRequest.retry")
     .input(RequestId)
     .output(t.void()),
-}
+})

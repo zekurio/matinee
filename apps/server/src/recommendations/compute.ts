@@ -4,7 +4,7 @@ import {
   recommendation,
   recommendationRun,
   recommendationDismissal,
-  userTitleSignal,
+  profileTitleSignal,
   playbackSession,
 } from "@matinee/db"
 import { eq, ne, and, gt, sql, or, isNull, lt } from "drizzle-orm"
@@ -15,6 +15,7 @@ import { defineQueue } from "../jobs/queue"
 import { hasTmdbApiKey, isTmdbConfigured } from "../metadata/settings"
 import { events } from "../realtime/events"
 import { availability } from "../requests/availability"
+import { isoDay } from "../requests/fulfilment/release"
 import { candidatesFor } from "./candidates"
 import { featuresFor, keyOf } from "./features"
 import {
@@ -87,11 +88,11 @@ export const recommendations = defineQueue({
       .where(eq(recommendationDismissal.profileId, profileId))
     const otherRows = await db
       .select()
-      .from(userTitleSignal)
+      .from(profileTitleSignal)
       .where(
         and(
-          ne(userTitleSignal.profileId, profileId),
-          gt(userTitleSignal.score, 0),
+          ne(profileTitleSignal.profileId, profileId),
+          gt(profileTitleSignal.score, 0),
         ),
       )
     const others = new Map<string, number>()
@@ -138,6 +139,7 @@ export const recommendations = defineQueue({
     const values = lists.flatMap((list) =>
       list.map(({ seeds: _seeds, diversity: _diversity, ...row }, index) => ({
         ...row,
+        releaseDate: isoDay(row.releaseDate),
         score: KEPT - index + row.score / 1000,
         profileId,
         algorithm: ALGORITHM,

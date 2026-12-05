@@ -17,7 +17,6 @@ import {
 import { useNavigate } from "@tanstack/solid-router"
 import { Check, Lock, Search, Split } from "lucide"
 import {
-  createEffect,
   createMemo,
   createSignal,
   createUniqueId,
@@ -26,20 +25,11 @@ import {
   untrack,
 } from "solid-js"
 
+import { ConfirmDialog } from "@/components/confirm-dialog"
 import { FormAlert } from "@/components/form-alert"
 import { invalidateTitleData } from "@/components/identify-dialog"
 import { Picture, tone } from "@/components/picture"
 import { tr, translateKnown } from "@/i18n"
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/kit/alert-dialog"
 import { Badge } from "@/kit/badge"
 import { Button } from "@/kit/button"
 import {
@@ -62,6 +52,7 @@ import {
 import { Spinner } from "@/kit/spinner"
 import { Switch as Toggle } from "@/kit/switch"
 import { toast } from "@/kit/toast"
+import { createDebounced } from "@/lib/debounce"
 import { art, present } from "@/lib/media"
 import { client, errorMessage, orpc } from "@/lib/rpc"
 
@@ -128,15 +119,7 @@ function FileLinkForm(props: { item: MediaItem; onClose: () => void }) {
       : null,
   )
   const [query, setQuery] = createSignal("")
-  const [debouncedQuery, setDebouncedQuery] = createSignal("")
-  createEffect(
-    () => query(),
-    (value) => {
-      const trimmed = value.trim()
-      const timer = setTimeout(() => setDebouncedQuery(trimmed), 200)
-      return () => clearTimeout(timer)
-    },
-  )
+  const debouncedQuery = createDebounced(query)
 
   const [role, setRole] = createSignal<MediaItemRole>(seed.role)
   const [seasonNumber, setSeasonNumber] = createSignal(
@@ -174,7 +157,7 @@ function FileLinkForm(props: { item: MediaItem; onClose: () => void }) {
 
   // Search titles in the same library for picking a target title.
   const titleChoices = useQuery(() =>
-    orpc.titles.list.queryOptions({
+    orpc.titles.browse.queryOptions({
       input: {
         libraryId: seed.libraryId,
         query: debouncedQuery() || undefined,
@@ -650,27 +633,15 @@ function FileLinkForm(props: { item: MediaItem; onClose: () => void }) {
         </DialogFooter>
       </form>
 
-      <AlertDialog
+      <ConfirmDialog
         open={confirmSplit()}
-        onOpenChange={(open) => setConfirmSplit(open)}
-      >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>
-              {tr("title.fileLink.splitConfirmTitle")}
-            </AlertDialogTitle>
-            <AlertDialogDescription>
-              {tr("title.fileLink.splitConfirmDescription")}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>{tr("common.cancel")}</AlertDialogCancel>
-            <AlertDialogAction onClick={() => split.mutate()}>
-              {tr("title.fileLink.split")}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+        title={tr("title.fileLink.splitConfirmTitle")}
+        description={tr("title.fileLink.splitConfirmDescription")}
+        confirmLabel={tr("title.fileLink.split")}
+        pending={split.isPending}
+        onConfirm={() => split.mutate()}
+        onClose={() => setConfirmSplit(false)}
+      />
     </>
   )
 }

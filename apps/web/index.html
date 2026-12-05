@@ -47,7 +47,14 @@
       // over HTTP/1.1 they hold up the app's own code.
       try {
         var path = location.pathname
-        if (path !== "/login" && path !== "/setup") {
+        if (
+          path !== "/login" &&
+          path !== "/setup" &&
+          path !== "/invite" &&
+          path !== "/recover" &&
+          path !== "/api-docs" &&
+          path !== "/kit"
+        ) {
           var url = "/api/rpc/auth/session"
           window.__matineePreload = {}
           window.__matineePreload[url + " {}"] = fetch(url, {

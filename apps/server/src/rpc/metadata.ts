@@ -21,19 +21,16 @@ function testFailure(
 ): MetadataProviderTestResult {
   const name = provider === "tmdb" ? "TMDB" : "TheTVDB"
   log.warn(`${name} key test failed`, cause)
-  if (cause instanceof ProviderError) {
-    if (cause.status === 401 || cause.status === 403) {
-      return {
-        ok: false,
-        message:
-          provider === "tmdb"
-            ? "TMDB rejected the API key."
-            : "TheTVDB rejected the API key or PIN.",
-      }
-    }
+  if (
+    cause instanceof ProviderError &&
+    (cause.status === 401 || cause.status === 403)
+  ) {
     return {
       ok: false,
-      message: `${name} didn't answer. Try again in a minute.`,
+      message:
+        provider === "tmdb"
+          ? "TMDB rejected the API key."
+          : "TheTVDB rejected the API key or PIN.",
     }
   }
   return {

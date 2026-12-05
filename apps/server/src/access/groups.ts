@@ -281,6 +281,9 @@ export async function describeAccess(
   accounts: readonly (Account & { accessOverrideSource: AccessSource })[],
 ): Promise<Map<string, UserAccess>> {
   const state = await load()
+  const tmdb = accounts.some((account) => needsTmdbCerts(account, state))
+    ? await loadTmdbCertifications()
+    : undefined
   const described = new Map<string, UserAccess>()
   for (const account of accounts) {
     const groups = (state.members.get(account.id) ?? [])
@@ -301,8 +304,8 @@ export async function describeAccess(
       groups,
       override: overrideOf(account),
       overrideSource: account.accessOverrideSource,
-      fromGroups: groupPolicy(account, state),
-      effective: policyOf(account, state),
+      fromGroups: groupPolicy(account, state, tmdb),
+      effective: policyOf(account, state, tmdb),
     })
   }
   return described
@@ -553,7 +556,7 @@ export async function updateGroup(
       : { name: input.name, providerGroups: input.providerGroups }
     await tx
       .update(accessGroup)
-      .set({ ...named, ...policyColumns(input.policy), updatedAt: new Date() })
+      .set({ ...named, ...policyColumns(input.policy) })
       .where(eq(accessGroup.id, id))
     await writePolicy(tx, id, input.policy)
     if (!current.everyone) {

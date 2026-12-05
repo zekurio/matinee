@@ -52,7 +52,7 @@ import {
   watchedRatioOf,
 } from "../media/playback-rules"
 import { getItemSegments, setItemSegments } from "../media/segments"
-import { rememberedTracks, savePick } from "../media/track-picks"
+import { savePick } from "../media/track-picks"
 import { markUnwatched, markWatched } from "../media/watched"
 import { connectionOf } from "../network/connection"
 import { networkRules } from "../network/settings"
@@ -218,12 +218,6 @@ export const playback = {
     if (refused) throw streamsBusy(refused)
   }),
 
-  tracks: authed.playback.tracks.handler(async ({ context, input }) => {
-    const item = await itemFor(context.user, input.itemId)
-    if (!item) throw notFound("This title isn't in any library.")
-    return rememberedTracks(context.user, item)
-  }),
-
   stream: authed.playback.stream.handler(({ context, input, signal }) =>
     follow({
       topics: ["playback"],
@@ -335,7 +329,7 @@ export const playback = {
 
   getSegments: authed.playback.getSegments.handler(
     async ({ context, input }) => {
-      const item = await itemFor(context.user, input.mediaItemId)
+      const item = await itemFor(context.user, input.itemId)
       if (!item) throw notFound("This title isn't in any library.")
       return getItemSegments(item)
     },
@@ -343,7 +337,7 @@ export const playback = {
 
   setSegments: authed.playback.setSegments.handler(
     async ({ context, input }) => {
-      const item = await itemFor(context.user, input.mediaItemId)
+      const item = await itemFor(context.user, input.itemId)
       if (!item) throw notFound("This title isn't in any library.")
       try {
         return await setItemSegments(item, input)

@@ -17,6 +17,7 @@ import { encodableAudioCodecs } from "../transcode/audio"
 import { currentTranscoding } from "../transcode/capabilities"
 import { encodableVideoCodecs } from "../transcode/pipeline"
 import { languageTag } from "./language"
+import { playbackRules } from "./playback-rules"
 
 /*
  * What a player's playback settings can offer: the codecs this server can
@@ -73,9 +74,10 @@ function rankLanguages(...sources: t.infer<typeof Counts>[]): string[] {
 export async function playbackOptions(
   viewer: Viewer,
 ): Promise<PlaybackOptions> {
-  const [{ settings, capabilities }, audio, embedded, sidecar] =
+  const [{ settings, capabilities }, rules, audio, embedded, sidecar] =
     await Promise.all([
       currentTranscoding(),
+      playbackRules(),
       db.execute(streamLanguages(viewer, "audio")),
       db.execute(streamLanguages(viewer, "subtitles")),
       db.execute(sidecarLanguages(viewer)),
@@ -93,6 +95,7 @@ export async function playbackOptions(
       ? encodableVideoCodecs(settings, capabilities)
       : [],
     audioCodecs: encodableAudioCodecs(capabilities),
+    watchedPercent: rules.watchedPercent,
     audioLanguages: rankLanguages(Counts.parse(audio.rows)),
     subtitleLanguages: rankLanguages(
       Counts.parse(embedded.rows),

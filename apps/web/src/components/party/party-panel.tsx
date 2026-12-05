@@ -25,19 +25,10 @@ import {
 } from "lucide"
 import { createSignal, For, Show } from "solid-js"
 
+import { ConfirmDialog } from "@/components/confirm-dialog"
 import { Picture, tone } from "@/components/picture"
 import { UserAvatar } from "@/components/user-avatar"
 import { tr } from "@/i18n"
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/kit/alert-dialog"
 import { Button, buttonVariants } from "@/kit/button"
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/kit/dialog"
 import {
@@ -51,6 +42,7 @@ import { Icon } from "@/kit/icon"
 import { Input } from "@/kit/input"
 import { Spinner } from "@/kit/spinner"
 import { toast } from "@/kit/toast"
+import { createDialogState } from "@/lib/dialog-state"
 import { createForm } from "@/lib/form"
 import { SubmitButton, TextField } from "@/lib/form-fields"
 import { itemLabel, landscapeSources } from "@/lib/media"
@@ -62,7 +54,6 @@ import {
   useParty,
 } from "@/lib/party"
 import { client, errorMessage } from "@/lib/rpc"
-import { createMemberMenuStore } from "@/stores/party-member-menu"
 
 function failed(cause: unknown) {
   toast.error(tr("party.failed"), { description: errorMessage(cause) })
@@ -673,7 +664,7 @@ function ProposalMenu(props: { entry: PartyEntry; owner: boolean }) {
 /** What the owner can do about another member, each after asking. */
 function MemberMenu(props: { member: PartyMember }) {
   const name = () => props.member.user.displayName ?? props.member.user.username
-  const menu = createMemberMenuStore()
+  const menu = createDialogState<"owner" | "kick">("kick")
   const transfer = useMutation(() => ({
     mutationFn: () => client.party.transfer({ userId: props.member.user.id }),
     onError: failed,
@@ -685,65 +676,44 @@ function MemberMenu(props: { member: PartyMember }) {
   return (
     <>
       <RowMenu label={tr("party.memberActions", { name: name() })}>
-        <DropdownMenuItem onSelect={() => menu.ask("owner")}>
+        <DropdownMenuItem onSelect={() => menu.show("owner")}>
           <Icon icon={Crown} />
           {tr("party.makeOwner")}
         </DropdownMenuItem>
         <DropdownMenuItem
           variant="destructive"
-          onSelect={() => menu.ask("kick")}
+          onSelect={() => menu.show("kick")}
         >
           <Icon icon={UserRoundX} />
           {tr("party.kick")}
         </DropdownMenuItem>
       </RowMenu>
-      <AlertDialog
+      <ConfirmDialog
         open={menu.open()}
-        onOpenChange={(next: boolean) => {
-          if (!next) menu.close()
+        title={
+          menu.value() === "owner"
+            ? tr("party.makeOwner.title", { name: name() })
+            : tr("party.kick.title", { name: name() })
+        }
+        description={
+          menu.value() === "owner"
+            ? tr("party.makeOwner.description", { name: name() })
+            : tr("party.kick.description", { name: name() })
+        }
+        confirmLabel={
+          menu.value() === "owner"
+            ? tr("party.makeOwner.confirm")
+            : tr("party.kick.confirm")
+        }
+        cancelLabel={tr("party.cancel")}
+        destructive={menu.value() === "kick"}
+        onConfirm={() => {
+          if (menu.value() === "owner") transfer.mutate()
+          else kick.mutate()
+          menu.close()
         }}
-      >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>
-              {menu.shown() === "owner"
-                ? tr("party.makeOwner.title", { name: name() })
-                : tr("party.kick.title", { name: name() })}
-            </AlertDialogTitle>
-            <AlertDialogDescription>
-              {menu.shown() === "owner"
-                ? tr("party.makeOwner.description", { name: name() })
-                : tr("party.kick.description", { name: name() })}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>{tr("party.cancel")}</AlertDialogCancel>
-            <Show
-              when={menu.shown() === "owner"}
-              fallback={
-                <AlertDialogAction
-                  variant="destructive"
-                  onClick={() => {
-                    kick.mutate()
-                    menu.close()
-                  }}
-                >
-                  {tr("party.kick.confirm")}
-                </AlertDialogAction>
-              }
-            >
-              <AlertDialogAction
-                onClick={() => {
-                  transfer.mutate()
-                  menu.close()
-                }}
-              >
-                {tr("party.makeOwner.confirm")}
-              </AlertDialogAction>
-            </Show>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+        onClose={menu.close}
+      />
     </>
   )
 }

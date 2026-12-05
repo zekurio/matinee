@@ -1,25 +1,17 @@
 import { hardwareDecoder } from "../decoder"
-import {
-  colorParams,
-  hwDeinterlaceFilter,
-  hwScaleFilter,
-  hwTonemapFilter,
-  SDR_PARAMS,
-  swDeinterlaceFilter,
-  swScaleFilter,
-} from "../filters"
+import { hwTonemapFilter, SDR_PARAMS } from "../filters"
 import {
   hasFilter,
   hasHwaccel,
   hwTonemapAvailable,
   isHardwareEncoder,
-  isHevcRext,
   isOpenclFullSupported,
   isVaapiSupported,
   vppTonemapAvailable,
 } from "../support"
 import type { Chain, Plan } from "../types"
 import { softwareChain, softwareToneMapFallback } from "./software"
+import { vaapiDecodeAndScale } from "./vaapi"
 
 /**
  * GetIntelVidFilterChain on Linux: QSV encodes, VAAPI decodes (Jellyfin's
@@ -48,22 +40,13 @@ export function qsvChain(plan: Plan, decodes: boolean): Chain {
   }
   const toneMap = vpp || opencl
   const qsvInQsvOut = hwDecoder && qsvEncoder
-  const filters = [colorParams(plan, toneMap)]
-
-  if (!hwDecoder) {
-    if (plan.deinterlace) filters.push(swDeinterlaceFilter(plan))
-    let format = opencl ? "yuv420p10le" : "nv12"
-    if (plan.keepHdr) format = swEncoder ? "yuv420p10le" : "p010le"
-    filters.push(swScaleFilter(plan), `format=${format}`)
-    if (opencl) filters.push("hwupload=derive_device=opencl")
-  } else {
-    if (plan.deinterlace) filters.push(hwDeinterlaceFilter(plan, "vaapi"))
-    let format = toneMap ? (isHevcRext(plan.source) ? "p010" : "") : "nv12"
-    if (plan.keepHdr) format = "p010"
-    let scale = hwScaleFilter(plan, "scale", "vaapi", format)
-    if (scale) scale += ":extra_hw_frames=24"
-    filters.push(scale)
-  }
+  const filters = vaapiDecodeAndScale(plan, {
+    hwDecoder,
+    swEncoder,
+    opencl,
+    toneMap,
+    hevcRextP010: true,
+  })
 
   if (vpp) filters.push(hwTonemapFilter(plan, "vaapi", "nv12"), SDR_PARAMS)
   if (opencl && hwDecoder) filters.push("hwmap=derive_device=opencl:mode=read")

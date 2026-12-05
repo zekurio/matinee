@@ -1,6 +1,7 @@
 package dev.matinee.proto
 
 import android.app.UiModeManager
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.Configuration
@@ -10,6 +11,18 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import dev.matinee.tv.TvActivity
+
+private object PhoneRuntime {
+    private var initialized = false
+
+    fun ensureInitialized(app: Context) {
+        if (initialized) return
+        initialized = true
+        // First: the download queue reads Wi-Fi only from it.
+        DevicePrefs.init(app)
+        DownloadStore.init(app)
+    }
+}
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -23,6 +36,7 @@ class MainActivity : ComponentActivity() {
             finish()
             return
         }
+        PhoneRuntime.ensureInitialized(applicationContext)
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),

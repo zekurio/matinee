@@ -3,7 +3,6 @@ import {
   EPISODE_LOCKABLE_FIELDS,
   type EpisodeInfo,
   type EpisodeLockableField,
-  type MediaItem,
   SEASON_LOCKABLE_FIELDS,
   type Season,
   type SeasonLockableField,
@@ -12,6 +11,7 @@ import {
   type TitleLockableField,
 } from "@matinee/contracts"
 import {
+  collectionItem,
   credit,
   episode,
   favorite,
@@ -19,6 +19,7 @@ import {
   library,
   mediaItem,
   person,
+  playbackSession,
   season,
   title,
   type TitleRow,
@@ -86,7 +87,7 @@ import {
   toTitleTracking,
 } from "../requests/fulfilment/tracked"
 import { authed, badRequest, notFound } from "./base"
-import { tagCounts, titleOrder, titleWhere } from "./browse"
+import { titleOrder, titleWhere } from "./browse"
 import { filterOptions, ratingLimits } from "./title-filters"
 
 /**
@@ -122,104 +123,35 @@ async function creditsOf(row: TitleRow): Promise<Credit[]> {
   }))
 }
 
-/** Attach `lockedFields` from the `season` table onto a show's seasons. */
-async function withSeasonLocks(
-  titleId: string,
-  seasons: Season[],
-): Promise<Season[]> {
-  if (seasons.length === 0) return seasons
-  const rows = await db
-    .select({ number: season.number, lockedFields: season.lockedFields })
-    .from(season)
-    .where(eq(season.titleId, titleId))
-  const locks = new Map(rows.map((row) => [row.number, row.lockedFields]))
-  return seasons.map((entry) => ({
-    ...entry,
-    lockedFields: entry.number === null ? [] : (locks.get(entry.number) ?? []),
-  }))
-}
-
-/** Attach `lockedFields` from the `episode` table onto items with episode details. */
-export async function withEpisodeLocks(
-  items: MediaItem[],
-): Promise<MediaItem[]> {
-  const targets = items.filter(
-    (item) =>
-      item.episode !== null &&
-      item.title !== null &&
-      item.seasonNumber !== null &&
-      item.episodeNumber !== null,
-  )
-  if (targets.length === 0) return items
-  const rows = await db
-    .select({
-      titleId: episode.titleId,
-      seasonNumber: episode.seasonNumber,
-      episodeNumber: episode.episodeNumber,
-      lockedFields: episode.lockedFields,
-    })
-    .from(episode)
-    .where(
-      sql`(${episode.titleId}, ${episode.seasonNumber}, ${episode.episodeNumber}) in (select * from unnest(${sql.param(targets.map((i) => i.title!.id))}::uuid[], ${sql.param(targets.map((i) => i.seasonNumber!))}::int[], ${sql.param(targets.map((i) => i.episodeNumber!))}::int[]))`,
-    )
-  const locks = new Map(
-    rows.map((row) => [
-      `${row.titleId}/${row.seasonNumber}/${row.episodeNumber}`,
-      row.lockedFields,
-    ]),
-  )
-  return items.map((item) => {
-    if (
-      !item.episode ||
-      !item.title ||
-      item.seasonNumber === null ||
-      item.episodeNumber === null
-    ) {
-      return item
-    }
-    const lockedFields =
-      locks.get(
-        `${item.title.id}/${item.seasonNumber}/${item.episodeNumber}`,
-      ) ?? []
-    return { ...item, episode: { ...item.episode, lockedFields } }
-  })
-}
-
 /**
  * What Play should start: the file the user is in the middle of, else the
  * first unwatched one after the last they finished, else the first.
  */
 async function toTitle(row: TitleRow, viewer: Viewer): Promise<Title> {
-  const [rawSeasons, rawNext, credits, states, art, tracking] =
-    await Promise.all([
-      row.kind === "show"
-        ? seasonsByTitle([row.id], viewer).then((by) => by.get(row.id) ?? [])
-        : [],
-      nextItem(row, viewer),
-      creditsOf(row),
-      viewerStates([row.id], viewer),
-      placeholders(titleArtwork(row)),
-      hasTracked()
-        ? loadRouting().then((routing) => {
-            const ids: [string, string][] = Object.entries(
-              ExternalIds.parse(row.externalIds),
-            )
-            if (row.provider && row.providerId)
-              ids.push([row.provider, row.providerId])
-            const found = findTrackedForViewer(viewer, routing, {
-              kind: row.kind,
-              externalIds: Object.fromEntries(ids),
-              libraryId: row.libraryId,
-            })
-            return found ? toTitleTracking(viewer, found.tracked) : null
+  const [all, next, credits, states, art, tracking] = await Promise.all([
+    row.kind === "show"
+      ? seasonsByTitle([row.id], viewer).then((by) => by.get(row.id) ?? [])
+      : [],
+    nextItem(row, viewer),
+    creditsOf(row),
+    viewerStates([row.id], viewer),
+    placeholders(titleArtwork(row)),
+    hasTracked()
+      ? loadRouting().then((routing) => {
+          const ids: [string, string][] = Object.entries(
+            ExternalIds.parse(row.externalIds),
+          )
+          if (row.provider && row.providerId)
+            ids.push([row.provider, row.providerId])
+          const found = findTrackedForViewer(viewer, routing, {
+            kind: row.kind,
+            externalIds: Object.fromEntries(ids),
+            libraryId: row.libraryId,
           })
-        : Promise.resolve(null),
-    ])
-  const [all, nextList] = await Promise.all([
-    row.kind === "show" ? withSeasonLocks(row.id, rawSeasons) : [],
-    rawNext ? withEpisodeLocks([rawNext]) : [],
+          return found ? toTitleTracking(viewer, found.tracked) : null
+        })
+      : Promise.resolve(null),
   ])
-  const next = nextList[0] ?? null
   // Hidden specials leave the list, unless they're all the show has.
   const hidden =
     !viewer.showSpecials && all.some((s) => s.number !== 0)
@@ -366,29 +298,6 @@ async function resolveDirectCandidates(
 }
 
 export const titles = {
-  list: authed.titles.list.handler(async ({ context, input }) => {
-    if (!(await libraryFor(context.user, input.libraryId))) {
-      throw notFound("Library not found.")
-    }
-    const limits = await ratingLimits(input.filters)
-    const where = titleWhere(context.user, input, limits, input.libraryId)
-    // ACCESS: Both queries use titleWhere, which applies the viewer's visibleTitles filter.
-    const [rows, [total]] = await Promise.all([
-      db
-        .select()
-        .from(title)
-        .where(where)
-        .orderBy(...titleOrder(input.sort, input.order))
-        .limit(input.limit)
-        .offset(input.offset),
-      db.select({ n: count() }).from(title).where(where),
-    ])
-    return {
-      items: await toSummaries(rows, context.user),
-      total: total?.n ?? 0,
-    }
-  }),
-
   browse: authed.titles.browse.handler(async ({ context, input }) => {
     if (input.libraryId && !(await libraryFor(context.user, input.libraryId))) {
       throw notFound("Library not found.")
@@ -440,20 +349,6 @@ export const titles = {
     },
   ),
 
-  facets: authed.titles.facets.handler(async ({ context, input }) => {
-    const where = titleWhere(
-      context.user,
-      { kind: input.kind },
-      new Map(),
-      input.libraryId,
-    )
-    const [genres, studios] = await Promise.all([
-      tagCounts(context.user, title.genres, { where }),
-      tagCounts(context.user, title.studios, { where }),
-    ])
-    return { genres, studios }
-  }),
-
   get: authed.titles.get.handler(async ({ context, input }) => {
     const row = await titleFor(context.user, input.id)
     if (!row) throw notFound("This title isn't in any library.")
@@ -477,7 +372,7 @@ export const titles = {
         and(eq(mediaItem.titleId, row.id), roleFilter, inSeason(input.season)),
       )
       .orderBy(...fileDisplayOrder)
-    return withEpisodeLocks(await publicItems(rows, context.user))
+    return publicItems(rows, context.user)
   }),
 
   findMatches: authed.titles.findMatches.handler(async ({ context, input }) => {
@@ -689,9 +584,11 @@ export const titles = {
         .where(eq(library.id, updated.libraryId))
         .limit(1)
       const source = lib ? sourceFor(lib) : null
+      let remapped = false
       if (lib && source && source.configured() && updated.providerId) {
         try {
           await refreshTitleNow(updated, lib)
+          remapped = true
         } catch (cause) {
           log.warn(
             `Couldn't refresh ${updated.path} after changing episode order`,
@@ -699,7 +596,7 @@ export const titles = {
           )
         }
       }
-      await remapShowAbsoluteItems(updated)
+      if (!remapped) await remapShowAbsoluteItems(updated)
     }
 
     libraryChanged(visible.libraryId)
@@ -771,10 +668,7 @@ export const titles = {
 
       libraryChanged(visible.libraryId)
       const byTitle = await seasonsByTitle([visible.id], context.user)
-      const seasons = await withSeasonLocks(
-        visible.id,
-        byTitle.get(visible.id) ?? [],
-      )
+      const seasons = byTitle.get(visible.id) ?? []
       const found = seasons.find((entry) => entry.number === input.season)
       if (found) return found
 
@@ -1019,6 +913,34 @@ export const titles = {
               .onConflictDoNothing()
           }
         }
+
+        // Migrate collection memberships and playback history off source titles
+        // before deleting them so watch stats and collections stay intact.
+        const sourceCollections = await tx
+          .select({
+            collectionId: collectionItem.collectionId,
+            position: collectionItem.position,
+            addedAt: collectionItem.addedAt,
+          })
+          .from(collectionItem)
+          .where(inArray(collectionItem.titleId, sourceIds))
+        if (sourceCollections.length > 0) {
+          await tx
+            .insert(collectionItem)
+            .values(
+              sourceCollections.map((row) => ({
+                collectionId: row.collectionId,
+                titleId: target.id,
+                position: row.position,
+                addedAt: row.addedAt,
+              })),
+            )
+            .onConflictDoNothing()
+        }
+        await tx
+          .update(playbackSession)
+          .set({ titleId: target.id })
+          .where(inArray(playbackSession.titleId, sourceIds))
 
         const latestAdded = locked.reduce(
           (latest, row) => (row.addedAt > latest ? row.addedAt : latest),

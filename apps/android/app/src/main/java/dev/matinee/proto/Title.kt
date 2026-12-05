@@ -89,8 +89,8 @@ import dev.matinee.core.attempt
 import dev.matinee.core.cached
 import dev.matinee.core.dynamicRanges
 import dev.matinee.core.episodeCode
+import dev.matinee.core.episodeRuntimeMinutes
 import dev.matinee.core.formatMinutes
-import dev.matinee.core.runtimeMinutes
 import dev.matinee.core.isoLanguageName
 import dev.matinee.core.oneDecimal
 import dev.matinee.core.peopleMessage
@@ -169,7 +169,7 @@ fun TitleScreen(id: String, onBack: () -> Unit, onPlay: (itemId: String) -> Unit
         when {
             detail == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { LoadingIndicator() }
             detail.isFailure -> TitleError(
-                message = detail.exceptionOrNull()?.message ?: androidx.compose.ui.res.stringResource(R.string.title_load_failed),
+                message = peopleMessage(detail.exceptionOrNull(), androidx.compose.ui.res.stringResource(R.string.title_load_failed)),
                 onBack = onBack,
                 onRetry = { attempt++ },
             )
@@ -785,7 +785,7 @@ private fun EpisodesHeader(
             contentPadding = PaddingValues(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
         ) {
-            itemsIndexed(seasons, key = { _, choice -> choice.season.number }) { index, choice ->
+            itemsIndexed(seasons, key = { _, choice -> choice.season.number ?: -1 }) { index, choice ->
                 ToggleButton(
                     checked = selected == index,
                     onCheckedChange = { if (it) onSelect(index) },
@@ -819,7 +819,7 @@ private fun EpisodeRow(
 ) {
     val scheme = MaterialTheme.colorScheme
     val progress = episode.fraction
-    val minutes = episode.episode?.runtimeMinutes ?: episode.durationSeconds?.takeIf { it > 0 }?.let(::runtimeMinutes)
+    val minutes = episodeRuntimeMinutes(episode)
     val name = episode.episode?.name ?: episode.label?.title ?: androidx.compose.ui.res.stringResource(R.string.title_untitled)
 
     Row(modifier.clickable(onClick = onClick).padding(contentPadding), verticalAlignment = Alignment.Top) {
@@ -966,7 +966,7 @@ internal class Marks(
     fun markWatched(on: Boolean) {
         watched = on
         scope.launch {
-            runCatching { sendWatched(on) }
+            attempt { sendWatched(on) }
                 .onSuccess { forget() }
                 .onFailure { watched = !on }
         }
@@ -975,7 +975,7 @@ internal class Marks(
     fun markFavorite(on: Boolean) {
         favorite = on
         scope.launch {
-            runCatching { sendFavorite(on) }
+            attempt { sendFavorite(on) }
                 .onSuccess { forget() }
                 .onFailure { favorite = !on }
         }

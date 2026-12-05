@@ -2,14 +2,14 @@ import { randomBytes } from "node:crypto"
 
 import type { SetupMode } from "@matinee/contracts"
 import { t } from "@matinee/contracts/schema"
-import { setting, user } from "@matinee/db"
-import { eq } from "drizzle-orm"
+import { user } from "@matinee/db"
 import type { Context } from "hono"
 import { deleteCookie, getCookie, setCookie } from "hono/cookie"
 
 import { db } from "../db"
 import { env } from "../env"
 import { log } from "../log"
+import { defineSettingStore } from "../settings-store"
 import { activeOidc } from "./oidc-settings"
 import { passkeysEnabled } from "./passkey-settings"
 import { passwordsEnabled } from "./password-settings"
@@ -19,8 +19,12 @@ const SETUP_COOKIE = "matinee_setup"
 const SETUP_COOKIE_TTL_S = 60 * 60
 
 /** Set once the admin finishes setup's steps. Seeded for older servers. */
-const SETUP_KEY = "setup"
-const SetupSetting = t.object({ complete: t.boolean() })
+const setupStore = defineSettingStore<{ complete: boolean }>({
+  key: "setup",
+  label: "setup",
+  schema: t.object({ complete: t.boolean() }),
+  defaults: () => ({ complete: false }),
+})
 
 let hasUsers = false
 let complete = false
@@ -60,23 +64,12 @@ export async function setupMode(): Promise<SetupMode | null> {
 /** Whether the admin finished setting up transcoding and libraries. */
 export async function setupComplete(): Promise<boolean> {
   if (complete) return true
-  const [row] = await db
-    .select({ value: setting.value })
-    .from(setting)
-    .where(eq(setting.key, SETUP_KEY))
-  complete = SetupSetting.safeParse(row?.value).data?.complete ?? false
+  complete = (await setupStore.read()).complete
   return complete
 }
 
 export async function markSetupComplete(): Promise<void> {
-  const value = { complete: true }
-  await db
-    .insert(setting)
-    .values({ key: SETUP_KEY, value })
-    .onConflictDoUpdate({
-      target: setting.key,
-      set: { value, updatedAt: new Date() },
-    })
+  await setupStore.save({ complete: true })
   complete = true
 }
 

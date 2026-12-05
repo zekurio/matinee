@@ -24,7 +24,12 @@ import { arg, db } from "../db"
 import { env } from "../env"
 import { findApiToken, isApiToken } from "./api-tokens"
 import { avatarUrl } from "./avatar-url"
-import { primaryProfileOf, toViewerProfile, unlockProfile } from "./profiles"
+import {
+  displayNameOf,
+  primaryProfileOf,
+  toViewerProfile,
+  unlockProfile,
+} from "./profiles"
 import { isAccountActive } from "./status"
 import { randomToken, sha256 } from "./tokens"
 import type { Tx } from "./users"
@@ -52,7 +57,7 @@ export function presenceOf(lastSeenAt: Date | null, self: boolean): Presence {
  * the account made, with what that token may do. Both carry the row's id.
  * A `device` session carries `DEVICE_PERMISSIONS` as its permissions, and
  * a full one none, since it does whatever its account and profile may.
- * `pinnedProfileId` and a token's `profileId` name the profile it acts as.
+ * `pinnedProfileId` names the profile a pinned session stays on.
  */
 export type Credential =
   | {
@@ -66,7 +71,6 @@ export type Credential =
       kind: "apiToken"
       id: string
       permissions: readonly Permission[]
-      profileId: string | null
     }
 
 /** The credential of a session row. */
@@ -119,7 +123,9 @@ export function publicUser(
   return {
     id: row.id,
     username: row.username,
-    displayName: acting.profile.isPrimary ? row.displayName : active.name,
+    displayName: acting.profile.isPrimary
+      ? displayNameOf(active.name, row.username)
+      : active.name,
     role: acting.profile.isPrimary ? row.role : "user",
     permissions: [...permissions],
     avatarUrl: active.avatarUrl,
@@ -134,14 +140,17 @@ export function publicUser(
   }
 }
 
-/** The user as others on the server see them. */
-export function profileUser(row: UserRow): ProfileUser {
+/** The user as others on the server see them, backed by their primary profile. */
+export function profileUser(
+  row: UserRow,
+  primary: Pick<ProfileRow, "name" | "avatarId" | "avatarUrl">,
+): ProfileUser {
   return {
     id: row.id,
     username: row.username,
-    displayName: row.displayName,
+    displayName: displayNameOf(primary.name, row.username),
     role: row.role,
-    avatarUrl: avatarUrl(row),
+    avatarUrl: avatarUrl(primary),
     createdAt: row.createdAt,
   }
 }
@@ -156,7 +165,9 @@ export function profileMember(row: ProfileRow, account: UserRow): ProfileUser {
   return {
     id: row.id,
     username: account.username,
-    displayName: row.isPrimary ? account.displayName : row.name,
+    displayName: row.isPrimary
+      ? displayNameOf(row.name, account.username)
+      : row.name,
     role: row.isPrimary ? account.role : "user",
     avatarUrl: avatarUrl(row),
     createdAt: row.createdAt,
@@ -214,7 +225,6 @@ export async function readCaller(c: Context): Promise<SessionUser | null> {
           kind: "apiToken",
           id: row.apiToken.id,
           permissions: row.apiToken.permissions,
-          profileId: row.apiToken.profileId,
         },
         clientName: row.apiToken.name,
       }

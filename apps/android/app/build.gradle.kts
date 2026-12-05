@@ -1,9 +1,9 @@
 import java.util.Properties
 
 plugins {
-    id("com.android.application")
-    id("org.jetbrains.kotlin.plugin.compose")
-    id("org.jetbrains.kotlin.plugin.serialization")
+    alias(libs.plugins.android.application)
+    alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.kotlin.serialization)
 }
 
 // A build can optionally pre-configure a server address and token from
@@ -17,6 +17,21 @@ val localProperties = Properties().apply {
 
 fun setting(property: String, variable: String): String? =
     providers.environmentVariable(variable).orNull ?: localProperties.getProperty(property)
+
+fun quoteJavaString(raw: String): String = buildString {
+    append('"')
+    for (ch in raw) {
+        when (ch) {
+            '\\' -> append("\\\\")
+            '"' -> append("\\\"")
+            '\n' -> append("\\n")
+            '\r' -> append("\\r")
+            '\t' -> append("\\t")
+            else -> append(ch)
+        }
+    }
+    append('"')
+}
 
 // The release key: matinee.signing (or MATINEE_SIGNING) names a
 // keystore.properties file with storeFile, storePassword, keyAlias, and
@@ -69,8 +84,8 @@ android {
         targetSdk = 36
         versionCode = matineeVersionCode
         versionName = matineeVersion
-        buildConfigField("String", "MATINEE_URL", "\"$matineeUrl\"")
-        buildConfigField("String", "MATINEE_TOKEN", "\"$matineeToken\"")
+        buildConfigField("String", "MATINEE_URL", quoteJavaString(matineeUrl))
+        buildConfigField("String", "MATINEE_TOKEN", quoteJavaString(matineeToken))
         manifestPlaceholders["appLabel"] = "Matinee"
     }
     signingConfigs {
@@ -89,10 +104,15 @@ android {
             applicationIdSuffix = ".dev"
             manifestPlaceholders["appLabel"] = "Matinee Dev"
         }
-        // Not debuggable, so it runs as fast as a shipped app would. Signed
-        // with the release key when matinee.signing names it, and with the
-        // debug key otherwise, so any phone can install it for dogfooding.
+        // Not debuggable, minified with R8 to strip unused Material Icons and library code.
+        // Signed with the release key when matinee.signing names it, else the debug key.
         release {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro",
+            )
             signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
         }
     }
@@ -124,8 +144,6 @@ android {
     }
 }
 
-val media3 = "1.11.1"
-
 dependencies {
     // The server client, accounts, brand, and player; it brings Compose UI,
     // serialization, OkHttp, Coil, and Media3 with it.
@@ -133,10 +151,10 @@ dependencies {
     // The Android TV interface (Material 3 for TV), launched via LEANBACK_LAUNCHER
     // or on TV devices. Kept in its own module so phone Material 3 never leaks in.
     implementation(project(":tv"))
-    implementation("androidx.activity:activity-compose:1.13.0")
-    implementation("androidx.browser:browser:1.8.0")
-    implementation("androidx.work:work-runtime-ktx:2.10.1")
-    implementation("androidx.compose.material3:material3:1.5.0")
-    implementation("androidx.compose.material:material-icons-extended:1.7.8")
-    implementation("androidx.media3:media3-ui-compose:$media3")
+    implementation(libs.androidx.activity.compose)
+    implementation(libs.androidx.browser)
+    implementation(libs.androidx.work.runtime.ktx)
+    implementation(libs.androidx.compose.material3)
+    implementation(libs.androidx.compose.material.icons.extended)
+    implementation(libs.androidx.media3.ui.compose)
 }

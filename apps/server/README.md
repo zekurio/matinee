@@ -901,8 +901,14 @@ The same contract is REST under `/api/v1`, with the OpenAPI document at
 `/api/v1/openapi.json` and a reference at `/api-docs` in the web app.
 Browsers use the session cookie, apps send a bearer token from
 [Signing in apps](#signing-in-apps), and services send an
-[API token](#api-tokens) the same way. Errors are JSON with `code`,
-`status`, and `message`.
+[API token](#api-tokens) the same way. Authenticated operations declare
+their security schemes and optional `Matinee-Profile` header parameter in
+the OpenAPI document, and use camelCase `operationId` values. Errors are
+JSON with `code`, `status`, and `message`.
+
+`/api/v1/system/info` returns the server's display name, semantic version,
+API version prefix (`v1`), contract fingerprint, and enabled feature flags
+without a session.
 
 `/api/health` and `/api/ready` check PostgreSQL connectivity and return
 `{ "ok": true, "contract": "…" }` without a session, or HTTP 503 with

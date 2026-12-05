@@ -26,7 +26,8 @@
     <string name="tv_settings_subtitles_forced">Nur erzwungene</string>
     <string name="tv_settings_subtitles_forced_detail">Nur Schilder und fremdsprachige Dialoge</string>
     <string name="tv_settings_subtitles_off">Aus</string>
-    <string name="tv_settings_remember_tracks">Spurauswahl merken</string>
+    <string name="tv_settings_remember_audio">Audioauswahl merken</string>
+    <string name="tv_settings_remember_subtitles">Untertitelauswahl merken</string>
     <string name="tv_settings_skip_back">Zurückspringen</string>
     <string name="tv_settings_skip_forward">Vorspringen</string>
     <string name="tv_settings_seconds_value">%1$d Sekunden</string>

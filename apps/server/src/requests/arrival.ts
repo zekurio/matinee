@@ -188,7 +188,6 @@ function takeBack(row: typeof request.$inferSelect) {
     declineNote: null,
     declinedBy: null,
     declinedAt: null,
-    updatedAt: new Date(),
   }
 }
 

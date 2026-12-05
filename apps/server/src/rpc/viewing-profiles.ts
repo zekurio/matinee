@@ -28,7 +28,6 @@ import {
   listProfileRows,
   lockProfiles,
   pinWait,
-  primaryProfileOf,
   toViewerProfile,
   unlockedProfileIds,
   unlockProfile,
@@ -65,12 +64,10 @@ async function profileChange<T>(change: () => Promise<T>): Promise<T> {
   })
 }
 
-/** The profile the session pinned, or the token is bound to, if any. */
+/** The profile the session is pinned to, if any. */
 function pinnedOf(viewer: Viewer): string | null {
   const { credential } = viewer
-  return credential.kind === "session"
-    ? credential.pinnedProfileId
-    : credential.profileId
+  return credential.kind === "session" ? credential.pinnedProfileId : null
 }
 
 /** The profile as this request's session sees it, open or not. */
@@ -236,13 +233,10 @@ export const accountProfiles = {
         const bytes = new Uint8Array(await input.file.arrayBuffer())
         const target = await findProfile(context.user.id, input.id)
         if (!target) throw notFound(PROFILE_GONE)
-        // The primary profile shows the account's picture.
-        if (target.isPrimary) {
-          await profileChange(() => uploadAvatar(context.user.id, bytes))
-          return shown(context.user, await primaryProfileOf(context.user.id))
-        }
         const row = await profileChange(() =>
-          uploadProfileAvatar(context.user.id, target.id, bytes),
+          target.isPrimary
+            ? uploadAvatar(context.user.id, bytes)
+            : uploadProfileAvatar(context.user.id, target.id, bytes),
         )
         if (!row) throw notFound(PROFILE_GONE)
         return shown(context.user, row)
@@ -254,12 +248,10 @@ export const accountProfiles = {
         requireWholeAccount(context.user)
         const target = await findProfile(context.user.id, input.id)
         if (!target) throw notFound(PROFILE_GONE)
-        if (target.isPrimary) {
-          await profileChange(() => removeAvatar(context.user.id))
-          return shown(context.user, await primaryProfileOf(context.user.id))
-        }
         const row = await profileChange(() =>
-          removeProfileAvatar(context.user.id, target.id),
+          target.isPrimary
+            ? removeAvatar(context.user.id)
+            : removeProfileAvatar(context.user.id, target.id),
         )
         if (!row) throw notFound(PROFILE_GONE)
         return shown(context.user, row)
@@ -269,9 +261,10 @@ export const accountProfiles = {
 }
 
 export const adminProfiles = {
-  list: authed.admin.users.profiles.list.handler(({ input }) =>
-    adminList(input.id),
-  ),
+  list: authed.admin.users.profiles.list.handler(async ({ context, input }) => {
+    await managedAccount(context.user, input.userId)
+    return adminList(input.userId)
+  }),
 
   create: authed.admin.users.profiles.create.handler(
     async ({ context, input }) => {

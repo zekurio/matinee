@@ -19,7 +19,7 @@ import {
   ComboboxValue,
 } from "@ui-sdk/solid/combobox"
 import { Check, ChevronDown, X } from "lucide"
-import { type ComponentProps, createSignal, omit } from "solid-js"
+import { type ComponentProps, omit } from "solid-js"
 
 import { Icon } from "@/kit/icon"
 
@@ -200,16 +200,6 @@ function ComboboxEmpty(
   )
 }
 
-/**
- * An element for `ComboboxContent`'s `anchor`, for lining the list up with
- * something other than the chips, which it follows without one:
- * `ref={anchor.ref}` on the element and `anchor={anchor.element()}`.
- */
-function useComboboxAnchor() {
-  const [element, setElement] = createSignal<HTMLElement | null>(null)
-  return { ref: (node: HTMLElement) => setElement(node), element }
-}
-
 export {
   Combobox,
   ComboboxChip,
@@ -222,5 +212,4 @@ export {
   ComboboxList,
   ComboboxStatus,
   ComboboxValue,
-  useComboboxAnchor,
 }

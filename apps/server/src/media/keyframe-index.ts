@@ -1,11 +1,34 @@
 import type { Stats } from "node:fs"
-import { open, type FileHandle } from "node:fs/promises"
+import { open } from "node:fs/promises"
 
 import type { MediaProbe } from "@matinee/contracts"
 import { t } from "@matinee/contracts/schema"
 import type { MediaItemRow } from "@matinee/db"
 
-import { boxes, child, children } from "./bmff"
+import { boxes, child, children, readTopLevelBoxes } from "./bmff"
+import {
+  EBML_CLUSTER,
+  EBML_CUE_POINT,
+  EBML_CUE_TIME,
+  EBML_CUE_TRACK,
+  EBML_CUE_TRACK_POSITIONS,
+  EBML_CUES,
+  EBML_INFO,
+  EBML_SEEK,
+  EBML_SEEK_HEAD,
+  EBML_SEEK_ID,
+  EBML_SEEK_POS,
+  EBML_SEGMENT,
+  EBML_TIMESTAMP_SCALE,
+  EBML_TRACK_ENTRY,
+  EBML_TRACK_NUMBER,
+  EBML_TRACK_TYPE,
+  EBML_TRACKS,
+  ebmlChildren,
+  EbmlReader,
+  MAX_EBML_ELEMENT_BYTES,
+  readEbmlUint,
+} from "./ebml"
 import { runProcess } from "./process"
 
 /*
@@ -32,7 +55,6 @@ export const MIN_SEEK_GAP_S = 0.25
 // Reject intra-only / ultra-dense keyframe streams from 1-GOP-per-segment HLS.
 const MIN_AVG_GOP_S = 0.5
 const MAX_MOOV_BYTES = 64 * 1024 * 1024
-const MAX_EBML_SECTION_BYTES = 32 * 1024 * 1024
 const SPOT_CHECK_WINDOW_S = 15
 const SPOT_CHECK_TIMEOUT_MS = 10_000
 const SPOT_CHECK_TOLERANCE_S = 0.06
@@ -128,277 +150,157 @@ function normalizeKeyframes(
   return deduped
 }
 
-async function readSlice(
-  file: FileHandle,
-  offset: number,
-  length: number,
-): Promise<Buffer> {
-  const buf = Buffer.allocUnsafe(length)
-  let read = 0
-  while (read < length) {
-    const { bytesRead } = await file.read(
-      buf,
-      read,
-      length - read,
-      offset + read,
-    )
-    if (bytesRead === 0) return buf.subarray(0, read)
-    read += bytesRead
-  }
-  return buf
-}
-
 /** Extract exact video keyframe PTS timestamps from an MP4/MOV `moov` box. */
 export async function readMp4Keyframes(
   path: string,
   durationSeconds: number,
 ): Promise<number[] | null> {
-  const file = await open(path, "r")
-  try {
-    const { size } = await file.stat()
-    const header = Buffer.alloc(16)
-    let offset = 0
-    let moovBuf: Buffer | null = null
-    while (offset + 8 <= size) {
-      const { bytesRead } = await file.read(header, 0, 16, offset)
-      if (bytesRead < 8) break
-      let length = header.readUInt32BE(0)
-      const type = header.toString("latin1", 4, 8)
-      if (length === 1) {
-        if (bytesRead < 16) break
-        length = Number(header.readBigUInt64BE(8))
-      } else if (length === 0) {
-        length = size - offset
-      }
-      if (length < 8 || offset + length > size) break
-      if (type === "moov") {
-        if (length > MAX_MOOV_BYTES) return null
-        moovBuf = await readSlice(file, offset, length)
-        break
-      }
-      offset += length
+  const [moovBuf] = await readTopLevelBoxes(path, "moov", {
+    maxBytes: MAX_MOOV_BYTES,
+    firstOnly: true,
+  })
+  if (!moovBuf) return null
+  const moov = [...boxes(moovBuf)].find((box) => box.type === "moov")
+  if (!moov) return null
+  for (const trak of children(moovBuf, moov, "trak")) {
+    const mdia = child(moovBuf, trak, "mdia")
+    const hdlr = mdia && child(moovBuf, mdia, "hdlr")
+    const mdhd = mdia && child(moovBuf, mdia, "mdhd")
+    const minf = mdia && child(moovBuf, mdia, "minf")
+    const stbl = minf && child(moovBuf, minf, "stbl")
+    if (!hdlr || !mdhd || !stbl) continue
+    if (moovBuf.toString("latin1", hdlr.start + 8, hdlr.start + 12) !== "vide")
+      continue
+    const v1 = moovBuf[mdhd.start] === 1
+    const timescale = moovBuf.readUInt32BE(mdhd.start + (v1 ? 20 : 12))
+    if (timescale <= 0) return null
+    const stss = child(moovBuf, stbl, "stss")
+    const stts = child(moovBuf, stbl, "stts")
+    if (!stss || !stts) return null
+    const ctts = child(moovBuf, stbl, "ctts")
+
+    const syncCount =
+      stss.end - stss.start >= 8 ? moovBuf.readUInt32BE(stss.start + 4) : 0
+    if (syncCount === 0 || stss.start + 8 + syncCount * 4 > stss.end) {
+      return null
     }
-    if (!moovBuf) return null
-    const moov = [...boxes(moovBuf)].find((box) => box.type === "moov")
-    if (!moov) return null
-    for (const trak of children(moovBuf, moov, "trak")) {
-      const mdia = child(moovBuf, trak, "mdia")
-      const hdlr = mdia && child(moovBuf, mdia, "hdlr")
-      const mdhd = mdia && child(moovBuf, mdia, "mdhd")
-      const minf = mdia && child(moovBuf, mdia, "minf")
-      const stbl = minf && child(moovBuf, minf, "stbl")
-      if (!hdlr || !mdhd || !stbl) continue
-      if (
-        moovBuf.toString("latin1", hdlr.start + 8, hdlr.start + 12) !== "vide"
-      )
-        continue
-      const v1 = moovBuf[mdhd.start] === 1
-      const timescale = moovBuf.readUInt32BE(mdhd.start + (v1 ? 20 : 12))
-      if (timescale <= 0) return null
-      const stss = child(moovBuf, stbl, "stss")
-      const stts = child(moovBuf, stbl, "stts")
-      if (!stss || !stts) return null
-      const ctts = child(moovBuf, stbl, "ctts")
+    const syncSamples: number[] = []
+    for (let i = 0; i < syncCount; i++) {
+      syncSamples.push(moovBuf.readUInt32BE(stss.start + 8 + i * 4))
+    }
+    syncSamples.sort((a, b) => a - b)
 
-      const syncCount =
-        stss.end - stss.start >= 8 ? moovBuf.readUInt32BE(stss.start + 4) : 0
-      if (syncCount === 0 || stss.start + 8 + syncCount * 4 > stss.end) {
-        return null
-      }
-      const syncSamples: number[] = []
-      for (let i = 0; i < syncCount; i++) {
-        syncSamples.push(moovBuf.readUInt32BE(stss.start + 8 + i * 4))
-      }
-      syncSamples.sort((a, b) => a - b)
+    const sttsCount =
+      stts.end - stts.start >= 8 ? moovBuf.readUInt32BE(stts.start + 4) : 0
+    if (stts.start + 8 + sttsCount * 8 > stts.end) return null
 
-      const sttsCount =
-        stts.end - stts.start >= 8 ? moovBuf.readUInt32BE(stts.start + 4) : 0
-      if (stts.start + 8 + sttsCount * 8 > stts.end) return null
+    const cttsVersion = ctts ? (moovBuf[ctts.start] ?? 0) : 0
+    const cttsCount =
+      ctts && ctts.end - ctts.start >= 8
+        ? moovBuf.readUInt32BE(ctts.start + 4)
+        : 0
+    const hasCtts =
+      ctts !== undefined &&
+      cttsCount > 0 &&
+      ctts.start + 8 + cttsCount * 8 <= ctts.end
 
-      const cttsVersion = ctts ? (moovBuf[ctts.start] ?? 0) : 0
-      const cttsCount =
-        ctts && ctts.end - ctts.start >= 8
-          ? moovBuf.readUInt32BE(ctts.start + 4)
-          : 0
-      const hasCtts =
-        ctts !== undefined &&
-        cttsCount > 0 &&
-        ctts.start + 8 + cttsCount * 8 <= ctts.end
+    // Walk stts and ctts in lockstep to compute PTS at each sync sample.
+    let syncCursor = 0
+    let sampleIndex = 1
+    let dts = 0
+    let sttsIdx = 0
+    let sttsRem = 0
+    let sttsDelta = 0
+    let cttsIdx = 0
+    let cttsRem = 0
+    let cttsOffset = 0
+    const times: number[] = []
 
-      // Walk stts and ctts in lockstep to compute PTS at each sync sample.
-      let syncCursor = 0
-      let sampleIndex = 1
-      let dts = 0
-      let sttsIdx = 0
-      let sttsRem = 0
-      let sttsDelta = 0
-      let cttsIdx = 0
-      let cttsRem = 0
-      let cttsOffset = 0
-      const times: number[] = []
-
-      while (syncCursor < syncSamples.length) {
-        const target = syncSamples[syncCursor]
-        if (target === undefined || target < sampleIndex) {
-          syncCursor++
-          continue
-        }
-        // Advance stts and ctts to `target`.
-        while (sampleIndex <= target) {
-          if (sttsRem === 0) {
-            if (sttsIdx >= sttsCount) return null
-            const base = stts.start + 8 + sttsIdx * 8
-            sttsRem = moovBuf.readUInt32BE(base)
-            sttsDelta = moovBuf.readUInt32BE(base + 4)
-            sttsIdx++
-            if (sttsRem === 0) continue
-          }
-          if (hasCtts && cttsRem === 0) {
-            if (cttsIdx < cttsCount) {
-              const base = ctts.start + 8 + cttsIdx * 8
-              cttsRem = moovBuf.readUInt32BE(base)
-              cttsOffset =
-                cttsVersion === 1
-                  ? moovBuf.readInt32BE(base + 4)
-                  : moovBuf.readUInt32BE(base + 4)
-              cttsIdx++
-              if (cttsRem === 0) continue
-            } else {
-              cttsOffset = 0
-              cttsRem = Number.MAX_SAFE_INTEGER
-            }
-          }
-          if (sampleIndex === target) {
-            times.push((dts + cttsOffset) / timescale)
-            break
-          }
-          const need = target - sampleIndex
-          const step = hasCtts
-            ? Math.min(need, sttsRem, cttsRem)
-            : Math.min(need, sttsRem)
-          dts += step * sttsDelta
-          sampleIndex += step
-          sttsRem -= step
-          if (hasCtts) cttsRem -= step
-        }
+    while (syncCursor < syncSamples.length) {
+      const target = syncSamples[syncCursor]
+      if (target === undefined || target < sampleIndex) {
         syncCursor++
+        continue
       }
-      return normalizeKeyframes(times, durationSeconds)
+      // Advance stts and ctts to `target`.
+      while (sampleIndex <= target) {
+        if (sttsRem === 0) {
+          if (sttsIdx >= sttsCount) return null
+          const base = stts.start + 8 + sttsIdx * 8
+          sttsRem = moovBuf.readUInt32BE(base)
+          sttsDelta = moovBuf.readUInt32BE(base + 4)
+          sttsIdx++
+          if (sttsRem === 0) continue
+        }
+        if (hasCtts && cttsRem === 0) {
+          if (cttsIdx < cttsCount) {
+            const base = ctts.start + 8 + cttsIdx * 8
+            cttsRem = moovBuf.readUInt32BE(base)
+            cttsOffset =
+              cttsVersion === 1
+                ? moovBuf.readInt32BE(base + 4)
+                : moovBuf.readUInt32BE(base + 4)
+            cttsIdx++
+            if (cttsRem === 0) continue
+          } else {
+            cttsOffset = 0
+            cttsRem = Number.MAX_SAFE_INTEGER
+          }
+        }
+        if (sampleIndex === target) {
+          times.push((dts + cttsOffset) / timescale)
+          break
+        }
+        const need = target - sampleIndex
+        const step = hasCtts
+          ? Math.min(need, sttsRem, cttsRem)
+          : Math.min(need, sttsRem)
+        dts += step * sttsDelta
+        sampleIndex += step
+        sttsRem -= step
+        if (hasCtts) cttsRem -= step
+      }
+      syncCursor++
     }
-    return null
-  } finally {
-    await file.close()
+    return normalizeKeyframes(times, durationSeconds)
   }
+  return null
 }
 
 // ---- EBML / Matroska index reader ----
 
-const EBML_SEGMENT = 0x18538067
-const EBML_SEEK_HEAD = 0x114d9b74
-const EBML_SEEK = 0x4dbb
-const EBML_SEEK_ID = 0x53ab
-const EBML_SEEK_POS = 0x53ac
-const EBML_INFO = 0x1549a966
-const EBML_TIMESTAMP_SCALE = 0x2ad7b1
-const EBML_TRACKS = 0x1654ae6b
-const EBML_TRACK_ENTRY = 0xae
-const EBML_TRACK_NUMBER = 0xd7
-const EBML_TRACK_TYPE = 0x83
-const EBML_CLUSTER = 0x1f43b675
-const EBML_CUES = 0x1c53bb6b
-const EBML_CUE_POINT = 0xbb
-const EBML_CUE_TIME = 0xb3
-const EBML_CUE_TRACK_POSITIONS = 0xb7
-const EBML_CUE_TRACK = 0xf7
-
-type EbmlHeader = {
-  id: number
-  size: number | null
-  headerLength: number
-}
-
-function readEbmlHeader(buf: Buffer, offset: number): EbmlHeader | null {
-  if (offset >= buf.length) return null
-  const firstId = buf[offset] ?? 0
-  if (firstId === 0) return null
-  let idLen = 1
-  let mask = 0x80
-  while (idLen <= 4 && (firstId & mask) === 0) {
-    idLen++
-    mask >>= 1
-  }
-  if (idLen > 4 || offset + idLen >= buf.length) return null
-  let id = 0
-  for (let i = 0; i < idLen; i++) {
-    id = id * 256 + (buf[offset + i] ?? 0)
-  }
-
-  const sizeStart = offset + idLen
-  const firstSize = buf[sizeStart] ?? 0
-  if (firstSize === 0) return null
-  let sizeLen = 1
-  let sizeMask = 0x80
-  while (sizeLen <= 8 && (firstSize & sizeMask) === 0) {
-    sizeLen++
-    sizeMask >>= 1
-  }
-  if (sizeLen > 8 || sizeStart + sizeLen > buf.length) return null
-  const firstVal = firstSize & (sizeMask - 1)
-  let size = firstVal
-  let allOnes = firstVal === sizeMask - 1
-  for (let i = 1; i < sizeLen; i++) {
-    const byte = buf[sizeStart + i] ?? 0
-    size = size * 256 + byte
-    if (byte !== 0xff) allOnes = false
-  }
-  return {
-    id,
-    size: allOnes ? null : size,
-    headerLength: idLen + sizeLen,
+function safeEbmlChildren(buf: Buffer, from = 0, to = buf.length) {
+  try {
+    return ebmlChildren(buf, from, to)
+  } catch {
+    return []
   }
 }
 
-function readEbmlUint(buf: Buffer, start: number, end: number): number {
-  let value = 0
-  for (let i = start; i < end; i++) {
-    value = value * 256 + (buf[i] ?? 0)
-  }
-  return value
-}
-
-function* ebmlChildren(
-  buf: Buffer,
-  from = 0,
-  to = buf.length,
-): Generator<{ id: number; start: number; end: number }> {
-  let cursor = from
-  while (cursor < to) {
-    const hdr = readEbmlHeader(buf, cursor)
-    if (!hdr) return
-    const start = cursor + hdr.headerLength
-    const end = hdr.size === null ? to : Math.min(to, start + hdr.size)
-    if (end < start) return
-    yield { id: hdr.id, start, end }
-    cursor = end
+function safeEbmlUint(buf: Buffer, start: number, end: number): number | null {
+  try {
+    return readEbmlUint(buf.subarray(start, end))
+  } catch {
+    return null
   }
 }
 
 async function readEbmlElementAt(
-  file: FileHandle,
-  fileSize: number,
+  reader: EbmlReader,
   offset: number,
 ): Promise<{ id: number; data: Buffer } | null> {
-  if (offset < 0 || offset + 2 > fileSize) return null
-  const probe = await readSlice(file, offset, Math.min(16, fileSize - offset))
-  const hdr = readEbmlHeader(probe, 0)
-  if (!hdr || hdr.size === null || hdr.size > MAX_EBML_SECTION_BYTES) {
+  if (offset < 0 || offset + 2 > reader.size) return null
+  try {
+    const hdr = await reader.header(offset)
+    if (hdr.unknownSize || hdr.end - hdr.start > MAX_EBML_ELEMENT_BYTES) {
+      return null
+    }
+    return {
+      id: hdr.id,
+      data: await reader.read(hdr.start, hdr.end - hdr.start),
+    }
+  } catch {
     return null
-  }
-  const dataStart = offset + hdr.headerLength
-  if (dataStart + hdr.size > fileSize) return null
-  return {
-    id: hdr.id,
-    data: await readSlice(file, dataStart, hdr.size),
   }
 }
 
@@ -408,15 +310,15 @@ function parseSeekHead(
   targets: Map<number, number>,
   extraSeekHeads: number[],
 ): void {
-  for (const entry of ebmlChildren(buf)) {
+  for (const entry of safeEbmlChildren(buf)) {
     if (entry.id !== EBML_SEEK) continue
     let seekId: number | null = null
     let seekPos: number | null = null
-    for (const field of ebmlChildren(buf, entry.start, entry.end)) {
+    for (const field of safeEbmlChildren(buf, entry.start, entry.end)) {
       if (field.id === EBML_SEEK_ID) {
-        seekId = readEbmlUint(buf, field.start, field.end)
+        seekId = safeEbmlUint(buf, field.start, field.end)
       } else if (field.id === EBML_SEEK_POS) {
-        seekPos = readEbmlUint(buf, field.start, field.end)
+        seekPos = safeEbmlUint(buf, field.start, field.end)
       }
     }
     if (seekId === null || seekPos === null) continue
@@ -430,24 +332,24 @@ function parseSeekHead(
 }
 
 function parseMkvTimestampScale(info: Buffer): number {
-  for (const childEl of ebmlChildren(info)) {
+  for (const childEl of safeEbmlChildren(info)) {
     if (childEl.id === EBML_TIMESTAMP_SCALE) {
-      return readEbmlUint(info, childEl.start, childEl.end) || 1_000_000
+      return safeEbmlUint(info, childEl.start, childEl.end) || 1_000_000
     }
   }
   return 1_000_000
 }
 
 function parseMkvVideoTrackNumber(tracks: Buffer): number | null {
-  for (const entry of ebmlChildren(tracks)) {
+  for (const entry of safeEbmlChildren(tracks)) {
     if (entry.id !== EBML_TRACK_ENTRY) continue
     let number: number | null = null
     let type: number | null = null
-    for (const field of ebmlChildren(tracks, entry.start, entry.end)) {
+    for (const field of safeEbmlChildren(tracks, entry.start, entry.end)) {
       if (field.id === EBML_TRACK_NUMBER) {
-        number = readEbmlUint(tracks, field.start, field.end)
+        number = safeEbmlUint(tracks, field.start, field.end)
       } else if (field.id === EBML_TRACK_TYPE) {
-        type = readEbmlUint(tracks, field.start, field.end)
+        type = safeEbmlUint(tracks, field.start, field.end)
       }
     }
     if (type === 1 && number !== null) return number
@@ -461,17 +363,17 @@ function parseMkvCues(
   timestampScale: number,
 ): number[] {
   const times: number[] = []
-  for (const point of ebmlChildren(cues)) {
+  for (const point of safeEbmlChildren(cues)) {
     if (point.id !== EBML_CUE_POINT) continue
     let cueTime: number | null = null
     let matchesVideo = false
-    for (const field of ebmlChildren(cues, point.start, point.end)) {
+    for (const field of safeEbmlChildren(cues, point.start, point.end)) {
       if (field.id === EBML_CUE_TIME) {
-        cueTime = readEbmlUint(cues, field.start, field.end)
+        cueTime = safeEbmlUint(cues, field.start, field.end)
       } else if (field.id === EBML_CUE_TRACK_POSITIONS) {
-        for (const pos of ebmlChildren(cues, field.start, field.end)) {
+        for (const pos of safeEbmlChildren(cues, field.start, field.end)) {
           if (pos.id === EBML_CUE_TRACK) {
-            if (readEbmlUint(cues, pos.start, pos.end) === videoTrack) {
+            if (safeEbmlUint(cues, pos.start, pos.end) === videoTrack) {
               matchesVideo = true
             }
           }
@@ -493,23 +395,25 @@ export async function readMkvCues(
   const file = await open(path, "r")
   try {
     const { size } = await file.stat()
+    const reader = new EbmlReader(file, size)
     // Walk top-level EBML elements to locate Segment.
     let offset = 0
     let segmentStart: number | null = null
     let segmentEnd = size
     for (let i = 0; i < 8 && offset + 2 <= size; i++) {
-      const probe = await readSlice(file, offset, Math.min(16, size - offset))
-      const hdr = readEbmlHeader(probe, 0)
-      if (!hdr) return null
-      const dataStart = offset + hdr.headerLength
+      let hdr: Awaited<ReturnType<EbmlReader["header"]>>
+      try {
+        hdr = await reader.header(offset)
+      } catch {
+        return null
+      }
       if (hdr.id === EBML_SEGMENT) {
-        segmentStart = dataStart
-        segmentEnd =
-          hdr.size === null ? size : Math.min(size, dataStart + hdr.size)
+        segmentStart = hdr.start
+        segmentEnd = Math.min(size, hdr.end)
         break
       }
-      if (hdr.size === null) return null
-      offset = dataStart + hdr.size
+      if (hdr.unknownSize) return null
+      offset = hdr.end
     }
     if (segmentStart === null) return null
 
@@ -520,15 +424,13 @@ export async function readMkvCues(
     // Scan leading Segment children up to the first Cluster.
     let cursor = segmentStart
     for (let i = 0; i < 24 && cursor + 2 <= segmentEnd; i++) {
-      const probe = await readSlice(
-        file,
-        cursor,
-        Math.min(16, segmentEnd - cursor),
-      )
-      const hdr = readEbmlHeader(probe, 0)
-      if (!hdr || hdr.id === EBML_CLUSTER) break
-      if (hdr.size === null) break
-      const next = cursor + hdr.headerLength + hdr.size
+      let hdr: Awaited<ReturnType<EbmlReader["header"]>>
+      try {
+        hdr = await reader.header(cursor)
+      } catch {
+        break
+      }
+      if (hdr.id === EBML_CLUSTER || hdr.unknownSize) break
       if (
         hdr.id === EBML_INFO ||
         hdr.id === EBML_TRACKS ||
@@ -537,17 +439,17 @@ export async function readMkvCues(
         if (!targets.has(hdr.id)) targets.set(hdr.id, cursor)
       } else if (hdr.id === EBML_SEEK_HEAD) {
         visitedSeekHeads.add(cursor)
-        const el = await readEbmlElementAt(file, size, cursor)
+        const el = await readEbmlElementAt(reader, cursor)
         if (el) parseSeekHead(el.data, segmentStart, targets, extraSeekHeads)
       }
-      cursor = next
+      cursor = hdr.end
     }
 
     // Follow any chained SeekHead (commonly placed at the end before Cues).
     for (const headOffset of extraSeekHeads.slice(0, 4)) {
       if (visitedSeekHeads.has(headOffset)) continue
       visitedSeekHeads.add(headOffset)
-      const el = await readEbmlElementAt(file, size, headOffset)
+      const el = await readEbmlElementAt(reader, headOffset)
       if (el && el.id === EBML_SEEK_HEAD) {
         parseSeekHead(el.data, segmentStart, targets, extraSeekHeads)
       }
@@ -559,10 +461,10 @@ export async function readMkvCues(
 
     const [infoEl, tracksEl, cuesEl] = await Promise.all([
       targets.has(EBML_INFO)
-        ? readEbmlElementAt(file, size, targets.get(EBML_INFO) ?? 0)
+        ? readEbmlElementAt(reader, targets.get(EBML_INFO) ?? 0)
         : null,
-      readEbmlElementAt(file, size, tracksOffset),
-      readEbmlElementAt(file, size, cuesOffset),
+      readEbmlElementAt(reader, tracksOffset),
+      readEbmlElementAt(reader, cuesOffset),
     ])
     if (!tracksEl || !cuesEl) return null
     const timestampScale = infoEl

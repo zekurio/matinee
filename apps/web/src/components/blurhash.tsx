@@ -1,6 +1,5 @@
 import type { ImagePlaceholder } from "@matinee/contracts"
 import { cn } from "@matinee/ui/lib/utils"
-import { isBlurhashValid } from "blurhash"
 import {
   createEffect,
   createMemo,
@@ -71,6 +70,17 @@ function base83(text: string, from: number, to: number): number {
     value = value * 83 + DIGITS.indexOf(text.charAt(at))
   }
   return value
+}
+
+function isValidBlurhash(blurhash: string): boolean {
+  if (blurhash.length < 6) return false
+  for (let at = 0; at < blurhash.length; at++) {
+    if (!DIGITS.includes(blurhash.charAt(at))) return false
+  }
+  const sizeFlag = base83(blurhash, 0, 1)
+  const numY = Math.floor(sizeFlag / 9) + 1
+  const numX = (sizeFlag % 9) + 1
+  return blurhash.length === 4 + 2 * numX * numY
 }
 
 function toLinear(value: number): number {
@@ -212,7 +222,7 @@ function placeholderImage(
 ): string | undefined {
   const kept = cachedImage(blurhash, width, height)
   if (kept) return kept
-  if (!isBlurhashValid(blurhash).result) return undefined
+  if (!isValidBlurhash(blurhash)) return undefined
   const key = `${width}x${height}:${blurhash}`
   const image = bitmap(blurhash, width, height)
   decoded.set(key, image)

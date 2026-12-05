@@ -1,20 +1,12 @@
 import type { ViewerProfile } from "@matinee/contracts"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/solid-query"
-import { Lock, Pencil, Plus, RefreshCw, Trash2 } from "lucide"
+import { Lock, Pencil, Plus, Trash2 } from "lucide"
 import { createSignal, For, Match, Show, Switch } from "solid-js"
 
+import { ConfirmDialog } from "@/components/confirm-dialog"
+import { RetryBanner } from "@/components/load-error"
 import { ProfileAvatar } from "@/components/user-avatar"
 import { tr } from "@/i18n"
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/kit/alert-dialog"
 import { Badge } from "@/kit/badge"
 import { Button } from "@/kit/button"
 import { Icon } from "@/kit/icon"
@@ -69,15 +61,13 @@ export function ProfilesPanel() {
           <Skeleton class="h-32 rounded-xl" />
         </Match>
         <Match when={list.isError}>
-          <div class="flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-3">
-            <p class="text-muted-foreground text-sm">
-              {tr("profiles.loadFailed", { reason: errorMessage(list.error) })}
-            </p>
-            <Button variant="outline" onClick={() => void list.refetch()}>
-              <Icon icon={RefreshCw} />
-              {tr("profiles.retry")}
-            </Button>
-          </div>
+          <RetryBanner
+            message={tr("profiles.loadFailed", {
+              reason: errorMessage(list.error),
+            })}
+            retryLabel={tr("profiles.retry")}
+            onRetry={() => void list.refetch()}
+          />
         </Match>
         <Match when={list.data}>
           {(data) => (
@@ -190,31 +180,20 @@ export function ProfilesSection(props: {
         onOpenChange={setOpen}
       />
 
-      <AlertDialog open={confirming()} onOpenChange={setConfirming}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>
-              {tr("profiles.removeTitle", { name: removing()?.name ?? "" })}
-            </AlertDialogTitle>
-            <AlertDialogDescription>
-              {tr("profiles.removeDescription")}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>{tr("account.cancel")}</AlertDialogCancel>
-            <AlertDialogAction
-              variant="destructive"
-              onClick={() => {
-                const profile = removing()
-                if (profile) remove.mutate(profile)
-                setConfirming(false)
-              }}
-            >
-              {tr("profiles.remove")}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <ConfirmDialog
+        open={confirming()}
+        title={tr("profiles.removeTitle", { name: removing()?.name ?? "" })}
+        description={tr("profiles.removeDescription")}
+        confirmLabel={tr("profiles.remove")}
+        cancelLabel={tr("account.cancel")}
+        destructive
+        onConfirm={() => {
+          const profile = removing()
+          if (profile) remove.mutate(profile)
+          setConfirming(false)
+        }}
+        onClose={() => setConfirming(false)}
+      />
     </SettingsSubsection>
   )
 }

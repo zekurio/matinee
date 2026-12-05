@@ -22,9 +22,34 @@ export function resolutionLabel(width: number, height: number): string {
   return `${height}p`
 }
 
+/** Every HDR format a video stream plays in, best first (empty for SDR). */
+export function dynamicRangesOf(
+  video: NonNullable<MediaProbe["video"]>,
+): string[] {
+  const main =
+    video.hdr === "hdr10" && video.hdr10Plus
+      ? "HDR10+"
+      : video.hdr
+        ? HDR_LABELS[video.hdr]
+        : null
+  if (!main) return []
+  if (video.hdr !== "dolby-vision") return [main]
+  const compatibility = video.dolbyVision?.blCompatibilityId
+  const base =
+    compatibility === 1 || compatibility === 6
+      ? video.hdr10Plus
+        ? "HDR10+"
+        : "HDR10"
+      : compatibility === 4
+        ? "HLG"
+        : null
+  return base ? [main, base] : [main]
+}
+
 /** Add display facts without changing the stored probe. */
 export function displayProbe(probe: MediaProbe): DisplayMediaProbe {
   const video = probe.video
+  const ranges = video ? dynamicRangesOf(video) : []
   return {
     ...probe,
     video: video
@@ -32,12 +57,8 @@ export function displayProbe(probe: MediaProbe): DisplayMediaProbe {
           ...video,
           format: videoCodecName(video.codec),
           resolution: resolutionLabel(video.width, video.height),
-          dynamicRange:
-            video.hdr === "hdr10" && video.hdr10Plus
-              ? "HDR10+"
-              : video.hdr
-                ? HDR_LABELS[video.hdr]
-                : null,
+          dynamicRange: ranges[0] ?? null,
+          dynamicRanges: ranges,
         }
       : null,
     audio: probe.audio.map((stream) => ({

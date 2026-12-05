@@ -34,6 +34,12 @@ export const OPENAPI_DOCS_PATH = `${OPENAPI_PATH}/docs`
  */
 export const HEALTH_PATH = "/api/health"
 
+/** Readiness probe for container orchestrators and reverse proxies. */
+export const READY_PATH = "/api/ready"
+
+/** Prometheus metrics scrape endpoint. */
+export const METRICS_PATH = "/metrics"
+
 /**
  * The header that names the viewing profile a request acts as, by id.
  * Left out, a request acts as the one `PROFILE_COOKIE` names, else the
@@ -68,9 +74,9 @@ export function mediaStreamPath(id: string, session?: string): string {
  * The video with one audio track as fragmented MP4, starting at `start`
  * seconds into the file, which becomes the stream's time 0. With the
  * `original` quality the video is copied, so start on a keyframe from
- * `media.keyframes`; other qualities encode it and start anywhere, though
- * `mediaHlsPath` shares their encodes. There are no byte ranges: seek by
- * asking for a new start.
+ * `playback.start` or `playback.seek`; other qualities encode it and start
+ * anywhere, though `mediaHlsPath` shares their encodes. There are no byte
+ * ranges: seek by asking for a new start.
  *
  * `audioCodecs` lists what the player decodes in MP4, from
  * `PLAYBACK_AUDIO_CODECS`, in the order it wants them. A track in one of
@@ -293,23 +299,6 @@ export function trickplayTilePath(
 ): string {
   return forSession(
     `/api/media/${encodeURIComponent(itemId)}/trickplay/${encodeURIComponent(key)}/${tile}.jpg`,
-    session,
-  )
-}
-
-/**
- * A file's trickplay images as an HLS image playlist, the
- * `#EXT-X-IMAGES-ONLY` kind with `#EXT-X-TILES` that Roku and Apple's
- * players read, like Jellyfin's `tiles.m3u8`. It lists the tiles of the
- * current set, so it changes when the images are made again. 404 while the
- * file has none; asking queues them like `media.trickplay` does.
- */
-export function trickplayPlaylistPath(
-  itemId: string,
-  session?: string,
-): string {
-  return forSession(
-    `/api/media/${encodeURIComponent(itemId)}/trickplay/tiles.m3u8`,
     session,
   )
 }

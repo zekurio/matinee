@@ -1,8 +1,7 @@
 import { createHmac, randomUUID } from "node:crypto"
-import { lookup as dnsLookup, type LookupAddress } from "node:dns"
 import { type IncomingMessage, request as httpRequest } from "node:http"
 import { request as httpsRequest } from "node:https"
-import { BlockList, isIP, isIPv4, type LookupFunction } from "node:net"
+import { BlockList, isIP, isIPv4 } from "node:net"
 
 import {
   WebhookEvent,
@@ -18,7 +17,12 @@ import { ORPCError } from "@orpc/server"
 import { shownMessage } from "../errors"
 import { defineQueue, onJobFailure } from "../jobs/queue"
 import { log } from "../log"
-import { urlForLog } from "../network/outbound"
+import {
+  ipv4Of,
+  ipv6Hextets,
+  pinnedLookup,
+  urlForLog,
+} from "../network/outbound"
 import { defineSettingStore } from "../settings-store"
 
 /*
@@ -81,30 +85,6 @@ const BLOCKED_HOSTNAMES = new Set([
   "metadata.azure.com",
 ])
 
-/** The eight 16-bit groups of an IPv6 address, or null if it isn't one. */
-function ipv6Hextets(address: string): number[] | null {
-  if (isIP(address) !== 6) return null
-  let text = address.toLowerCase()
-  const zone = text.indexOf("%")
-  if (zone !== -1) text = text.slice(0, zone)
-  const dotted = /(\d+\.\d+\.\d+\.\d+)$/.exec(text)
-  if (dotted?.[1]) {
-    const [a = 0, b = 0, c = 0, d = 0] = dotted[1].split(".").map(Number)
-    text = `${text.slice(0, dotted.index)}${((a << 8) | b).toString(16)}:${((c << 8) | d).toString(16)}`
-  }
-  const [head = "", tail] = text.split("::")
-  const left = head ? head.split(":") : []
-  const right = tail ? tail.split(":") : []
-  const fill = tail === undefined ? 0 : 8 - left.length - right.length
-  const groups = [...left, ...Array<string>(fill).fill("0"), ...right]
-  if (groups.length !== 8) return null
-  return groups.map((group) => Number.parseInt(group, 16))
-}
-
-function ipv4FromHextets(high: number, low: number): string {
-  return [high >> 8, high & 0xff, low >> 8, low & 0xff].join(".")
-}
-
 /** Whether a resolved IP address may receive webhook deliveries. */
 export function isAllowedWebhookAddress(address: string): boolean {
   if (isIPv4(address)) return !blockedAddresses.check(address, "ipv4")
@@ -134,15 +114,16 @@ export function isAllowedWebhookAddress(address: string): boolean {
     g4 === 0 &&
     g5 === 0xffff
   ) {
-    return isAllowedWebhookAddress(ipv4FromHextets(g6, g7))
+    return isAllowedWebhookAddress(ipv4Of(g6, g7))
   }
-  // 64:ff9b::/96 (NAT64)
-  if (g0 === 0x64 && g1 === 0xff9b && g2 === 0) {
-    return isAllowedWebhookAddress(ipv4FromHextets(g6, g7))
+  // 64:ff9b::/96 (NAT64) and 64:ff9b:1::/48 (local-use NAT64)
+  if (g0 === 0x64 && g1 === 0xff9b) {
+    if (g2 !== 0) return false
+    return isAllowedWebhookAddress(ipv4Of(g6, g7))
   }
   // 2002::/16 (6to4)
   if (g0 === 0x2002) {
-    return isAllowedWebhookAddress(ipv4FromHextets(g1, g2))
+    return isAllowedWebhookAddress(ipv4Of(g1, g2))
   }
   return !blockedAddresses.check(
     groups.map((group) => group.toString(16)).join(":"),
@@ -330,37 +311,11 @@ export function formatWebhookPayload(
   }
 }
 
-const webhookLookup: LookupFunction = (hostname, options, callback) => {
-  dnsLookup(
-    hostname,
-    { all: true, family: options.family ?? 0, hints: options.hints ?? 0 },
-    (cause, addresses: LookupAddress[]) => {
-      if (cause) {
-        callback(cause, "", 0)
-        return
-      }
-      const refused = addresses.find(
-        ({ address }) => !isAllowedWebhookAddress(address),
-      )
-      if (refused || addresses.length === 0) {
-        callback(
-          new Error(
-            `${hostname} resolves to an address webhooks may not reach`,
-          ),
-          "",
-          0,
-        )
-        return
-      }
-      if (options.all) {
-        callback(null, addresses)
-        return
-      }
-      const [first] = addresses
-      if (first) callback(null, first.address, first.family)
-    },
-  )
-}
+const webhookLookup = pinnedLookup(
+  isAllowedWebhookAddress,
+  (hostname) =>
+    new Error(`${hostname} resolves to an address webhooks may not reach`),
+)
 
 function readShortBody(response: IncomingMessage): Promise<string> {
   return new Promise((resolve) => {

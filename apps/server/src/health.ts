@@ -1,8 +1,5 @@
 import type { Context } from "hono"
 
-/** Readiness probe endpoint for container orchestrators and reverse proxies. */
-export const READY_PATH = "/api/ready"
-
 /** Upper bound on how long a health/readiness DB probe may wait. */
 export const HEALTH_DB_TIMEOUT_MS = 2_000
 
@@ -42,6 +39,7 @@ export function checkDatabase(
 export type HealthHandlerOptions = {
   checkDb: () => Promise<boolean>
   contract: () => Promise<string>
+  version: string
 }
 
 /** Shared handler for `/api/health` and `/api/ready`. */
@@ -52,6 +50,6 @@ export function healthHandler(options: HealthHandlerOptions) {
       options.contract(),
     ])
     c.header("Cache-Control", "no-store")
-    return c.json({ ok, contract }, ok ? 200 : 503)
+    return c.json({ ok, version: options.version, contract }, ok ? 200 : 503)
   }
 }

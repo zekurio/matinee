@@ -1,6 +1,5 @@
 package dev.matinee.proto
 
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import android.app.Activity
 import android.app.PictureInPictureParams
@@ -17,6 +16,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.annotation.OptIn as AndroidOptIn
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
@@ -26,88 +26,68 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material3.TextButton
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemGestures
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.displayCutout
-import androidx.compose.foundation.layout.only
-import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.layout.BoxScope
-import androidx.compose.ui.draw.blur
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.foundation.layout.systemGestures
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
-import androidx.compose.material.icons.outlined.FitScreen
-import androidx.compose.material.icons.outlined.Fullscreen
-import androidx.compose.material.icons.outlined.LightMode
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
-import androidx.compose.material.icons.filled.BrightnessMedium
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material.icons.filled.FastForward
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
-import androidx.compose.material.icons.outlined.AspectRatio
 import androidx.compose.material.icons.outlined.ClosedCaption
-import androidx.compose.material.icons.outlined.Lock
-import androidx.compose.material.icons.outlined.PictureInPictureAlt
+import androidx.compose.material.icons.outlined.FitScreen
+import androidx.compose.material.icons.outlined.Fullscreen
 import androidx.compose.material.icons.outlined.HighQuality
+import androidx.compose.material.icons.outlined.LightMode
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.NotificationsActive
+import androidx.compose.material.icons.outlined.PictureInPictureAlt
 import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material.icons.outlined.VideoLibrary
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.ToggleButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LoadingIndicator
@@ -115,10 +95,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.SliderState
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.ToggleButton
-import androidx.compose.material3.rememberSliderState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -126,23 +103,26 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathOperation
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.AwaitPointerEventScope
 import androidx.compose.ui.input.pointer.PointerId
@@ -150,77 +130,63 @@ import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.app.PictureInPictureModeChangedInfo
 import androidx.core.util.Consumer
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.media3.common.Player
 import androidx.media3.common.VideoSize
 import androidx.media3.common.text.CueGroup
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.SubtitleView
 import androidx.media3.ui.compose.ContentFrame
-import coil3.SingletonImageLoader
-import coil3.request.ImageRequest
-import coil3.request.SuccessResult
-import coil3.request.allowHardware
-import coil3.toBitmap
 import dev.matinee.core.Account
 import dev.matinee.core.Api
 import dev.matinee.core.AppLocale
 import dev.matinee.core.AppText
+import dev.matinee.core.Cache
 import dev.matinee.core.Display
-import dev.matinee.core.MediaItem
+import dev.matinee.core.PlaybackControlEvent
+import dev.matinee.core.PlaybackControlKinds
 import dev.matinee.core.PlaybackController
 import dev.matinee.core.PlaybackStart
-import dev.matinee.core.R as CoreR
-import dev.matinee.core.TitleDetail
-import dev.matinee.core.TrackChoice
+import dev.matinee.core.PlayerSnapshot
+import dev.matinee.core.TrickplayFrame
 import dev.matinee.core.TrickplayImages
-import dev.matinee.core.attempt
+import dev.matinee.core.TrickplayTileCache
+import dev.matinee.core.cached
 import dev.matinee.core.deltaText
 import dev.matinee.core.episodeCode
-import dev.matinee.core.formatMinutes
-import dev.matinee.core.runtimeMinutes
 import dev.matinee.core.formatTime
-import dev.matinee.core.load
-import dev.matinee.core.peopleMessage
-import dev.matinee.core.seasonName
+import dev.matinee.core.rememberPlayerSnapshot
 import dev.matinee.core.speedLabel
 import dev.matinee.core.subtitleStyle
-import dev.matinee.core.timeLeft
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.math.sin
-import androidx.compose.animation.core.Animatable
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Outline
-import androidx.compose.ui.graphics.PathOperation
-import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.LayoutDirection
+import dev.matinee.core.R as CoreR
 
-/** The speeds the sheet offers as one-press presets. The slider goes finer, by 0.05. */
-private val SPEED_PRESETS = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f)
-private const val MIN_SPEED = .25f
-private const val MAX_SPEED = 2f
+/** Fallback speeds when the server's playback options haven't loaded yet. */
+private val DEFAULT_SPEED_PRESETS = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f)
 
 /** The part of the video's height a swipe crosses to go from nothing to full. */
 private const val SwipeFullRange = .66f
@@ -298,7 +264,12 @@ fun PlayerScreen(itemId: String, onBack: () -> Unit, local: DownloadEntry? = nul
             localSource = download?.let(::DownloadSource),
         )
     }
-    DisposableEffect(controller) { onDispose { controller.release() } }
+    DisposableEffect(controller) {
+        onDispose {
+            controller.release()
+            listOf("home", "title:", "items:", "item:").forEach { Cache.expire(it) }
+        }
+    }
     val view = LocalView.current
     DisposableEffect(Unit) {
         view.keepScreenOn = true
@@ -315,19 +286,32 @@ fun PlayerScreen(itemId: String, onBack: () -> Unit, local: DownloadEntry? = nul
         onDispose { host.removeOnPictureInPictureModeChangedListener(listener) }
     }
 
-    // Going home while it plays drops into the corner by itself, on Android 12 and up.
-    var playing by remember { mutableStateOf(false) }
-    var ratio by remember { mutableStateOf(Rational(16, 9)) }
-    LaunchedEffect(controller) {
-        while (true) {
-            playing = controller.player.isPlaying
-            ratio = pipRatio(controller.player.videoSize)
-            delay(250)
+    // Pause when backgrounded outside PiP so audio doesn't leak if the screen locks or switches apps.
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val latestInPip by rememberUpdatedState(inPip)
+    DisposableEffect(lifecycle, controller) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP && !latestInPip) controller.player.pause()
         }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
     }
-    LaunchedEffect(host, playing, ratio) {
+
+    // Single listener-driven snapshot shared across PiP and chrome (no duplicate polling loops).
+    val snapshot = rememberPlayerSnapshot(controller)
+    var ratio by remember(controller) { mutableStateOf(pipRatio(controller.player.videoSize)) }
+    DisposableEffect(controller) {
+        val listener = object : Player.Listener {
+            override fun onVideoSizeChanged(videoSize: VideoSize) {
+                ratio = pipRatio(videoSize)
+            }
+        }
+        controller.player.addListener(listener)
+        onDispose { controller.player.removeListener(listener) }
+    }
+    LaunchedEffect(host, snapshot.isPlaying, ratio) {
         if (Build.VERSION.SDK_INT >= 31) {
-            runCatching { host?.setPictureInPictureParams(pipParams(ratio, autoEnter = playing)) }
+            runCatching { host?.setPictureInPictureParams(pipParams(ratio, autoEnter = snapshot.isPlaying)) }
         }
     }
     val latestRatio by rememberUpdatedState(ratio)
@@ -363,6 +347,7 @@ fun PlayerScreen(itemId: String, onBack: () -> Unit, local: DownloadEntry? = nul
             start != null -> PlayerChrome(
                 controller = controller,
                 start = start,
+                snapshot = snapshot,
                 download = download,
                 inPip = inPip,
                 fill = fill,
@@ -422,6 +407,7 @@ private fun Subtitles(player: Player, lifted: Boolean) {
         )
     }
     DisposableEffect(player, subtitleView) {
+        subtitleView?.setCues(player.currentCues.cues)
         val listener = object : Player.Listener {
             override fun onCues(cueGroup: CueGroup) {
                 subtitleView?.setCues(cueGroup.cues)
@@ -439,7 +425,7 @@ private val ActionRowBottom = 4.dp
 /** The seek bar, the full width, over the action row. */
 private val SeekBarHeight = 40.dp
 private val SeekBarBottom = ActionRowBottom + ActionRowHeight
-private val SeekBarSide = 20.dp
+internal val SeekBarSide = 20.dp
 
 /** Where a skip button sits over the bottom edge while the chrome is hidden. */
 private val HiddenSkipBottom = 24.dp
@@ -486,6 +472,7 @@ private data class LevelFeedback(val left: Boolean, val value: Float)
 private fun PlayerChrome(
     controller: PlaybackController,
     start: PlaybackStart,
+    snapshot: PlayerSnapshot,
     download: DownloadEntry?,
     inPip: Boolean,
     fill: Boolean,
@@ -497,16 +484,22 @@ private fun PlayerChrome(
     val offline = download != null
     val activity = remember(context) { context.activityOrNull() }
     val audio = remember(context) { context.getSystemService(AudioManager::class.java) }
-    val duration = controller.duration.toFloat().coerceAtLeast(1f)
+    val duration = snapshot.duration.toFloat().coerceAtLeast(1f)
+    val options by cached("playback:options") { Api.playbackOptions() }
+    val speedPresets = remember(options) {
+        options?.getOrNull()?.speeds?.map { it.toFloat() }?.takeIf { it.isNotEmpty() } ?: DEFAULT_SPEED_PRESETS
+    }
+    val trickplayCache = remember(start.item.id) { TrickplayTileCache() }
+    DisposableEffect(trickplayCache) { onDispose { trickplayCache.clear() } }
     var controlsVisible by remember { mutableStateOf(true) }
     var sheet by remember { mutableStateOf<Sheet?>(null) }
     var locked by remember { mutableStateOf(false) }
     var unlockShown by remember { mutableStateOf(false) }
     var unlockTick by remember { mutableIntStateOf(0) }
-    var playing by remember { mutableStateOf(true) }
-    var buffering by remember { mutableStateOf(false) }
+    val playing = controller.player.playWhenReady
+    val buffering = snapshot.buffering
     var touched by remember { mutableIntStateOf(0) }
-    var speed by remember { mutableFloatStateOf(1f) }
+    var speed by remember { mutableFloatStateOf(snapshot.speed) }
     var holding by remember { mutableStateOf(false) }
     var speedBeforeHold by remember { mutableFloatStateOf(1f) }
     var skipFeedback by remember { mutableStateOf(SkipFeedback(left = false, seconds = 10)) }
@@ -522,28 +515,28 @@ private fun PlayerChrome(
     var swipeSeek by remember { mutableStateOf<SwipeSeek?>(null) }
     var fillNoteShown by remember { mutableStateOf(false) }
     var fillNoteTick by remember { mutableIntStateOf(0) }
-    // A new episode is a new scale: the bar is rebuilt for the item that's playing.
-    val sliderState = remember(start.item.id) {
-        SliderState(controller.filePosition.toFloat().coerceIn(0f, duration), 0, 0f..duration)
+    // Keyed on both item and duration so the slider range updates when duration resolves from the stream.
+    val sliderState = remember(start.item.id, duration) {
+        SliderState(snapshot.position.toFloat().coerceIn(0f, duration), 0, 0f..duration)
     }
     val seekInteraction = remember { MutableInteractionSource() }
     val scrubbing by seekInteraction.collectIsDraggedAsState()
-    val isScrubbing by rememberUpdatedState(scrubbing)
     var dragStart by remember { mutableFloatStateOf(0f) }
     val motion = MaterialTheme.motionScheme
     val sheetOpen = sheet != null && !inPip
 
-    // Follow the player while nobody holds the bar. A download's next episode swaps the bar
-    // and its length under the same chrome, so this starts over for them.
-    LaunchedEffect(controller, sliderState, duration) {
-        while (true) {
-            if (!isScrubbing) sliderState.value = controller.filePosition.toFloat().coerceIn(0f, duration)
-            playing = controller.player.playWhenReady
-            buffering = controller.player.playbackState == Player.STATE_BUFFERING
-            delay(250)
-        }
+    // Keep the slider synced to the listener-driven snapshot while nobody drags it.
+    LaunchedEffect(snapshot.position, scrubbing, sliderState, duration) {
+        if (!scrubbing) sliderState.value = snapshot.position.toFloat().coerceIn(0f, duration)
     }
     LaunchedEffect(scrubbing) { if (scrubbing) dragStart = sliderState.value }
+    val adminNotice = controller.adminNotice
+    LaunchedEffect(adminNotice) {
+        if (adminNotice?.kind == PlaybackControlKinds.MESSAGE) {
+            delay(8_000)
+            controller.dismissAdminNotice()
+        }
+    }
     // Hide the chrome after a few quiet seconds of playing.
     LaunchedEffect(controlsVisible, scrubbing) { onChrome(controlsVisible || scrubbing) }
     LaunchedEffect(controlsVisible, playing, sheet, touched, locked, inPip) {
@@ -678,8 +671,9 @@ private fun PlayerChrome(
 
     val position = sliderState.value.toDouble()
     val segment = start.segments.firstOrNull { it.kind in setOf("intro", "recap") && position >= it.start && position < it.end - 1 }
-    val credits = start.next != null && start.segments.any { it.kind == "credits" && position >= it.start }
-    val showEpisodes = !offline && (start.item.episode != null || start.item.title.kind == "show")
+    val upNextAt = start.upNextThreshold(duration.toDouble())
+    val credits = start.next != null && ((upNextAt != null && position >= upNextAt) || snapshot.ended)
+    val showEpisodes = !offline && (start.item.episode != null || start.item.title?.kind == "show")
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
         // Gestures over the picture: a tap for the chrome, a double tap to skip, a hold for 2x,
@@ -851,9 +845,21 @@ private fun PlayerChrome(
             )
         }
 
+        val noticeText = adminNotice?.takeIf { it.kind == PlaybackControlKinds.MESSAGE }?.let { n ->
+            listOfNotNull(n.header?.takeIf { it.isNotBlank() }, n.text?.takeIf { it.isNotBlank() }).joinToString(" · ")
+        }
+        AnimatedVisibility(
+            visible = !noticeText.isNullOrBlank() && !inPip,
+            modifier = Modifier.align(Alignment.TopCenter).padding(top = 84.dp, start = 24.dp, end = 24.dp),
+            enter = fadeIn(motion.fastEffectsSpec()),
+            exit = fadeOut(motion.fastEffectsSpec()),
+        ) {
+            NotePill(Icons.Outlined.NotificationsActive, noticeText.orEmpty())
+        }
+
         // Where a sideways swipe lands, with its frame, while the finger is down.
         swipeSeek?.let { seek ->
-            if (!inPip) SeekNote(start.item.id, controller.trickplay, seek, duration.toDouble(), Modifier.align(Alignment.Center))
+            if (!inPip) SeekNote(start.item.id, controller.trickplay, trickplayCache, seek, duration.toDouble(), Modifier.align(Alignment.Center))
         }
 
         // Skip buttons stay up even while the chrome is hidden, as the server's segments say.
@@ -921,6 +927,7 @@ private fun PlayerChrome(
             ScrubOverlay(
                 start = start,
                 trickplay = controller.trickplay,
+                trickplayCache = trickplayCache,
                 seconds = sliderState.value,
                 dragStart = dragStart,
                 duration = duration,
@@ -996,16 +1003,20 @@ private fun PlayerChrome(
             enter = fadeIn(motion.defaultEffectsSpec()),
             exit = fadeOut(motion.fastEffectsSpec()),
         ) {
-            TrackPanel(
-                start = start,
-                serverSubtitle = controller.serverSubtitle,
-                serverAudio = controller.serverAudio,
-                onChoose = { choice ->
-                    controller.choose(choice)
-                    sheet = null
-                },
-                onClose = { sheet = null },
-            )
+            if (offline) {
+                LocalTrackPanel(controller = controller, onClose = { sheet = null })
+            } else {
+                TrackPanel(
+                    start = start,
+                    serverSubtitle = controller.serverSubtitle,
+                    serverAudio = controller.serverAudio,
+                    onChoose = { choice ->
+                        controller.choose(choice)
+                        sheet = null
+                    },
+                    onClose = { sheet = null },
+                )
+            }
         }
         AnimatedVisibility(
             visible = sheet == Sheet.Speed && !inPip,
@@ -1014,6 +1025,7 @@ private fun PlayerChrome(
         ) {
             SpeedPanel(
                 speed = speed,
+                presets = speedPresets,
                 onSpeed = { picked ->
                     speed = picked
                     runCatching { controller.player.setPlaybackSpeed(picked) }
@@ -1050,12 +1062,13 @@ private fun ControlsLayer(
     val episode = item.episode?.name?.takeIf { it.isNotBlank() } ?: item.label?.title?.takeIf { it.isNotBlank() }
     // An episode leads with its own name, the code and show under it; one without a name with
     // the show's, the code under it; a movie with its name, the year under it.
-    val title = if (code != null && episode != null) episode else item.title.name
+    val titleName = item.title?.name ?: item.label?.title.orEmpty()
+    val title = if (code != null && episode != null) episode else titleName
     val subtitle = when {
-        code != null && episode != null -> "$code · ${item.title.name}"
+        code != null && episode != null -> listOfNotNull(code, item.title?.name).joinToString(" · ")
         code != null -> code
         episode != null -> episode
-        else -> item.title.year?.toString()
+        else -> item.title?.year?.toString()
     }
 
     Box(Modifier.fillMaxSize()) {
@@ -1597,7 +1610,14 @@ private fun LevelGauge(level: LevelFeedback) {
 
 /** Where a sideways swipe lands: its trickplay frame, how far it moves, and the time it lands at. */
 @Composable
-private fun SeekNote(itemId: String, trickplay: TrickplayImages?, seek: SwipeSeek, duration: Double, modifier: Modifier = Modifier) {
+private fun SeekNote(
+    itemId: String,
+    trickplay: TrickplayImages?,
+    trickplayCache: TrickplayTileCache,
+    seek: SwipeSeek,
+    duration: Double,
+    modifier: Modifier = Modifier,
+) {
     val delta = (seek.to - seek.from).roundToInt()
     val numbers = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.SemiBold, fontFeatureSettings = "tnum")
     val small = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum")
@@ -1607,10 +1627,14 @@ private fun SeekNote(itemId: String, trickplay: TrickplayImages?, seek: SwipeSee
     ) {
         if (trickplay != null) {
             TrickplayFrame(
-                itemId,
-                trickplay,
-                seek.to,
-                Modifier.width(200.dp).aspectRatio(trickplay.width.toFloat() / trickplay.height).clip(RoundedCornerShape(6.dp)),
+                itemId = itemId,
+                images = trickplay,
+                seconds = seek.to,
+                cache = trickplayCache,
+                modifier = Modifier.width(200.dp)
+                    .aspectRatio(trickplay.width.toFloat() / trickplay.height.coerceAtLeast(1))
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(Color.Black),
             )
             Spacer(Modifier.height(8.dp))
         }
@@ -1657,8 +1681,6 @@ private fun Context.activityOrNull(): Activity? {
     }
     return null
 }
-
-/** The system's own output switcher when it has one, else the cast settings screen. Never throws. */
 
 /**
  * The seek bar. The played part waves while the video plays, like the system's own media controls,
@@ -1739,13 +1761,14 @@ private fun PlayerSeekBar(
 private fun ScrubOverlay(
     start: PlaybackStart,
     trickplay: TrickplayImages?,
+    trickplayCache: TrickplayTileCache,
     seconds: Float,
     dragStart: Float,
     duration: Float,
     screenWidth: Dp,
 ) {
     val delta = (seconds - dragStart).roundToInt()
-    val ratio = trickplay?.let { it.width.toFloat() / it.height } ?: (16f / 9f)
+    val ratio = trickplay?.let { it.width.toFloat() / it.height.coerceAtLeast(1) } ?: (16f / 9f)
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .55f)))
@@ -1767,9 +1790,9 @@ private fun ScrubOverlay(
                     .border(2.dp, Color.White.copy(alpha = .9f), RoundedCornerShape(20.dp)),
             ) {
                 if (trickplay != null) {
-                    TrickplayFrame(start.item.id, trickplay, seconds.toDouble(), Modifier.fillMaxSize())
+                    TrickplayFrame(start.item.id, trickplay, seconds.toDouble(), trickplayCache, Modifier.fillMaxSize().background(Color.Black))
                 } else {
-                    ArtImage(start.item.episode?.still ?: start.item.title.images.backdrop, Modifier.fillMaxSize())
+                    ArtImage(start.item.episode?.still ?: start.item.title?.images?.backdrop, Modifier.fillMaxSize())
                 }
             }
             Spacer(Modifier.height(10.dp))
@@ -1803,492 +1826,5 @@ private fun ScrubOverlay(
             color = Color.White.copy(alpha = .7f),
             modifier = Modifier.align(Alignment.BottomEnd).padding(end = 24.dp, bottom = 38.dp),
         )
-    }
-}
-
-/** One thumbnail cut from the server's trickplay tiles. Tiles are kept once loaded. */
-@Composable
-private fun TrickplayFrame(itemId: String, images: TrickplayImages, seconds: Double, modifier: Modifier) {
-    val context = LocalContext.current
-    val perTile = images.columns * images.rows
-    val n = (seconds / images.intervalSeconds).toInt().coerceIn(0, images.count - 1)
-    val tile = n / perTile
-    val tiles = remember(itemId) { mutableStateMapOf<Int, ImageBitmap>() }
-    LaunchedEffect(itemId, tile) {
-        if (tile in tiles) return@LaunchedEffect
-        val request = ImageRequest.Builder(context).data(images.tileUrl(itemId, tile)).allowHardware(false).build()
-        val result = SingletonImageLoader.get(context).execute(request)
-        (result as? SuccessResult)?.image?.toBitmap()?.asImageBitmap()?.let { tiles[tile] = it }
-    }
-    val loaded = tiles[tile]
-    Canvas(modifier.background(Color.Black)) {
-        val b = loaded ?: return@Canvas
-        val i = n % perTile
-        drawImage(
-            b,
-            srcOffset = IntOffset((i % images.columns) * images.width, (i / images.columns) * images.height),
-            srcSize = IntSize(images.width, images.height),
-            dstSize = IntSize(size.width.toInt(), size.height.toInt()),
-            // The stills are small; drawn this big they need the smooth filter, not the blocky one.
-            filterQuality = FilterQuality.High,
-        )
-    }
-}
-
-/** The sheet that slides in from the right, for the episodes: a list that suits a tall, narrow frame. */
-@Composable
-private fun SideSheet(title: String, onClose: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
-    val scheme = MaterialTheme.colorScheme
-    Column(
-        Modifier.fillMaxHeight().width(340.dp)
-            .background(scheme.surfaceContainerLow, RoundedCornerShape(topStart = 28.dp, bottomStart = 28.dp))
-            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
-            .padding(horizontal = 20.dp, vertical = 12.dp),
-    ) {
-        // The title takes what the close button leaves and wraps, hyphenated, when it runs long.
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(title, style = MaterialTheme.typography.titleLarge.forNames(), modifier = Modifier.weight(1f))
-            IconButton(onClick = onClose) { Icon(Icons.Filled.Close, contentDescription = stringResource(CoreR.string.common_close)) }
-        }
-        content()
-    }
-}
-
-/** One choice in a track column. [pick] makes it in a choice, and it's the one on when that changes nothing. */
-private class TrackOption(val label: String, val detail: String?, val serverPick: Boolean, val pick: (TrackChoice) -> TrackChoice)
-
-/** What's playing now, as the choice a pick changes. */
-private fun PlaybackStart.trackChoice() = TrackChoice(
-    audio = audio?.index,
-    subtitleId = subtitle?.id,
-    subtitlesOff = subtitle == null,
-    quality = quality,
-)
-
-/**
- * Audio and subtitles side by side over the dimmed picture, each column scrolling on its own,
- * so the screen's width goes to the lists. Picks wait for Apply: each one asks the server for
- * the stream again, and changing both should cost one restart.
- */
-@Composable
-private fun TrackPanel(
-    start: PlaybackStart,
-    serverSubtitle: String?,
-    serverAudio: Int?,
-    onChoose: (TrackChoice) -> Unit,
-    onClose: () -> Unit,
-) {
-    val current = remember(start) { start.trackChoice() }
-    var draft by remember(current) { mutableStateOf(current) }
-    val audio = start.audioTracks.map { t ->
-        TrackOption(t.label, t.language, serverAudio == t.index) { it.copy(audio = t.index) }
-    }
-    val forced = stringResource(R.string.player_forced)
-    val subtitles = listOf(
-        TrackOption(stringResource(R.string.player_off), stringResource(R.string.player_no_subtitles), serverSubtitle == null) {
-            it.copy(subtitleId = null, subtitlesOff = true)
-        },
-    ) + start.subtitleTracks.map { t ->
-        TrackOption(
-            t.label,
-            listOfNotNull(t.format, if (t.forced) forced else null).joinToString(" · ").ifEmpty { null },
-            serverSubtitle == t.id,
-        ) { it.copy(subtitleId = t.id, subtitlesOff = false) }
-    }
-
-    Box(
-        Modifier.fillMaxSize().background(Color.Black.copy(alpha = .88f))
-            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
-            .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
-            .padding(start = SeekBarSide, end = SeekBarSide, top = 20.dp, bottom = 12.dp),
-        contentAlignment = Alignment.TopCenter,
-    ) {
-        // Two lists across a whole wide screen drift apart; held to a readable width in the
-        // middle, they read as one panel with its buttons under them.
-        Column(Modifier.widthIn(max = 640.dp).fillMaxWidth().fillMaxHeight()) {
-            Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(48.dp)) {
-                val columnModifier = Modifier.weight(1f).fillMaxHeight()
-                if (audio.isNotEmpty()) TrackColumn(stringResource(R.string.player_audio), audio, draft, { draft = it }, columnModifier)
-                TrackColumn(stringResource(R.string.player_subtitles), subtitles, draft, { draft = it }, columnModifier)
-            }
-            Row(
-                Modifier.fillMaxWidth().padding(top = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                TextButton(onClick = onClose, colors = ButtonDefaults.textButtonColors(contentColor = Color.White)) {
-                    Text(stringResource(CoreR.string.common_cancel))
-                }
-                Button(onClick = { onChoose(draft) }, enabled = draft != current) { Text(stringResource(R.string.player_apply)) }
-            }
-        }
-    }
-}
-
-/** A column's heading and its choices, a check on the one that's on. */
-@Composable
-private fun TrackColumn(title: String, options: List<TrackOption>, draft: TrackChoice, onPick: (TrackChoice) -> Unit, modifier: Modifier) {
-    // Open on the pick with one row above it, so a long list never starts with what's on hidden.
-    val listState = rememberLazyListState(
-        initialFirstVisibleItemIndex = (options.indexOfFirst { it.pick(draft) == draft } - 1).coerceAtLeast(0),
-    )
-    Column(modifier) {
-        Text(
-            title,
-            style = MaterialTheme.typography.titleMedium,
-            color = Color.White,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(start = TrackLabelInset, bottom = 4.dp),
-        )
-        LazyColumn(state = listState, modifier = Modifier.fillMaxWidth().weight(1f).selectableGroup()) {
-            items(options) { option ->
-                val selected = option.pick(draft) == draft
-                TrackRow(option, selected) { onPick(option.pick(draft)) }
-            }
-        }
-    }
-}
-
-/** One choice: a check when it's on, the name with the server's pick marked, and its detail under it. */
-@Composable
-private fun TrackRow(option: TrackOption, selected: Boolean, onClick: () -> Unit) {
-    val scheme = MaterialTheme.colorScheme
-    Row(
-        Modifier.fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
-            .padding(horizontal = 4.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) {
-            if (selected) Icon(Icons.Filled.Check, contentDescription = null, tint = scheme.primary, modifier = Modifier.size(20.dp))
-        }
-        Spacer(Modifier.width(8.dp))
-        // The column scrolls, so a long track name wraps rather than losing its end.
-        Column(Modifier.weight(1f)) {
-            // The badge follows the name rather than the column's far edge, which on a
-            // wide screen sits too far off to read as belonging to it.
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    option.label,
-                    style = MaterialTheme.typography.bodyLarge.copy(fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal),
-                    color = if (selected) Color.White else Color.White.copy(alpha = .75f),
-                    modifier = Modifier.weight(1f, fill = false),
-                )
-                if (option.serverPick) {
-                    Spacer(Modifier.width(8.dp))
-                    Box(Modifier.background(scheme.secondaryContainer, RoundedCornerShape(6.dp)).padding(horizontal = 8.dp, vertical = 2.dp)) {
-                        Text(stringResource(R.string.player_default), style = MaterialTheme.typography.labelSmall, color = scheme.onSecondaryContainer)
-                    }
-                }
-            }
-            option.detail?.let {
-                Text(it, style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = .55f))
-            }
-        }
-    }
-}
-
-/** Quality on its own: one pick, so it takes effect as soon as it's made. */
-@Composable
-private fun QualitySheet(start: PlaybackStart, onChoose: (TrackChoice) -> Unit, onClose: () -> Unit) {
-    val current = remember(start) { start.trackChoice() }
-    val options = qualityOptions(start)
-    SideSheet(stringResource(R.string.player_quality), onClose) {
-        Spacer(Modifier.height(6.dp))
-        LazyColumn(Modifier.fillMaxWidth().weight(1f).selectableGroup()) {
-            items(options) { option ->
-                val selected = option.pick(current) == current
-                TrackRow(option, selected) { if (!selected) onChoose(option.pick(current)) }
-            }
-        }
-    }
-}
-
-/** How far a column's heading sits in, so it lines up with the labels past the check. */
-private val TrackLabelInset = 36.dp
-
-/** The file as it is, or one of the encodes the server offers for a slow connection. */
-@Composable
-private fun qualityOptions(start: PlaybackStart): List<TrackOption> {
-    val video = start.item.probe?.video
-    val fileAsIs = stringResource(R.string.player_file_as_is)
-    val original = listOfNotNull(
-        video?.resolution?.let { if (it == "2160p") "4K" else it },
-        video?.dynamicRange?.takeIf { it != "SDR" },
-        video?.format,
-    ).joinToString(" · ").ifEmpty { fileAsIs }
-    return listOf(TrackOption(stringResource(R.string.player_original), original, false) { it.copy(quality = "original") }) +
-        start.qualities.map { q ->
-            TrackOption("${q.height}p", "%.0f Mbps".format(q.bitrate / 1_000_000.0), false) { it.copy(quality = q.id) }
-        }
-}
-
-/**
- * Speed along the bottom, with the picture left in view above to judge it by: the number, a fine
- * slider, and the usual presets in one row. A tap above it closes it.
- */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalMaterial3Api::class)
-@Composable
-private fun SpeedPanel(speed: Float, onSpeed: (Float) -> Unit, onClose: () -> Unit) {
-    var current by remember { mutableFloatStateOf(speed) }
-    val sliderState = rememberSliderState(value = speed, steps = 34, trackRange = MIN_SPEED..MAX_SPEED)
-
-    Box(
-        Modifier.fillMaxSize().clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClose),
-        contentAlignment = Alignment.BottomCenter,
-    ) {
-        Column(
-            Modifier.fillMaxWidth()
-                .background(Brush.verticalGradient(0f to Color.Transparent, .3f to Color.Black.copy(alpha = .7f), 1f to Color.Black.copy(alpha = .9f)))
-                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
-                .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
-                .padding(start = SeekBarSide, end = SeekBarSide, top = 40.dp, bottom = 16.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Column(Modifier.widthIn(max = 720.dp).fillMaxWidth()) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        stringResource(R.string.player_speed),
-                        style = MaterialTheme.typography.titleMedium,
-                        color = Color.White.copy(alpha = .75f),
-                        modifier = Modifier.alignByBaseline(),
-                    )
-                    Spacer(Modifier.width(12.dp))
-                    Text(
-                        speedLabel(current),
-                        style = MaterialTheme.typography.headlineMedium.copy(fontFeatureSettings = "tnum"),
-                        color = Color.White,
-                        modifier = Modifier.alignByBaseline().weight(1f),
-                    )
-                    IconButton(onClick = onClose) {
-                        Icon(Icons.Filled.Close, contentDescription = stringResource(CoreR.string.common_close), tint = Color.White)
-                    }
-                }
-                Slider(
-                    state = sliderState,
-                    onValueChange = { value ->
-                        // The steps are 0.05 apart; land on them exactly so the label never reads 1.2500001.
-                        val snapped = (value * 20f).roundToInt() / 20f
-                        sliderState.value = snapped
-                        if (snapped != current) {
-                            current = snapped
-                            onSpeed(snapped)
-                        }
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                    // 34 steps make a row of dots; the presets below already mark the usual speeds. No dot at
-                    // the track's end either, like the app's other bars.
-                    track = { state -> SliderDefaults.Track(sliderState = state, drawStopIndicator = null, drawTick = { _, _ -> }) },
-                )
-                Spacer(Modifier.height(8.dp))
-                // The screen's width holds all six even at the largest font, so they never wrap.
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)) {
-                    SPEED_PRESETS.forEachIndexed { index, preset ->
-                        ToggleButton(
-                            checked = abs(current - preset) < .001f,
-                            onCheckedChange = { checked ->
-                                if (checked) {
-                                    current = preset
-                                    sliderState.value = preset
-                                    onSpeed(preset)
-                                }
-                            },
-                            shapes = when (index) {
-                                0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
-                                SPEED_PRESETS.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
-                                else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
-                            },
-                            contentPadding = PaddingValues(horizontal = 4.dp),
-                            colors = ToggleButtonDefaults.colors(
-                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                contentColor = MaterialTheme.colorScheme.onSurface,
-                            ),
-                            modifier = Modifier.weight(1f),
-                        ) { Text(speedLabel(preset), maxLines = 1, softWrap = false) }
-                    }
-                }
-            }
-        }
-    }
-}
-
-private data class SeasonPick(val number: Int, val label: String)
-
-/** The show's episodes, a season at a time, with the one playing in reach. */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun EpisodesSheet(start: PlaybackStart, onPlay: (String) -> Unit, onClose: () -> Unit) {
-    val scheme = MaterialTheme.colorScheme
-    val titleId = start.item.title.id
-    var attempt by remember { mutableIntStateOf(0) }
-    val loaded by load(titleId to attempt) { Api.title(titleId) }
-    val result = loaded
-
-    SideSheet(stringResource(R.string.player_episodes), onClose) {
-        Spacer(Modifier.height(6.dp))
-        when {
-            result == null -> Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) { LoadingIndicator() }
-            result.isFailure -> Column(
-                Modifier.fillMaxWidth().weight(1f),
-                verticalArrangement = Arrangement.Center,
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Text(
-                    peopleMessage(result.exceptionOrNull(), stringResource(R.string.player_episodes_failed)),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = scheme.onSurfaceVariant,
-                )
-                Spacer(Modifier.height(12.dp))
-                Button(onClick = { attempt++ }) { Text(stringResource(CoreR.string.common_try_again)) }
-            }
-            else -> {
-                val detail = result.getOrNull()
-                val seasons = remember(detail) {
-                    buildList {
-                        detail?.seasons?.forEach { add(SeasonPick(it.number, seasonName(it.name, it.number))) }
-                        detail?.specials?.let { add(SeasonPick(it.number, AppText.get(R.string.player_specials))) }
-                    }
-                }
-                if (detail == null || seasons.isEmpty()) {
-                    Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
-                        Text(stringResource(R.string.player_no_episodes), style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant)
-                    }
-                } else {
-                    EpisodesBody(detail, seasons, start, onPlay)
-                }
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun ColumnScope.EpisodesBody(
-    detail: TitleDetail,
-    seasons: List<SeasonPick>,
-    start: PlaybackStart,
-    onPlay: (String) -> Unit,
-) {
-    val scheme = MaterialTheme.colorScheme
-    var picked by remember(detail.id) { mutableStateOf(start.item.seasonNumber) }
-    val season = seasons.firstOrNull { it.number == picked } ?: seasons.first()
-    var episodeAttempt by remember { mutableIntStateOf(0) }
-    val episodes by load(detail.id to season.number to episodeAttempt) { Api.items(detail.id, season.number) }
-
-    // One season has nothing to pick, so it's named instead of offered as a chip.
-    if (seasons.size == 1) {
-        Text(season.label, style = MaterialTheme.typography.labelLarge, color = scheme.onSurfaceVariant)
-    } else {
-        LazyRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(seasons, key = { it.number }) { choice ->
-                FilterChip(
-                    selected = choice.number == season.number,
-                    onClick = { picked = choice.number },
-                    label = { Text(choice.label) },
-                )
-            }
-        }
-    }
-    Spacer(Modifier.height(8.dp))
-
-    val state = episodes
-    when {
-        state == null -> Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) { LoadingIndicator() }
-        state.isFailure -> Column(
-            Modifier.fillMaxWidth().weight(1f),
-            verticalArrangement = Arrangement.Center,
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Text(
-                peopleMessage(state.exceptionOrNull(), stringResource(R.string.player_episodes_failed)),
-                style = MaterialTheme.typography.bodyMedium,
-                color = scheme.onSurfaceVariant,
-            )
-            Spacer(Modifier.height(12.dp))
-            Button(onClick = { episodeAttempt++ }) { Text(stringResource(CoreR.string.common_try_again)) }
-        }
-        else -> {
-            val list = state.getOrNull().orEmpty()
-            if (list.isEmpty()) {
-                Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
-                    Text(stringResource(R.string.player_no_episodes), style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant)
-                }
-            } else {
-                val listState = rememberLazyListState()
-                val playingIndex = list.indexOfFirst { it.id == start.item.id }
-                LaunchedEffect(list, playingIndex) {
-                    if (playingIndex > 0) listState.scrollToItem(playingIndex)
-                }
-                LazyColumn(
-                    state = listState,
-                    modifier = Modifier.fillMaxWidth().weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    items(list, key = { it.id }) { episode ->
-                        EpisodeSheetRow(
-                            episode = episode,
-                            playing = episode.id == start.item.id,
-                            onPlay = { if (episode.id != start.item.id) onPlay(episode.id) },
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun EpisodeSheetRow(episode: MediaItem, playing: Boolean, onPlay: () -> Unit) {
-    val scheme = MaterialTheme.colorScheme
-    val progress = episode.fraction
-    val minutes = episode.episode?.runtimeMinutes ?: episode.durationSeconds?.takeIf { it > 0 }?.let(::runtimeMinutes)
-    val name = episode.episode?.name ?: episode.label?.title ?: stringResource(R.string.player_untitled)
-    val code = episode.episodeNumber?.let { AppText.get(R.string.player_episode_short, it) }
-    val detail = when {
-        episode.watched -> stringResource(R.string.player_watched)
-        else -> progress?.let { episode.minutesLeft }?.let(::timeLeft) ?: minutes?.let(::formatMinutes).orEmpty()
-    }
-
-    Row(
-        Modifier.fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(if (playing) scheme.secondaryContainer else Color.Transparent)
-            .clickable(onClick = onPlay)
-            .padding(8.dp),
-        verticalAlignment = Alignment.Top,
-    ) {
-        Box(
-            Modifier.width(120.dp).aspectRatio(16f / 9f)
-                .clip(RoundedCornerShape(12.dp))
-                .background(scheme.surfaceContainerHighest),
-        ) {
-            ArtImage(episode.episode?.still, Modifier.matchParentSize())
-            if (progress != null) {
-                WatchProgress(progress, Modifier.align(Alignment.BottomCenter).padding(6.dp))
-            }
-        }
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            Text(
-                listOfNotNull(code, name).joinToString(" · "),
-                style = MaterialTheme.typography.titleSmall,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Spacer(Modifier.height(2.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (episode.watched && !playing) {
-                    Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(14.dp), tint = scheme.primary)
-                    Spacer(Modifier.width(4.dp))
-                }
-                Text(
-                    if (playing) stringResource(R.string.player_playing) else detail,
-                    style = MaterialTheme.typography.bodySmall.copy(fontWeight = if (playing || progress != null) FontWeight.SemiBold else FontWeight.Normal),
-                    color = if (playing) scheme.primary else scheme.onSurfaceVariant,
-                )
-            }
-        }
     }
 }

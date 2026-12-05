@@ -1,22 +1,12 @@
 import { type Availability, CatalogRef } from "@matinee/contracts"
-import {
-  QueryObserver,
-  type QueryObserverResult,
-  useQueryClient,
-} from "@tanstack/solid-query"
-import { getRouteApi, Link, useNavigate } from "@tanstack/solid-router"
+import { useQueryClient } from "@tanstack/solid-query"
+import { getRouteApi, useNavigate } from "@tanstack/solid-router"
 import { ExternalLink } from "lucide"
-import {
-  createEffect,
-  createMemo,
-  createSignal,
-  For,
-  from,
-  Show,
-} from "solid-js"
+import { createEffect, createMemo, createSignal, For, Show } from "solid-js"
 
 import { pageGutter } from "@/components/app-shell"
 import { CastRail } from "@/components/credits"
+import { PageLoadError } from "@/components/load-error"
 import { PosterArt } from "@/components/media-item"
 import { useDocumentTitle } from "@/components/page-header"
 import { ItemTopBar } from "@/components/phone-nav"
@@ -42,6 +32,7 @@ import { tr } from "@/i18n"
 import { buttonVariants } from "@/kit/button"
 import { Icon } from "@/kit/icon"
 import { formatRuntime } from "@/lib/format"
+import { useLiveQuery } from "@/lib/live-query"
 import { art, present } from "@/lib/media"
 import { errorMessage } from "@/lib/rpc"
 
@@ -81,16 +72,7 @@ function useDetails(
   ref: () => CatalogRef | null,
   library: () => string | undefined,
 ) {
-  const queryClient = useQueryClient()
-  return createMemo(() => {
-    const options = detailsOptions(ref(), library())
-    return from<QueryObserverResult<CatalogDetail>>((next) => {
-      const observer = new QueryObserver(queryClient, options)
-      const unsubscribe = observer.subscribe(next)
-      next(observer.getCurrentResult())
-      return unsubscribe
-    })
-  })
+  return useLiveQuery(() => detailsOptions(ref(), library()))
 }
 
 /**
@@ -146,7 +128,7 @@ export function CatalogTitlePage() {
             when={!(ref() && (details()?.isPending ?? true))}
             fallback={<TitleSkeleton />}
           >
-            <CatalogLoadError
+            <PageLoadError
               message={
                 details()?.error
                   ? errorMessage(details()?.error)
@@ -164,23 +146,6 @@ export function CatalogTitlePage() {
           </Show>
         )}
       </Show>
-    </div>
-  )
-}
-
-function CatalogLoadError(props: { message: string }) {
-  return (
-    <div class="pt-40 pb-24 text-center">
-      <h1 class="text-2xl font-semibold tracking-tight">
-        {tr("title.loadError")}
-      </h1>
-      <p class="text-muted-foreground mt-2 text-sm">{props.message}</p>
-      <Link
-        to="/"
-        class={buttonVariants({ variant: "outline", className: "mt-6" })}
-      >
-        {tr("title.backHome")}
-      </Link>
     </div>
   )
 }

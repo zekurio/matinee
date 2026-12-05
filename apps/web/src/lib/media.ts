@@ -3,12 +3,14 @@ import {
   artworkPath,
   artworkSrcSet,
   type ArtworkSize,
+  DEFAULT_PLAYBACK_RULES,
   type ImagePlaceholder,
   type MediaItem,
   mediaThumbnailPath,
 } from "@matinee/contracts"
 
 import { tr } from "@/i18n"
+import { orpc, queryClient } from "@/lib/rpc"
 
 /** "5.1", "Stereo", or "8 channels" for a count no layout fits. */
 export function channelLayout(
@@ -166,10 +168,14 @@ export function landscapeSources(
 export function isResuming(item: MediaItem): boolean {
   if (!item.progress || item.progress.positionSeconds <= 0) return false
   if (!item.progress.completed) return true
+  const watchedPercent =
+    queryClient.getQueryData(orpc.playback.options.queryKey())
+      ?.watchedPercent ?? DEFAULT_PLAYBACK_RULES.watchedPercent
   return Boolean(
     item.durationSeconds &&
     item.durationSeconds > 0 &&
-    item.progress.positionSeconds < item.durationSeconds * 0.92,
+    item.progress.positionSeconds <
+      item.durationSeconds * (watchedPercent / 100),
   )
 }
 

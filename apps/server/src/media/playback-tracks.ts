@@ -1,7 +1,6 @@
 import type {
   AudioTrack,
   PlaybackPreferences,
-  SubtitleMode,
   SubtitlePick,
   SubtitleSelectionMode,
   SubtitleTrack,
@@ -40,55 +39,12 @@ export function isCommentaryTrack(
   )
 }
 
-/** Map legacy `SubtitleMode` to the 5-mode `SubtitleSelectionMode`. */
-export function subtitleModeToSelection(
-  mode: SubtitleMode,
-): SubtitleSelectionMode {
-  switch (mode) {
-    case "default":
-      return "default"
-    case "foreign":
-      return "smart"
-    case "always":
-      return "always"
-    case "forced":
-      return "onlyForced"
-    case "off":
-      return "none"
-  }
-}
-
-/** Map `SubtitleSelectionMode` back to legacy `SubtitleMode`. */
-export function selectionToSubtitleMode(
-  mode: SubtitleSelectionMode,
-): SubtitleMode {
-  switch (mode) {
-    case "default":
-      return "default"
-    case "smart":
-      return "foreign"
-    case "always":
-      return "always"
-    case "onlyForced":
-      return "forced"
-    case "none":
-      return "off"
-  }
-}
-
 /** Resolve the active subtitle selection mode from override + user preferences. */
 export function resolveSubtitleSelectionMode(
-  preferences: Pick<
-    PlaybackPreferences,
-    "subtitleMode" | "subtitleSelectionMode"
-  >,
+  preferences: Pick<PlaybackPreferences, "subtitleMode">,
   override?: SubtitleSelectionMode,
 ): SubtitleSelectionMode {
-  return (
-    override ??
-    preferences.subtitleSelectionMode ??
-    subtitleModeToSelection(preferences.subtitleMode)
-  )
+  return override ?? preferences.subtitleMode
 }
 
 export type AudioSelectionInput = {

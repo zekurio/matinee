@@ -1,12 +1,16 @@
-import { PlaybackPreferences, type ViewerProfile } from "@matinee/contracts"
+import {
+  PlaybackPreferences,
+  SubtitleSelectionMode,
+  type ViewerProfile,
+} from "@matinee/contracts"
+import { type SchemaBoundaryInput, t } from "@matinee/contracts/schema"
 import {
   profile,
   type ProfileRow,
   sessionProfileUnlock,
-  user,
   type UserRow,
 } from "@matinee/db"
-import { and, asc, desc, eq, gt, sql } from "drizzle-orm"
+import { and, asc, desc, eq, gt } from "drizzle-orm"
 
 import { db } from "../db"
 import { avatarUrl } from "./avatar-url"
@@ -43,6 +47,38 @@ export {
 
 type Db = Tx | typeof db
 
+const LEGACY_SUBTITLE_MODES = new Map<string, SubtitleSelectionMode>([
+  ["foreign", "smart"],
+  ["forced", "onlyForced"],
+  ["off", "none"],
+])
+
+const StoredPlaybackPreferences = PlaybackPreferences.extend({
+  subtitleMode: t.string(),
+  subtitleSelectionMode: SubtitleSelectionMode.optional(),
+})
+
+export function parseStoredPlayback(raw: SchemaBoundaryInput) {
+  const direct = PlaybackPreferences.safeParse(raw)
+  if (direct.success) return direct.data
+  const legacy = StoredPlaybackPreferences.safeParse(raw)
+  if (!legacy.success) return null
+  const mode =
+    legacy.data.subtitleSelectionMode ??
+    LEGACY_SUBTITLE_MODES.get(legacy.data.subtitleMode) ??
+    SubtitleSelectionMode.safeParse(legacy.data.subtitleMode).data ??
+    "default"
+  return {
+    audioLanguage: legacy.data.audioLanguage,
+    subtitleMode: mode,
+    subtitleLanguage: legacy.data.subtitleLanguage,
+    rememberSubtitles: legacy.data.rememberSubtitles,
+    rememberAudio: legacy.data.rememberAudio,
+    skipBackSeconds: legacy.data.skipBackSeconds,
+    skipForwardSeconds: legacy.data.skipForwardSeconds,
+  }
+}
+
 export function toViewerProfile(
   row: ProfileRow,
   unlocked: boolean,
@@ -55,57 +91,45 @@ export function toViewerProfile(
     avatarSource: row.avatarSource,
     hasPin: row.pinHash !== null,
     unlocked,
-    playback:
-      PlaybackPreferences.safeParse(row.playbackPreferences).data ?? null,
+    playback: parseStoredPlayback(row.playbackPreferences),
     library: { showSpecials: row.showSpecials },
     limits: row.isPrimary ? null : limitsOf(row),
     createdAt: row.createdAt,
   }
 }
 
-/** The name a primary profile shows: the account's display name, or its username. */
-function accountName(row: Pick<UserRow, "displayName" | "username">): string {
-  return row.displayName?.trim() || row.username
+/** The account's display name from its primary profile, or null when it matches the username. */
+export function displayNameOf(
+  profileName: string,
+  username: string,
+): string | null {
+  return profileName === username ? null : profileName
+}
+
+/** The name a primary profile shows: the given display name, or the account's username. */
+function accountName(username: string, displayName?: string | null): string {
+  return displayName?.trim() || username
 }
 
 /** Make the account's primary profile, with the account. */
 export async function insertPrimaryProfile(
   tx: Tx,
   account: UserRow,
+  displayName?: string | null,
 ): Promise<ProfileRow> {
   const [row] = await tx
     .insert(profile)
     .values({
       userId: account.id,
       isPrimary: true,
-      name: accountName(account),
-      avatarId: account.avatarId,
-      avatarSource: account.avatarSource,
-      avatarUrl: account.avatarUrl,
+      name: accountName(account.username, displayName),
+      avatarId: null,
+      avatarSource: "provider",
+      avatarUrl: null,
     })
     .returning()
   if (!row) throw new Error("Could not create the primary profile.")
   return row
-}
-
-/**
- * Copy the account's name and picture to its primary profile. Call it
- * after anything that changes them on the account.
- */
-export async function syncPrimaryProfile(
-  userId: string,
-  tx: Db = db,
-): Promise<void> {
-  await tx
-    .update(profile)
-    .set({
-      name: sql`(select coalesce(nullif(btrim(${user.displayName}), ''), ${user.username}) from ${user} where ${user.id} = ${userId})`,
-      avatarId: sql`(select ${user.avatarId} from ${user} where ${user.id} = ${userId})`,
-      avatarSource: sql`(select ${user.avatarSource} from ${user} where ${user.id} = ${userId})`,
-      avatarUrl: sql`(select ${user.avatarUrl} from ${user} where ${user.id} = ${userId})`,
-      updatedAt: new Date(),
-    })
-    .where(and(eq(profile.userId, userId), eq(profile.isPrimary, true)))
 }
 
 /** The account's primary profile. Every account has one. */

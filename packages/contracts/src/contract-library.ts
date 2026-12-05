@@ -3,7 +3,7 @@ import { eventIterator, oc } from "@orpc/contract"
 import { del, get, patch, post, put } from "./contract-routes"
 import { DownloadResolveInput, DownloadResolution } from "./download-resolve"
 import { DownloadScope, DownloadScopeInput } from "./download-scope"
-import { Download, DownloadPlan, DownloadSpecInput } from "./downloads"
+import { Download, DownloadSpecInput } from "./downloads"
 import { RemoteImagesInput } from "./images"
 import { Person, PersonInput, PersonPhotoUploadInput } from "./people"
 import { t } from "./schema"
@@ -18,7 +18,6 @@ import {
   ImageTarget,
   ImageUpload,
   ItemImage,
-  Keyframes,
   Library,
   LibraryInput,
   MediaItem,
@@ -39,10 +38,7 @@ import {
   ShelfEntry,
   Subtitles,
   Title,
-  TitleFacets,
   TitleFilterOptions,
-  TitleKind,
-  TitleList,
   TitleMetadataUpdate,
   TitleQuery,
   TitleRefreshInput,
@@ -122,36 +118,20 @@ export const peopleContract = oc.tag("People").router({
 
 export const titlesContract = oc.tag("Titles").router({
   /**
-   * The movies or shows in a library, filtered and sorted. A POST in
-   * REST, since a query string can't carry the filters' lists and nulls.
-   */
-  list: post("/libraries/{libraryId}/titles/browse", "title.read")
-    .input(TitleQuery.extend({ libraryId: t.uuid() }))
-    .output(TitleList),
-  /**
-   * Titles from every library, such as a genre's or a studio's, or from
-   * the one `libraryId` names. The query matches names, and paths too
-   * within one library, as in a library's list.
+   * Titles across every visible library, or narrowed to `libraryId`. Matches
+   * names and, within one library, file paths. A POST in REST, since a query
+   * string can't carry the filters' lists and nulls.
    */
   browse: post("/titles/browse", "title.read")
     .input(TitleQuery.extend({ libraryId: t.uuid().optional() }))
     .output(BrowsedTitles),
   /**
-   * What each of `list`'s and `browse`'s filters offers for the titles in
-   * a scope, with how many titles have each choice.
+   * What each of `browse`'s filters offers for the titles in a scope, with
+   * how many titles have each choice.
    */
   filterOptions: get("/titles/filter-options", "title.read")
     .input(TitleScope)
     .output(TitleFilterOptions),
-  /**
-   * The genres and studios in a library, or in every library without
-   * `libraryId`, for picking a filter.
-   */
-  facets: get("/titles/facets", "title.read")
-    .input(
-      t.object({ libraryId: t.uuid().optional(), kind: TitleKind.optional() }),
-    )
-    .output(TitleFacets),
   get: get("/titles/{id}", "title.read").input(IdInput).output(Title),
   /**
    * A title's files in episode order. `season` narrows to one season;
@@ -300,13 +280,6 @@ export const mediaContract = oc.tag("Media").router({
     .input(IdInput)
     .output(t.array(AudioTrack)),
   /**
-   * Where `mediaPlaybackPath()` can start near `seconds` with the `original`
-   * quality, which copies the video and so starts on a keyframe.
-   */
-  keyframes: get("/media/{id}/keyframes", "media.read")
-    .input(t.object({ id: t.uuid(), seconds: t.number().min(0) }))
-    .output(Keyframes),
-  /**
    * The seek bar's preview images, as a stream that ends once it has an
    * answer. A file without images moves to the front of the queue for
    * them, and the stream stays open while they're made: `pending` first,
@@ -350,14 +323,6 @@ export const downloadsContract = oc.tag("Downloads").router({
   scope: post("/titles/{id}/download-scope", "media.download")
     .input(DownloadScopeInput)
     .output(DownloadScope),
-  /**
-   * What a download with `spec` would hold, and about how big it is, for
-   * a dialog to show before it starts. Fails with a message to show when
-   * the file can't be downloaded that way. Starts nothing.
-   */
-  plan: post("/media/{id}/download-plan", "media.download")
-    .input(DownloadSpecInput)
-    .output(DownloadPlan),
   /**
    * Set up a download, which `downloadFilePath()` or `downloadInitPath()`
    * and `downloadSegmentPath()` then fetch. The server makes it only while

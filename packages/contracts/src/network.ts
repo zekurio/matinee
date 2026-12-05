@@ -49,6 +49,7 @@ export const NetworkSettings = t.object({
   uploadBitrate: t
     .number()
     .int()
+    .int64()
     .min(MIN_BITRATE_LIMIT, "Pick a limit of at least 1 Mbps.")
     .max(100_000_000_000)
     .nullable(),

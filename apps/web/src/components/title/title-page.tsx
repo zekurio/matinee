@@ -1,17 +1,16 @@
 import type { CatalogRef, Title } from "@matinee/contracts"
-import { Link } from "@tanstack/solid-router"
 import { createEffect, Show } from "solid-js"
 
 import { pageGutter } from "@/components/app-shell"
 import { useLiveAvailability } from "@/components/catalog/catalog-data"
 import { RelatedRails, useRelated } from "@/components/catalog/related-rails"
 import { CastRail } from "@/components/credits"
+import { PageLoadError } from "@/components/load-error"
 import { EpisodeRow } from "@/components/media-item"
 import { ItemTopBar } from "@/components/phone-nav"
 import { RailItem, sectionTitle } from "@/components/rail"
 import { useTitleWatched } from "@/components/watched-menu"
 import { tr } from "@/i18n"
-import { buttonVariants } from "@/kit/button"
 import { Skeleton } from "@/kit/skeleton"
 import { errorMessage } from "@/lib/rpc"
 
@@ -59,7 +58,7 @@ function TitleDetail(props: { titleId: string }) {
       when={title()?.data}
       fallback={
         <Show when={title()?.isLoadingError} fallback={<TitleSkeleton />}>
-          <TitleLoadError message={errorMessage(title()?.error)} />
+          <PageLoadError message={errorMessage(title()?.error)} />
         </Show>
       }
     >
@@ -217,23 +216,6 @@ export function TitleSkeleton() {
           <Skeleton class="mt-2 h-5 w-1/2" />
         </div>
       </div>
-    </div>
-  )
-}
-
-function TitleLoadError(props: { message: string }) {
-  return (
-    <div class="pt-40 pb-24 text-center">
-      <h1 class="text-2xl font-semibold tracking-tight">
-        {tr("title.loadError")}
-      </h1>
-      <p class="text-muted-foreground mt-2 text-sm">{props.message}</p>
-      <Link
-        to="/"
-        class={buttonVariants({ variant: "outline", className: "mt-6" })}
-      >
-        {tr("title.backHome")}
-      </Link>
     </div>
   )
 }

@@ -15,7 +15,7 @@ import type { BrowseInput } from "../catalog/browse"
 import { askable, catalogCards } from "../catalog/cards"
 import { db } from "../db"
 import type { DiscoverQuery } from "../metadata/tmdb/browse"
-import { impressions, notDismissed } from "./read"
+import { notDismissed } from "./read"
 
 /*
  * Browsing the viewer's stored recommendations of one kind, with the
@@ -170,12 +170,6 @@ export async function recommendedPage(
       score: features && features.votes > 0 ? features.rating : null,
       votes: features?.votes ?? 0,
     })),
-  )
-  impressions(
-    viewer,
-    chunk.map(({ row }) => row),
-    "discover",
-    "forYou",
   )
   return {
     // One here or declined since the list was worked out leaves the page

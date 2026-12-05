@@ -118,6 +118,7 @@ export async function seasonsByTitle(
       firstAired: c.firstAired,
       lastAired: c.lastAired,
       favorite: c.number !== null && favorites.has(`${c.titleId}/${c.number}`),
+      lockedFields: known?.lockedFields ?? [],
     })
     bySeason.set(c.titleId, seasons)
   }

@@ -97,11 +97,14 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Button
 import androidx.tv.material3.ButtonDefaults
 import androidx.tv.material3.ClickableSurfaceDefaults
@@ -122,12 +125,13 @@ import dev.matinee.core.AuthClient
 import dev.matinee.core.BackdropSettings
 import dev.matinee.core.BackdropTile
 import dev.matinee.core.DeviceCode
-import dev.matinee.core.DevicePoll
+import dev.matinee.core.DeviceCodeOutcome
 import dev.matinee.core.DiscoveredServer
 import dev.matinee.core.Discovery
 import dev.matinee.core.MatineeMark
 import dev.matinee.core.MatineePalette
 import dev.matinee.core.ServerCheck
+import dev.matinee.core.pollDeviceCodeUntilDone
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -627,22 +631,22 @@ private fun SignInQrPanel(
         if (!active) return@LaunchedEffect
         problem = null
         code = null
+        val fallback = AppText.get(R.string.tv_signin_code_failed)
         try {
             while (true) {
                 val current = AuthClient.startDeviceCode(base, context, TV_SIGN_IN_PLATFORM)
                 code = current
-                var wait = current.interval.coerceAtLeast(1)
-                poll@ while (true) {
-                    delay(wait * 1_000L)
-                    when (val polled = AuthClient.pollDeviceCode(base, current.deviceCode)) {
-                        // This code ran out: quietly generate a fresh QR.
-                        DevicePoll.Expired -> break@poll
-                        DevicePoll.SlowDown -> wait += 1
-                        DevicePoll.Waiting -> Unit
-                        is DevicePoll.Approved -> {
-                            onApproved(polled.result)
-                            return@LaunchedEffect
-                        }
+                when (val outcome = pollDeviceCodeUntilDone(base, current, fallback)) {
+                    // This code ran out: quietly generate a fresh QR.
+                    DeviceCodeOutcome.Expired -> Unit
+                    is DeviceCodeOutcome.Failed -> {
+                        code = null
+                        problem = outcome.message
+                        return@LaunchedEffect
+                    }
+                    is DeviceCodeOutcome.Approved -> {
+                        onApproved(outcome.session)
+                        return@LaunchedEffect
                     }
                 }
             }
@@ -650,7 +654,7 @@ private fun SignInQrPanel(
             throw cancelled
         } catch (failure: Exception) {
             code = null
-            problem = failure.message ?: AppText.get(R.string.tv_signin_code_failed)
+            problem = failure.message ?: fallback
         }
     }
     LaunchedEffect(problem) {
@@ -680,12 +684,33 @@ private fun SignInQrPanel(
                 else -> SignInSpinner(40.dp, color = Color(0xFF1A1A1D), track = Color(0x1A000000))
             }
         }
-        Spacer(Modifier.height(18.dp))
+        Spacer(Modifier.height(16.dp))
         Text(
             stringResource(R.string.tv_signin_scan_phone),
             style = MaterialTheme.typography.headlineSmall,
             color = MaterialTheme.colorScheme.onSurface,
         )
+        if (shown != null) {
+            Spacer(Modifier.height(6.dp))
+            Text(
+                AuthClient.withoutScheme(shown.verificationUri),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                shown.userCode,
+                style = MaterialTheme.typography.headlineSmall.copy(
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = 3.sp,
+                ),
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+            )
+        }
         Spacer(Modifier.height(10.dp))
         val failed = problem
         when {

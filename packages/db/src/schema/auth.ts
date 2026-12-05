@@ -1,5 +1,4 @@
 import {
-  DEVICE_PLATFORMS,
   type DevicePlatform,
   type Permission,
   SESSION_CLIENTS,
@@ -9,32 +8,44 @@ import {
 } from "@matinee/contracts"
 import { sql } from "drizzle-orm"
 import {
+  bigint,
   boolean,
   check,
+  foreignKey,
   index,
-  integer,
   jsonb,
   pgTable,
   primaryKey,
   text,
-  timestamp,
+  unique,
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core"
 
-import { createdAt, instant, inValues, nullableInValues } from "./columns"
+import { createdAt, instant, inValues } from "./columns"
 import { profile, user } from "./users"
+
+export const CHALLENGE_PURPOSES = [
+  "passkey-sign-in",
+  "passkey-sign-up",
+  "passkey-register",
+  "passkey-recovery",
+  "oidc",
+  "oidc-pending-link",
+  "app-authorize",
+] as const
+export type ChallengePurpose = (typeof CHALLENGE_PURPOSES)[number]
 
 /** One row per signed-in client. Only the token's SHA-256 is stored. */
 export const session = pgTable(
   "session",
   {
     id: uuid().primaryKey().defaultRandom(),
-    tokenHash: text().notNull().unique(),
+    tokenHash: text().notNull(),
     userId: uuid()
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
-    expiresAt: timestamp({ withTimezone: true }).notNull(),
+    expiresAt: instant().notNull(),
     client: text().$type<SessionClient>().notNull().default("web"),
     /**
      * What the client calls itself, as it last sent it through
@@ -48,13 +59,17 @@ export const session = pgTable(
     /** How it may act; see `SESSION_SCOPES`. */
     scope: text().$type<SessionScope>().notNull().default("full"),
     /** The profile it stays on. Null lets it switch. */
-    pinnedProfileId: uuid().references(() => profile.id, {
-      onDelete: "cascade",
-    }),
+    pinnedProfileId: uuid(),
     createdAt: createdAt(),
     lastSeenAt: createdAt(),
   },
   (t) => [
+    unique("session_token_hash_unique").on(t.tokenHash),
+    foreignKey({
+      name: "session_pinned_profile_user_fk",
+      columns: [t.pinnedProfileId, t.userId],
+      foreignColumns: [profile.id, profile.userId],
+    }).onDelete("cascade"),
     index("session_user_idx").on(t.userId),
     // Sweeping expired sessions.
     index("session_expires_idx").on(t.expiresAt),
@@ -63,10 +78,6 @@ export const session = pgTable(
       .where(sql`${t.pinnedProfileId} is not null`),
     check("session_client_check", inValues(t.client, SESSION_CLIENTS)),
     check("session_scope_check", inValues(t.scope, SESSION_SCOPES)),
-    check(
-      "session_platform_check",
-      nullableInValues(t.platform, DEVICE_PLATFORMS),
-    ),
   ],
 )
 
@@ -83,7 +94,7 @@ export const sessionProfileUnlock = pgTable(
     profileId: uuid()
       .notNull()
       .references(() => profile.id, { onDelete: "cascade" }),
-    expiresAt: timestamp({ withTimezone: true }).notNull(),
+    expiresAt: instant().notNull(),
   },
   (t) => [
     primaryKey({ columns: [t.sessionId, t.profileId] }),
@@ -101,7 +112,7 @@ export const apiToken = pgTable(
   "api_token",
   {
     id: uuid().primaryKey().defaultRandom(),
-    tokenHash: text().notNull().unique(),
+    tokenHash: text().notNull(),
     userId: uuid()
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
@@ -115,21 +126,13 @@ export const apiToken = pgTable(
       .$type<Permission[]>()
       .notNull()
       .default(sql`'{}'::text[]`),
-    /**
-     * The profile it acts as. Null for the account's primary profile.
-     * Removing the profile revokes the token, rather than leave it acting
-     * as the primary profile, which may do more.
-     */
-    profileId: uuid().references(() => profile.id, { onDelete: "cascade" }),
     createdAt: createdAt(),
     /** Null until first used. Moved at most once a minute. */
-    lastUsedAt: timestamp({ withTimezone: true }),
+    lastUsedAt: instant(),
   },
   (t) => [
+    unique("api_token_token_hash_unique").on(t.tokenHash),
     index("api_token_user_idx").on(t.userId),
-    index("api_token_profile_idx")
-      .on(t.profileId)
-      .where(sql`${t.profileId} is not null`),
   ],
 )
 
@@ -138,15 +141,16 @@ export const invite = pgTable(
   "invite",
   {
     id: uuid().primaryKey().defaultRandom(),
-    tokenHash: text().notNull().unique(),
+    tokenHash: text().notNull(),
     label: text(),
     createdBy: uuid()
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
-    expiresAt: timestamp({ withTimezone: true }).notNull(),
+    expiresAt: instant().notNull(),
     createdAt: createdAt(),
   },
   (t) => [
+    unique("invite_token_hash_unique").on(t.tokenHash),
     index("invite_created_by_idx").on(t.createdBy),
     index("invite_expires_idx").on(t.expiresAt),
   ],
@@ -159,18 +163,20 @@ export const passkey = pgTable(
     userId: uuid()
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
-    credentialId: text().notNull().unique(),
+    credentialId: text().notNull(),
     /** COSE public key, base64url. */
     publicKey: text().notNull(),
-    counter: integer().notNull().default(0),
+    /** WebAuthn signCount (uint32); bigint avoids 32-bit signed overflow. */
+    counter: bigint({ mode: "number" }).notNull().default(0),
     transports: text().array(),
     deviceType: text().notNull(),
     backedUp: boolean().notNull().default(false),
     name: text(),
     createdAt: createdAt(),
-    lastUsedAt: timestamp({ withTimezone: true }),
+    lastUsedAt: instant(),
   },
   (t) => [
+    unique("passkey_credential_id_unique").on(t.credentialId),
     index("passkey_user_idx").on(t.userId),
     check("passkey_counter_check", sql`${t.counter} >= 0`),
   ],
@@ -204,12 +210,12 @@ export const oidcAccount = pgTable(
      */
     refreshToken: text(),
     /** When the claims were last read: a sign-in or a refresh. */
-    syncedAt: timestamp({ withTimezone: true }),
+    syncedAt: instant(),
     createdAt: createdAt(),
   },
   (t) => [
-    uniqueIndex("oidc_account_issuer_subject").on(t.issuer, t.subject),
-    uniqueIndex("oidc_account_user_id").on(t.userId),
+    uniqueIndex("oidc_account_issuer_subject_uidx").on(t.issuer, t.subject),
+    uniqueIndex("oidc_account_user_uidx").on(t.userId),
   ],
 )
 
@@ -220,13 +226,19 @@ export const authChallenge = pgTable(
   "auth_challenge",
   {
     id: uuid().primaryKey().defaultRandom(),
-    purpose: text().notNull(),
+    purpose: text().$type<ChallengePurpose>().notNull(),
     challenge: text().notNull(),
     payload: jsonb().$type<ChallengePayload>().notNull().default({}),
-    expiresAt: timestamp({ withTimezone: true }).notNull(),
+    expiresAt: instant().notNull(),
     createdAt: createdAt(),
   },
-  (t) => [index("auth_challenge_expires_idx").on(t.expiresAt)],
+  (t) => [
+    index("auth_challenge_expires_idx").on(t.expiresAt),
+    check(
+      "auth_challenge_purpose_check",
+      inValues(t.purpose, CHALLENGE_PURPOSES),
+    ),
+  ],
 )
 
 /**
@@ -239,26 +251,33 @@ export const deviceAuthorization = pgTable(
   {
     id: uuid().primaryKey().defaultRandom(),
     /** SHA-256 of the secret the app polls with. */
-    deviceCodeHash: text().notNull().unique(),
+    deviceCodeHash: text().notNull(),
     /** Like `BCDF-GHJK`, as `formatUserCode` writes it. */
-    userCode: text().notNull().unique(),
+    userCode: text().notNull(),
     deviceName: text(),
     platform: text().$type<DevicePlatform>().notNull(),
     /** Who approved it. Null while it waits. */
     userId: uuid().references(() => user.id, { onDelete: "cascade" }),
     /** The profile it was approved as. Null for the primary one. */
-    profileId: uuid().references(() => profile.id, { onDelete: "cascade" }),
+    profileId: uuid(),
     /** The session stays on `profileId`. */
     pin: boolean().notNull().default(false),
     scope: text().$type<SessionScope>().notNull().default("full"),
     /** The address that asked for the code, for the person approving it. */
     ip: text(),
     /** When the app last polled, which holds it to the interval. */
-    lastPolledAt: timestamp({ withTimezone: true }),
-    expiresAt: timestamp({ withTimezone: true }).notNull(),
+    lastPolledAt: instant(),
+    expiresAt: instant().notNull(),
     createdAt: createdAt(),
   },
   (t) => [
+    unique("device_authorization_device_code_hash_unique").on(t.deviceCodeHash),
+    unique("device_authorization_user_code_unique").on(t.userCode),
+    foreignKey({
+      name: "device_authorization_profile_user_fk",
+      columns: [t.profileId, t.userId],
+      foreignColumns: [profile.id, profile.userId],
+    }).onDelete("cascade"),
     index("device_authorization_expires_idx").on(t.expiresAt),
     index("device_authorization_user_idx")
       .on(t.userId)
@@ -267,12 +286,12 @@ export const deviceAuthorization = pgTable(
       .on(t.profileId)
       .where(sql`${t.profileId} is not null`),
     check(
-      "device_authorization_platform_check",
-      inValues(t.platform, DEVICE_PLATFORMS),
-    ),
-    check(
       "device_authorization_scope_check",
       inValues(t.scope, SESSION_SCOPES),
+    ),
+    check(
+      "device_authorization_profile_pair_check",
+      sql`(${t.profileId} is null or ${t.userId} is not null) and (not ${t.pin} or ${t.profileId} is not null)`,
     ),
   ],
 )
@@ -280,7 +299,7 @@ export const deviceAuthorization = pgTable(
 /**
  * A single-use link that lets an existing account set a new password or
  * register a new passkey without losing watch history. Only the token's
- * SHA-256 is stored.
+ * SHA-256 is stored, and consuming it deletes the row.
  */
 export const recoveryLink = pgTable(
   "recovery_link",
@@ -289,13 +308,13 @@ export const recoveryLink = pgTable(
     userId: uuid()
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
-    tokenHash: text().notNull().unique(),
+    tokenHash: text().notNull(),
     createdBy: uuid().references(() => user.id, { onDelete: "set null" }),
     expiresAt: instant().notNull(),
-    usedAt: instant(),
     createdAt: createdAt(),
   },
   (t) => [
+    unique("recovery_link_token_hash_unique").on(t.tokenHash),
     index("recovery_link_user_idx").on(t.userId),
     index("recovery_link_expires_idx").on(t.expiresAt),
   ],

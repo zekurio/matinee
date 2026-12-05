@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto"
 import { stat } from "node:fs/promises"
-import { basename, extname, join } from "node:path"
+import { basename, extname } from "node:path"
 
 import {
   type AudioStream,
@@ -41,11 +41,8 @@ import {
 } from "./download-estimate"
 import type { AudioResume, ResumeTrack } from "./download-resume"
 import { titleOf } from "./download-text"
-import {
-  segmentOptionsFlag,
-  subtitleInputArgs,
-  subtitleStream,
-} from "./hls-encode"
+import { FFMPEG_BASE_ARGS, hlsFmp4OutputArgs } from "./ffmpeg-args"
+import { subtitleInputArgs, subtitleStream, textBurnInOf } from "./hls-encode"
 import { iso639_2, languageTag, trackLabel } from "./language"
 import { currentProbe } from "./probe"
 import {
@@ -86,7 +83,7 @@ export class DownloadSpecError extends Error {
  * reading the encoded video from `video`'s stdout when the video is
  * encoded.
  */
-type MatroskaCommand = { video: string[] | null; mux: string[] }
+export type MatroskaCommand = { video: string[] | null; mux: string[] }
 
 export type DownloadBuild = {
   /** Names the output: same key, same bytes. */
@@ -241,7 +238,9 @@ export async function buildDownload(
   })
 
   const listed =
-    spec.subtitles.length > 0 ? (await listSubtitles(item)).tracks : []
+    spec.subtitles.length > 0 || spec.burnIn
+      ? (await listSubtitles(item, probe)).tracks
+      : []
   // Matroska takes any track something can show; MP4 only text.
   const subtitles = spec.subtitles.map((id) => {
     const track = listed.find((entry) => entry.id === id)
@@ -272,9 +271,7 @@ export async function buildDownload(
     }
     burnIn = await burnInSource(item, spec.burnIn)
     const track = burnIn
-      ? (await listSubtitles(item)).tracks.find(
-          (entry) => entry.id === spec.burnIn,
-        )
+      ? listed.find((entry) => entry.id === spec.burnIn)
       : undefined
     if (!burnIn || !track) {
       throw new DownloadSpecError(
@@ -319,6 +316,7 @@ export async function buildDownload(
     }
     const bitrate = encodeBitrate(wanted.bitrate, sourceRate)
     const overlay = subtitleStream(burnIn)
+    const textOverlay = textBurnInOf(burnIn)
     const build = (segmentLength: number, seconds: number) =>
       buildVideoPipeline(
         video,
@@ -331,6 +329,7 @@ export async function buildDownload(
           startSeconds: seconds,
           keepHdr: wanted.keepHdr,
           burnIn: overlay,
+          textBurnIn: textOverlay,
         },
         settings,
         capabilities,
@@ -445,42 +444,14 @@ export async function buildDownload(
       "-map_chapters",
       "-1",
       ...strict,
-      // Segments keep the file's times, so runs that start in different
-      // places fit together.
-      "-copyts",
-      "-start_at_zero",
-      "-avoid_negative_ts",
-      "disabled",
-      "-max_muxing_queue_size",
-      "2048",
-      "-f",
-      "hls",
-      "-max_delay",
-      "5000000",
-      // The muxer cuts at the first keyframe past each multiple of it:
-      // the boundary for an encode, the next source keyframe for a copy.
-      "-hls_time",
-      String(segmentSeconds),
-      "-hls_segment_type",
-      "fmp4",
-      "-hls_fmp4_init_filename",
-      `init-${segment}.mp4`,
-      "-start_number",
-      String(segment),
-      "-hls_segment_filename",
-      join(dir, "%d.m4s"),
-      // A segment appears under its name only once it is complete.
-      "-hls_flags",
-      "temp_file",
-      // Rewritten after every segment, so the server sees what's done.
-      "-hls_playlist_type",
-      "event",
-      "-hls_list_size",
-      "0",
-      segmentOptionsFlag(capabilities),
-      "movflags=+frag_discont+skip_sidx",
-      "-y",
-      join(dir, `run-${segment}.m3u8`),
+      ...hlsFmp4OutputArgs({
+        dir,
+        hlsTime: String(segmentSeconds),
+        initFilename: `init-${segment}.mp4`,
+        startNumber: segment,
+        playlistFilename: `run-${segment}.m3u8`,
+        capabilities,
+      }),
     ]
   }
 
@@ -505,9 +476,7 @@ export async function buildDownload(
     const file = videoRun ? 1 : 0
     const subtitleArgs = matroskaSubtitleArgs(sources, file)
     const mux = [
-      "-hide_banner",
-      "-loglevel",
-      "error",
+      ...FFMPEG_BASE_ARGS,
       "-nostdin",
       ...(videoRun ? ["-i", "pipe:0"] : []),
       "-i",

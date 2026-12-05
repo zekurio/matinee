@@ -1,5 +1,3 @@
-import { startAuthentication, startRegistration } from "@simplewebauthn/browser"
-
 import { client } from "./rpc"
 
 const IPV4_HOST = /^\d{1,3}(?:\.\d{1,3}){3}$/
@@ -25,32 +23,40 @@ export function passkeyUnavailableReason(): PasskeyUnavailableReason | null {
 }
 
 export async function signInWithPasskey() {
-  const { challengeId, options } = await client.auth.passkey.signInOptions()
+  const [{ challengeId, options }, { startAuthentication }] = await Promise.all(
+    [client.auth.passkey.signInOptions(), import("@simplewebauthn/browser")],
+  )
   const response = await startAuthentication({ optionsJSON: options })
   return client.auth.passkey.signIn({ challengeId, response })
 }
 
-/** Create an account. `invite` is the token of the link it comes from. */
-export async function signUpWithPasskey(username: string, invite?: string) {
-  const { challengeId, options } = await client.auth.passkey.signUpOptions({
-    username,
-    invite,
-  })
+/** Create an account. `inviteToken` is the token of the link it comes from. */
+export async function signUpWithPasskey(
+  username: string,
+  inviteToken?: string,
+) {
+  const [{ challengeId, options }, { startRegistration }] = await Promise.all([
+    client.auth.passkey.signUpOptions({ username, inviteToken }),
+    import("@simplewebauthn/browser"),
+  ])
   const response = await startRegistration({ optionsJSON: options })
   return client.auth.passkey.signUp({ challengeId, response })
 }
 
 export async function addPasskey(name: string | null) {
-  const { challengeId, options } =
-    await client.account.passkeys.registerOptions()
+  const [{ challengeId, options }, { startRegistration }] = await Promise.all([
+    client.account.passkeys.registerOptions(),
+    import("@simplewebauthn/browser"),
+  ])
   const response = await startRegistration({ optionsJSON: options })
   return client.account.passkeys.register({ challengeId, response, name })
 }
 
 export async function recoverWithPasskey(token: string, name?: string | null) {
-  const { challengeId, options } = await client.auth.recovery.passkeyOptions({
-    token,
-  })
+  const [{ challengeId, options }, { startRegistration }] = await Promise.all([
+    client.auth.recovery.passkeyOptions({ token }),
+    import("@simplewebauthn/browser"),
+  ])
   const response = await startRegistration({ optionsJSON: options })
   return client.auth.recovery.complete({
     token,

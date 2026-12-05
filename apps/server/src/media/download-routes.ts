@@ -1,5 +1,5 @@
 import { t } from "@matinee/contracts/schema"
-import { Hono } from "hono"
+import { type Context, Hono } from "hono"
 
 import { readViewer } from "../access/viewer"
 import {
@@ -35,17 +35,26 @@ function attachment(fileName: string): string {
   return `attachment; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(fileName)}`
 }
 
+async function requireDownload(c: Context) {
+  const viewer = await readViewer(c, "media.download")
+  if (!viewer) return { ok: false as const, response: c.body(null, 401) }
+  const access = await accessDownload(c.req.param("id") ?? "", viewer)
+  if (access.kind === "forbidden")
+    return { ok: false as const, response: c.body(null, 403) }
+  if (access.kind === "gone")
+    return { ok: false as const, response: c.body(null, 404) }
+  if (access.kind === "changed")
+    return { ok: false as const, response: c.body(null, 409) }
+  return { ok: true as const, active: access.active }
+}
+
 /** The download as one file: Matroska, or fragmented MP4; see `downloadFilePath`. */
 downloadRoutes.get("/:id/file.mp4", async (c) => {
-  const viewer = await readViewer(c, "media.download")
-  if (!viewer) return c.body(null, 401)
   const query = FileQuery.safeParse(c.req.query())
+  const resolved = await requireDownload(c)
+  if (!resolved.ok) return resolved.response
   if (!query.success) return c.body(null, 400)
-  const access = await accessDownload(c.req.param("id"), viewer)
-  if (access.kind === "forbidden") return c.body(null, 403)
-  if (access.kind === "gone") return c.body(null, 404)
-  if (access.kind === "changed") return c.body(null, 409)
-  const { active } = access
+  const { active } = resolved
   const matroska = active.record.spec.container === "mkv"
   // A Matroska file is one run, from the start.
   if (matroska && query.data.from > 0) return c.body(null, 416)
@@ -65,19 +74,15 @@ downloadRoutes.get("/:id/file.mp4", async (c) => {
 
 /** A download's init segment; see `downloadInitPath`. */
 downloadRoutes.get("/:id/init.mp4", async (c) => {
-  const viewer = await readViewer(c, "media.download")
-  if (!viewer) return c.body(null, 401)
-  const access = await accessDownload(c.req.param("id"), viewer)
-  if (access.kind === "forbidden") return c.body(null, 403)
-  if (access.kind === "gone") return c.body(null, 404)
-  if (access.kind === "changed") return c.body(null, 409)
+  const resolved = await requireDownload(c)
+  if (!resolved.ok) return resolved.response
   // Matroska downloads only come whole.
-  if (access.active.record.spec.container === "mkv") return c.body(null, 404)
-  const path = await downloadInit(access.active, c.req.raw.signal)
+  if (resolved.active.record.spec.container === "mkv") return c.body(null, 404)
+  const path = await downloadInit(resolved.active, c.req.raw.signal)
   if (!path) {
     return c.body(null, 503, { "Retry-After": RETRY_LATER_S })
   }
-  return c.body(fileBody(access.active, path), 200, {
+  return c.body(fileBody(resolved.active, path), 200, {
     "Content-Type": "video/mp4",
     "Cache-Control": "no-store",
   })
@@ -87,17 +92,13 @@ const SEGMENT_NAME = /^(\d{1,6})\.m4s$/
 
 /** One segment of a download; see `downloadSegmentPath`. */
 downloadRoutes.get("/:id/:name", async (c) => {
-  const viewer = await readViewer(c, "media.download")
-  if (!viewer) return c.body(null, 401)
   const name = SEGMENT_NAME.exec(c.req.param("name"))
+  const resolved = await requireDownload(c)
+  if (!resolved.ok) return resolved.response
   if (!name) return c.body(null, 404)
-  const access = await accessDownload(c.req.param("id"), viewer)
-  if (access.kind === "forbidden") return c.body(null, 403)
-  if (access.kind === "gone") return c.body(null, 404)
-  if (access.kind === "changed") return c.body(null, 409)
-  if (access.active.record.spec.container === "mkv") return c.body(null, 404)
+  if (resolved.active.record.spec.container === "mkv") return c.body(null, 404)
   const result = await downloadSegment(
-    access.active,
+    resolved.active,
     Number(name[1]),
     c.req.raw.signal,
   )
@@ -114,14 +115,18 @@ downloadRoutes.get("/:id/:name", async (c) => {
       return c.body(null, 409)
     case "segment":
       if (result.last) c.header("X-Matinee-Last-Segment", "1")
-      return c.body(fileBody(access.active, result.path, result.before), 200, {
-        "Content-Type": "video/mp4",
-        "Content-Length": String(result.size + (result.before?.length ?? 0)),
-        "Cache-Control": "no-store",
-        "X-Matinee-Segment-Start": result.times.start.toFixed(6),
-        "X-Matinee-Segment-End": (
-          result.times.start + result.times.duration
-        ).toFixed(6),
-      })
+      return c.body(
+        fileBody(resolved.active, result.path, result.before),
+        200,
+        {
+          "Content-Type": "video/mp4",
+          "Content-Length": String(result.size + (result.before?.length ?? 0)),
+          "Cache-Control": "no-store",
+          "X-Matinee-Segment-Start": result.times.start.toFixed(6),
+          "X-Matinee-Segment-End": (
+            result.times.start + result.times.duration
+          ).toFixed(6),
+        },
+      )
   }
 })

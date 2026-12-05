@@ -1,3 +1,5 @@
+import { oc } from "@orpc/contract"
+
 import { Artwork } from "./artwork"
 import { get, post } from "./contract-routes"
 import { MetadataProviderId } from "./library"
@@ -206,7 +208,7 @@ export const RelatedPage = t.object({
   stale: t.boolean(),
 })
 
-export const catalogContract = {
+export const catalogContract = oc.tag("Catalog").router({
   search: get("/catalog/search", "catalog.read")
     .input(
       t.object({
@@ -242,4 +244,4 @@ export const catalogContract = {
         destinations: t.array(CatalogDestination),
       }),
     ),
-}
+})

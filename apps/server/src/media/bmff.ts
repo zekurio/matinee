@@ -1,4 +1,4 @@
-import { open } from "node:fs/promises"
+import { type FileHandle, open } from "node:fs/promises"
 
 /*
  * Just enough ISO BMFF to read a fragmented MP4: the tracks of an init
@@ -49,6 +49,75 @@ export function children(buffer: Buffer, parent: Box, type: string): Box[] {
   return [...boxes(buffer, parent.start, parent.end)].filter(
     (box) => box.type === type,
   )
+}
+
+/** Whether a FullBox starts with version 1 (64-bit timestamps/durations). */
+export function isFullBoxV1(buffer: Buffer, box: Box): boolean {
+  return buffer[box.start] === 1
+}
+
+/** Read an exact byte slice from a file handle, stopping cleanly at EOF. */
+async function readExact(
+  file: FileHandle,
+  offset: number,
+  length: number,
+): Promise<Buffer> {
+  const buffer = Buffer.allocUnsafe(length)
+  let read = 0
+  while (read < length) {
+    const { bytesRead } = await file.read(
+      buffer,
+      read,
+      length - read,
+      offset + read,
+    )
+    if (bytesRead === 0) return buffer.subarray(0, read)
+    read += bytesRead
+  }
+  return buffer
+}
+
+/**
+ * Walk top-level ISO BMFF boxes in a file on disk without reading media payloads
+ * for boxes that do not match `type`. Returns every matching whole box (header
+ * included), or stops early when `firstOnly` is set.
+ */
+export async function readTopLevelBoxes(
+  path: string,
+  type: string,
+  options: { maxBytes?: number; firstOnly?: boolean } = {},
+): Promise<Buffer[]> {
+  const file = await open(path, "r")
+  try {
+    const { size } = await file.stat()
+    const found: Buffer[] = []
+    const header = Buffer.alloc(16)
+    let offset = 0
+    while (offset + 8 <= size) {
+      const { bytesRead } = await file.read(header, 0, 16, offset)
+      if (bytesRead < 8) break
+      let length = header.readUInt32BE(0)
+      const boxType = header.toString("latin1", 4, 8)
+      if (length === 1) {
+        if (bytesRead < 16) break
+        length = Number(header.readBigUInt64BE(8))
+      } else if (length === 0) {
+        length = size - offset
+      }
+      if (length < 8 || offset + length > size) break
+      if (boxType === type) {
+        if (options.maxBytes !== undefined && length > options.maxBytes) {
+          return []
+        }
+        found.push(await readExact(file, offset, length))
+        if (options.firstOnly) return found
+      }
+      offset += length
+    }
+    return found
+  } finally {
+    await file.close()
+  }
 }
 
 export type InitTrack = {
@@ -156,28 +225,5 @@ export function fragmentTracks(
 
 /** The `moof` boxes of a file, read without its media data. */
 export async function readMoofs(path: string): Promise<Buffer[]> {
-  const file = await open(path, "r")
-  try {
-    const { size } = await file.stat()
-    const moofs: Buffer[] = []
-    const header = Buffer.alloc(16)
-    let offset = 0
-    while (offset + 8 <= size) {
-      await file.read(header, 0, 16, offset)
-      let length = header.readUInt32BE(0)
-      const type = header.toString("latin1", 4, 8)
-      if (length === 1) length = Number(header.readBigUInt64BE(8))
-      else if (length === 0) length = size - offset
-      if (length < 8) break
-      if (type === "moof") {
-        const box = Buffer.alloc(length)
-        await file.read(box, 0, length, offset)
-        moofs.push(box)
-      }
-      offset += length
-    }
-    return moofs
-  } finally {
-    await file.close()
-  }
+  return readTopLevelBoxes(path, "moof")
 }

@@ -69,8 +69,6 @@ import dev.matinee.core.peopleMessage
 import java.time.LocalDate
 import java.time.OffsetDateTime
 import java.time.format.DateTimeFormatter
-import java.time.format.FormatStyle
-import java.util.Locale
 import kotlinx.coroutines.launch
 
 /*
@@ -95,10 +93,12 @@ fun ProfileScreen(onBack: () -> Unit, onOpenSettings: () -> Unit, onOpenTitle: (
     var switching by remember { mutableStateOf(false) }
     if (switching) ProfileSwitchSheet(onDismiss = { switching = false })
     val username = Account.me?.username
-    val zone = java.util.TimeZone.getDefault().id
-    val profile = username?.let { cached("profile:$it") { Api.profile(it) }.value }
-    val stats = username?.let {
-        cached("profile:$it:stats") { Api.profileStats(it, zone) }.value
+    val zone = remember { java.util.TimeZone.getDefault().id }
+    val profile by cached(username?.let { "profile:$it" } ?: "profile:none") {
+        username?.let { Api.profile(it) }
+    }
+    val stats by cached(username?.let { "profile:$it:stats" } ?: "profile:none:stats") {
+        username?.let { Api.profileStats(it, zone) }
     }
     val found = profile?.getOrNull()
     val list = androidx.compose.foundation.lazy.rememberLazyListState()
@@ -112,9 +112,9 @@ fun ProfileScreen(onBack: () -> Unit, onOpenSettings: () -> Unit, onOpenTitle: (
 
     Box(Modifier.fillMaxSize()) {
         when {
-            profile == null -> CenteredLoading()
+            username == null || profile == null -> CenteredLoading()
             found == null -> Column(Modifier.fillMaxSize().padding(32.dp), verticalArrangement = Arrangement.Center) {
-                Text(peopleMessage(profile.exceptionOrNull(), androidx.compose.ui.res.stringResource(R.string.profile_load_failed)), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(peopleMessage(profile?.exceptionOrNull(), androidx.compose.ui.res.stringResource(R.string.profile_load_failed)), color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             else -> LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(bottom = 40.dp)) {
                 item(key = "head") { ProfileHead(found.user) }
@@ -127,7 +127,7 @@ fun ProfileScreen(onBack: () -> Unit, onOpenSettings: () -> Unit, onOpenTitle: (
                     item(key = "recent") {
                         LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             items(recent, key = { it.item.id }) { entry ->
-                                RecentCard(entry, onClick = { onOpenTitle(entry.item.title.id) })
+                                RecentCard(entry, onClick = { entry.item.title?.id?.let(onOpenTitle) })
                             }
                         }
                     }
@@ -227,13 +227,14 @@ private fun WatchStatsSection(stats: WatchStats) {
         val bars = stats.buckets
         val primary = scheme.primary
         val track = scheme.surfaceContainerHighest
+        val top = stats.scaleTop.takeIf { it > 0.0 } ?: 1.0
         Canvas(Modifier.fillMaxWidth().height(72.dp)) {
             if (bars.isEmpty()) return@Canvas
             val gap = 3.dp.toPx()
             val w = (size.width - gap * (bars.size - 1)) / bars.size
             bars.forEachIndexed { i, b ->
                 val x = i * (w + gap)
-                val h = (b.watchSeconds / stats.scaleTop).toFloat().coerceIn(0f, 1f) * size.height
+                val h = (b.watchSeconds / top).toFloat().coerceIn(0f, 1f) * size.height
                 val radius = CornerRadius(w / 2, w / 2)
                 drawRoundRect(track, Offset(x, size.height - 4.dp.toPx()), Size(w, 4.dp.toPx()), radius)
                 if (h > 0f) drawRoundRect(primary, Offset(x, size.height - h.coerceAtLeast(w)), Size(w, h.coerceAtLeast(w)), radius)
@@ -277,7 +278,7 @@ private fun RecentCard(entry: WatchedEntry, onClick: () -> Unit) {
     val item = entry.item
     val when_ = entry.watchedAt?.let {
         runCatching {
-            val day = OffsetDateTime.parse(it).toLocalDate()
+            val day = OffsetDateTime.parse(it).atZoneSameInstant(java.time.ZoneId.systemDefault()).toLocalDate()
             val today = LocalDate.now()
             when (day) {
                 today -> AppText.get(R.string.profile_today)
@@ -288,9 +289,9 @@ private fun RecentCard(entry: WatchedEntry, onClick: () -> Unit) {
     }
     val code = episodeCode(item)
     Column(Modifier.width(220.dp).clickable(onClick = onClick)) {
-        ArtImage(item.episode?.still ?: item.title.images.backdrop, Modifier.size(220.dp, 124.dp).clip(RoundedCornerShape(16.dp)))
+        ArtImage(item.episode?.still ?: item.title?.images?.backdrop, Modifier.size(220.dp, 124.dp).clip(RoundedCornerShape(16.dp)))
         Spacer(Modifier.height(8.dp))
-        Text(item.title.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(item.title?.name ?: item.label?.title.orEmpty(), style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Text(
             listOfNotNull(code, when_).joinToString(" · "),
             style = MaterialTheme.typography.bodySmall,

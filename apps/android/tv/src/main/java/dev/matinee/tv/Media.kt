@@ -43,7 +43,6 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -85,13 +84,13 @@ import dev.matinee.core.CollectionDetail
 import dev.matinee.core.CollectionSummary
 import dev.matinee.core.ExploreSummary
 import dev.matinee.core.LibraryInfo
+import dev.matinee.core.LibraryPager
+import dev.matinee.core.LibraryPagerCache
 import dev.matinee.core.MatineePalette
 import dev.matinee.core.Shelves
-import dev.matinee.core.TitleSummary
 import dev.matinee.core.cached
 import dev.matinee.core.formatMinutes
 import dev.matinee.core.peopleMessage
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.android.awaitFrame
 import kotlinx.coroutines.launch
 import dev.matinee.core.R as CoreR
@@ -122,88 +121,31 @@ private enum class MediaWatchedKey(@StringRes val label: Int, val value: String?
     Watched(R.string.tv_media_watched_watched, "watched"),
 }
 
-private const val MEDIA_PAGE = 60
-
 /** How close to the end of what's loaded focus gets before the next page is asked for. */
 private const val MEDIA_PREFETCH = 18
 
-/** Which titles a grid lists, for whom: one library's, or every library's with [libraryId] null. */
-private data class MediaListKey(
-    val account: String?,
-    val libraryId: String?,
-    val kind: String?,
-    val sort: String,
-    val watched: String?,
-)
+/** Every list a grid has shown, scoped to [Accounts.activeKey], so filters keep their pages without leaking across profiles. */
+private val mediaPagers = LibraryPagerCache()
 
-/** Every list a grid has shown, so a filter you come back to keeps its pages and its place. */
-private val mediaPagers = mutableMapOf<MediaListKey, MediaPager>()
-private var mediaPagersAccount: String? = null
-
-private fun mediaPagerFor(kind: String?, sort: String, watched: String?, libraryId: String? = null): MediaPager {
-    val account = Accounts.activeId
-    // Another server's titles are no use on this one.
-    if (account != mediaPagersAccount) {
-        mediaPagers.clear()
-        mediaPagersAccount = account
-    }
-    val key = MediaListKey(account, libraryId, kind, sort, watched)
-    return mediaPagers.getOrPut(key) { MediaPager(key) }
-}
-
-/** Pages of titles from the server, kept while the grid scrolls: 60 at a time, until [total] is reached. */
-private class MediaPager(val key: MediaListKey) {
-    val titles = mutableStateListOf<TitleSummary>()
-
-    var total by mutableIntStateOf(0)
-        private set
-    var error by mutableStateOf<String?>(null)
-        private set
-    var loading by mutableStateOf(false)
-        private set
-    var loadedOnce by mutableStateOf(false)
-        private set
-
-    private var exhausted = false
-
-    suspend fun loadMore() {
-        if (loading || exhausted) return
-        loading = true
-        error = null
-        try {
-            val page = Api.browse(
-                kind = key.kind,
-                sort = key.sort,
-                watched = key.watched,
-                limit = MEDIA_PAGE,
-                offset = titles.size,
-                libraryId = key.libraryId,
-            )
-            // A title added or removed while paging can shift the offset, so skip a repeat.
-            val seen = titles.mapTo(HashSet()) { it.id }
-            titles.addAll(page.items.filter { it.id !in seen })
-            total = page.total
-            exhausted = page.items.isEmpty() || titles.size >= page.total
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (failure: Exception) {
-            error = peopleMessage(failure, AppText.get(R.string.tv_media_load_failed))
-        } finally {
-            loading = false
-            loadedOnce = true
-        }
-    }
-}
+private fun mediaPagerFor(kind: String?, sort: String, watched: String?, libraryId: String? = null): LibraryPager =
+    mediaPagers.get(
+        key = "${libraryId.orEmpty()}:${kind.orEmpty()}:$sort:${watched.orEmpty()}",
+        kind = kind,
+        sort = sort,
+        watched = watched,
+        libraryId = libraryId,
+    )
 
 /**
  * The pager on screen for [pager]: a new filter's first page loads under the
  * old grid, dimmed, so the screen never blanks to a spinner between two lists.
  */
 @Composable
-private fun rememberSettledPager(pager: MediaPager): MediaPager {
+private fun rememberSettledPager(pager: LibraryPager): LibraryPager {
+    val fallback = stringResource(R.string.tv_media_load_failed)
     var settled by remember { mutableStateOf(pager) }
     LaunchedEffect(pager) {
-        if (pager.titles.isEmpty()) pager.loadMore()
+        if (pager.items.isEmpty()) pager.loadNext(fallback)
         settled = pager
     }
     return settled
@@ -224,7 +166,7 @@ fun MediaScreen(
     var collectionsAttempt by remember { mutableIntStateOf(0) }
     val collections = category == MediaCategory.Collections
 
-    val pager = remember(category.kind, sort, watched, Accounts.activeId) { mediaPagerFor(category.kind, sort.value, watched.value) }
+    val pager = remember(category.kind, sort, watched, Accounts.activeKey) { mediaPagerFor(category.kind, sort.value, watched.value) }
     val settled = rememberSettledPager(pager)
     val switching = settled !== pager
 
@@ -251,8 +193,8 @@ fun MediaScreen(
                     watched = watched,
                     onSort = { sort = it },
                     onWatched = { watched = it },
-                    onShuffle = if (settled.titles.isNotEmpty()) {
-                        { settled.titles.randomOrNull()?.let { onOpenTitle(it.id) } }
+                    onShuffle = if (settled.items.isNotEmpty()) {
+                        { settled.items.randomOrNull()?.let { onOpenTitle(it.id) } }
                     } else {
                         null
                     },
@@ -320,8 +262,7 @@ fun MediaScreen(
 }
 
 /** The count once there is one to trust; a failed first page has none. */
-private fun mediaCount(pager: MediaPager): Int? =
-    pager.total.takeIf { pager.titles.isNotEmpty() || (pager.loadedOnce && pager.error == null) }
+private fun mediaCount(pager: LibraryPager): Int? = pager.total
 
 // ---- A library ----
 
@@ -334,7 +275,7 @@ private fun mediaCount(pager: MediaPager): Int? =
 fun LibraryScreen(id: String, name: String, onBack: () -> Unit, onOpenTitle: (String) -> Unit) {
     var sort by rememberSaveable { mutableStateOf(MediaSortKey.Recent) }
     var watched by rememberSaveable { mutableStateOf(MediaWatchedKey.Any) }
-    val pager = remember(id, sort, watched, Accounts.activeId) { mediaPagerFor(kind = null, sort.value, watched.value, libraryId = id) }
+    val pager = remember(id, sort, watched, Accounts.activeKey) { mediaPagerFor(kind = null, sort.value, watched.value, libraryId = id) }
     val settled = rememberSettledPager(pager)
     val switching = settled !== pager
 
@@ -354,8 +295,8 @@ fun LibraryScreen(id: String, name: String, onBack: () -> Unit, onOpenTitle: (St
                 watched = watched,
                 onSort = { sort = it },
                 onWatched = { watched = it },
-                onShuffle = if (settled.titles.isNotEmpty()) {
-                    { settled.titles.randomOrNull()?.let { onOpenTitle(it.id) } }
+                onShuffle = if (settled.items.isNotEmpty()) {
+                    { settled.items.randomOrNull()?.let { onOpenTitle(it.id) } }
                 } else {
                     null
                 },
@@ -533,39 +474,40 @@ private val MediaGridRowSpacing = TvRowSpacing
 
 @Composable
 private fun MediaTitleGrid(
-    pager: MediaPager,
+    pager: LibraryPager,
     onOpenTitle: (String) -> Unit,
     modifier: Modifier = Modifier,
     focusFirst: Boolean = false,
 ) {
     val gridState = rememberLazyGridState()
     val scope = rememberCoroutineScope()
+    val fallback = stringResource(R.string.tv_media_load_failed)
     val nearEnd by remember(pager) {
         derivedStateOf {
             val last = gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: return@derivedStateOf false
-            pager.titles.isNotEmpty() && last >= pager.titles.size - MEDIA_PREFETCH
+            pager.items.isNotEmpty() && last >= pager.items.size - MEDIA_PREFETCH
         }
     }
-    LaunchedEffect(pager) { if (pager.titles.isEmpty()) pager.loadMore() }
-    LaunchedEffect(nearEnd, pager.titles.size) { if (nearEnd) pager.loadMore() }
-    val retry: () -> Unit = { scope.launch { pager.loadMore() } }
+    LaunchedEffect(pager) { if (pager.items.isEmpty()) pager.loadNext(fallback) }
+    LaunchedEffect(nearEnd, pager.items.size) { if (nearEnd) pager.loadNext(fallback) }
+    val retry: () -> Unit = { scope.launch { pager.loadNext(fallback) } }
     val error = pager.error
 
     // On a page, focus starts on the first title rather than Back, unless the page remembers its place.
     val first = remember { FocusRequester() }
     val memory = LocalTvFocusMemory.current
-    val hasTitles = pager.titles.isNotEmpty()
+    val hasTitles = pager.items.isNotEmpty()
     LaunchedEffect(hasTitles) {
         if (!focusFirst || !hasTitles) return@LaunchedEffect
         awaitFrame()
         if (memory?.restore() != true) runCatching { first.requestFocus() }
     }
-    val firstId = pager.titles.firstOrNull()?.id
+    val firstId = pager.items.firstOrNull()?.id
 
     when {
-        pager.titles.isEmpty() && error != null -> TvErrorState(message = error, onRetry = retry)
-        pager.titles.isEmpty() && (!pager.loadedOnce || pager.loading) -> TvLoading()
-        pager.titles.isEmpty() -> TvEmptyState(icon = Icons.Outlined.VideoLibrary, title = stringResource(R.string.tv_media_no_titles))
+        pager.items.isEmpty() && error != null -> TvErrorState(message = error, onRetry = retry)
+        pager.items.isEmpty() && (pager.total == null || pager.loading) -> TvLoading()
+        pager.items.isEmpty() -> TvEmptyState(icon = Icons.Outlined.VideoLibrary, title = stringResource(R.string.tv_media_no_titles))
         else -> LazyVerticalGrid(
             columns = GridCells.Adaptive(MediaPosterMin),
             state = gridState,
@@ -574,7 +516,7 @@ private fun MediaTitleGrid(
             horizontalArrangement = Arrangement.spacedBy(TvRowSpacing),
             verticalArrangement = Arrangement.spacedBy(MediaGridRowSpacing),
         ) {
-            items(pager.titles, key = { it.id }) { title ->
+            items(pager.items, key = { it.id }) { title ->
                 TvPosterCard(
                     title = title.name,
                     subtitle = title.year?.toString(),

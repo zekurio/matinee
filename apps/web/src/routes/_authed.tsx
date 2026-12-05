@@ -4,6 +4,7 @@ import { createFileRoute, Outlet, redirect } from "@tanstack/solid-router"
 
 import { ProfileGate } from "@/components/profile-picker"
 import { identifyBrowser } from "@/lib/client-name"
+import { can } from "@/lib/permissions"
 import { orpc } from "@/lib/rpc"
 import { viewingProfilesOptions } from "@/lib/viewing-profiles"
 import {
@@ -41,8 +42,8 @@ export const Route = createFileRoute("/_authed")({
       await settleProfile(context.queryClient, user)
       identifyBrowser(user)
     }
-    // Only an admin can have setup left, so nobody else waits for config.
-    if (user && user.role !== "admin") return { user }
+    // Only someone who can finish setup can have setup left, so nobody else waits for config.
+    if (user && !can(user, "serverSetup.update")) return { user }
     const config = await context.queryClient.ensureQueryData(
       orpc.auth.config.queryOptions(),
     )

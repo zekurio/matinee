@@ -13,12 +13,15 @@ import { sql } from "drizzle-orm"
 import {
   boolean,
   check,
+  date,
+  foreignKey,
   index,
   integer,
   jsonb,
   pgTable,
   primaryKey,
   text,
+  unique,
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core"
@@ -32,7 +35,7 @@ export const fulfilmentConnection = pgTable(
   {
     id: uuid().primaryKey().defaultRandom(),
     name: text().notNull(),
-    slug: text().notNull().unique(),
+    slug: text().notNull(),
     source: text().notNull(),
     /**
      * How to reach it and how it behaves, parsed by its source's schema.
@@ -54,10 +57,11 @@ export const fulfilmentConnection = pgTable(
     updatedAt: createdAt(),
   },
   (t) => [
-    uniqueIndex("fulfilment_default_movies")
+    unique("fulfilment_connection_slug_unique").on(t.slug),
+    uniqueIndex("fulfilment_connection_default_movies_uidx")
       .on(t.defaultMovies)
       .where(sql`${t.defaultMovies}`),
-    uniqueIndex("fulfilment_default_shows")
+    uniqueIndex("fulfilment_connection_default_shows_uidx")
       .on(t.defaultShows)
       .where(sql`${t.defaultShows}`),
   ],
@@ -71,9 +75,7 @@ export const fulfilmentConnection = pgTable(
 export const fulfilmentConnectionFolder = pgTable(
   "fulfilment_connection_folder",
   {
-    connectionId: uuid()
-      .notNull()
-      .references(() => fulfilmentConnection.id, { onDelete: "cascade" }),
+    connectionId: uuid().notNull(),
     /** The folder as the connection names it. */
     folder: text().notNull(),
     libraryId: uuid()
@@ -82,6 +84,11 @@ export const fulfilmentConnectionFolder = pgTable(
   },
   (t) => [
     primaryKey({ columns: [t.connectionId, t.folder] }),
+    foreignKey({
+      name: "fulfilment_connection_folder_connection_fk",
+      columns: [t.connectionId],
+      foreignColumns: [fulfilmentConnection.id],
+    }).onDelete("cascade"),
     index("fulfilment_connection_folder_library_idx").on(t.libraryId),
   ],
 )
@@ -108,7 +115,10 @@ export const fulfilmentRule = pgTable(
     /** TMDB genre ids. */
     genres: jsonb().$type<number[]>().notNull().default([]),
     /** ISO 639-1 codes of the language a title was made in. */
-    languages: jsonb().$type<string[]>().notNull().default([]),
+    languages: text()
+      .array()
+      .notNull()
+      .default(sql`'{}'::text[]`),
     /** TMDB keywords, with their names for showing the rule. */
     keywords: jsonb()
       .$type<{ id: number; name: string }[]>()
@@ -183,7 +193,7 @@ export const request = pgTable(
     options: jsonb().$type<FulfilmentValues>(),
     sentAt: instant(),
     /** Release or air date, YYYY-MM-DD, from the provider or connection. */
-    releaseDate: text(),
+    releaseDate: date({ mode: "string" }),
     /** Whether the connection or provider reports this title is not out yet. */
     waitingForRelease: boolean().notNull().default(false),
     /** When the film first arrived. Never read as availability. */
@@ -193,7 +203,12 @@ export const request = pgTable(
     updatedAt: createdAt(),
   },
   (t) => [
-    uniqueIndex("request_identity").on(t.libraryId, t.provider, t.providerId),
+    uniqueIndex("request_identity_uidx").on(
+      t.libraryId,
+      t.kind,
+      t.provider,
+      t.providerId,
+    ),
     index("request_queue_idx").on(t.status, t.fulfilmentState),
     index("request_arrival_idx").on(t.arrivedAt),
     index("request_external_ids_idx").using("gin", t.externalIds),
@@ -215,6 +230,10 @@ export const request = pgTable(
       nullableInValues(t.declineReason, ["notFound"]),
     ),
     check(
+      "request_declined_pair_check",
+      sql`(${t.status} = 'declined' and ${t.declinedAt} is not null) or (${t.status} <> 'declined' and ${t.declinedAt} is null and ${t.declineReason} is null and ${t.declineNote} is null and ${t.declinedBy} is null)`,
+    ),
+    check(
       "request_fulfilment_state_check",
       nullableInValues(t.fulfilmentState, FULFILMENT_STATES),
     ),
@@ -229,7 +248,7 @@ export const requestSeason = pgTable(
       .references(() => request.id, { onDelete: "cascade" }),
     number: integer().notNull(),
     /** First or next air date, YYYY-MM-DD, from the provider or connection. */
-    releaseDate: text(),
+    releaseDate: date({ mode: "string" }),
     /** Whether this season is still waiting for its release or air date. */
     waitingForRelease: boolean().notNull().default(false),
     /** First playable episode noticed in this season, not cached availability. */
@@ -255,16 +274,17 @@ export const requestFollower = pgTable(
     requestId: uuid()
       .notNull()
       .references(() => request.id, { onDelete: "cascade" }),
-    userId: uuid()
-      .notNull()
-      .references(() => user.id, { onDelete: "cascade" }),
-    profileId: uuid()
-      .notNull()
-      .references(() => profile.id, { onDelete: "cascade" }),
+    userId: uuid().notNull(),
+    profileId: uuid().notNull(),
     createdAt: createdAt(),
   },
   (t) => [
     primaryKey({ columns: [t.requestId, t.profileId] }),
+    foreignKey({
+      name: "request_follower_profile_user_fk",
+      columns: [t.profileId, t.userId],
+      foreignColumns: [profile.id, profile.userId],
+    }).onDelete("cascade"),
     index("request_follower_user_idx").on(t.userId, t.createdAt),
     index("request_follower_profile_idx").on(t.profileId, t.createdAt),
   ],

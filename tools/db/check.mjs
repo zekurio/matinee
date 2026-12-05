@@ -34,10 +34,18 @@ const requiredSql = [
     what: "the triggers that call `set_updated_at`",
   },
   {
+    pattern:
+      /CONSTRAINT\s+"?media_item_title_library_fk"?\s+FOREIGN\s+KEY\s*\(\s*"?title_id"?\s*,\s*"?library_id"?\s*\)\s+REFERENCES\s+"?public"?\."?title"?\s*\(\s*"?id"?\s*,\s*"?library_id"?\s*\)\s+ON\s+DELETE\s+SET\s+NULL\s*\(\s*"?title_id"?\s*\)/i,
+    what: "the Postgres 17 column-targeted `media_item_title_library_fk` foreign key",
+  },
+  {
     pattern: /INSERT\s+INTO\s+"access_group"[\s\S]*?'Everyone'/i,
     what: "the required `Everyone` access_group seed insert",
   },
 ]
+
+/** Tables whose `updated_at` column is managed explicitly in application code. */
+const MANUAL_UPDATED_AT_TABLES = new Set(["watch_progress", "playback_session"])
 
 /**
  * List `.sql` filenames in `dir`, sorted.
@@ -48,6 +56,33 @@ const requiredSql = [
 function sqlFiles(dir) {
   return readdirSync(dir)
     .filter((entry) => entry.endsWith(".sql"))
+    .toSorted()
+}
+
+/**
+ * Find every table in the latest Drizzle snapshot that has an `updated_at`
+ * column and is not in `MANUAL_UPDATED_AT_TABLES`.
+ *
+ * @returns {string[]}
+ */
+function triggerManagedTables() {
+  const metaDir = join(drizzleDir, "meta")
+  const snapshots = readdirSync(metaDir)
+    .filter((entry) => entry.endsWith("_snapshot.json"))
+    .toSorted()
+  const latest = snapshots.at(-1)
+  if (!latest) fail("packages/db/drizzle/meta has no snapshot file")
+  /** @type {{ tables?: Record<string, { name?: string; columns?: Record<string, unknown> }> }} */
+  const snapshot = JSON.parse(readFileSync(join(metaDir, latest), "utf8"))
+  const tables = Object.values(snapshot.tables ?? {})
+  return tables
+    .filter(
+      (table) =>
+        Boolean(table.name) &&
+        !MANUAL_UPDATED_AT_TABLES.has(table.name ?? "") &&
+        Boolean(table.columns && "updated_at" in table.columns),
+    )
+    .map((table) => table.name ?? "")
     .toSorted()
 }
 
@@ -70,6 +105,21 @@ if (isMain(import.meta.url)) {
   if (missing.length > 0) {
     fail(
       `packages/db/drizzle is missing ${missing.map(({ what }) => what).join(", ")}`,
+    )
+  }
+
+  // Every trigger-managed table with an `updated_at` column must have a
+  // `set_updated_at` trigger in the migrations.
+  const missingTriggers = triggerManagedTables().filter(
+    (table) =>
+      !new RegExp(
+        `CREATE\\s+TRIGGER\\s+[^;]+\\s+ON\\s+"?${table}"?\\s+FOR\\s+EACH\\s+ROW\\s+EXECUTE\\s+FUNCTION\\s+"?set_updated_at"?\\s*\\(`,
+        "i",
+      ).test(allSql),
+  )
+  if (missingTriggers.length > 0) {
+    fail(
+      `Tables with updated_at missing a set_updated_at trigger: ${missingTriggers.join(", ")}`,
     )
   }
 

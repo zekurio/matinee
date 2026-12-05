@@ -31,7 +31,8 @@ import {
   PersonMatches,
   searchPeople,
 } from "../metadata/tmdb/people"
-import { ExternalIds } from "../requests/availability"
+
+const ExternalIds = t.record(t.string(), t.string())
 
 const cacheBody = () => t.record(t.string(), t.unknown())
 const text = t.string().nullable()

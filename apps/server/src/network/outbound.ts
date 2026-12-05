@@ -3,8 +3,10 @@ import type { IncomingMessage } from "node:http"
 import { request as httpRequest } from "node:http"
 import { request as httpsRequest } from "node:https"
 import { BlockList, isIP, isIPv4, type LookupFunction } from "node:net"
-import { Readable } from "node:stream"
+import type { Readable } from "node:stream"
 import { createBrotliDecompress, createGunzip, createInflate } from "node:zlib"
+
+import { toByteStream } from "../streams"
 
 /*
  * Requests to URLs the server didn't write itself: provider artwork and
@@ -59,7 +61,7 @@ for (const [network, prefix] of [
 }
 
 /** The eight 16-bit groups of an IPv6 address, or null if it isn't one. */
-function hextets(address: string): number[] | null {
+export function ipv6Hextets(address: string): number[] | null {
   if (isIP(address) !== 6) return null
   let text = address.toLowerCase()
   const zone = text.indexOf("%")
@@ -81,7 +83,7 @@ function hextets(address: string): number[] | null {
 }
 
 /** The IPv4 address two groups hold, dotted. */
-function ipv4Of(high: number, low: number): string {
+export function ipv4Of(high: number, low: number): string {
   return [high >> 8, high & 0xff, low >> 8, low & 0xff].join(".")
 }
 
@@ -92,7 +94,7 @@ function ipv4Of(high: number, low: number): string {
  */
 export function isPublicAddress(address: string): boolean {
   if (isIPv4(address)) return !blocked.check(address, "ipv4")
-  const groups = hextets(address)
+  const groups = ipv6Hextets(address)
   if (!groups) return false
   const [g0 = 0, g1 = 0, g2 = 0, g3 = 0, g4 = 0, g5 = 0, g6 = 0, g7 = 0] =
     groups
@@ -114,39 +116,45 @@ export function isPublicAddress(address: string): boolean {
 }
 
 /**
- * The address check behind every outbound connection: resolves the name
- * and refuses it if any address it has is not public, so a name can't mix
- * a private address in with public ones.
+ * Build a DNS-pinned `LookupFunction` that resolves every address for a
+ * hostname and refuses the connection if any returned address fails `isAllowed`.
  */
-const lookup: LookupFunction = (hostname, options, callback) => {
-  dnsLookup(
-    hostname,
-    { all: true, family: options.family ?? 0, hints: options.hints ?? 0 },
-    (cause, addresses: LookupAddress[]) => {
-      if (cause) {
-        callback(cause, "", 0)
-        return
-      }
-      const refused = addresses.find(({ address }) => !isPublicAddress(address))
-      if (refused || addresses.length === 0) {
-        callback(
-          new OutboundBlocked(
-            `${hostname} resolves to an address the server doesn't fetch from`,
-          ),
-          "",
-          0,
-        )
-        return
-      }
-      if (options.all) {
-        callback(null, addresses)
-        return
-      }
-      const [first] = addresses
-      if (first) callback(null, first.address, first.family)
-    },
-  )
+export function pinnedLookup(
+  isAllowed: (address: string) => boolean,
+  onRefused: (hostname: string) => Error,
+): LookupFunction {
+  return (hostname, options, callback) => {
+    dnsLookup(
+      hostname,
+      { all: true, family: options.family ?? 0, hints: options.hints ?? 0 },
+      (cause, addresses: LookupAddress[]) => {
+        if (cause) {
+          callback(cause, "", 0)
+          return
+        }
+        const refused = addresses.find(({ address }) => !isAllowed(address))
+        if (refused || addresses.length === 0) {
+          callback(onRefused(hostname), "", 0)
+          return
+        }
+        if (options.all) {
+          callback(null, addresses)
+          return
+        }
+        const [first] = addresses
+        if (first) callback(null, first.address, first.family)
+      },
+    )
+  }
 }
+
+const lookup = pinnedLookup(
+  isPublicAddress,
+  (hostname) =>
+    new OutboundBlocked(
+      `${hostname} resolves to an address the server doesn't fetch from`,
+    ),
+)
 
 /**
  * The URL with only what a log may show: scheme, host, and path. No
@@ -270,9 +278,7 @@ export async function outboundGet(
     return {
       status,
       headers: response.headers,
-      // SAFETY: A byte stream without an encoding yields Buffers, which are
-      // Uint8Arrays.
-      body: Readable.toWeb(body) as ReadableStream<Uint8Array>,
+      body: toByteStream(body),
       url: current,
     }
   }

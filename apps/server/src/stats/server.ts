@@ -6,7 +6,7 @@ import {
   type TranscodingStats,
   type UserStat,
 } from "@matinee/contracts"
-import { playbackSession, user } from "@matinee/db"
+import { playbackSession, profile, user } from "@matinee/db"
 import { and, count, desc, eq, isNotNull, type SQL, sql } from "drizzle-orm"
 import type { AnyPgColumn } from "drizzle-orm/pg-core"
 
@@ -146,19 +146,24 @@ export async function usersOf(
   const rows = await db
     .select({
       row: user,
+      primary: profile,
       watchSeconds: seconds,
       plays: playCountFor(playMinSeconds),
     })
     .from(playbackSession)
     .innerJoin(user, eq(user.id, playbackSession.userId))
+    .innerJoin(
+      profile,
+      and(eq(profile.userId, user.id), eq(profile.isPrimary, true)),
+    )
     .where(where)
-    .groupBy(user.id)
+    .groupBy(user.id, profile.id)
     .orderBy(desc(seconds))
     .limit(TOP_USERS)
   return rows
     .filter((entry) => entry.watchSeconds > 0)
     .map((entry) => ({
-      user: profileUser(entry.row),
+      user: profileUser(entry.row, entry.primary),
       watchSeconds: entry.watchSeconds,
       plays: entry.plays,
     }))

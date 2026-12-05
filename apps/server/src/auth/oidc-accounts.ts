@@ -6,10 +6,11 @@ import {
   accessGroupMember,
   invite,
   oidcAccount,
+  profile,
   user,
   type UserRow,
 } from "@matinee/db"
-import { and, eq } from "drizzle-orm"
+import { and, eq, sql } from "drizzle-orm"
 
 import {
   forgetGroups,
@@ -25,7 +26,6 @@ import { consumeInvite, INVITE_GONE } from "./invites"
 import { sameIssuer } from "./oidc-settings"
 import { passkeysEnabled } from "./passkey-settings"
 import { passwordsEnabled } from "./password-settings"
-import { syncPrimaryProfile } from "./profiles"
 import {
   availableUsername,
   insertUser,
@@ -164,7 +164,7 @@ export async function syncProfile(
   await db.transaction(async (tx) => {
     // Lock `user` before `oidc_account` to match `syncAccess` lock ordering.
     const [current] = await tx
-      .select({ id: user.id, displayName: user.displayName })
+      .select({ id: user.id })
       .from(user)
       .where(eq(user.id, userId))
       .for("update")
@@ -181,12 +181,17 @@ export async function syncProfile(
       )
       .for("update")
     if (!account) return
-    if (nextDisplayName !== null && current.displayName !== nextDisplayName) {
+    if (nextDisplayName !== null) {
       await tx
-        .update(user)
-        .set({ displayName: nextDisplayName, updatedAt: new Date() })
-        .where(eq(user.id, userId))
-      await syncPrimaryProfile(userId, tx)
+        .update(profile)
+        .set({ name: nextDisplayName })
+        .where(
+          and(
+            eq(profile.userId, userId),
+            eq(profile.isPrimary, true),
+            sql`${profile.name} IS DISTINCT FROM ${nextDisplayName}`,
+          ),
+        )
     }
     if (nextLabel !== null && account.label !== nextLabel) {
       await tx
@@ -226,10 +231,7 @@ export async function syncRole(
     if (current.role === "admin") {
       await tx.delete(invite).where(eq(invite.createdBy, userId))
     }
-    await tx
-      .update(user)
-      .set({ role, updatedAt: new Date() })
-      .where(eq(user.id, userId))
+    await tx.update(user).set({ role }).where(eq(user.id, userId))
     return { username: current.username, changed: true }
   })
   if (!result) return
@@ -307,7 +309,6 @@ export async function clearProviderAccess(
     .set({
       accessOverride: null,
       accessOverrideSource: "manual",
-      updatedAt: new Date(),
     })
     .where(and(eq(user.id, userId), eq(user.accessOverrideSource, "provider")))
 }
@@ -402,7 +403,6 @@ export async function syncAccess(
             .set({
               accessOverride: null,
               accessOverrideSource: "manual",
-              updatedAt: new Date(),
             })
             .where(eq(user.id, userId))
           messages.push(
@@ -421,7 +421,6 @@ export async function syncAccess(
           .set({
             accessOverride: identity.access,
             accessOverrideSource: "provider",
-            updatedAt: new Date(),
           })
           .where(eq(user.id, userId))
         messages.push(
@@ -436,15 +435,19 @@ export async function syncAccess(
 }
 
 /** Unlink and revoke provider access together. Manual access remains. */
-export async function unlinkOidcAccount(userId: string): Promise<boolean> {
-  const removed = await db.transaction(async (tx) => {
-    await clearProviderAccess(tx, userId)
-    const rows = await tx
+export async function unlinkOidcAccount(
+  userId: string,
+  tx?: Tx,
+): Promise<boolean> {
+  const run = async (dbTx: Tx) => {
+    await clearProviderAccess(dbTx, userId)
+    const rows = await dbTx
       .delete(oidcAccount)
       .where(eq(oidcAccount.userId, userId))
       .returning({ id: oidcAccount.id })
     return rows.length > 0
-  })
-  forgetGroups()
+  }
+  const removed = tx ? await run(tx) : await db.transaction(run)
+  if (!tx) forgetGroups()
   return removed
 }
