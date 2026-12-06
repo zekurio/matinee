@@ -679,6 +679,7 @@ fun CollectionScreen(
         .asPaddingValues().calculateTopPadding()
     val expanded = if (hero != null) 252.dp else androidx.compose.material3.TopAppBarDefaults.LargeFlexibleAppBarWithSubtitleExpandedHeight
     val surface = MaterialTheme.colorScheme.surface
+    val scrim = MaterialTheme.colorScheme.statusScrim
     var sheet by remember { mutableStateOf<CatalogPick?>(null) }
 
     // A request changes this page, the requests row, and the marks on catalog rows.
@@ -699,7 +700,7 @@ fun CollectionScreen(
                 Box(
                     Modifier.matchParentSize().background(
                         androidx.compose.ui.graphics.Brush.verticalGradient(
-                            0f to androidx.compose.ui.graphics.Color.Black.copy(alpha = .5f),
+                            0f to scrim.copy(alpha = .5f),
                             .28f to androidx.compose.ui.graphics.Color.Transparent,
                             .5f to surface.copy(alpha = .45f),
                             .8f to surface.copy(alpha = .92f),

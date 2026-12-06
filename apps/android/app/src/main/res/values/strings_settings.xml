@@ -50,6 +50,11 @@
     <string name="settings_show_specials_detail">Season 0 shows up in seasons, Next up, and requests</string>
 
     <string name="settings_appearance">Appearance</string>
+    <string name="settings_theme">Theme</string>
+    <string name="settings_theme_system">System default</string>
+    <string name="settings_theme_system_detail">Light or dark, following this phone</string>
+    <string name="settings_theme_light">Light</string>
+    <string name="settings_theme_dark">Dark</string>
     <string name="settings_wallpaper_colors">Wallpaper colors</string>
     <string name="settings_wallpaper_colors_detail">Color the app from your wallpaper instead of Matinee\'s blue</string>
 

@@ -80,6 +80,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.Contrast
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -130,6 +131,7 @@ object DevicePrefs {
         downloadQuality = prefs.getString("download.quality", "device") ?: "device"
         downloadWifiOnly = prefs.getBoolean("download.wifiOnly", false)
         wallpaperColors = prefs.getBoolean("theme.wallpaper", false)
+        themeMode = ThemeMode.fromId(prefs.getString("theme.mode", null))
         playerBackend = PlayerBackend.fromId(prefs.getString("playback.backend", null))
     }
 
@@ -142,7 +144,16 @@ object DevicePrefs {
         prefs.edit().putString("playback.backend", backend.id).apply()
     }
 
-    /** Material You: the app takes its colors from the wallpaper instead of Matinee's. */
+    /** Light, dark, or whichever the system is in. */
+    var themeMode by mutableStateOf(ThemeMode.SYSTEM)
+        private set
+
+    fun pickThemeMode(mode: ThemeMode) {
+        themeMode = mode
+        prefs.edit().putString("theme.mode", mode.id).apply()
+    }
+
+    /** Material You: the app takes its colors from the wallpaper instead of Matinee's, in light and dark alike. */
     var wallpaperColors by mutableStateOf(false)
         private set
 
@@ -510,10 +521,28 @@ fun SettingsScreen(onBack: () -> Unit, onAddServer: () -> Unit) {
                 )
             }
 
-            if (wallpaperColorsAvailable) {
-                group(AppText.get(R.string.settings_appearance)) {
-                    listOf(
-                        {
+            group(AppText.get(R.string.settings_appearance)) {
+                val themeTitle = AppText.get(R.string.settings_theme)
+                val themeOptions = listOf<Triple<String?, String, String?>>(
+                    Triple(ThemeMode.SYSTEM.id, AppText.get(R.string.settings_theme_system), AppText.get(R.string.settings_theme_system_detail)),
+                    Triple(ThemeMode.LIGHT.id, AppText.get(R.string.settings_theme_light), null),
+                    Triple(ThemeMode.DARK.id, AppText.get(R.string.settings_theme_dark), null),
+                )
+                buildList<@Composable () -> Unit> {
+                    add {
+                        SettingRow(
+                            icon = Icons.Outlined.Contrast,
+                            title = themeTitle,
+                            value = themeOptions.first { it.first == DevicePrefs.themeMode.id }.second,
+                            onClick = {
+                                picker = Picker(themeTitle, themeOptions, DevicePrefs.themeMode.id) {
+                                    DevicePrefs.pickThemeMode(ThemeMode.fromId(it))
+                                }
+                            },
+                        )
+                    }
+                    if (wallpaperColorsAvailable) {
+                        add {
                             SwitchRow(
                                 icon = Icons.Outlined.Palette,
                                 title = stringResource(R.string.settings_wallpaper_colors),
@@ -521,8 +550,8 @@ fun SettingsScreen(onBack: () -> Unit, onAddServer: () -> Unit) {
                                 checked = DevicePrefs.wallpaperColors,
                                 onChange = DevicePrefs::pickWallpaperColors,
                             )
-                        },
-                    )
+                        }
+                    }
                 }
             }
 

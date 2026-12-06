@@ -111,7 +111,7 @@ In `core/src/main/java/dev/matinee/core`:
   the server's English messages in the app's language, from
   `res/raw*/server_messages.json`. `pnpm codegen` writes those from the
   web app's catalogs, through `scripts/server-messages.mjs`.
-- `Brand.kt`: the logo's colors, the dark palette, the Red Hat faces, the
+- `Brand.kt`: the logo's colors, the dark and light palettes, the Red Hat faces, the
   mark, and the shared `MatineeWordmark`.
 
 Unit tests for `:core` live in `core/src/test/java/dev/matinee/core/`.
