@@ -24,8 +24,8 @@ import androidx.compose.ui.unit.sp
 
 /*
  * Matinee's look without a design system: the logo's colors, the web app's
- * dark palette as plain colors, and the Red Hat faces. Each app maps them
- * onto its own theme, Material 3 Expressive on the phone.
+ * dark and light palettes as plain colors, and the Red Hat faces. Each app
+ * maps them onto its own theme, Material 3 Expressive on the phone.
  */
 
 private fun redHat(res: Int, vararg weights: Int) = FontFamily(
@@ -90,6 +90,46 @@ object MatineePalette {
     val OnError = Color(0xFF2A0909)
     val Warning = Color(0xFFE5A93B)
     val Success = Color(0xFF4ADE80)
+}
+
+/**
+ * The web app's light palette (packages/ui theme-presets.ts), in the same
+ * Material roles as [MatineePalette]. Only the phone has a light theme; the
+ * TV stays dark. The greys are the web's oklch ones in sRGB, and the blue
+ * is the web's darker light-mode accent, so white text on it reads.
+ */
+object MatineeLightPalette {
+    val Primary = Color(0xFF3B5BDB)
+    val OnPrimary = Color(0xFFFFFFFF)
+    val PrimaryContainer = Color(0xFFDCE1FF)
+    val OnPrimaryContainer = Color(0xFF13277A)
+    val InversePrimary = Color(0xFF6D8CF5)
+    val Secondary = Color(0xFF484848)
+    val OnSecondary = Color(0xFFFFFFFF)
+    val SecondaryContainer = Color(0xFFE4E4E4)
+    val OnSecondaryContainer = Color(0xFF161616)
+    val Tertiary = Color(0xFF7A5900)
+    val OnTertiary = Color(0xFFFFFFFF)
+    val TertiaryContainer = Color(0xFFFFDEAA)
+    val OnTertiaryContainer = Color(0xFF2A1A00)
+    val Background = Color(0xFFFCFCFC)
+    val OnBackground = Color(0xFF161616)
+    val Surface = Color(0xFFFCFCFC)
+    val OnSurface = Color(0xFF161616)
+    val SurfaceVariant = Color(0xFFEBEBEB)
+    val OnSurfaceVariant = Color(0xFF484848)
+    val SurfaceTint = Color(0xFF636363)
+    val InverseSurface = Color(0xFF232326)
+    val InverseOnSurface = Color(0xFFFAFAFA)
+    val Outline = Color(0xFF9E9E9E)
+    val OutlineVariant = Color(0xFFDEDEDE)
+    val SurfaceBright = Color(0xFFFCFCFC)
+    val SurfaceDim = Color(0xFFDEDEDE)
+    val SurfaceContainerLowest = Color(0xFFFFFFFF)
+    val SurfaceContainerLow = Color(0xFFF7F7F7)
+    val SurfaceContainer = Color(0xFFF2F2F2)
+    val SurfaceContainerHigh = Color(0xFFEBEBEB)
+    val SurfaceContainerHighest = Color(0xFFE4E4E4)
 }
 
 private val markPath by lazy {

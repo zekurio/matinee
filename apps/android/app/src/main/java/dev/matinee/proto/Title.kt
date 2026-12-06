@@ -76,7 +76,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import dev.matinee.core.Api
 import dev.matinee.core.AppText
 import dev.matinee.core.Artwork
-import dev.matinee.core.Brand
 import dev.matinee.core.Cache
 import dev.matinee.core.Credit
 import dev.matinee.core.Display
@@ -510,7 +509,8 @@ private fun HeroName(name: String) {
             name.split(' ').filter { it.isNotEmpty() }.maxOfOrNull { measurer.measure(it, base, softWrap = false).size.width } ?: 0
         }
         val hyphens = if (widest > width) androidx.compose.ui.text.style.Hyphens.Auto else androidx.compose.ui.text.style.Hyphens.None
-        Text(text = name, style = base.copy(hyphens = hyphens), color = Color.White)
+        // The name sits where the backdrop fades into the page, so it takes the page's ink.
+        Text(text = name, style = base.copy(hyphens = hyphens), color = MaterialTheme.colorScheme.onSurface)
     }
 }
 
@@ -535,9 +535,9 @@ internal fun TitleHero(
             Box(
                 Modifier.matchParentSize().background(
                     Brush.verticalGradient(
-                        // Dark enough under the status bar that the clock reads on a white backdrop.
-                        0f to Color.Black.copy(alpha = .58f),
-                        .22f to Color.Black.copy(alpha = .2f),
+                        // Enough under the status bar that the clock reads on any backdrop.
+                        0f to scheme.statusScrim.copy(alpha = .58f),
+                        .22f to scheme.statusScrim.copy(alpha = .2f),
                         .38f to Color.Transparent,
                         .72f to scheme.surface.copy(alpha = .75f),
                         1f to scheme.surface,
@@ -559,7 +559,7 @@ internal fun TitleHero(
 
             Column(Modifier.padding(horizontal = 16.dp)) {
                 overline?.let {
-                    Text(it, style = MaterialTheme.typography.titleSmall, color = Color.White.copy(alpha = .86f))
+                    Text(it, style = MaterialTheme.typography.titleSmall, color = scheme.onSurface.copy(alpha = .86f))
                     Spacer(Modifier.height(4.dp))
                 }
                 HeroName(name)
@@ -639,12 +639,12 @@ internal fun MetaLine(parts: List<String>, contentRating: String?, rating: Doubl
         }
         rating?.let { score ->
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Filled.Star, contentDescription = null, modifier = Modifier.size(18.dp), tint = Brand.Sun)
+                Icon(Icons.Filled.Star, contentDescription = null, modifier = Modifier.size(18.dp), tint = scheme.tertiary)
                 Spacer(Modifier.width(4.dp))
                 Text(
                     oneDecimal(score),
                     style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
-                    color = Brand.Sun,
+                    color = scheme.tertiary,
                 )
             }
         }

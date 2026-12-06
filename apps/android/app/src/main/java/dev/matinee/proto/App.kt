@@ -274,7 +274,10 @@ fun App() {
             is Route.EpisodePage -> EpisodeScreen(id = route.itemId, onBack = pop, onPlay = { itemId: String -> push(Route.Player(itemId)) })
             is Route.CatalogTitle -> CatalogTitleScreen(pick = route.pick, onBack = pop, onOpenTitle = { push(Route.TitlePage(it)) })
             is Route.Player -> Landscape {
-                PlayerScreen(itemId = route.itemId, onBack = pop, local = route.local)
+                // A film plays on black, so the player and its sheets stay dark in the light theme too.
+                MatineeTheme(darkTheme = true) {
+                    PlayerScreen(itemId = route.itemId, onBack = pop, local = route.local)
+                }
             }
             Route.Profile -> Surface(color = MaterialTheme.colorScheme.surface) {
                 ProfileScreen(

@@ -5,11 +5,16 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.Configuration
+import android.graphics.drawable.ColorDrawable
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.graphics.toArgb
+import dev.matinee.core.MatineeLightPalette
+import dev.matinee.core.MatineePalette
 import dev.matinee.tv.TvActivity
 
 private object PhoneRuntime {
@@ -37,12 +42,28 @@ class MainActivity : ComponentActivity() {
             return
         }
         PhoneRuntime.ensureInitialized(applicationContext)
-        enableEdgeToEdge(
-            statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
-            navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
-        )
+        // Edge to edge before the first frame, so the first layout already has the insets.
+        val systemDark = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+        applySystemBars(DevicePrefs.themeMode.isDark(systemDark))
         take(intent)
-        setContent { MatineeTheme { Root() } }
+        setContent {
+            val dark = appIsDark()
+            // The bars' icons and the window under the app follow the theme Settings picked,
+            // which can differ from the system's.
+            DisposableEffect(dark) {
+                applySystemBars(dark)
+                onDispose { }
+            }
+            MatineeTheme(darkTheme = dark) { Root() }
+        }
+    }
+
+    private fun applySystemBars(dark: Boolean) {
+        val clear = android.graphics.Color.TRANSPARENT
+        val style = if (dark) SystemBarStyle.dark(clear) else SystemBarStyle.light(clear, clear)
+        enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
+        val surface = if (dark) MatineePalette.Surface else MatineeLightPalette.Surface
+        window.setBackgroundDrawable(ColorDrawable(surface.toArgb()))
     }
 
     override fun onNewIntent(intent: Intent) {
