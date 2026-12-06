@@ -19,7 +19,7 @@ export {
 } from "../lib.mjs"
 
 /**
- * A version `just tag` takes. Minor and patch stay under 100, to fit the
+ * A version `pnpm tag` takes. Minor and patch stay under 100, to fit the
  * Android version code, see versionCode.
  */
 export const VERSION = /^(?:0|[1-9]\d*)\.(?:0|[1-9]\d?)\.(?:0|[1-9]\d?)$/

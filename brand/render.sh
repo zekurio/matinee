@@ -3,6 +3,10 @@
 # this folder. Run it after changing any of them, and commit what it writes.
 set -euo pipefail
 
+brand="$(cd "$(dirname "$0")" && pwd)"
+root="$(cd "$brand/.." && pwd)"
+web="$root/apps/web/public"
+
 if ! command -v resvg >/dev/null || ! command -v oxipng >/dev/null ||
   ! python3 -c 'import fontTools, uharfbuzz' 2>/dev/null; then
   if [ "${MATINEE_BRAND_SHELL:-}" = "1" ]; then
@@ -10,16 +14,8 @@ if ! command -v resvg >/dev/null || ! command -v oxipng >/dev/null ||
     exit 1
   fi
   export MATINEE_BRAND_SHELL=1
-  # Nix interpolation inside --expr is intentional.
-  # shellcheck disable=SC2016
-  exec nix shell --impure --expr '
-    let pkgs = (builtins.getFlake "nixpkgs").legacyPackages.${builtins.currentSystem};
-    in [ pkgs.resvg pkgs.oxipng (pkgs.python3.withPackages (p: [ p.fonttools p.uharfbuzz ])) ]
-  ' -c "$0" "$@"
+  exec nix run "$root#brand" -- "$@"
 fi
-
-brand="$(cd "$(dirname "$0")" && pwd)"
-web="$brand/../apps/web/public"
 
 python3 "$brand/wordmark.py"
 

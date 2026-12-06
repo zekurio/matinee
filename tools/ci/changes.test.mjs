@@ -120,11 +120,10 @@ function ciPatterns(name) {
   return parsePatterns(block.join("\n"))
 }
 
-test("ci.yml runs shellcheck for scripts and the justfile only", () => {
+test("ci.yml runs shellcheck for shell scripts only", () => {
   const shell = ciPatterns("PATHS_SHELL")
   assert.equal(matchChanges(["nix/dev-postgres.sh"], shell), true)
   assert.equal(matchChanges(["brand/render.sh"], shell), true)
-  assert.equal(matchChanges(["justfile"], shell), true)
   assert.equal(matchChanges(["apps/server/src/app.ts"], shell), false)
 })
 

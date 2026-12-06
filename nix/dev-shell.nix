@@ -2,28 +2,32 @@
 # Postgres per checkout; direnv uses this same shell through `use flake`.
 {
   lib,
+  stdenv,
   mkShell,
   writeShellScriptBin,
   bash,
   coreutils,
+  flock,
   nodejs_24,
   pnpm_11,
   postgresql_17,
-  util-linuxMinimal,
   typescript-language-server,
   nixd,
   nil,
+  ffmpeg,
   jellyfin-ffmpeg,
-  just,
   shellcheck,
 }:
 let
   pnpmPackage = import ./pnpm.nix { inherit pnpm_11; };
+  # jellyfin-ffmpeg is a Linux-focused fork without Darwin cache builds;
+  # macOS uses standard ffmpeg with VideoToolbox.
+  ffmpegPackage = if stdenv.hostPlatform.isLinux then jellyfin-ffmpeg else ffmpeg;
   postgres = writeShellScriptBin "matinee-postgres" ''
     export PATH=${
       lib.makeBinPath [
         postgresql_17
-        util-linuxMinimal
+        flock
         coreutils
       ]
     }:$PATH
@@ -38,8 +42,7 @@ mkShell {
     typescript-language-server
     nixd
     nil
-    jellyfin-ffmpeg
-    just
+    ffmpegPackage
     shellcheck
     postgres
   ];

@@ -17,6 +17,7 @@
       systems = [
         "x86_64-linux"
         "aarch64-linux"
+        "aarch64-darwin"
       ];
       forAllSystems = f: lib.genAttrs systems (system: f nixpkgs.legacyPackages.${system});
       packagesFor = pkgs: {
@@ -29,11 +30,15 @@
         {
           default = nixpkgs.legacyPackages.${system}.callPackage ./nix/dev-shell.nix { };
         }
-        # The Android SDK in the Android shell is x86_64 only.
-        // lib.optionalAttrs (system == "x86_64-linux") (
-          import ./nix/android.nix { inherit nixpkgs system; }
-        )
+        # Google ships Android SDK binaries for x86_64-linux and aarch64-darwin,
+        # not aarch64-linux.
+        // lib.optionalAttrs (builtins.elem system [
+          "x86_64-linux"
+          "aarch64-darwin"
+        ]) (import ./nix/android.nix { inherit nixpkgs system; })
       );
+
+      apps = forAllSystems (pkgs: import ./nix/apps.nix { inherit lib pkgs; });
 
       overlays.default = final: _prev: packagesFor final;
 
@@ -61,6 +66,12 @@
         in
         {
           inherit (self.packages.${pkgs.stdenv.hostPlatform.system}) matinee;
+          shellcheck = pkgs.runCommand "matinee-shellcheck" { nativeBuildInputs = [ pkgs.shellcheck ]; } ''
+            shellcheck ${./nix/dev-postgres.sh} ${./brand/render.sh}
+            touch "$out"
+          '';
+        }
+        // lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
           eval = import ./nix/tests/eval.nix {
             inherit lib pkgs module;
             inherit (nixpkgs.lib) nixosSystem;

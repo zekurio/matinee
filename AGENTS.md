@@ -65,10 +65,10 @@ hosting, NixOS included, configuration, auth, and how the server behaves,
   - `tools/db/`: Drizzle snapshot, seed, and schema-drift check (`check.mjs`).
   - `tools/oxlint/`: `anti-slop` and `matinee` oxlint plugins, typechecked
     via `tools/oxlint/tsconfig.json` and tested in `matinee/index.test.mjs`.
-  - `tools/release/`: scripts behind `just tag` and
+  - `tools/release/`: scripts behind `pnpm tag` and
     `.github/workflows/release.yml`, on Node's own modules only.
-- `nix/`: the flake's package (`package.nix`), dev shells (`dev-shell.nix`,
-  `android.nix`, `dev-postgres.sh`), source filter
+- `nix/`: the flake's package (`package.nix`), apps (`apps.nix`), dev shells
+  (`dev-shell.nix`, `android.nix`, `dev-postgres.sh`), source filter
   (`source.nix`), and NixOS module (`module.nix`), with tests in
   `nix/tests`. A server variable
   the module should set for people gets a typed option there; any other
@@ -103,7 +103,7 @@ hosting, NixOS included, configuration, auth, and how the server behaves,
     `// ACCESS:` comment explaining the visible row they derive from.
   - Fix the code before reaching for a disable comment.
 - Every part has the version in the root `package.json`. Don't set one
-  anywhere else; `just tag <version>` changes it and releases (see Release
+  anywhere else; `pnpm tag <version>` changes it and releases (see Release
   below).
 - Keep tests high signal. Test real invariants, security/access rules,
   state machines, parsers, algorithms, and regressions; skip trivial getters,
@@ -142,7 +142,7 @@ hosting, NixOS included, configuration, auth, and how the server behaves,
 
 ## Release
 
-- `just tag 0.2.0` bumps the root `package.json`, commits
+- `pnpm tag 0.2.0` bumps the root `package.json`, commits
   `chore: release v0.2.0`, tags it, and pushes. It needs a clean `main`
   that matches `origin/main`.
 - Keep minor and patch under 100. The Android version code is

@@ -34,17 +34,21 @@ let
   jdk = pkgs.jdk21;
 in
 {
-  android = pkgs.mkShell {
-    name = "matinee-android";
-    packages = [
-      sdk
-      jdk
-    ];
-    JAVA_HOME = jdk.home;
-    ANDROID_HOME = home;
-    ANDROID_SDK_ROOT = home;
-    # Gradle downloads aapt2 from Maven, a binary built for other Linux
-    # systems. Use the SDK's, which Nix patched to run here.
-    GRADLE_OPTS = "-Dorg.gradle.project.android.aapt2FromMavenOverride=${home}/build-tools/${buildToolsVersion}/aapt2";
-  };
+  android = pkgs.mkShell (
+    {
+      name = "matinee-android";
+      packages = [
+        sdk
+        jdk
+      ];
+      JAVA_HOME = jdk.home;
+      ANDROID_HOME = home;
+      ANDROID_SDK_ROOT = home;
+    }
+    # On Linux, Gradle downloads aapt2 from Maven, a binary built for other
+    # Linux systems. Use the SDK's, which Nix patched to run here.
+    // pkgs.lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
+      GRADLE_OPTS = "-Dorg.gradle.project.android.aapt2FromMavenOverride=${home}/build-tools/${buildToolsVersion}/aapt2";
+    }
+  );
 }
