@@ -56,7 +56,7 @@ val matineeUrl: String = setting("matinee.url", "MATINEE_URL")?.trim().orEmpty()
 val matineeToken: String = setting("matinee.token", "MATINEE_TOKEN")?.trim().orEmpty()
 
 // Every part of Matinee has the version in the repository's root
-// package.json, which `just tag` sets. The version code packs it as
+// package.json, which `pnpm tag` sets. The version code packs it as
 // major, minor, patch, two digits for each of the last two.
 val matineeVersion: String =
     providers

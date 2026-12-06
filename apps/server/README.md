@@ -64,8 +64,8 @@ broadcasts don't cross bridge networks.
 
 ### Running on NixOS
 
-The flake has a package for `x86_64-linux` and a NixOS module that runs it
-with a local Postgres.
+The flake has packages for `x86_64-linux`, `aarch64-linux`, and `aarch64-darwin`,
+plus a NixOS module that runs it with a local Postgres.
 
 ```nix
 {

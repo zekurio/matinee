@@ -40,8 +40,9 @@ pnpm install
 pnpm dev           # server on :8420, web app on http://localhost:5173
 ```
 
-The dev shell has Node 24, pnpm 11, jellyfin-ffmpeg, `just`, and a Postgres
-on a Unix socket in `data/postgres`. It creates `.env` from `.env.example`
+The dev shell has Node 24, pnpm 11, ffmpeg (`jellyfin-ffmpeg` on Linux,
+upstream `ffmpeg` on macOS), and a Postgres on a Unix socket in
+`data/postgres`. It creates `.env` from `.env.example`
 the first time and overrides `DATABASE_URL` in the shell to point at that
 Unix socket. Migrations run when the server starts. `/setup` asks for the
 setup token the server logs, even on localhost. `matinee-postgres stop`
@@ -60,7 +61,9 @@ TCP on `127.0.0.1`).
 | `nix build`                      | Builds the server package                                           |
 | `nix flake check`                | Builds it and runs the NixOS module tests                           |
 | `nix develop .#android`          | Shell with the JDK and the Android SDK for `apps/android`           |
-| `just`                           | Lists the shortcuts                                                 |
+| `nix run .#brand`                | Renders the brand SVGs, PNGs, and web icons from `brand/`           |
+| `nix run .#update-pnpm-hash`     | Updates `pnpmDepsHash` in `nix/package.nix`                         |
+| `pnpm lint:sh`                   | Runs `shellcheck` on the repository's shell scripts                 |
 
 See [`tools/README.md`](tools/README.md) for the full map of scripts,
 generators, and what each one reads and writes. The
@@ -91,11 +94,11 @@ one on a phone or an emulator. Then, depending on what changed:
 | The Drizzle schema in `packages/db`        | `pnpm db:generate --name <what>` and `pnpm db:check`                                                           |
 | Text a user reads in the web app or server | Add it to `locales/en/`, translate in `locales/de/`, and run `pnpm codegen` for `server.ts` or `validation.ts` |
 | Text a user reads in the Android app       | Add it to `res/values/`, and translate it in `res/values-de/`                                                  |
-| `pnpm-lock.yaml`                           | Update `pnpmDepsHash` in `nix/package.nix` from `nix build`                                                    |
+| `pnpm-lock.yaml`                           | `nix run .#update-pnpm-hash` to update `pnpmDepsHash` in `nix/package.nix`                                     |
 | `nix/`                                     | `nix fmt -- --ci` and `nix flake check`                                                                        |
 | `apps/android`                             | `nix develop .#android -c ./gradlew compileDebugKotlin` from `apps/android`                                    |
 
-Don't bump the version. `just tag` does that when a release goes out.
+Don't bump the version. `pnpm tag` does that when a release goes out.
 
 ## Pull requests
 

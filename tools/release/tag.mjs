@@ -3,8 +3,8 @@
  * Releases a version: writes it to the root package.json, commits and tags
  * that on main, and pushes both. The tag starts .github/workflows/release.yml.
  *
- *     just tag 0.2.0
- *     just tag 0.2.0 --dry-run
+ *     pnpm tag 0.2.0
+ *     pnpm tag 0.2.0 --dry-run
  *
  * A dry run stops after the checks and prints what it would do, without
  * writing, committing, tagging, or pushing anything.
@@ -25,13 +25,13 @@ import {
 } from "./lib.mjs"
 
 export const TAG_USAGE =
-  "Usage: just tag <major.minor.patch> [--dry-run] [--allow-older]"
+  "Usage: pnpm tag <major.minor.patch> [--dry-run] [--allow-older]"
 
 /** A release tag, like `v0.2.0`, and the version it holds. */
 const RELEASE_TAG = /^v(\d+\.\d+\.\d+)$/
 
 /**
- * Parse `just tag`'s arguments, the ones after `node tools/release/tag.mjs`:
+ * Parse `pnpm tag`'s arguments, the ones after `node tools/release/tag.mjs`:
  * one version, then `--dry-run` and/or `--allow-older`.
  *
  * Throws with TAG_USAGE on a command line it can't use; the CLI turns that

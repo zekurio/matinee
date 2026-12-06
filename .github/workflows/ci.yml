@@ -52,7 +52,6 @@ jobs:
             !**.md
           PATHS_SHELL: |
             **/*.sh
-            justfile
             .github/workflows/ci.yml
           PATHS_ANDROID: |
             apps/android/**
@@ -67,6 +66,7 @@ jobs:
           # What nix/source.nix gives the package, and the nix files.
           PATHS_NIX: |
             nix/**
+            brand/render.sh
             apps/server/**
             apps/web/**
             packages/**
@@ -202,7 +202,7 @@ jobs:
   nix:
     name: nix flake check
     needs: changes
-    # `just tag`'s release commit changes only the version, and the tag's
+    # `pnpm tag`'s release commit changes only the version, and the tag's
     # release.yml run checks and pushes the same package.
     if: >-
       needs.changes.outputs.nix == 'true' &&

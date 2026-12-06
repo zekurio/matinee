@@ -66,8 +66,8 @@ checks the hash, and caches it in `~/.cache/matinee-brand`.
 
 If you edit the mark, keep the path and color stops the same in the SVGs,
 the Android drawables in `android/res`, `brand.tsx`, and `SUNSET` in
-`wordmark.py`. Then run `just brand` and commit the output. It needs
-`resvg`, `oxipng`, and Python with fontTools and uharfbuzz, and pulls
-missing ones through Nix.
+`wordmark.py`. Then run `nix run .#brand` and commit the output. It pulls
+`resvg`, `oxipng`, and Python with fontTools and uharfbuzz from the flake's
+pinned nixpkgs.
 
 Android only gets the adaptive icon, which needs API 26.

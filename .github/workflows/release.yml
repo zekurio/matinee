@@ -2,7 +2,7 @@ name: release
 
 # A v* tag on main is a release: the server package goes to the binary
 # cache and the signed APKs to a draft GitHub release, to publish by hand.
-# `just tag <version>` makes the tag. See Release in AGENTS.md for the
+# `pnpm tag <version>` makes the tag. See Release in AGENTS.md for the
 # secrets this needs.
 on:
   push:

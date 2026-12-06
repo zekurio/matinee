@@ -4,7 +4,7 @@
  * lockfile resolves to, after pnpm-lock.yaml changes. It builds the package,
  * takes the hash Nix reports on a mismatch, writes it, and builds again.
  *
- *     just update-pnpm-hash
+ *     nix run .#update-pnpm-hash
  */
 
 import { spawnSync } from "node:child_process"
@@ -60,7 +60,7 @@ export function withHash(source, hash) {
 }
 
 if (isMain(import.meta.url)) {
-  if (process.argv.length !== 2) fail("Usage: just update-pnpm-hash", 2)
+  if (process.argv.length !== 2) fail("Usage: nix run .#update-pnpm-hash", 2)
 
   const first = buildPackage()
   if (first.ok) {

@@ -2,14 +2,15 @@
   lib,
   stdenvNoCC,
   fetchPnpmDeps,
+  ffmpeg,
   jellyfin-ffmpeg,
-  ffmpegPackage ? jellyfin-ffmpeg,
+  ffmpegPackage ? if stdenvNoCC.hostPlatform.isLinux then jellyfin-ffmpeg else ffmpeg,
   nodejs_24,
   nodejs-slim_24,
   pnpm_11,
   pnpmConfigHook,
   makeWrapper,
-  # The version of every part of Matinee, set by `just tag`.
+  # The version of every part of Matinee, set by `pnpm tag`.
   version ? (lib.importJSON ../package.json).version,
   source ? import ./source.nix {
     inherit lib;
@@ -95,6 +96,7 @@ stdenvNoCC.mkDerivation (finalAttrs: {
     platforms = [
       "x86_64-linux"
       "aarch64-linux"
+      "aarch64-darwin"
     ];
   };
 })
